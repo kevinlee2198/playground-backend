@@ -10,7 +10,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -20,12 +19,6 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
     Optional<IndividualParticipant> findByGame_IdAndUserId(Long gameId, Long userId);
 
     long countByGame_Id(Long gameId);
-
-    @EntityGraph(attributePaths = "game")
-    Optional<IndividualParticipant> findWithGameById(Long id);
-
-    @EntityGraph(attributePaths = "game")
-    Window<IndividualParticipant> findWithGameByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     /** Locks the participant until the transaction ends. Empty when the row was deleted while the lock waited. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -207,19 +207,6 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(confirmedAt()).isNull();
     }
 
-    @Test
-    void batchScoreEdits_oppositeGameOrder_noDeadlock() throws Exception {
-        String gameId2 = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
-        assertThat(Long.valueOf(gameId)).isLessThan(Long.valueOf(gameId2));
-        String homeTi2 = fixtures.teamInstanceId(gameId2, "Reds");
-
-        List<String> outcome = race(
-                () -> typename(owner, "updateGameParticipants", batchScores(homeTi, homeTi2)),
-                () -> typename(owner, "updateGameParticipants", batchScores(homeTi2, homeTi)));
-
-        assertThat(outcome).containsExactly("UpdateGameParticipantsResponse", "UpdateGameParticipantsResponse");
-    }
-
     @ParameterizedTest
     @CsvSource({
         "REPORT,PUBLIC,InsufficientLeagueRoleError",
@@ -388,13 +375,6 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
     private String cancel() {
         return typename(owner, "cancelGame", "gameId: \"%s\"".formatted(gameId));
-    }
-
-    private static String batchScores(String firstTeamInstanceId, String secondTeamInstanceId) {
-        return ("teamInstances: { teamInstances: ["
-                        + " { id: %s, metadata: { basketball: { score: 2 } } },"
-                        + " { id: %s, metadata: { basketball: { score: 2 } } } ] }")
-                .formatted(firstTeamInstanceId, secondTeamInstanceId);
     }
 
     private String typename(HttpGraphQlTester tester, String mutation, String inputFields) {

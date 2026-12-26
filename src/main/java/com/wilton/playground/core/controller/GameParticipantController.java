@@ -25,10 +25,6 @@ import com.wilton.playground.core.controller.dto.RemoveUserFromTeamInstanceRespo
 import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
-import com.wilton.playground.core.controller.dto.UpdateGameParticipantInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.UpdateGameParticipantResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.UpdateGameParticipantsInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.UpdateGameParticipantsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.football.FootballParticipantMetadataGraphQLDto;
@@ -56,8 +52,6 @@ import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
-import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
-import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -174,73 +168,6 @@ class GameParticipantController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Object updateGameParticipant(
-            @Argument @Valid UpdateGameParticipantInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        GameParticipantGraphQLDto participant = null;
-
-        if (input.teamInstance() != null) {
-            UpdateTeamInstanceRequest request =
-                    conversionService.convert(input.teamInstance(), UpdateTeamInstanceRequest.class);
-            TeamInstance teamInstance = userRosterCommands.updateTeamInstance(request, principal);
-            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-            participant = dto;
-        } else if (input.individual() != null) {
-            UpdateIndividualParticipantRequest request =
-                    conversionService.convert(input.individual(), UpdateIndividualParticipantRequest.class);
-            IndividualParticipant individualParticipant =
-                    gameParticipantService.updateIndividualParticipant(request, principal);
-            IndividualParticipantGraphQLDto dto =
-                    conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
-            dto.setSportType(getSportType(individualParticipant.getGame().getId(), principal));
-            participant = dto;
-        }
-        return new UpdateGameParticipantResponseGraphQLDto(participant);
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object updateGameParticipants(
-            @Argument @Valid UpdateGameParticipantsInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        List<GameParticipantGraphQLDto> participants = new ArrayList<>();
-
-        if (input.teamInstances() != null) {
-            List<UpdateTeamInstanceRequest> requests = input.teamInstances().teamInstances().stream()
-                    .map(dto -> conversionService.convert(dto, UpdateTeamInstanceRequest.class))
-                    .toList();
-            List<TeamInstance> savedTeamInstances = userRosterCommands.updateTeamInstances(requests, principal);
-            Set<Long> gameIds =
-                    savedTeamInstances.stream().map(ti -> ti.getGame().getId()).collect(Collectors.toSet());
-            Map<Long, SportType> sportTypes = getSportTypes(gameIds, principal, blockedUserContext);
-            for (TeamInstance savedTeamInstance : savedTeamInstances) {
-                TeamInstanceGraphQLDto dto = conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class);
-                dto.setSportType(sportTypes.get(savedTeamInstance.getGame().getId()));
-                participants.add(dto);
-            }
-        } else if (input.individuals() != null) {
-            List<UpdateIndividualParticipantRequest> requests = input.individuals().individuals().stream()
-                    .map(dto -> conversionService.convert(dto, UpdateIndividualParticipantRequest.class))
-                    .toList();
-            List<IndividualParticipant> savedParticipants =
-                    gameParticipantService.updateIndividualParticipants(requests, principal);
-            Set<Long> gameIds =
-                    savedParticipants.stream().map(ip -> ip.getGame().getId()).collect(Collectors.toSet());
-            Map<Long, SportType> sportTypes = getSportTypes(gameIds, principal, blockedUserContext);
-            for (IndividualParticipant savedParticipant : savedParticipants) {
-                IndividualParticipantGraphQLDto dto =
-                        conversionService.convert(savedParticipant, IndividualParticipantGraphQLDto.class);
-                dto.setSportType(sportTypes.get(savedParticipant.getGame().getId()));
-                participants.add(dto);
-            }
-        }
-        return new UpdateGameParticipantsResponseGraphQLDto(participants);
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
     public Object addUserToTeamInstance(
             @Argument AddUserToTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
@@ -318,15 +245,11 @@ class GameParticipantController {
         return new RemoveGameParticipantResponseGraphQLDto(id);
     }
 
-    private Map<Long, SportType> getSportTypes(
-            Set<Long> gameIds, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        Scrollable scrollable = Scrollable.ofSize(gameIds.size());
-        Window<Game> games = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
-        return games.getContent().stream().collect(Collectors.toMap(Game::getId, Game::getSportType));
-    }
-
     private SportType getSportType(Long gameId, PlaygroundPrincipal principal) {
-        return getSportTypes(Set.of(gameId), principal, null).get(gameId);
+        return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), principal, null).stream()
+                .findFirst()
+                .map(Game::getSportType)
+                .orElse(null);
     }
 
     @BatchMapping(typeName = "IndividualParticipant", field = "participant")

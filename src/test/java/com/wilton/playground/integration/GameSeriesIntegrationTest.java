@@ -370,7 +370,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupAdminWhoDidNotMaterialize_renamesAndDeletesTeams() {
+    void groupAdminWhoDidNotMaterialize_deletesTeams() {
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
         String gameId = materialize(member, seriesId, today, true);
         String teamInstanceId = admin.document("""
@@ -384,18 +384,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
                 .get();
-
-        admin.document("""
-                        mutation {
-                          updateGameParticipant(input: { teamInstance: { id: %s, name: "Skins" } }) {
-                            ... on UpdateGameParticipantResponse { participant { ... on TeamInstance { name } } }
-                          }
-                        }
-                        """.formatted(teamInstanceId))
-                .execute()
-                .path("updateGameParticipant.participant.name")
-                .entity(String.class)
-                .isEqualTo("Skins");
 
         admin.document("""
                         mutation {

@@ -18,7 +18,7 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Individual Participant](#individual-participant)
   - [Players on a Team](#players-on-a-team)
 - [Game Results and Statistics](#game-results-and-statistics)
-  - [Scores (Participant Metadata)](#scores-participant-metadata)
+  - [Scores](#scores)
   - [Sport-Specific Statistics](#sport-specific-statistics)
   - [Results Finalization](#results-finalization)
 - [Game Media](#game-media)
@@ -203,14 +203,14 @@ games(filter: { organizedByMe: true }) { ... }
 | Field           | Type                                                                               | Description                                                                                                                                                                                                                                                                                                 |
 | --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `visibility`    | `PUBLIC` / `PROTECTED` / `PRIVATE`                                                 | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. Defaults to `PUBLIC`. |
-| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change scores, statistics, teams and players. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` or `FORFEITED` game stays so.                                                                       |
-| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls who can enter scores and statistics while the game is not finalized. Defaults to `OPEN`.                                                                                                                                                                                                           |
+| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, teams and players. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` or `FORFEITED` game stays so.                                                                               |
+| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which players can enter statistics while the game is not finalized. Defaults to `OPEN`.                                                                                                                                                                                                            |
 
 **Stat entry modes:**
 
 - **`OPEN`**: Any game participant can enter or edit statistics for anyone. Suitable for casual, trust-based games.
 - **`SELF_REPORT`**: Participants can only enter their own statistics. Suitable for individual sports or accountability-focused games.
-- **`MANAGER_ONLY`**: Participants cannot enter statistics or scores. The owner, editors and admins can enter statistics and save the score with `saveGameScore`; admins cannot change a score with `updateGameParticipant`. Suitable for organized games with a dedicated scorekeeper.
+- **`MANAGER_ONLY`**: Participants cannot enter statistics. The owner, editors and admins can. Suitable for organized games with a dedicated scorekeeper.
 
 The `visibility` and `statEntryMode` properties are orthogonal — visibility controls who can be in the game, while `statEntryMode` controls what participants can do once they're in.
 
@@ -224,16 +224,13 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 
 ### Team Instance
 
-| Operation                  | Who Can Do It               | GraphQL                                           |
-| -------------------------- | --------------------------- | ------------------------------------------------- |
-| Read                       | Any user or anonymous       | via `game.participants`                           |
-| Create                     | Game owner, editor or admin | `addGameParticipant`                              |
-| Update (name, description) | Game owner, editor or admin | `updateGameParticipant`, `updateGameParticipants` |
-| Delete                     | Game owner, editor or admin | `removeGameParticipant`                           |
+| Operation | Who Can Do It               | GraphQL                 |
+| --------- | --------------------------- | ----------------------- |
+| Read      | Any user or anonymous       | via `game.participants` |
+| Create    | Game owner, editor or admin | `addGameParticipant`    |
+| Delete    | Game owner, editor or admin | `removeGameParticipant` |
 
-A team cannot be created in a cancelled or forfeited game, nor removed from a forfeited one. Nobody can create, update or remove a team, a participant or a player on a team, or change a score, when the game's league or group is archived. This holds for every table in this section and for [Scores](#scores-participant-metadata).
-
-**Score updates** on team instances follow the [Scores](#scores-participant-metadata) rules below.
+A team cannot be created in a cancelled or forfeited game, nor removed from a forfeited one. Nobody can add or remove a team, a participant or a player on a team when the game's league or group is archived. This holds for every table in this section. Who may save the score is described under [Scores](#scores).
 
 ### Individual Participant
 
@@ -243,8 +240,6 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 | Create (add anyone)  | Game owner, editor or admin | Game is not cancelled or forfeited          | `addGameParticipant`    |
 | Create (self-join)   | Any authenticated user      | Game visibility is `PUBLIC`                 | `addGameParticipant`    |
 | Create (self-join)   | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE` | `addGameParticipant`    |
-| Update               | Game owner or editor        | Any status                                  | `updateGameParticipant` |
-| Update (own)         | The participant themselves  | Game is not finalized                       | `updateGameParticipant` |
 | Delete (remove)      | Game owner, editor or admin | Any status                                  | `removeGameParticipant` |
 | Delete (self-remove) | The participant themselves  | Game is not finalized                       | `removeGameParticipant` |
 
@@ -264,20 +259,9 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 
 ## Game Results and Statistics
 
-### Scores (Participant Metadata)
+### Scores
 
-`saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` does not matter for it. A score that would tie a confirmed league result is not accepted, whoever saves it: a confirmed result keeps a winner.
-
-`updateGameParticipant` / `updateGameParticipants` still change the `metadata` of a side, which no result is read from. These updates are governed by `gameStatus` and `statEntryMode`:
-
-| Whose score            | Who can change it    | When                                                                                                               |
-| ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| A team's               | Game owner or editor | Any status                                                                                                         |
-| A team's               | Admin                | Any status, unless `statEntryMode` is `MANAGER_ONLY` or the game was logged after it was played                    |
-| A singles player's     | Game owner or editor | Any status                                                                                                         |
-| A singles player's own | The participant      | The game is not `FINALIZED`, `statEntryMode` is not `MANAGER_ONLY` and the game was not logged after it was played |
-
-A player on a team cannot change a team's score.
+`saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` is about statistics only. A score that would tie a confirmed league result is not accepted, whoever saves it: a confirmed result keeps a winner.
 
 ### Sport-Specific Statistics
 
@@ -333,7 +317,7 @@ Attempting to finalize a game that is not `COMPLETE` (or unfinalize a game that 
 
 When results are finalized (`gameStatus == FINALIZED`), the game is closed to its players:
 
-- **Scores and statistics**: Only the game owner, editors and admins can change them, under the rules above
+- **Statistics**: Only the game owner, editors and admins can change them, under the rules above
 - **Teams and players**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and a player cannot leave
 - **Reads**: Participants and viewers can still read all data
 - **Reversible**: The game owner, an editor or an admin can unfinalize at any time with `unfinalizeGameResults` to make corrections
@@ -963,7 +947,7 @@ Common error scenarios:
 
 - Attempting to modify a game you don't own or edit -> `RefusedError` via result union
 - Attempting to delete a game as an editor (not owner) -> `RefusedError` via result union
-- Attempting to modify finalized results as a participant -> `RefusedError` via result union, for scores and for statistics
+- Attempting to change the statistics of a finalized game as a participant -> `RefusedError` via result union
 - Attempting to finalize a game that is not `COMPLETE` -> `RefusedError` via result union
 - Attempting to unfinalize a game that is not `FINALIZED` -> `RefusedError` via result union
 - Attempting to invite a user to a completed game -> `RefusedError` via result union
@@ -1022,7 +1006,7 @@ An admin of the game's league or group may do what an editor may do here, except
 
 | Action                  | Owner or Editor | Participant (OPEN) | Participant (SELF_REPORT) | Participant (MANAGER_ONLY) | Participant (finalized) |
 | ----------------------- | --------------- | ------------------ | ------------------------- | -------------------------- | ----------------------- |
-| Update scores           | Yes             | Own, in singles    | Own, in singles           | No                         | No                      |
+| Save the score          | Yes             | No                 | No                        | No                         | No                      |
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
 | Modify rosters          | Yes             | —                  | —                         | —                          | No                      |
 | Add/remove participants | Yes             | —                  | —                         | —                          | No                      |

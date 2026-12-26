@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -249,61 +248,6 @@ public final class SecurityUtil {
                         permissionPrincipal,
                         buildPermissionActionsOnResource(resourceName, entity, resourceAction, enricher))
                 .get(resourceAction);
-    }
-
-    /**
-     * Checks that the given principal is authorized to perform the action on every entity in the
-     * list. All entities are checked in a single batched Cerbos call. Throws
-     * {@link AccessDeniedException} if any entity is denied.
-     *
-     * @param permissionService   the service used to invoke the Cerbos authorization check
-     * @param principal           the authenticated user
-     * @param resourceName        the Cerbos resource kind
-     * @param entities            the entities being acted upon
-     * @param action              the action being checked
-     * @param enricherFn          produces the enricher for each entity
-     * @param denyMessage         the message for the AccessDeniedException if any entity is denied
-     * @throws AccessDeniedException if any entity is denied
-     */
-    public static <T extends AbstractAuditingEntity<?>> void assertBatchPermitted(
-            PermissionService permissionService,
-            PlaygroundPrincipal principal,
-            String resourceName,
-            List<T> entities,
-            PlaygroundResourceAction action,
-            Function<T, ResourceAttributeEnricher> enricherFn,
-            String denyMessage) {
-        assertBatchPermitted(
-                permissionService,
-                convertPlaygroundUserToPermissionPrincipal(principal),
-                resourceName,
-                entities,
-                action,
-                enricherFn,
-                denyMessage);
-    }
-
-    public static <T extends AbstractAuditingEntity<?>> void assertBatchPermitted(
-            PermissionService permissionService,
-            PermissionPrincipal permPrincipal,
-            String resourceName,
-            List<T> entities,
-            PlaygroundResourceAction action,
-            Function<T, ResourceAttributeEnricher> enricherFn,
-            String denyMessage) {
-
-        List<PermissionActionsOnResource> checks = entities.stream()
-                .map(e -> buildPermissionActionsOnResource(resourceName, e, action, enricherFn.apply(e)))
-                .toList();
-
-        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> results =
-                permissionService.hasPermission(permPrincipal, checks);
-
-        boolean anyDenied =
-                results.values().stream().anyMatch(actionMap -> !Boolean.TRUE.equals(actionMap.get(action)));
-        if (anyDenied) {
-            throw new AccessDeniedException(denyMessage);
-        }
     }
 
     public static PermissionPrincipal convertPlaygroundUserToPermissionPrincipal(

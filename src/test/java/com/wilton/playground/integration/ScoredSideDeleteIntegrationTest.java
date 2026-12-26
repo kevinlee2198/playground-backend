@@ -2,204 +2,118 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.test.tester.HttpGraphQlTester;
-import org.springframework.jdbc.core.JdbcTemplate;
 
-class ScoredSideDeleteIntegrationTest extends AbstractIntegrationTest {
+class ScoredSideDeleteIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private enum Sport {
-        TENNIS(
-                "tennis",
-                "{ setsWon: 1, sets: [{ gamesWon: 6 }] }",
-                "tennis_set_score",
-                "tennis_individual_metadata_id",
-                "tennis_team_metadata_id"),
-        PICKLEBALL(
-                "pickleball",
-                "{ gamesWon: 1, games: [{ pointsScored: 11 }] }",
-                "pickleball_game_score",
-                "pickleball_individual_metadata_id",
-                "pickleball_team_metadata_id");
+        TENNIS("tennis", "{ tennisSets: [{ games: 6 }] }", "tennis_score_set"),
+        PICKLEBALL("pickleball", "{ sets: [{ points: 11 }] }", "sets_score_set");
 
         private final String field;
         private final String score;
-        private final String scoreTable;
-        private final String individualColumn;
-        private final String teamColumn;
+        private final String setTable;
 
-        Sport(String field, String score, String scoreTable, String individualColumn, String teamColumn) {
+        Sport(String field, String score, String setTable) {
             this.field = field;
             this.score = score;
-            this.scoreTable = scoreTable;
-            this.individualColumn = individualColumn;
-            this.teamColumn = teamColumn;
+            this.setTable = setTable;
         }
     }
 
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-
-    private HttpGraphQlTester owner;
-    private Long ownerId;
+    private Account owner;
 
     @BeforeEach
     void setUp() {
-        owner = authenticatedTester("scored-side-delete-owner");
-        ownerId = getCurrentUserId(owner);
+        owner = account("scored-side-delete-owner");
     }
 
-    @Nested
-    class RemoveScoredSinglesParticipant {
+    @ParameterizedTest
+    @EnumSource
+    void removeGameParticipant_deletesTheParticipantAndItsScores(Sport sport) {
+        Sides sides = scoredSingles(sport);
 
-        @ParameterizedTest
-        @EnumSource(Sport.class)
-        void removeGameParticipant_deletesTheParticipantAndItsScores(Sport sport) {
-            String participantId = scoredSinglesParticipant(sport);
+        assertThat(mutationTypename(
+                        owner, "removeGameParticipant(input: { individual: { id: %d } })".formatted(sides.first())))
+                .isEqualTo("RemoveGameParticipantResponse");
 
-            assertTypename(
-                    "removeGameParticipant(input: { individual: { id: %s } })".formatted(participantId),
-                    "RemoveGameParticipantResponse");
+        assertThat(setRows(sport)).isOne();
+    }
 
-            assertThat(individualScoreRows(sport, participantId)).isZero();
+    @ParameterizedTest
+    @EnumSource
+    void removeGameParticipant_deletesTheTeamAndItsScores(Sport sport) {
+        Sides sides = scoredDoubles(sport);
+
+        assertThat(mutationTypename(
+                        owner, "removeGameParticipant(input: { teamInstance: { id: %d } })".formatted(sides.first())))
+                .isEqualTo("RemoveGameParticipantResponse");
+
+        assertThat(setRows(sport)).isOne();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void deleteGame_singles_deletesTheGameAndItsScores(Sport sport) {
+        assertDeletedWithItsScores(sport, scoredSingles(sport));
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void deleteGame_doubles_deletesTheGameAndItsScores(Sport sport) {
+        assertDeletedWithItsScores(sport, scoredDoubles(sport));
+    }
+
+    private void assertDeletedWithItsScores(Sport sport, Sides sides) {
+        assertThat(mutationTypename(owner, "deleteGame(input: { id: %s })".formatted(sides.gameId())))
+                .isEqualTo("DeleteGameResponse");
+
+        assertThat(setRows(sport)).isZero();
+    }
+
+    private Sides scoredSingles(Sport sport) {
+        String gameId = createGame(sport, "SINGLES");
+        for (Account player : new Account[] {owner, account("scored-side-delete-opponent")}) {
+            add("individual: { gameId: %s, userId: %d }".formatted(gameId, player.id()));
         }
+        return scored(sport, sidesOf(gameId, "individual_participant"));
     }
 
-    @Nested
-    class RemoveScoredDoublesTeam {
-
-        @ParameterizedTest
-        @EnumSource(Sport.class)
-        void removeGameParticipant_deletesTheTeamAndItsScores(Sport sport) {
-            String teamId = scoredDoublesTeam(sport);
-
-            assertTypename(
-                    "removeGameParticipant(input: { teamInstance: { id: %s } })".formatted(teamId),
-                    "RemoveGameParticipantResponse");
-
-            assertThat(teamScoreRows(sport, teamId)).isZero();
+    private Sides scoredDoubles(Sport sport) {
+        String gameId = createGame(sport, "DOUBLES");
+        for (String name : new String[] {"Aces", "Kings"}) {
+            add("teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" }"
+                    .formatted(UUID.randomUUID(), gameId, name));
         }
+        return scored(sport, sidesOf(gameId, "team_instance"));
     }
 
-    @Nested
-    class DeleteScoredGame {
-
-        @ParameterizedTest
-        @EnumSource(Sport.class)
-        void deleteGame_singles_deletesTheGameAndItsScores(Sport sport) {
-            String gameId = createGame(sport, "SINGLES");
-            String participantId = addScoredIndividual(sport, gameId);
-
-            assertTypename("deleteGame(input: { id: %s })".formatted(gameId), "DeleteGameResponse");
-
-            assertThat(individualScoreRows(sport, participantId)).isZero();
-        }
-
-        @ParameterizedTest
-        @EnumSource(Sport.class)
-        void deleteGame_doubles_deletesTheGameAndItsScores(Sport sport) {
-            String gameId = createGame(sport, "DOUBLES");
-            String teamId = addScoredTeam(sport, gameId);
-
-            assertTypename("deleteGame(input: { id: %s })".formatted(gameId), "DeleteGameResponse");
-
-            assertThat(teamScoreRows(sport, teamId)).isZero();
-        }
+    private Sides scored(Sport sport, Sides sides) {
+        assertThat(mutationTypename(owner, saveGameScore(sides, sport.score, sport.score)))
+                .isEqualTo("SaveGameScoreResponse");
+        assertThat(setRows(sport)).isEqualTo(2);
+        return sides;
     }
 
-    private String scoredSinglesParticipant(Sport sport) {
-        return addScoredIndividual(sport, createGame(sport, "SINGLES"));
-    }
-
-    private String scoredDoublesTeam(Sport sport) {
-        return addScoredTeam(sport, createGame(sport, "DOUBLES"));
+    private void add(String participant) {
+        assertThat(mutationTypename(owner, "addGameParticipant(input: { %s })".formatted(participant)))
+                .isEqualTo("AddGameParticipantResponse");
     }
 
     private String createGame(Sport sport, String format) {
-        return owner.document("""
-                        mutation {
-                          createGame(input: { %s: {
-                            requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
-                            metadata: { format: %s }
-                          }}) {
-                            ... on CreateGameResponse { game { id } }
-                          }
-                        }
-                        """.formatted(sport.field, UUID.randomUUID(), format))
-                .execute()
-                .path("createGame.game.id")
-                .entity(String.class)
-                .get();
+        Map<String, Object> created = mutation(
+                owner,
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { format: %s } } })"
+                        .formatted(sport.field, UUID.randomUUID(), format),
+                "... on CreateGameResponse { game { id } }");
+        return (String) map(created.get("game")).get("id");
     }
 
-    private String addScoredIndividual(Sport sport, String gameId) {
-        String participantId = owner.document("""
-                        mutation {
-                          addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) {
-                            ... on AddGameParticipantResponse {
-                              participant { ... on IndividualParticipant { id } }
-                            }
-                          }
-                        }
-                        """.formatted(gameId, ownerId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-        assertTypename(
-                "updateGameParticipant(input: { individual: { id: %s, metadata: { %s: %s } } })"
-                        .formatted(participantId, sport.field, sport.score),
-                "UpdateGameParticipantResponse");
-        assertThat(individualScoreRows(sport, participantId)).isOne();
-        return participantId;
-    }
-
-    private String addScoredTeam(Sport sport, String gameId) {
-        String teamId = owner.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Scored Team" } }) {
-                            ... on AddGameParticipantResponse {
-                              participant { ... on TeamInstance { id } }
-                            }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-        assertTypename(
-                "updateGameParticipant(input: { teamInstance: { id: %s, metadata: { %s: %s } } })"
-                        .formatted(teamId, sport.field, sport.score),
-                "UpdateGameParticipantResponse");
-        assertThat(teamScoreRows(sport, teamId)).isOne();
-        return teamId;
-    }
-
-    private void assertTypename(String mutation, String typename) {
-        owner.document("mutation { result: %s { __typename } }".formatted(mutation))
-                .execute()
-                .path("result.__typename")
-                .entity(String.class)
-                .isEqualTo(typename);
-    }
-
-    private long individualScoreRows(Sport sport, String participantId) {
-        return scoreRows(sport.scoreTable, sport.individualColumn, participantId);
-    }
-
-    private long teamScoreRows(Sport sport, String teamId) {
-        return scoreRows(sport.scoreTable, sport.teamColumn, teamId);
-    }
-
-    private long scoreRows(String table, String column, String sideId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from " + table + " where " + column + " = ?", Long.class, Long.parseLong(sideId));
+    private long setRows(Sport sport) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + sport.setTable, Long.class);
     }
 }

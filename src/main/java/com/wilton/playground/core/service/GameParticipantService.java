@@ -9,8 +9,6 @@ import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
-import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
-import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.Collection;
 import java.util.List;
@@ -47,16 +45,6 @@ public interface GameParticipantService {
     List<GuestParticipant> getGuestParticipants(Set<Long> guestParticipantIds);
 
     TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
-
-    TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal);
-
-    List<TeamInstance> updateTeamInstances(List<UpdateTeamInstanceRequest> request, PlaygroundPrincipal principal);
-
-    IndividualParticipant updateIndividualParticipant(
-            UpdateIndividualParticipantRequest request, PlaygroundPrincipal principal);
-
-    List<IndividualParticipant> updateIndividualParticipants(
-            List<UpdateIndividualParticipantRequest> requests, PlaygroundPrincipal principal);
 
     Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal);
 

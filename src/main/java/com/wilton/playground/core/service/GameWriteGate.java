@@ -7,7 +7,6 @@ import static com.wilton.playground.core.service.GameWriteKind.END;
 import static com.wilton.playground.core.service.GameWriteKind.FINALIZE;
 import static com.wilton.playground.core.service.GameWriteKind.INVITE;
 import static com.wilton.playground.core.service.GameWriteKind.ROSTER;
-import static com.wilton.playground.core.service.GameWriteKind.SCORES;
 import static com.wilton.playground.core.service.GameWriteKind.START;
 import static com.wilton.playground.core.service.GameWriteKind.STATS;
 import static com.wilton.playground.core.service.GameWriteKind.UNFINALIZE;
@@ -19,7 +18,6 @@ import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.repository.GameParentRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameParentArchiveLookup.ArchivedParents;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -40,7 +38,7 @@ import org.springframework.stereotype.Component;
 public class GameWriteGate {
 
     static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(
-            EnumSet.of(EDIT, DELETE, START, END, CANCEL, FINALIZE, UNFINALIZE, SCORES, STATS, ROSTER, INVITE));
+            EnumSet.of(EDIT, DELETE, START, END, CANCEL, FINALIZE, UNFINALIZE, STATS, ROSTER, INVITE));
 
     private final GameRepository gameRepository;
     private final GameParentArchiveLookup lookup;
@@ -146,21 +144,10 @@ public class GameWriteGate {
         }
 
         /** Call after the permission check (not found → permission → read-only → state). */
-        public void requireWritable(Long gameId, GameWriteKind... kinds) {
-            if (isRefused(gameId, Arrays.asList(kinds))) {
+        public void requireWritable(Long gameId, GameWriteKind kind) {
+            if (readOnlyGameIds.contains(gameId) && REFUSED_WHEN_PARENT_ARCHIVED.contains(kind)) {
                 throw new GameReadOnlyException();
             }
-        }
-
-        /** The batch form: throws when one of the games is read-only and its kinds are refused. */
-        public void requireWritable(Map<Long, Set<GameWriteKind>> kindsByGameId) {
-            if (kindsByGameId.entrySet().stream().anyMatch(entry -> isRefused(entry.getKey(), entry.getValue()))) {
-                throw new GameReadOnlyException();
-            }
-        }
-
-        private boolean isRefused(Long gameId, Collection<GameWriteKind> kinds) {
-            return readOnlyGameIds.contains(gameId) && kinds.stream().anyMatch(REFUSED_WHEN_PARENT_ARCHIVED::contains);
         }
     }
 }

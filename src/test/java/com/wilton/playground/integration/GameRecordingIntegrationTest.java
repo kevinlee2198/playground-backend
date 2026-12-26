@@ -426,19 +426,23 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void unscoredLog_ownerAddsScore_scoreRecordedTrue() {
+    void unscoredLog_ownerAddsScore_readsBack() {
         Account logger = account("rec-score-later");
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
-        assertThat(readSingles(logger, gameId)).containsEntry("scoreRecorded", false);
 
-        String answer = mutationTypename(logger, """
-                updateGameParticipant(input: { individual: {
-                  id: %s
-                  metadata: { tennis: { setsWon: 2, sets: [{ gamesWon: 6 }, { gamesWon: 6 }] } }
-                } })""".formatted(individualParticipantId(gameId, logger.id())));
+        String answer = mutationTypename(
+                logger,
+                saveGameScore(
+                        sidesOf(gameId, "individual_participant"),
+                        "{ tennisSets: [{ games: 6 }, { games: 6 }] }",
+                        "{ tennisSets: [{ games: 3 }, { games: 4 }] }"));
 
-        assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
-        assertThat(readSingles(logger, gameId)).containsEntry("scoreRecorded", true);
+        assertThat(answer).isEqualTo("SaveGameScoreResponse");
+        assertThat(nodes(readSingles(logger, gameId)))
+                .extracting(side -> map(side.get("score")))
+                .containsExactly(
+                        Map.of("setsWon", 2, "sets", List.of(Map.of("games", 6), Map.of("games", 6))),
+                        Map.of("setsWon", 0, "sets", List.of(Map.of("games", 3), Map.of("games", 4))));
     }
 
     @Test
@@ -456,22 +460,17 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void unscoredTeamLog_ownerAddsScore_scoreRecordedTrue() {
+    void unscoredTeamLog_ownerAddsScore_isSaved() {
         Account logger = account("rec-team-score-later");
         String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
-        assertThat(scoreRecordedColumn(gameId)).isFalse();
-        Long hoopersId = jdbcTemplate.queryForObject(
-                "SELECT id FROM team_instance WHERE game_id = ? AND name = 'Hoopers'",
-                Long.class,
-                Long.parseLong(gameId));
 
         String answer = mutationTypename(
-                logger,
-                "updateGameParticipant(input: { teamInstance: { id: %s, metadata: { basketball: { score: 21 } } } })"
-                        .formatted(hoopersId));
+                logger, saveGameScore(sidesOf(gameId, "team_instance"), "{ points: 21 }", "{ points: 15 }"));
 
-        assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
-        assertThat(scoreRecordedColumn(gameId)).isTrue();
+        assertThat(answer).isEqualTo("SaveGameScoreResponse");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT points FROM points_score ORDER BY team_instance_id", Integer.class))
+                .containsExactly(21, 15);
     }
 
     @Test
@@ -494,14 +493,6 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private Boolean scoreRecordedColumn(String gameId) {
         return jdbcTemplate.queryForObject(
                 "SELECT score_recorded FROM game WHERE id = ?", Boolean.class, Long.parseLong(gameId));
-    }
-
-    private Long individualParticipantId(String gameId, Long userId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
-                Long.class,
-                Long.parseLong(gameId),
-                userId);
     }
 
     private long gamesFor(Account logger, UUID requestId) {

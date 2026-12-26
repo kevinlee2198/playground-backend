@@ -2,15 +2,11 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -82,29 +78,6 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
                 .execute()
                 .path("addUserToTeamInstance.teamInstance.id")
                 .hasValue();
-    }
-
-    private String addIndividualParticipantAndGetId(HttpGraphQlTester tester, String gameId, String userId) {
-        return tester.document("""
-                        mutation {
-                          addGameParticipant(input: { individual: {
-                            gameId: %s,
-                            userId: %s
-                          }}) {
-                            ... on AddGameParticipantResponse {
-                              participant {
-                                ... on IndividualParticipant {
-                                  id
-                                }
-                              }
-                            }
-                          }
-                        }
-                        """.formatted(gameId, userId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
     }
 
     @Nested
@@ -384,12 +357,12 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
     }
 
     @Nested
-    class MetadataResolution {
+    class ScoreResolution {
 
-        private static final String USER_ID = "integ-participant-metadata";
+        private static final String USER_ID = "integ-participant-score";
 
         @Test
-        void teamMetadata_resolvesBasketballParticipantMetadata() {
+        void aNewTeam_hasNoScore() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
             String gameId = createBasketball5v5GameAndGetId(tester);
@@ -404,11 +377,7 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
                                       ... on TeamInstance {
                                         id
                                         name
-                                        metadata {
-                                          ... on BasketballParticipantMetadata {
-                                            score
-                                          }
-                                        }
+                                        score { __typename }
                                       }
                                     }
                                   }
@@ -422,9 +391,8 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
                     .path("game.participants.edges[0].node.name")
                     .entity(String.class)
                     .isEqualTo("Team Epsilon")
-                    .path("game.participants.edges[0].node.metadata.score")
-                    .entity(Integer.class)
-                    .isEqualTo(0);
+                    .path("game.participants.edges[0].node.score")
+                    .valueIsNull();
         }
     }
 
@@ -517,84 +485,6 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
         return "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"%s\" })".formatted(teamId, name);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"BASKETBALL", "TENNIS_SINGLES"})
-    void aScoreOfNull_changesNothing(String kind) {
-        Account owner = account("integ-null-score-owner");
-        ScoredSide side = scoredSide(owner, kind);
-        List<Map<String, Object>> before = savedRows(side.table());
-        List<Map<String, Object>> revisions = savedRows("game_revision");
-
-        assertThat(mutationTypename(owner, side.update("null"))).isEqualTo("UpdateGameParticipantResponse");
-        assertThat(mutationTypename(owner, side.updateInABatch("null"))).isEqualTo("UpdateGameParticipantsResponse");
-
-        assertThat(before).hasSize(1);
-        assertThat(savedRows(side.table())).isEqualTo(before);
-        assertThat(savedRows("game_revision")).isEqualTo(revisions);
-    }
-
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', textBlock = """
-                    BASKETBALL        | { basketball: { score: 21 } } | { tennis: { setsWon: 2, sets: [] } }
-                    TENNIS            | { tennis: { setsWon: 1, sets: [{ gamesWon: 6 }] } } | { basketball: { score: 21 } }
-                    TENNIS_SINGLES    | { tennis: { setsWon: 1, sets: [{ gamesWon: 6 }] } } | { pickleball: { gamesWon: 2, games: [] } }
-                    PICKLEBALL_SINGLES | { pickleball: { gamesWon: 1, games: [] } } | { tennis: { setsWon: 2, sets: [] } }
-                    PICKLEBALL        | { pickleball: { gamesWon: 1, games: [] } } | { tennis: { setsWon: 2, sets: [] } }
-                    BASEBALL          | { baseball: { score: 4 } } | { football: { score: 7 } }
-                    FOOTBALL          | { football: { score: 7 } } | { baseball: { score: 4 } }
-                    VOLLEYBALL        | { volleyball: { setsWon: 1, sets: [] } } | { pickleball: { gamesWon: 2, games: [] } }
-                    """)
-    void aScoreOfAnotherSport_isRefused(String kind, String score, String scoreOfAnotherSport) {
-        Account owner = account("integ-other-score-owner");
-        ScoredSide side = scoredSide(owner, kind);
-        assertThat(mutationTypename(owner, side.update(score))).isEqualTo("UpdateGameParticipantResponse");
-        List<Map<String, Object>> before = savedRows(side.table());
-
-        assertRefused(owner, side.update(scoreOfAnotherSport));
-        assertRefused(owner, side.updateInABatch(scoreOfAnotherSport));
-
-        assertThat(before).hasSize(1);
-        assertThat(savedRows(side.table())).isEqualTo(before);
-    }
-
-    private record ScoredSide(String kind, String id, String table) {
-
-        private String update(String score) {
-            return "updateGameParticipant(input: { %s: { id: %s, metadata: %s } })".formatted(kind, id, score);
-        }
-
-        private String updateInABatch(String score) {
-            return "updateGameParticipants(input: { %ss: { %ss: [{ id: %s, metadata: %s }] } })"
-                    .formatted(kind, kind, id, score);
-        }
-    }
-
-    private ScoredSide scoredSide(Account owner, String kind) {
-        return switch (kind) {
-            case "BASEBALL" -> teamSide(owner, "baseball", "innings: 9");
-            case "BASKETBALL" -> teamSide(owner, "basketball", "format: FIVE_ON_FIVE");
-            case "FOOTBALL" -> teamSide(owner, "football", "format: FLAG_FOOTBALL");
-            case "PICKLEBALL" -> teamSide(owner, "pickleball", "format: DOUBLES");
-            case "TENNIS" -> teamSide(owner, "tennis", "format: DOUBLES");
-            case "VOLLEYBALL" -> teamSide(owner, "volleyball", "format: INDOOR");
-            case "TENNIS_SINGLES" -> singlesSide(owner, "tennis");
-            case "PICKLEBALL_SINGLES" -> singlesSide(owner, "pickleball");
-            default -> throw new IllegalArgumentException(kind);
-        };
-    }
-
-    private ScoredSide teamSide(Account owner, String sport, String metadata) {
-        String teamId = addTeamInstanceAndGetId(owner.tester(), createGameAndGetId(owner, sport, metadata), "Aces");
-        return new ScoredSide("teamInstance", teamId, sport + "_team_metadata");
-    }
-
-    private ScoredSide singlesSide(Account owner, String sport) {
-        String gameId = createGameAndGetId(owner, sport, "format: SINGLES");
-        String participantId = addIndividualParticipantAndGetId(
-                owner.tester(), gameId, owner.id().toString());
-        return new ScoredSide("individual", participantId, sport + "_individual_metadata");
-    }
-
     private static String createGameAndGetId(Account owner, String sport, String metadata) {
         Map<String, Object> created = mutation(
                 owner,
@@ -603,9 +493,5 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
                 "... on CreateGameResponse { game { id } }");
         assertThat(created).containsEntry("__typename", "CreateGameResponse");
         return (String) map(created.get("game")).get("id");
-    }
-
-    private List<Map<String, Object>> savedRows(String table) {
-        return jdbcTemplate.queryForList("SELECT * FROM " + table);
     }
 }

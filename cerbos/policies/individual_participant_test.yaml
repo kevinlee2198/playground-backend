@@ -572,22 +572,3 @@ tests:
         resource: vacatedSide
         actions:
           delete: EFFECT_DENY
-
-  - name: vacatedSide update
-    input:
-      principals: [owner, editor, stranger]
-      resources: [vacatedSide]
-      actions: [update]
-    expected:
-      - principal: owner
-        resource: vacatedSide
-        actions:
-          update: EFFECT_ALLOW
-      - principal: editor
-        resource: vacatedSide
-        actions:
-          update: EFFECT_ALLOW
-      - principal: stranger
-        resource: vacatedSide
-        actions:
-          update: EFFECT_DENY

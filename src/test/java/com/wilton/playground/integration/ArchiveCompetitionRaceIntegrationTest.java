@@ -16,16 +16,14 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehindThenProbe;
 import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
+import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.GameFromSeriesService;
@@ -61,7 +59,6 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -324,51 +321,28 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveInFlight_batchScoreEdit_waitsOnTheLeagueHoldingNoGame() throws Exception {
-        Competition first = competition();
-        Competition second = anotherGame(first);
+    void archiveInFlight_saveGameScore_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
+        Competition competition = competition();
 
         String answer = waiterBehindThenProbe(
                 transactionManager,
                 jdbcTemplate,
-                "archiveLeague " + first.leagueId(),
-                () -> leagueService.archiveLeague(first.leagueId(), principal(admin)),
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
                 LEAGUE_SHARE_LOCK,
-                () -> batchScoreEdit(first.homeTeamInstanceId(), second.homeTeamInstanceId()),
-                () -> {
-                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, first.gameId());
-                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, second.gameId());
-                });
+                () -> savePoints(
+                        admin.tester(),
+                        competition.gameId().toString(),
+                        competition.homeTeamInstanceId().toString(),
+                        2,
+                        competition.awayTeamInstanceId().toString(),
+                        1),
+                () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
         assertThat(answer).isEqualTo("RefusedError");
-        assertThat(score(first.homeTeamInstanceId())).isZero();
-        assertThat(score(second.homeTeamInstanceId())).isZero();
-        assertThat(leagueStatus(first.leagueId())).isEqualTo("ARCHIVED");
-    }
-
-    @Test
-    void archiveInFlight_batchScoreEditAcrossTwoLeagues_waitsOnTheArchivedOne_holdingNoGame() throws Exception {
-        Competition active = competition();
-        Competition archiving = secondLeague();
-        assertThat(archiving.leagueId()).isGreaterThan(active.leagueId());
-
-        String answer = waiterBehindThenProbe(
-                transactionManager,
-                jdbcTemplate,
-                "archiveLeague " + archiving.leagueId(),
-                () -> leagueService.archiveLeague(archiving.leagueId(), principal(admin)),
-                LEAGUE_SHARE_LOCK,
-                () -> batchScoreEdit(active.homeTeamInstanceId(), archiving.homeTeamInstanceId()),
-                () -> {
-                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, active.gameId());
-                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, archiving.gameId());
-                });
-
-        assertThat(answer).isEqualTo("RefusedError");
-        assertThat(score(active.homeTeamInstanceId())).isZero();
-        assertThat(score(archiving.homeTeamInstanceId())).isZero();
-        assertThat(leagueStatus(active.leagueId())).isEqualTo("ACTIVE");
-        assertThat(leagueStatus(archiving.leagueId())).isEqualTo("ARCHIVED");
+        assertThat(jdbcTemplate.queryForObject("select count(*) from points_score", Integer.class))
+                .isZero();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
     @Test
@@ -887,29 +861,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void batchScoreEditInFlight_acrossTwoUpcomingGames_archiveWaitsOnTheLeague_thenCancelsBoth() throws Exception {
-        Competition competition = competition();
-        Competition first = upcomingGame(competition);
-        Competition second = upcomingGame(competition);
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "updateTeamInstances " + first.homeTeamInstanceId() + ", " + second.homeTeamInstanceId(),
-                () -> gameParticipantService.updateTeamInstances(
-                        List.of(scoreOf2(first.homeTeamInstanceId()), scoreOf2(second.homeTeamInstanceId())),
-                        principal(admin)),
-                LEAGUE_UPDATE,
-                () -> archive(competition.leagueId()));
-
-        assertThat(answer).isEqualTo("ArchiveLeagueResponse, cancelled 2");
-        assertThat(score(first.homeTeamInstanceId())).isEqualTo(2);
-        assertThat(score(second.homeTeamInstanceId())).isEqualTo(2);
-        assertThat(gameStatus(first.gameId())).isEqualTo("CANCELLED");
-        assertThat(gameStatus(second.gameId())).isEqualTo("CANCELLED");
-    }
-
-    @Test
     void archive_lowerUpcomingGameHeldRaw_waitsOnIt_holdingNoHigherGame() throws Exception {
         Competition competition = competition();
         Long first = upcomingGame(competition).gameId();
@@ -1025,10 +976,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(gameId),
                 Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
                 Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
-    }
-
-    private Competition secondLeague() {
-        return competition();
     }
 
     private Competition anotherGame(Competition competition) {
@@ -1274,28 +1221,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private static String startGame(Long gameId) {
         return "startGame(input: { id: \"%d\" })".formatted(gameId);
-    }
-
-    private String batchScoreEdit(Long firstTeamInstanceId, Long secondTeamInstanceId) {
-        return typename(admin, """
-                updateGameParticipants(input: { teamInstances: { teamInstances: [
-                  { id: "%d", metadata: { basketball: { score: 2 } } },
-                  { id: "%d", metadata: { basketball: { score: 2 } } }
-                ] } })
-                """.formatted(firstTeamInstanceId, secondTeamInstanceId));
-    }
-
-    private static UpdateTeamInstanceRequest scoreOf2(Long teamInstanceId) {
-        UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
-        request.setId(teamInstanceId);
-        request.setMetadata(ArgumentValue.ofNullable(new ParticipantMetadataInputGraphQLDto(
-                null, new BasketballParticipantMetadataInputGraphQLDto(2), null, null, null, null)));
-        return request;
-    }
-
-    private int score(Long teamInstanceId) {
-        return jdbcTemplate.queryForObject(
-                "select score from basketball_team_metadata where team_instance_id = ?", Integer.class, teamInstanceId);
     }
 
     private List<Long> roster(Long teamInstanceId) {

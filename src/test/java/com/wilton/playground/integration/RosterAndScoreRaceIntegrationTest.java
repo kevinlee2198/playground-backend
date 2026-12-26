@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 
 import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.integration.AbstractGameRecordingIntegrationTest.Sides;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -36,6 +37,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
 
     private static final String REFUSED = "RefusedError";
+    private static final String SCORE_SAVED = "SaveGameScoreResponse";
 
     @MockitoSpyBean
     private GameParticipantService gameParticipantService;
@@ -56,39 +58,25 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"TENNIS,SINGLE", "TENNIS,BATCH", "PICKLEBALL,SINGLE", "PICKLEBALL,BATCH"})
-    void twoScoresOfOnePlayer_leaveOnlyTheSecond(Sport sport, Write write) throws Exception {
+    @EnumSource(names = {"TENNIS", "PICKLEBALL"})
+    void twoScoresOfOnePlayer_leaveOnlyTheSecond(Sport sport) throws Exception {
         GroupGame game = groupGame(sport);
-        Long playerId = playerId(game, member);
+        String first = scoreCall(sport, game, 6, 4);
+        String second = scoreCall(sport, game, 3, 7);
 
-        List<String> answers = inOrder(
-                game.id(),
-                () -> score(sport, write, List.of(playerId), "6", "4"),
-                () -> score(sport, write, List.of(playerId), "3", "7"));
+        List<String> answers = inOrder(game.id(), () -> answer(admin, first), () -> answer(admin, second));
 
-        assertThat(answers).containsExactly(write.saved, write.saved);
-        assertThat(storedScores(sport)).containsExactly(3, 7);
+        assertThat(answers).containsExactly(SCORE_SAVED, SCORE_SAVED);
+        assertThat(storedScores(sport)).containsExactlyInAnyOrder(3, 7);
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "GAME_DELETED,SINGLE",
-        "GAME_DELETED,BATCH",
-        "PLAYER_DELETED,SINGLE",
-        "PLAYER_DELETED,BATCH",
-        "WITHDRAWN,SINGLE",
-        "WITHDRAWN,BATCH",
-        "LEFT_GROUP,SINGLE",
-        "LEFT_GROUP,BATCH"
-    })
-    void scoringAPlayerWhoIsGoing_isRefused_andSavesNothing(Going going, Write write) throws Exception {
+    @EnumSource(names = "REMOVED_FROM_GROUP", mode = EnumSource.Mode.EXCLUDE)
+    void scoringAPlayerWhoIsGoing_isRefused_andSavesNothing(Going going) throws Exception {
         GroupGame game = groupGame(Sport.TENNIS);
-        Long memberPlayerId = playerId(game, member);
-        List<Long> scored =
-                write == Write.BATCH ? List.of(playerId(game, admin), memberPlayerId) : List.of(memberPlayerId);
+        String score = scoreCall(Sport.TENNIS, game, 6, 4);
 
-        List<String> answers =
-                inOrder(game.id(), () -> gone(going, game), () -> score(Sport.TENNIS, write, scored, "6", "4"));
+        List<String> answers = inOrder(game.id(), () -> gone(going, game), () -> answer(admin, score));
 
         assertThat(answers).containsExactly(going.done, REFUSED);
         assertThat(storedScores(Sport.TENNIS)).isEmpty();
@@ -99,67 +87,20 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     @EnumSource
     void aPlayerWhoGoesWhileTheirScoreIsSaved_goes(Going going) throws Exception {
         GroupGame game = groupGame(Sport.TENNIS);
-        Long memberPlayerId = playerId(game, member);
+        String score = scoreCall(Sport.TENNIS, game, 6, 4);
 
-        List<String> answers = inOrder(
-                game.id(),
-                () -> score(Sport.TENNIS, Write.SINGLE, List.of(memberPlayerId), "6", "4"),
-                () -> gone(going, game));
+        List<String> answers = inOrder(game.id(), () -> answer(admin, score), () -> gone(going, game));
 
-        assertThat(answers).containsExactly(Write.SINGLE.saved, going.done);
-        assertThat(storedScores(Sport.TENNIS)).isEmpty();
+        assertThat(answers).containsExactly(SCORE_SAVED, going.done);
+        assertThat(storedScores(Sport.TENNIS)).doesNotContain(4);
         assertMemberIsGone(game);
     }
 
     @ParameterizedTest
     @EnumSource
-    void scoringAPlayerWhoDoesNotExist_savesNothing(Write write) {
-        GroupGame game = groupGame(Sport.TENNIS);
-        long before = gameRevision(admin.tester(), game.id().toString());
-        List<Long> scored = write == Write.BATCH ? List.of(playerId(game, member), 999_999L) : List.of(999_999L);
-
-        String answer = score(Sport.TENNIS, write, scored, "6", "4");
-
-        assertThat(answer).isEqualTo(REFUSED);
-        assertThat(storedScores(Sport.TENNIS)).isEmpty();
-        assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before);
-    }
-
-    @Test
-    void aBatchScoreNamingAPlayerTwice_isRefused_andSavesNothing() {
-        GroupGame game = groupGame(Sport.TENNIS);
-        long before = gameRevision(admin.tester(), game.id().toString());
-        Long playerId = playerId(game, member);
-
-        String answer = score(Sport.TENNIS, Write.BATCH, List.of(playerId, playerId), "6", "4");
-
-        assertThat(answer).isEqualTo(REFUSED);
-        assertThat(storedScores(Sport.TENNIS)).isEmpty();
-        assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "TENNIS,'individuals: { individuals: [{ id: %d }, { id: 999999 }] }'",
-        "BASKETBALL,'teamInstances: { teamInstances: [{ id: %d }, { id: 999999 }] }'",
-        "BASKETBALL,'teamInstances: { teamInstances: [{ id: %d, userIds: [] }, { id: 999999 }] }'"
-    })
-    void aBatchNamingAMissingParticipant_byACallerWithoutRights_isRefused(Sport sport, String batch) {
-        GroupGame game = groupGame(sport);
-        Long id = sport == Sport.TENNIS ? playerId(game, admin) : teamWithTheMember(game);
-
-        String answer = answer(
-                caller("roster-score-stranger"),
-                "updateGameParticipants(input: { %s })".formatted(batch.formatted(id)));
-
-        assertThat(answer).isEqualTo(REFUSED);
-    }
-
-    @ParameterizedTest
-    @EnumSource
     void aCallerWithoutRights_isRefused_withoutWaitingForTheGame(ManagerWrite write) throws Exception {
-        GroupGame game = groupGame(write.sport);
-        Long target = target(write, game);
+        GroupGame game = groupGame(Sport.BASKETBALL);
+        Long target = teamWithTheMember(game);
         long before = gameRevision(admin.tester(), game.id().toString());
         Caller stranger = caller("roster-score-stranger");
 
@@ -176,8 +117,8 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest
     @EnumSource
     void aCallerWhoStopsBeingAnEditorWhileWaiting_isRefused(ManagerWrite write) throws Exception {
-        GroupGame game = groupGame(write.sport);
-        Long target = target(write, game);
+        GroupGame game = groupGame(Sport.BASKETBALL);
+        Long target = teamWithTheMember(game);
         String editor = "GameEditor(input: { gameId: %d, userId: %d })".formatted(game.id(), member.id());
         assertThat(typename(admin, "add" + editor)).isEqualTo("AddGameEditorResponse");
         long before = gameRevision(admin.tester(), game.id().toString());
@@ -187,23 +128,16 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answers).containsExactly("RemoveGameEditorResponse", REFUSED);
         assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before + 1);
-        assertThat(storedScores(Sport.TENNIS)).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM guest_participant", Integer.class))
                 .isZero();
     }
 
     @ParameterizedTest
     @CsvSource({
-        "TEAM_SCORE,GROUP",
-        "TEAM_SCORES,GROUP",
         "GUEST,GROUP",
         "TEAM_REMOVAL,GROUP",
-        "TEAM_SCORE,LEAGUE",
-        "TEAM_SCORES,LEAGUE",
         "GUEST,LEAGUE",
         "TEAM_REMOVAL,LEAGUE",
-        "TEAM_SCORE,ORGANIZATION",
-        "TEAM_SCORES,ORGANIZATION",
         "GUEST,ORGANIZATION",
         "TEAM_REMOVAL,ORGANIZATION"
     })
@@ -227,32 +161,9 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
             assertThat(refused.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(REFUSED);
         }
         assertThat(gameRevision(admin.tester(), team.gameId().toString())).isEqualTo(before);
-        assertThat(jdbc.queryForObject(
-                        "SELECT score FROM basketball_team_metadata WHERE team_instance_id = ?",
-                        Integer.class,
-                        team.id()))
-                .isZero();
         assertThat(roster(team.id())).containsExactly(member.id());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM guest_participant", Integer.class))
                 .isZero();
-    }
-
-    @ParameterizedTest
-    @EnumSource(names = {"PLAYER_SCORE", "PLAYER_SCORES"})
-    void aGroupAdmin_mayNotScoreAPlayer_andDoesNotWait(ManagerWrite write) throws Exception {
-        GroupGame game = groupGame(write.sport);
-        Long target = target(write, game);
-        assertThat(answer(admin, AdminRole.GROUP.grant.formatted(Long.valueOf(game.groupId()), member.id())))
-                .isEqualTo(AdminRole.GROUP.granted);
-
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = holdingTheGame(game.id())) {
-            gate.hold();
-
-            assertThat(withoutWaiting(pool.submit(() -> answer(member, write.call.formatted(target))), "the write"))
-                    .isEqualTo(REFUSED);
-        }
-        assertThat(storedScores(Sport.TENNIS)).isEmpty();
     }
 
     @ParameterizedTest
@@ -438,10 +349,6 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(roster(team.id())).containsExactlyInAnyOrder(member.id(), admin.id());
     }
 
-    private Long target(ManagerWrite write, GroupGame game) {
-        return write.sport == Sport.TENNIS ? playerId(game, admin) : teamWithTheMember(game);
-    }
-
     private GameRowLockGate holdingTheGame(Long gameId) {
         return GameRowLockGate.holding(
                 transactionManager,
@@ -483,17 +390,10 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
                 "removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, member.id()));
     }
 
-    private String score(Sport sport, Write write, List<Long> playerIds, String first, String second) {
-        List<String> updates = playerIds.stream()
-                .map(id -> "{ id: %d, metadata: { %s } }".formatted(id, sport.score.formatted(first, second)))
-                .toList();
-        return answer(
-                admin,
-                switch (write) {
-                    case SINGLE -> "updateGameParticipant(input: { individual: %s })".formatted(updates.getFirst());
-                    case BATCH ->
-                        "updateGameParticipants(input: { individuals: { individuals: %s } })".formatted(updates);
-                });
+    private String scoreCall(Sport sport, GroupGame game, int admins, int members) {
+        Sides sides = new Sides(game.id().toString(), playerId(game, admin), playerId(game, member));
+        return AbstractGameRecordingIntegrationTest.saveGameScore(
+                sides, sport.score.formatted(admins), sport.score.formatted(members));
     }
 
     private static String answer(Caller caller, String call) {
@@ -614,12 +514,10 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     private enum Sport {
         TENNIS(
                 "tennis: { format: SINGLES, bestOf: 3 }",
-                "tennis: { setsWon: 1, sets: [{ gamesWon: %s }, { gamesWon: %s }] }",
-                "SELECT games_won FROM tennis_set_score ORDER BY id"),
+                "{ tennisSets: [{ games: %d }] }",
+                "SELECT games FROM tennis_score_set"),
         PICKLEBALL(
-                "pickleball: { format: SINGLES }",
-                "pickleball: { gamesWon: 1, games: [{ pointsScored: %s }, { pointsScored: %s }] }",
-                "SELECT points_scored FROM pickleball_game_score ORDER BY id"),
+                "pickleball: { format: SINGLES }", "{ sets: [{ points: %d }] }", "SELECT points FROM sets_score_set"),
         BASKETBALL("basketball: { format: FIVE_ON_FIVE, periods: 4 }", null, null);
 
         private final String defaults;
@@ -633,41 +531,13 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private enum Write {
-        SINGLE("UpdateGameParticipantResponse"),
-        BATCH("UpdateGameParticipantsResponse");
-
-        private final String saved;
-
-        Write(String saved) {
-            this.saved = saved;
-        }
-    }
-
     private enum ManagerWrite {
-        PLAYER_SCORE(
-                Sport.TENNIS,
-                "updateGameParticipant(input: { individual:"
-                        + " { id: %d, metadata: { tennis: { setsWon: 1, sets: [{ gamesWon: 6 }] } } } })"),
-        PLAYER_SCORES(
-                Sport.TENNIS,
-                "updateGameParticipants(input: { individuals: { individuals:"
-                        + " [{ id: %d, metadata: { tennis: { setsWon: 1, sets: [{ gamesWon: 6 }] } } }] } })"),
-        TEAM_SCORE(
-                Sport.BASKETBALL,
-                "updateGameParticipant(input: { teamInstance: { id: %d, metadata: { basketball: { score: 21 } } } })"),
-        TEAM_SCORES(
-                Sport.BASKETBALL,
-                "updateGameParticipants(input: { teamInstances: { teamInstances:"
-                        + " [{ id: %d, metadata: { basketball: { score: 21 } } }] } })"),
-        GUEST(Sport.BASKETBALL, "addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: \"Guest\" })"),
-        TEAM_REMOVAL(Sport.BASKETBALL, "removeGameParticipant(input: { teamInstance: { id: %d } })");
+        GUEST("addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: \"Guest\" })"),
+        TEAM_REMOVAL("removeGameParticipant(input: { teamInstance: { id: %d } })");
 
-        private final Sport sport;
         private final String call;
 
-        ManagerWrite(Sport sport, String call) {
-            this.sport = sport;
+        ManagerWrite(String call) {
             this.call = call;
         }
     }

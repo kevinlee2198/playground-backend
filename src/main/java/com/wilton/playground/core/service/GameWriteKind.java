@@ -8,7 +8,6 @@ public enum GameWriteKind {
     CANCEL,
     FINALIZE,
     UNFINALIZE,
-    SCORES,
     /** The statistic saves: {@code save<Sport>Stats}. */
     STATS,
     ROSTER,

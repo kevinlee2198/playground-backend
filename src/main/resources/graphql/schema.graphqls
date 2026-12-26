@@ -369,24 +369,6 @@ type Mutation {
   """
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
   """
-  Update a participant in a game: the name, description, roster or score of a team, or the score of an individual.
-  On a game whose result was entered after it was played, an account taken off it loses its stats for that game, one that
-  takes itself off cannot be added back by others, and each account added by someone else is told with an
-  AddedToGameNotification the first time it is added to that game.
-  Refused when the participant is gone, the caller may not make the change or add one of the accounts, the score is of
-  another sport, or the Game's League or Group is archived.
-  """
-  updateGameParticipant(input: UpdateGameParticipantInput!): UpdateGameParticipantResult!
-  """
-  Update multiple participants in a game. All or nothing.
-  On a game whose result was entered after it was played, an account taken off it loses its stats for that game, one that
-  takes itself off cannot be added back by others, and each account added by someone else is told with an
-  AddedToGameNotification the first time it is added to that game.
-  Refused when a participant is named twice or is gone, the caller may not make one of the changes or add one of the
-  accounts, a score is of another sport, or the League or Group of one of the Games is archived.
-  """
-  updateGameParticipants(input: UpdateGameParticipantsInput!): UpdateGameParticipantsResult!
-  """
   Remove a participant from a game.
   On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
   takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
@@ -454,7 +436,7 @@ type Mutation {
   endGame(input: EndGameInput!): EndGameResult!
   """
   Finalize the game. Transitions status from COMPLETE to FINALIZED.
-  Participants can then no longer change scores, statistics or rosters. The Game's owner, its editors and the admins of
+  Participants can then no longer change statistics or rosters. The Game's owner, its editors and the admins of
   its League or Group can still change what they could while it was COMPLETE.
   Refused when the game is not COMPLETE, its result was entered after it was played, the caller may not finalize it, or
   its League or Group is archived.
@@ -462,7 +444,7 @@ type Mutation {
   finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """
   Reverse finalization. Transitions status from FINALIZED back to COMPLETE,
-  allowing participants to edit scores and statistics again.
+  allowing participants to edit statistics again.
   Refused when the game is not FINALIZED, the caller may not reopen it, or its League or Group is archived.
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
