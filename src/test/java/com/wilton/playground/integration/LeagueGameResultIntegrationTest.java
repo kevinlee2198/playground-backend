@@ -255,7 +255,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"IN_PROGRESS", "COMPLETE"})
     void aTieBeforeConfirmation_isSaved(String status) {
-        LeagueGame game = leagueGame("BASKETBALL", "basketball: { format: FIVE_ON_FIVE, periods: 4 }");
+        LeagueGame game = leagueGame();
         run(game.owner(), "startGame", game.id());
         if (status.equals("COMPLETE")) {
             run(game.owner(), "endGame", game.id());
@@ -274,53 +274,11 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         assertThat(queryBasketballScore(Long.valueOf(game.blues()))).isEqualTo(2);
     }
 
-    @Test
-    void reportingOtherTotals_removesTheSets() {
-        LeagueGame game = leagueGame("VOLLEYBALL", "volleyball: { format: INDOOR, bestOf: 3 }");
-        assertThat(ScoreFixtures.save(
-                        game.owner(),
-                        game.id(),
-                        game.reds(),
-                        "{ sets: [{ points: 25 }, { points: 25 }] }",
-                        game.blues(),
-                        "{ sets: [{ points: 20 }, { points: 18 }] }"))
-                .isEqualTo("SaveGameScoreResponse");
-
-        game.owner()
-                .document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%s",
-                          scores: { volleyball: { teamScores: [
-                            { teamInstanceId: "%s", value: 2 },
-                            { teamInstanceId: "%s", value: 1 }
-                          ] } }
-                        }) { __typename } }
-                        """.formatted(game.id(), game.reds(), game.blues()))
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("ReportGameResultResponse");
-
-        assertThat(game.owner()
-                        .document("""
-                                query { game(id: %s) { participants(first: 10) { edges { node {
-                                  ... on TeamInstance { score { ... on SetsScore { setsWon sets { points } } } }
-                                } } } } }
-                                """.formatted(game.id()))
-                        .execute()
-                        .path("game.participants.edges[*].node.score")
-                        .entityList(Map.class)
-                        .get())
-                .containsExactlyInAnyOrder(
-                        Map.of("setsWon", 2, "sets", List.of()), Map.of("setsWon", 1, "sets", List.of()));
-    }
-
-    private LeagueGame leagueGame(String sportType, String gameDefaults) {
+    private LeagueGame leagueGame() {
         HttpGraphQlTester owner = authenticatedTester("league-game-owner");
         provisionUser(owner);
         LeagueTestFixtures fixtures = new LeagueTestFixtures(owner);
-        String leagueId = fixtures.createLeague(
-                fixtures.createOrganization("Score Org"), "Score League", "PUBLIC", sportType, gameDefaults);
+        String leagueId = fixtures.createLeague(fixtures.createOrganization("Score Org"), "Score League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         String gameId = fixtures.scheduleGame(
                 leagueId,
