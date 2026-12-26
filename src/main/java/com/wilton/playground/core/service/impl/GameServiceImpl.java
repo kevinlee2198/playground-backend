@@ -5,6 +5,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
+import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -406,7 +407,7 @@ class GameServiceImpl implements GameService {
         KeysetConfig<GameSearchResult> keysetConfig = buildKeysetConfig(sort, request);
 
         ScrollPosition position = subrange.position().orElse(ScrollPosition.keyset());
-        Limit limit = Limit.of(subrange.count().orElse(20));
+        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Scrollable scrollable = new Scrollable(position, limit, Sort.unsorted());
 
         return KeysetWindows.execute(

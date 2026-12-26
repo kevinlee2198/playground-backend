@@ -9,6 +9,7 @@ import org.springframework.util.CollectionUtils;
 
 public final class GraphQLScrollUtil {
     private static final int DEFAULT_LIMIT = 20;
+    private static final int MAX_LIMIT = 100;
 
     private GraphQLScrollUtil() {}
 
@@ -38,6 +39,6 @@ public final class GraphQLScrollUtil {
     }
 
     public static Limit defaultLimit(ScrollSubrange subrange) {
-        return Limit.of(subrange.count().orElse(DEFAULT_LIMIT));
+        return Limit.of(Math.min(subrange.count().orElse(DEFAULT_LIMIT), MAX_LIMIT));
     }
 }
