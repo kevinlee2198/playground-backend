@@ -18,17 +18,11 @@ import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEv
 import com.wilton.playground.core.controller.dto.event.GameUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.baseball.BaseballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.football.FootballGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.football.FootballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
@@ -158,26 +152,6 @@ class GraphQLConfig {
                                     env.getSchema().getObjectType("SetsScore");
                                 case SideScoreGraphQLDto.Tennis ignored ->
                                     env.getSchema().getObjectType("TennisScore");
-                            };
-                        }))
-                .type(
-                        "ParticipantMetadata",
-                        typeWiring -> typeWiring.typeResolver(env -> {
-                            Object javaObject = env.getObject();
-                            return switch (javaObject) {
-                                case BaseballParticipantMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("BaseballParticipantMetadata");
-                                case BasketballParticipantMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("BasketballParticipantMetadata");
-                                case FootballParticipantMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("FootballParticipantMetadata");
-                                case TennisParticipantMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("TennisParticipantMetadata");
-                                case PickleballParticipantMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("PickleballParticipantMetadata");
-                                case VolleyballParticipantMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("VolleyballParticipantMetadata");
-                                case null, default -> null;
                             };
                         }))
                 .type(

@@ -228,52 +228,6 @@ type TennisSet {
 }
 
 """
-Sport-specific participant result data (scores, set wins, etc.).
-Clients branch on Game.sportType and use inline fragments for sport-specific fields.
-"""
-union ParticipantMetadata = BaseballParticipantMetadata | BasketballParticipantMetadata | TennisParticipantMetadata | FootballParticipantMetadata | PickleballParticipantMetadata | VolleyballParticipantMetadata
-
-type BaseballParticipantMetadata {
-  score: Int!
-}
-
-type BasketballParticipantMetadata {
-  score: Int!
-}
-
-type TennisParticipantMetadata {
-  setsWon: Int!
-  sets: [TennisSetScore!]!
-}
-
-type TennisSetScore {
-  gamesWon: Int!
-  tiebreakPoints: Int
-}
-
-type FootballParticipantMetadata {
-  score: Int!
-}
-
-type PickleballParticipantMetadata {
-  gamesWon: Int!
-  games: [PickleballGameScore!]!
-}
-
-type PickleballGameScore {
-  pointsScored: Int!
-}
-
-type VolleyballParticipantMetadata {
-  setsWon: Int!
-  sets: [VolleyballSetScore!]!
-}
-
-type VolleyballSetScore {
-  pointsScored: Int!
-}
-
-"""
 A guest: a person without an account, named on a game. Only the account that added it can reuse it in logGame
 (CurrentUser.guests); +1s from group sign-ups cannot be reused.
 """
@@ -321,7 +275,6 @@ type TeamInstance implements Node & GameParticipant {
   """
   roster: [GameUser!]!
   guests: [GuestParticipant!]!
-  metadata: ParticipantMetadata
   """Null until a score is entered."""
   score: SideScore
 }
@@ -335,7 +288,6 @@ type IndividualParticipant implements Node & GameParticipant {
   Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
   """
   participant: IndividualParticipantWho
-  metadata: ParticipantMetadata
   """Null until a score is entered."""
   score: SideScore
 }
@@ -348,7 +300,6 @@ union IndividualParticipantWho = User | GuestParticipant | HiddenUser
 
 interface GameParticipant implements Node {
   id: ID!
-  metadata: ParticipantMetadata
   """Null until a score is entered."""
   score: SideScore
 }
@@ -407,8 +358,6 @@ type Game implements Node & HasLocation {
   startDay: Date
   """Null unless the result was entered after the game was played (logGame)."""
   recording: GameRecording
-  """False only on a game saved without a score and not scored since. Show "No score recorded" then."""
-  scoreRecorded: Boolean!
   """
   Accounts that removed themselves from this recorded game, who cannot be added back. Empty unless the viewer is the
   owner or an editor. Leaves out accounts you are in a block with (either of you blocked the other).
@@ -812,59 +761,6 @@ input VolleyballGameMetadataInput {
   pointsPerSet: Int
   pointsPerFinalSet: Int
   winByTwo: Boolean
-}
-
-input BaseballParticipantMetadataInput {
-  score: Int!
-}
-
-input BasketballParticipantMetadataInput {
-  score: Int!
-}
-
-input TennisParticipantMetadataInput {
-  setsWon: Int!
-  sets: [TennisSetScoreInput!]!
-}
-
-input TennisSetScoreInput {
-  gamesWon: Int!
-  tiebreakPoints: Int
-}
-
-input FootballParticipantMetadataInput {
-  score: Int!
-}
-
-input PickleballParticipantMetadataInput {
-  gamesWon: Int!
-  games: [PickleballGameScoreInput!]!
-}
-
-input PickleballGameScoreInput {
-  pointsScored: Int!
-}
-
-input VolleyballParticipantMetadataInput {
-  setsWon: Int!
-  sets: [VolleyballSetScoreInput!]!
-}
-
-input VolleyballSetScoreInput {
-  pointsScored: Int!
-}
-
-"""
-Sport-specific participant metadata. Exactly one must be provided.
-Must match the game's sport type.
-"""
-input ParticipantMetadataInput @oneOf {
-  baseball: BaseballParticipantMetadataInput
-  basketball: BasketballParticipantMetadataInput
-  tennis: TennisParticipantMetadataInput
-  football: FootballParticipantMetadataInput
-  pickleball: PickleballParticipantMetadataInput
-  volleyball: VolleyballParticipantMetadataInput
 }
 
 """

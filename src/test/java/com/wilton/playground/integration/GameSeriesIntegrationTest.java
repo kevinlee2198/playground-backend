@@ -414,14 +414,13 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         admin.document("""
                         mutation {
                           addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) {
-                            ... on AddUserToTeamInstanceResponse { teamInstance { metadata { __typename } } }
+                            ... on AddUserToTeamInstanceResponse { teamInstance { score { __typename } } }
                           }
                         }
                         """.formatted(teamInstanceId, otherMemberId))
                 .execute()
-                .path("addUserToTeamInstance.teamInstance.metadata.__typename")
-                .entity(String.class)
-                .isEqualTo("BasketballParticipantMetadata");
+                .path("addUserToTeamInstance.teamInstance.score")
+                .valueIsNull();
         member.document("""
                         mutation { startGame(input: { id: %s }) { __typename } }
                         """.formatted(gameId))

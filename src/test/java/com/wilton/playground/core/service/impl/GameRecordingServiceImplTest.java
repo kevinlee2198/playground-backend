@@ -56,7 +56,6 @@ import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameRequest;
@@ -134,9 +133,6 @@ class GameRecordingServiceImplTest {
     private GameMetadataService gameMetadataService;
 
     @Mock
-    private ParticipantMetadataService participantMetadataService;
-
-    @Mock
     private GameScoreService gameScoreService;
 
     @Mock
@@ -170,7 +166,6 @@ class GameRecordingServiceImplTest {
                 playgroundUserRepository,
                 locationService,
                 gameMetadataService,
-                participantMetadataService,
                 gameScoreService,
                 teamInstanceRepository,
                 individualParticipantRepository,
@@ -277,30 +272,25 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void withoutScores_scoreRecordedFalse_andNoScoreIsSaved() {
-            Game game = service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
+        void withoutScores_noScoreIsSaved() {
+            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
 
-            assertThat(game.isScoreRecorded()).isFalse();
-            verify(participantMetadataService, times(2)).createIndividualMetadata(any(IndividualParticipant.class));
             verifyNoInteractions(gameScoreService);
         }
 
         @Test
-        void withScores_scoreRecordedTrue_savesBothSidesAtOnce() {
+        void withScores_savesBothSidesAtOnce() {
             SideScoreRequest home = new Points(21);
             SideScoreRequest away = new Points(17);
 
-            Game game = service.logGame(
+            service.logGame(
                     request(
                             FIVE_ON_FIVE,
                             scored(side("Hoopers", me()), home),
                             scored(side("Rivals", guest("Ann")), away)),
                     caller);
 
-            assertThat(game.isScoreRecorded()).isTrue();
             List<TeamInstance> teams = savedTeams();
-            verify(participantMetadataService).createTeamMetadata(teams.get(0));
-            verify(participantMetadataService).createTeamMetadata(teams.get(1));
             verify(gameScoreService)
                     .saveLogged(
                             SportType.BASKETBALL,
@@ -315,11 +305,10 @@ class GameRecordingServiceImplTest {
             SideScoreRequest winner = new Tennis(List.of(new TennisSet(6, null)));
             SideScoreRequest loser = new Tennis(List.of(new TennisSet(4, null)));
 
-            Game game = service.logGame(
+            service.logGame(
                     request(SINGLES, scored(side(null, me()), winner), scored(side(null, guest("Dave")), loser)),
                     caller);
 
-            assertThat(game.isScoreRecorded()).isTrue();
             ArgumentCaptor<IndividualParticipant> participants = ArgumentCaptor.forClass(IndividualParticipant.class);
             verify(individualParticipantRepository, times(2)).save(participants.capture());
             Long first = participants.getAllValues().get(0).getId();

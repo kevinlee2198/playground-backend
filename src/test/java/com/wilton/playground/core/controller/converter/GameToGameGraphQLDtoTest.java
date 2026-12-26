@@ -1,10 +1,8 @@
 package com.wilton.playground.core.controller.converter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.shared.GameStatus;
@@ -99,11 +97,10 @@ class GameToGameGraphQLDtoTest {
     }
 
     @Test
-    void convert_loggedGame_mapsOriginStartDayScoreRecordedAndRecording() {
+    void convert_loggedGame_mapsOriginStartDayAndRecording() {
         Game game = createGame();
         game.setOrigin(GameOrigin.LOGGED);
         game.setStartDay(LocalDate.of(2025, 6, 1));
-        game.setScoreRecorded(false);
         game.setResultRecordedAt(Instant.parse("2025-06-02T08:30:00Z"));
         game.setResultRecordedById(9L);
 
@@ -112,7 +109,6 @@ class GameToGameGraphQLDtoTest {
         assertNotNull(result);
         assertEquals(GameOrigin.LOGGED, result.getOrigin());
         assertEquals(LocalDate.of(2025, 6, 1), result.getStartDay());
-        assertFalse(result.isScoreRecorded());
         assertEquals(new GameRecordingGraphQLDto(1L, 9L, Instant.parse("2025-06-02T08:30:00Z")), result.getRecording());
     }
 
@@ -131,13 +127,12 @@ class GameToGameGraphQLDtoTest {
     }
 
     @Test
-    void convert_plannedGame_hasNoRecording_andScoreRecorded() {
+    void convert_plannedGame_hasNoRecording() {
         GameGraphQLDto result = converter.convert(createGame());
 
         assertNotNull(result);
         assertEquals(GameOrigin.PLANNED, result.getOrigin());
         assertNull(result.getStartDay());
-        assertTrue(result.isScoreRecorded());
         assertNull(result.getRecording());
     }
 

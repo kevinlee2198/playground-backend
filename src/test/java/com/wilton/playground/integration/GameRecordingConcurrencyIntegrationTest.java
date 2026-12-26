@@ -97,10 +97,10 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
     private Long insertLoggedGame(Long recorderId, UUID requestId, Long locationId) {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO game (sport_type, game_status, start_date, visibility, stat_entry_mode, origin,"
-                        + " result_recorded_at, result_recorded_by_id, record_request_id, score_recorded, location_id,"
+                        + " result_recorded_at, result_recorded_by_id, record_request_id, location_id,"
                         + " share_token)"
                         + " VALUES ('TENNIS', 'COMPLETE', now() - interval '1 day', 'PRIVATE', 'SELF_REPORT', 'LOGGED',"
-                        + " now(), ?, ?, false, ?, ?) RETURNING id",
+                        + " now(), ?, ?, ?, ?) RETURNING id",
                 Long.class,
                 recorderId,
                 requestId,

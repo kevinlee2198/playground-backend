@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.repository.GameRepository;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,6 +131,29 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 "... on RefreshTeamInstanceResponse { teamInstance { score { __typename ... on PointsScore { points } } } }");
 
         assertThat(map(refreshed.get("teamInstance"))).containsEntry("score", points(21));
+    }
+
+    @Test
+    void theHighestNumbers_areSaved() {
+        Sides basketball = basketball("PUBLIC");
+        Sides volleyball = teams("volleyball", "{ format: INDOOR }", "PUBLIC");
+        Sides tennis = singles("tennis");
+        String sets = "{ sets: [%s] }".formatted(String.join(", ", Collections.nCopies(25, "{ points: 999 }")));
+
+        assertThat(save(owner, basketball, "{ points: 999 }", "{ points: 998 }"))
+                .isEqualTo("SaveGameScoreResponse");
+        assertThat(save(owner, volleyball, sets, sets)).isEqualTo("SaveGameScoreResponse");
+        assertThat(save(
+                        owner,
+                        tennis,
+                        "{ tennisSets: [{ games: 99, tiebreakPoints: 99 }] }",
+                        "{ tennisSets: [{ games: 98, tiebreakPoints: 97 }] }"))
+                .isEqualTo("SaveGameScoreResponse");
+
+        Integer[] points = Collections.nCopies(25, 999).toArray(Integer[]::new);
+        assertThat(scoresOf(basketball)).containsExactly(points(999), points(998));
+        assertThat(scoresOf(volleyball)).containsExactly(sets(0, points), sets(0, points));
+        assertThat(scoresOf(tennis)).containsExactly(tennis(1, tennisSet(99, 99)), tennis(0, tennisSet(98, 97)));
     }
 
     @Test

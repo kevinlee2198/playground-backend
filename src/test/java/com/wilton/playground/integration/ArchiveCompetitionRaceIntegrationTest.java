@@ -33,10 +33,8 @@ import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.competition.service.GameResultService;
-import com.wilton.playground.league.competition.service.LeaguePlayerService;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.LeagueService;
-import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
@@ -76,12 +74,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private SeasonService seasonService;
-
-    @Autowired
-    private LeagueTeamService leagueTeamService;
-
-    @Autowired
-    private LeaguePlayerService leaguePlayerService;
 
     @Autowired
     private LeagueService leagueService;

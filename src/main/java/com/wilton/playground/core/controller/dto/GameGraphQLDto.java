@@ -29,7 +29,6 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
     private LocalDate sourceOccurrenceDate;
     private GameOrigin origin;
     private LocalDate startDay;
-    private boolean scoreRecorded;
     private GameRecordingGraphQLDto recording;
     private boolean linkAuthorized;
     private long revision;
@@ -176,14 +175,6 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setStartDay(LocalDate startDay) {
         this.startDay = startDay;
-    }
-
-    public boolean isScoreRecorded() {
-        return scoreRecorded;
-    }
-
-    public void setScoreRecorded(boolean scoreRecorded) {
-        this.scoreRecorded = scoreRecorded;
     }
 
     public GameRecordingGraphQLDto getRecording() {

@@ -68,15 +68,19 @@ class ScoreSchemaTest extends AbstractDataJpaTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"sets_score, points", "tennis_score, games"})
-    void setNumberZero_violates_number(String table, String value) {
-        Long scoreId = insertScore(table, "sets_won", teamId, null, 1);
+    @CsvSource({"sets_score, points, 0", "sets_score, points, 26", "tennis_score, games, 0", "tennis_score, games, 26"})
+    void setNumberOutsideOneTo25_violates_number(String table, String column, int setNumber) {
+        assertViolates(() -> insertSet(table, setNumber, column, "6"), table + "_set_number");
+    }
 
-        assertViolates(
-                () -> jdbc.update(
-                        "INSERT INTO %1$s_set (%1$s_id, set_number, %2$s) VALUES (?, 0, 6)".formatted(table, value),
-                        scoreId),
-                table + "_set_number");
+    @ParameterizedTest
+    @CsvSource({
+        "sets_score, points, 1000",
+        "tennis_score, games, 100",
+        "tennis_score, 'games, tiebreak_points', '7, 100'"
+    })
+    void setTooHigh_violates_range(String table, String columns, String values) {
+        assertViolates(() -> insertSet(table, 1, columns, values), table + "_set_range");
     }
 
     @ParameterizedTest
@@ -116,6 +120,15 @@ class ScoreSchemaTest extends AbstractDataJpaTest {
                 team,
                 player,
                 total);
+    }
+
+    private void insertSet(String table, int setNumber, String columns, String values) {
+        Long scoreId = insertScore(table, "sets_won", teamId, null, 1);
+        jdbc.update(
+                "INSERT INTO %1$s_set (%1$s_id, set_number, %2$s) VALUES (?, ?, %3$s)"
+                        .formatted(table, columns, values),
+                scoreId,
+                setNumber);
     }
 
     private static void assertViolates(ThrowingCallable insert, String constraint) {

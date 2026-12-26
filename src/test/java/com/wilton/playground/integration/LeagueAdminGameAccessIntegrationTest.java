@@ -122,7 +122,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         assertThat(searchedGameIds(orgAdmin)).contains(gameId);
         orgAdmin.document("""
                         query { game(id: "%s") { participants(first: 10) { edges { node {
-                          ... on TeamInstance { metadata { __typename } }
+                          ... on TeamInstance { score { __typename } }
                         } } } } }
                         """.formatted(gameId))
                 .execute()
@@ -156,7 +156,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         otherOrgAdmin
                 .document("""
                         query { game(id: "%s") { participants(first: 10) { edges { node {
-                          ... on TeamInstance { metadata { __typename } }
+                          ... on TeamInstance { score { __typename } }
                         } } } } }
                         """.formatted(gameId))
                 .execute()

@@ -359,7 +359,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     static final Set<String> EXPLICITLY_RESOLVED = Set.of(
             "GameParticipant",
             "SideScore",
-            "ParticipantMetadata",
             "GameMetadata",
             "ChatRoom",
             "ChatMessage",

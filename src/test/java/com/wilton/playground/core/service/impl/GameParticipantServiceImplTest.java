@@ -70,7 +70,6 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
-import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
@@ -126,9 +125,6 @@ class GameParticipantServiceImplTest {
     private GameMetadataService gameMetadataService;
 
     @Mock
-    private ParticipantMetadataService participantMetadataService;
-
-    @Mock
     private GameOwnershipResolver gameOwnershipResolver;
 
     @Mock
@@ -174,7 +170,6 @@ class GameParticipantServiceImplTest {
                 playgroundUserRepository,
                 permissionService,
                 gameMetadataService,
-                participantMetadataService,
                 gameOwnershipResolver,
                 gameEventPublisher,
                 gameInviteeResolver,
@@ -262,7 +257,6 @@ class GameParticipantServiceImplTest {
 
             assertNotNull(result);
             assertEquals(game, result.getGame());
-            verify(participantMetadataService).createIndividualMetadata(result);
         }
 
         @Test
@@ -410,7 +404,6 @@ class GameParticipantServiceImplTest {
             assertEquals(game, result.getGame());
             assertEquals(500L, result.getGuestParticipantId());
             assertEquals(null, result.getUserId());
-            verify(participantMetadataService).createIndividualMetadata(result);
         }
 
         @Test
@@ -722,7 +715,6 @@ class GameParticipantServiceImplTest {
 
             assertNotNull(result);
             assertEquals("Team A", result.getName());
-            verify(participantMetadataService).createTeamMetadata(result);
         }
 
         @Test

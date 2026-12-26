@@ -40,7 +40,6 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.GameWriteKind;
-import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
@@ -82,7 +81,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
     private final GameMetadataService gameMetadataService;
-    private final ParticipantMetadataService participantMetadataService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
     private final GameInviteeResolver gameInviteeResolver;
@@ -102,7 +100,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             GameMetadataService gameMetadataService,
-            ParticipantMetadataService participantMetadataService,
             GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher,
             GameInviteeResolver gameInviteeResolver,
@@ -119,7 +116,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
         this.gameMetadataService = gameMetadataService;
-        this.participantMetadataService = participantMetadataService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
         this.gameInviteeResolver = gameInviteeResolver;
@@ -213,7 +209,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private IndividualParticipant saveIndividualParticipant(Game game, IndividualParticipant participant) {
         participant.setGame(game);
         IndividualParticipant saved = individualParticipantRepository.save(participant);
-        participantMetadataService.createIndividualMetadata(saved);
         gameEventPublisher.publishAfterCommit(new GameParticipantAddedEvent(
                 game.getId(), Instant.now(), saved.getId(), ParticipationType.INDIVIDUAL));
         return saved;
@@ -319,7 +314,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
         TeamInstance saved = teamInstanceRepository.save(teamInstanceToSave);
-        participantMetadataService.createTeamMetadata(saved);
         gameEventPublisher.publishAfterCommit(
                 new GameParticipantAddedEvent(game.getId(), Instant.now(), saved.getId(), ParticipationType.TEAM));
         return saved;

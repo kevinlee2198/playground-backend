@@ -17,8 +17,6 @@ CREATE SEQUENCE game_media_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE location_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_stats_seq START WITH 1 INCREMENT BY 50;
-CREATE SEQUENCE pickleball_game_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE tennis_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE tennis_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50;
@@ -105,7 +103,6 @@ CREATE TABLE game
     result_recorded_at    TIMESTAMPTZ,
     result_recorded_by_id BIGINT,
     record_request_id     UUID,
-    score_recorded        BOOLEAN     NOT NULL DEFAULT TRUE,
     share_token           TEXT,
     created_by         BIGINT,
     last_modified_by   BIGINT,
@@ -121,7 +118,6 @@ CREATE TABLE game
     CONSTRAINT game_start_day_recorded CHECK (start_day IS NULL OR result_recorded_at IS NOT NULL),
     CONSTRAINT game_recorded_is_complete CHECK (result_recorded_at IS NULL OR game_status = 'COMPLETE'),
     CONSTRAINT game_recorded_self_report CHECK (result_recorded_at IS NULL OR stat_entry_mode = 'SELF_REPORT'),
-    CONSTRAINT game_unscored_is_recorded CHECK (score_recorded OR result_recorded_at IS NOT NULL),
     CONSTRAINT game_start_day_matches_date CHECK (start_day IS NULL OR start_date BETWEEN
           (start_day::timestamp AT TIME ZONE 'UTC') - interval '14 hours'
       AND (start_day::timestamp AT TIME ZONE 'UTC') + interval '12 hours'),
@@ -940,18 +936,6 @@ CREATE TABLE baseball_game_metadata
     CONSTRAINT fk_baseball_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
 
-CREATE TABLE baseball_team_metadata
-(
-    team_instance_id   BIGINT PRIMARY KEY,
-    score              INTEGER NOT NULL,
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-
-    CONSTRAINT fk_baseball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
-);
-
 CREATE TABLE basketball_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
@@ -963,18 +947,6 @@ CREATE TABLE basketball_game_metadata
     last_modified_date TIMESTAMPTZ,
 
     CONSTRAINT fk_basketball_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
-);
-
-CREATE TABLE basketball_team_metadata
-(
-    team_instance_id   BIGINT PRIMARY KEY,
-    score              INTEGER NOT NULL,
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-
-    CONSTRAINT fk_basketball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
 );
 
 CREATE TABLE football_game_metadata
@@ -990,18 +962,6 @@ CREATE TABLE football_game_metadata
     CONSTRAINT fk_football_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
 
-CREATE TABLE football_team_metadata
-(
-    team_instance_id   BIGINT PRIMARY KEY,
-    score              INTEGER NOT NULL,
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-
-    CONSTRAINT fk_football_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
-);
-
 CREATE TABLE tennis_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
@@ -1015,54 +975,6 @@ CREATE TABLE tennis_game_metadata
 
     CONSTRAINT fk_tennis_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
-
-CREATE TABLE tennis_team_metadata
-(
-    team_instance_id   BIGINT PRIMARY KEY,
-    sets_won           INTEGER NOT NULL,
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-
-    CONSTRAINT fk_tennis_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
-);
-
-CREATE TABLE tennis_individual_metadata
-(
-    individual_participant_id BIGINT PRIMARY KEY,
-    sets_won                 INTEGER NOT NULL,
-    created_by               BIGINT,
-    last_modified_by         BIGINT,
-    created_date             TIMESTAMPTZ,
-    last_modified_date       TIMESTAMPTZ,
-
-    CONSTRAINT fk_tennis_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
-);
-
-CREATE TABLE tennis_set_score
-(
-    id                           BIGINT PRIMARY KEY DEFAULT nextval('tennis_set_score_seq'),
-    set_number                   INTEGER NOT NULL,
-    games_won                    INTEGER NOT NULL,
-    tiebreak_points              INTEGER,
-    tennis_individual_metadata_id BIGINT,
-    tennis_team_metadata_id      BIGINT,
-    created_by                   BIGINT,
-    last_modified_by             BIGINT,
-    created_date                 TIMESTAMPTZ,
-    last_modified_date           TIMESTAMPTZ,
-
-    CONSTRAINT fk_tennis_set_score_individual FOREIGN KEY (tennis_individual_metadata_id) REFERENCES tennis_individual_metadata (individual_participant_id) ON DELETE CASCADE,
-    CONSTRAINT fk_tennis_set_score_team FOREIGN KEY (tennis_team_metadata_id) REFERENCES tennis_team_metadata (team_instance_id) ON DELETE CASCADE,
-    CONSTRAINT chk_tennis_set_score_exactly_one_parent CHECK (
-        (tennis_individual_metadata_id IS NOT NULL AND tennis_team_metadata_id IS NULL) OR
-        (tennis_individual_metadata_id IS NULL AND tennis_team_metadata_id IS NOT NULL)
-    )
-);
-
-CREATE INDEX idx_tennis_set_score_individual ON tennis_set_score (tennis_individual_metadata_id);
-CREATE INDEX idx_tennis_set_score_team ON tennis_set_score (tennis_team_metadata_id);
 
 CREATE TABLE pickleball_game_metadata
 (
@@ -1080,54 +992,6 @@ CREATE TABLE pickleball_game_metadata
     CONSTRAINT fk_pickleball_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
 
-CREATE TABLE pickleball_team_metadata
-(
-    team_instance_id   BIGINT PRIMARY KEY,
-    games_won          INTEGER NOT NULL,
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-
-    CONSTRAINT fk_pickleball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
-);
-
-CREATE TABLE pickleball_individual_metadata
-(
-    individual_participant_id BIGINT PRIMARY KEY,
-    games_won                INTEGER NOT NULL,
-    created_by               BIGINT,
-    last_modified_by         BIGINT,
-    created_date             TIMESTAMPTZ,
-    last_modified_date       TIMESTAMPTZ,
-
-    CONSTRAINT fk_pickleball_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
-);
-
-CREATE TABLE pickleball_game_score
-(
-    id                              BIGINT PRIMARY KEY DEFAULT nextval('pickleball_game_score_seq'),
-    game_number                     INTEGER NOT NULL,
-    points_scored                   INTEGER NOT NULL,
-    pickleball_individual_metadata_id BIGINT,
-    pickleball_team_metadata_id     BIGINT,
-    created_by                      BIGINT,
-    last_modified_by                BIGINT,
-    created_date                    TIMESTAMPTZ,
-    last_modified_date              TIMESTAMPTZ,
-
-    CONSTRAINT fk_pickleball_game_score_individual FOREIGN KEY (pickleball_individual_metadata_id) REFERENCES pickleball_individual_metadata (individual_participant_id) ON DELETE CASCADE,
-    CONSTRAINT fk_pickleball_game_score_team FOREIGN KEY (pickleball_team_metadata_id) REFERENCES pickleball_team_metadata (team_instance_id) ON DELETE CASCADE,
-    CONSTRAINT chk_pickleball_game_score_exactly_one_parent CHECK (
-        (pickleball_individual_metadata_id IS NOT NULL AND pickleball_team_metadata_id IS NULL) OR
-        (pickleball_individual_metadata_id IS NULL AND pickleball_team_metadata_id IS NOT NULL)
-    )
-);
-
-CREATE INDEX idx_pickleball_game_score_individual ON pickleball_game_score (pickleball_individual_metadata_id);
-CREATE INDEX idx_pickleball_game_score_team ON pickleball_game_score (pickleball_team_metadata_id);
-
-CREATE SEQUENCE volleyball_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE volleyball_stats_seq START WITH 1 INCREMENT BY 50;
 
 CREATE TABLE volleyball_game_metadata (
@@ -1144,32 +1008,6 @@ CREATE TABLE volleyball_game_metadata (
     CONSTRAINT fk_volleyball_game_metadata_game
         FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
-
-CREATE TABLE volleyball_team_metadata (
-    team_instance_id   BIGINT PRIMARY KEY,
-    sets_won           INTEGER NOT NULL DEFAULT 0,
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-    CONSTRAINT fk_volleyball_team_metadata_team
-        FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
-);
-
-CREATE TABLE volleyball_set_score (
-    id                          BIGINT DEFAULT nextval('volleyball_set_score_seq') PRIMARY KEY,
-    volleyball_team_metadata_id BIGINT NOT NULL,
-    set_number                  INTEGER NOT NULL,
-    points_scored               INTEGER NOT NULL,
-    created_by                  BIGINT,
-    last_modified_by            BIGINT,
-    created_date                TIMESTAMPTZ,
-    last_modified_date          TIMESTAMPTZ,
-    CONSTRAINT fk_volleyball_set_score_team_metadata
-        FOREIGN KEY (volleyball_team_metadata_id) REFERENCES volleyball_team_metadata (team_instance_id) ON DELETE CASCADE
-);
-
-CREATE INDEX idx_volleyball_set_score_team ON volleyball_set_score (volleyball_team_metadata_id);
 
 CREATE SEQUENCE points_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
