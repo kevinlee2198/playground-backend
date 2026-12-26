@@ -123,7 +123,7 @@ List<Long> gameIds = games.stream()
 ## Exceptions
 
 - Use unchecked exceptions for domain errors
-- Create a domain-specific exception only if a screen shows something different for it or needs data it carries
+- Create domain-specific exceptions
 - Avoid broad `catch (Exception ex)` unless rethrowing/logging centrally
 
 ## Logging
