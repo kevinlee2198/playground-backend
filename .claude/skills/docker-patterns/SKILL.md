@@ -107,8 +107,8 @@ docker compose -f compose-local.yaml logs --tail=50 keycloak
 # Shell into container
 docker compose -f compose-local.yaml exec postgres psql -U myuser -d playground
 
-# Rebuild
-docker compose -f compose-local.yaml up --build
+# Recreate (no service is built here; all images are pulled)
+docker compose -f compose-local.yaml up --force-recreate
 
 # Clean up
 docker compose -f compose-local.yaml down
