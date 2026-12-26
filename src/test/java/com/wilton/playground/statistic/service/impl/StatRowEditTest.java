@@ -102,6 +102,7 @@ class StatRowEditTest {
 
         assertNotAccepted(
                 increments(new StatIncrement("kills", 1), new StatIncrement("aces", 1), new StatIncrement("kills", 1)));
+        assertNotAccepted(increments(new StatIncrement("blocks", -1)));
     }
 
     @Test
