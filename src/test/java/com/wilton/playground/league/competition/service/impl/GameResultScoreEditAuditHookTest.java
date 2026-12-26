@@ -1,13 +1,11 @@
 package com.wilton.playground.league.competition.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
@@ -113,14 +111,17 @@ class GameResultScoreEditAuditHookTest {
         }
 
         @Test
-        void aTie_isNotAccepted_andNoRowIsWritten() {
+        void aTie_isRecordedWithoutAWinner() {
             when(gameResultRepository.findById(GAME_ID)).thenReturn(Optional.of(confirmedRow()));
 
-            assertThatThrownBy(() -> hook.afterTeamScoreEdit(
-                            GAME_ID, ACTOR_ID, Map.of(HOME, 3, AWAY, 1), Map.of(HOME, 1, AWAY, 1)))
-                    .isInstanceOf(InputNotAcceptedException.class);
+            hook.afterTeamScoreEdit(GAME_ID, ACTOR_ID, Map.of(HOME, 3, AWAY, 1), Map.of(HOME, 1, AWAY, 1));
 
-            verify(gameResultAuditRepository, never()).save(any());
+            GameResultAudit audit = savedAudit();
+            assertThat(audit.getWinnerTeamInstanceId()).isNull();
+            assertThat(audit.getSnapshot())
+                    .containsEntry("scoresAfter", Map.of("100", 1, "200", 1))
+                    .containsEntry("winnerBefore", HOME)
+                    .doesNotContainKey("winnerAfter");
         }
 
         @Test

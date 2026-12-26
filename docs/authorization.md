@@ -273,7 +273,7 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 
 ### Scores
 
-`saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` is about statistics only. A score that would tie a confirmed league result is not accepted, whoever saves it: a confirmed result keeps a winner.
+`saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` is about statistics only.
 
 ### Sport-Specific Statistics
 

@@ -494,14 +494,15 @@ class GameResultServiceImplTest {
         }
 
         @Test
-        void aTie_isStillRefusedAsNotEntered() {
+        void aTie_isReported() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
             stubResult(new Tie());
 
-            assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(ScoreNotEnteredException.class);
+            GameResult result = service.report(GAME_ID, principal());
 
-            verify(gameResultRepository, never()).save(any());
+            verify(gameResultRepository).save(result);
+            verify(eventPublisher).publishEvent(any(GameResultReportedEvent.class));
         }
 
         @Test
@@ -909,10 +910,27 @@ class GameResultServiceImplTest {
         }
 
         @Test
-        void aTie_isStillRefusedAsNotEntered() {
+        void aTie_isConfirmed_andFinalizesTheGame() {
+            stubLeagueGame();
+            GameResult reported = reportedBy(OTHER_USER_ID);
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
+            stubResult(new Tie());
+            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+
+            service.confirm(GAME_ID, principal());
+
+            assertThat(reported.getConfirmedAt()).isNotNull();
+            verify(gameResultRepository).save(reported);
+            verify(gameLifecycleService).finalizeForConfirmedResult(GAME_ID);
+            verify(eventPublisher).publishEvent(any(GameResultConfirmedEvent.class));
+        }
+
+        @Test
+        void noScore_throwsScoreNotEntered() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
-            stubResult(new Tie());
+            stubResult(new NotEntered());
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 

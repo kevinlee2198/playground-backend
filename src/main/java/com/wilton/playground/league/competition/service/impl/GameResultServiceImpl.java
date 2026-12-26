@@ -8,6 +8,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.score.GameScoreResult;
+import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -222,9 +223,7 @@ class GameResultServiceImpl implements GameResultService {
             result.setId(gameId);
         }
 
-        if (winnerOf(gameId) == null) {
-            throw new ScoreNotEnteredException();
-        }
+        requireScore(gameId);
 
         Instant now = Instant.now();
         result.setReportedById(principal.id());
@@ -273,9 +272,7 @@ class GameResultServiceImpl implements GameResultService {
         if (Objects.equals(result.getReportedById(), principal.id()) && !isLeagueAdmin(principal, league)) {
             throw new SelfConfirmBlockedException(gameId, principal.id());
         }
-        if (winnerOf(gameId) == null) {
-            throw new ScoreNotEnteredException();
-        }
+        requireScore(gameId);
 
         Instant now = Instant.now();
         result.setConfirmedById(principal.id());
@@ -390,6 +387,12 @@ class GameResultServiceImpl implements GameResultService {
                 gameId, league.getId(), principal.id(), reason, winnerTeamInstanceId, sourceLeagueTeamIds));
         log.debug("Voided result for game {} by user {}", gameId, principal.id());
         return unfinalized;
+    }
+
+    private void requireScore(Long gameId) {
+        if (gameScoreService.resultsOf(List.of(gameId)).get(gameId) instanceof NotEntered) {
+            throw new ScoreNotEnteredException();
+        }
     }
 
     private Long winnerOf(Long gameId) {

@@ -197,14 +197,14 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void scoreEditToTieThenConfirm_confirmRejectsTie() throws Exception {
+    void scoreEditToTieThenConfirm_confirmsTheTie() throws Exception {
         fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, 1);
 
         List<String> outcome = race(() -> savePoints(owner, gameId, homeTi, 1, awayTi, 1), () -> confirm());
 
-        assertThat(outcome).containsExactly("SaveGameScoreResponse", "ScoreNotEnteredError");
-        assertThat(gameStatus()).isEqualTo("SCHEDULED");
-        assertThat(confirmedAt()).isNull();
+        assertThat(outcome).containsExactly("SaveGameScoreResponse", "ConfirmGameResultResponse");
+        assertThat(gameStatus()).isEqualTo("FINALIZED");
+        assertThat(confirmedAt()).isNotNull();
     }
 
     @ParameterizedTest

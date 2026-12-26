@@ -6,7 +6,7 @@ public final class GameOutcomes {
 
     private GameOutcomes() {}
 
-    public static GameOutcome derive(GameStatus status, GameResult resultOrNull, boolean winnerDerivable) {
+    public static GameOutcome derive(GameStatus status, GameResult resultOrNull, boolean scoreEntered) {
         if (status == GameStatus.FORFEITED) {
             return GameOutcome.FORFEITED;
         }
@@ -14,7 +14,7 @@ public final class GameOutcomes {
             return GameOutcome.CANCELLED;
         }
         if (resultOrNull == null) {
-            return winnerDerivable ? GameOutcome.SCORE_ENTERED : GameOutcome.NOT_REPORTED;
+            return scoreEntered ? GameOutcome.SCORE_ENTERED : GameOutcome.NOT_REPORTED;
         }
         return resultOrNull.getConfirmedAt() == null ? GameOutcome.REPORTED_AWAITING_CONFIRM : GameOutcome.CONFIRMED;
     }

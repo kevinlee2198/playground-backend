@@ -212,17 +212,27 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void confirm_tiedScores_returnsScoreNotEntered() {
+    void aTie_isConfirmed() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 1);
-        assertThat(savePoints(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 2))
-                .isEqualTo("SaveGameScoreResponse");
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 2);
 
-        confirm(owner, seeded.gameId(), "... on ScoreNotEnteredError { gameId }")
+        confirm(
+                        owner,
+                        seeded.gameId(),
+                        "... on ConfirmGameResultResponse {"
+                                + " result { winnerTeamInstance { id } } game { gameStatus outcome } }")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("ScoreNotEnteredError");
-        assertThat(gameStatus(owner, seeded.gameId())).isEqualTo("SCHEDULED");
+                .isEqualTo("ConfirmGameResultResponse")
+                .path("confirmGameResult.result.winnerTeamInstance")
+                .valueIsNull()
+                .path("confirmGameResult.game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FINALIZED")
+                .path("confirmGameResult.game.outcome")
+                .entity(String.class)
+                .isEqualTo("CONFIRMED");
+        assertThat(gameStatus(owner, seeded.gameId())).isEqualTo("FINALIZED");
     }
 
     @Test

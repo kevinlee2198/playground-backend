@@ -176,7 +176,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void ownerEditFlipsWinnerAfterConfirm_flipsStandings_tieIsNotAccepted() {
+    void ownerEditAfterConfirm_changesTheStandings_toATieToo() {
         HttpGraphQlTester owner = authenticatedTester("standings-owner");
         provisionUser(owner);
         HttpGraphQlTester homeCaptain = authenticatedTester("standings-home");
@@ -218,15 +218,13 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         assertThat(standings(owner, leagueId))
                 .containsExactly("Blues:1:1:0:0:1:1.0", "Reds:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
 
-        assertThat(savePoints(owner, gameId, redsTi, 1, bluesTi, 1)).isEqualTo("InputError");
-        assertThat(queryBasketballScore(Long.valueOf(redsTi))).isZero();
-        assertThat(queryBasketballScore(Long.valueOf(bluesTi))).isOne();
-        winnerTeamInstance(owner, gameId)
-                .path("game.result.winnerTeamInstance.id")
-                .entity(String.class)
-                .isEqualTo(bluesTi);
+        assertThat(savePoints(owner, gameId, redsTi, 1, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
-                .containsExactly("Blues:1:1:0:0:1:1.0", "Reds:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
+                .containsExactly("Blues:1:0:0:1:1:0.5", "Reds:1:0:0:1:1:0.5", "Greens:3:0:0:0:0:null");
+
+        assertThat(savePoints(owner, gameId, redsTi, 2, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
+        assertThat(standings(owner, leagueId))
+                .containsExactly("Reds:1:1:0:0:1:1.0", "Blues:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
     }
 
     private List<String> standings(HttpGraphQlTester tester, String leagueId) {

@@ -1,6 +1,5 @@
 package com.wilton.playground.league.competition.service.impl;
 
-import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.service.GameScoreEditHook;
@@ -34,22 +33,25 @@ class GameResultScoreEditAuditHook implements GameScoreEditHook {
         if (row == null || row.getConfirmedAt() == null || row.getForfeitWinnerTeamInstanceId() != null) {
             return;
         }
-        if (!(resultOf(scoresAfter) instanceof Winner(Long winnerAfter))) {
-            throw new InputNotAcceptedException();
-        }
+        Long winnerBefore = winnerOf(scoresBefore);
+        Long winnerAfter = winnerOf(scoresAfter);
         Map<String, Object> snapshot = new HashMap<>();
         snapshot.put("scoresBefore", byStringKey(scoresBefore));
         snapshot.put("scoresAfter", byStringKey(scoresAfter));
-        if (resultOf(scoresBefore) instanceof Winner(Long winnerBefore)) {
+        if (winnerBefore != null) {
             snapshot.put("winnerBefore", winnerBefore);
         }
-        snapshot.put("winnerAfter", winnerAfter);
+        if (winnerAfter != null) {
+            snapshot.put("winnerAfter", winnerAfter);
+        }
         gameResultAuditRepository.save(
                 GameResultAudit.of(gameId, GameResultAuditAction.SCORE_EDIT, actorId, null, winnerAfter, snapshot));
     }
 
-    private static GameScoreResult resultOf(Map<Long, Integer> scores) {
-        return GameScoreResult.between(scores.keySet(), scores);
+    private static Long winnerOf(Map<Long, Integer> scores) {
+        return GameScoreResult.between(scores.keySet(), scores) instanceof Winner(Long teamInstanceId)
+                ? teamInstanceId
+                : null;
     }
 
     private static Map<String, Integer> byStringKey(Map<Long, Integer> scores) {

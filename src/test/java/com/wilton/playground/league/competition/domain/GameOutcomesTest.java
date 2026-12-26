@@ -37,9 +37,8 @@ class GameOutcomesTest {
         @EnumSource(GameStatus.class)
         void isTotal(GameStatus status) {
             for (GameResult row : rows()) {
-                for (boolean winnerDerivable : new boolean[] {true, false}) {
-                    assertThat(GameOutcomes.derive(status, row, winnerDerivable))
-                            .isNotNull();
+                for (boolean scoreEntered : new boolean[] {true, false}) {
+                    assertThat(GameOutcomes.derive(status, row, scoreEntered)).isNotNull();
                 }
             }
         }
@@ -57,12 +56,12 @@ class GameOutcomesTest {
         }
 
         @Test
-        void noRow_isScoreEnteredWhenWinnerDerivable() {
+        void noRow_isScoreEnteredWithAScore() {
             assertThat(GameOutcomes.derive(GameStatus.COMPLETE, null, true)).isEqualTo(GameOutcome.SCORE_ENTERED);
         }
 
         @Test
-        void noRow_isNotReportedWhenWinnerNotDerivable() {
+        void noRow_isNotReportedWithoutOne() {
             assertThat(GameOutcomes.derive(GameStatus.COMPLETE, null, false)).isEqualTo(GameOutcome.NOT_REPORTED);
         }
 

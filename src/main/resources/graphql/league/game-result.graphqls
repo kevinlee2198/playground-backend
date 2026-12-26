@@ -4,9 +4,8 @@ type GameResult implements Node {
   reportedAt: DateTime!
   confirmedBy: User
   confirmedAt: DateTime
-  """The winning team: the forfeit winner for forfeits, otherwise derived from current team scores.
-  Null while the current scores are tied or a team's score is missing; such games are excluded from standings.
-  A confirmed result keeps a winner: a score edit that would tie it is not accepted."""
+  """The winning team: the forfeit winner for forfeits, otherwise read from the current scores.
+  Null for a tie, and while a team's score is missing. A game with a missing score is left out of the standings."""
   winnerTeamInstance: TeamInstance
 }
 
@@ -15,11 +14,6 @@ extend type Game {
   Reported or confirmed result, or null when none is recorded or the viewer cannot read the league (C4). Disputes and voids clear it.
   """
   result: GameResult
-  """
-  Whether the Game's sport permits a draw outcome (equal scores). Static per
-  sport. None of the currently implemented sports allow draws.
-  """
-  sportAllowsDraws: Boolean!
   """
   Coarse state of the Game's result derived from `gameStatus`, the optional
   `GameResult` row, and sport-specific score presence. See `GameOutcome` for
@@ -32,24 +26,18 @@ extend type Game {
 Coarse state of a Game's result, used by clients to drive UI states such as
 "needs score entered", "awaiting opponent confirmation", or "final".
 CONFIRMED means the result row is confirmed and the game is FINALIZED. Managers
-may still correct the scores, but not to a tie; the winner is always derived from
+may still correct the scores; a win or a tie is always read from the
 current scores (GameResult.winnerTeamInstance). Unfinalizing returns the outcome to
 REPORTED_AWAITING_CONFIRM.
 """
 enum GameOutcome {
-  """No GameResult row and no derivable winner from currently-entered scores."""
+  """No GameResult row, and a side's score is missing."""
   NOT_REPORTED
-  """
-  Sport-specific scores have been entered such that a winner can be derived
-  (i.e. unequal scores), but no GameResult row has been recorded yet. Drives
-  a "Report" affordance in the UI.
-  """
+  """Both sides have a score, a tie included, but no GameResult row has been recorded yet."""
   SCORE_ENTERED
   """GameResult row exists with confirmedAt = null."""
   REPORTED_AWAITING_CONFIRM
-  """
-  Result confirmed; Game.gameStatus is FINALIZED. A manager may still correct the scores, but not to a tie.
-  """
+  """Result confirmed; Game.gameStatus is FINALIZED. A manager may still correct the scores."""
   CONFIRMED
   """Game.gameStatus = FORFEITED — the winner is GameResult.winnerTeamInstance."""
   FORFEITED
@@ -59,8 +47,8 @@ enum GameOutcome {
 
 extend type Mutation {
   """
-  Records a reported result for the Game. The implied winner is derived
-  from the current scores; when they are tied or one is missing the call
+  Records a reported result for the Game. A win or a tie is read
+  from the current scores; when one is missing the call
   returns `ScoreNotEnteredError`. Re-report
   overwrites an unconfirmed result; once confirmed,
   `GameResultAlreadyConfirmedError` is returned.
@@ -82,10 +70,9 @@ extend type Mutation {
   reportGameResultWithScore(input: ReportGameResultWithScoreInput!): ReportGameResultWithScoreResult!
 
   """
-  Confirms a previously reported result. Captains may not confirm their own
-  report (`SelfConfirmBlockedError`); league admins bypass that rule. The
-  winner is derived from the current scores, so tied scores return
-  `ScoreNotEnteredError`. Moves the game to FINALIZED.
+  Confirms a previously reported result, a win or a tie. Captains may not confirm their own
+  report (`SelfConfirmBlockedError`); league admins bypass that rule. The result is read from the
+  current scores, so a missing score returns `ScoreNotEnteredError`. Moves the game to FINALIZED.
   Returns LeagueArchivedError once the League is archived.
   """
   confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
@@ -177,8 +164,7 @@ type DisputeGameResultResponse {
 }
 
 """
-The Game's scores are tied or not entered, so no winner can be derived. Enter
-them with `saveGameScore` before reporting or confirming.
+A side of the Game has no score, so there is no result to report or confirm. Enter it with `saveGameScore` first.
 """
 type ScoreNotEnteredError implements Error {
   message: String!
