@@ -3,7 +3,6 @@ package com.wilton.playground.core.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +17,7 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.data.domain.ScrollPosition;
@@ -54,7 +54,7 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
         Window<Game> gameWindow = Window.from(List.of(game), ScrollPosition::offset, false);
 
         when(feedService.getFollowingActivityFeed(any(), any(), any())).thenReturn(gameWindow);
-        when(gameGraphQLDtoFactory.create(eq(game))).thenReturn(dto);
+        when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(10L, dto));
 
         graphQlTester
                 .document("""
@@ -106,8 +106,7 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
         secondDto.setId(11L);
         when(feedService.getFollowingActivityFeed(any(), any(), any()))
                 .thenReturn(Window.from(List.of(first, second), ScrollPosition::offset, false));
-        when(gameGraphQLDtoFactory.create(first)).thenReturn(firstDto);
-        when(gameGraphQLDtoFactory.create(second)).thenReturn(secondDto);
+        when(gameGraphQLDtoFactory.createMap(List.of(first, second))).thenReturn(Map.of(10L, firstDto, 11L, secondDto));
 
         graphQlTester
                 .document("query { followingActivityFeed(first: 10) { edges { node { id } } } }")
