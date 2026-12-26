@@ -4,18 +4,14 @@ import static com.wilton.playground.common.shared.SportType.BASEBALL;
 import static com.wilton.playground.common.shared.SportType.BASKETBALL;
 import static com.wilton.playground.common.shared.SportType.FOOTBALL;
 import static com.wilton.playground.common.shared.SportType.PICKLEBALL;
+import static com.wilton.playground.common.shared.SportType.TENNIS;
 import static com.wilton.playground.common.shared.SportType.VOLLEYBALL;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.graphql.data.ArgumentValue.ofNullable;
 import static org.springframework.graphql.data.ArgumentValue.omitted;
 
-import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BaseballGameMetadata;
@@ -27,6 +23,7 @@ import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
 import com.wilton.playground.core.domain.sport.PickleballScoringType;
+import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
@@ -110,6 +107,8 @@ class GameMetadataServiceImplTest {
                 arguments(BASEBALL, "innings", new GameMetadataUpdate.Baseball(ofNullable(null))),
                 arguments(BASKETBALL, "periods", new GameMetadataUpdate.Basketball(ofNullable(null))),
                 arguments(FOOTBALL, "periods", new GameMetadataUpdate.Football(ofNullable(null))),
+                arguments(TENNIS, "bestOf", new GameMetadataUpdate.Tennis(ofNullable(null), omitted())),
+                arguments(TENNIS, "tiebreakFinalSet", new GameMetadataUpdate.Tennis(omitted(), ofNullable(null))),
                 arguments(
                         PICKLEBALL,
                         "bestOf",
@@ -142,13 +141,6 @@ class GameMetadataServiceImplTest {
                         VOLLEYBALL,
                         "winByTwo",
                         new GameMetadataUpdate.Volleyball(omitted(), omitted(), omitted(), ofNullable(null)))
-            };
-        }
-
-        private static GameMetadataUpdate[] nullForEachTennisSetting() {
-            return new GameMetadataUpdate[] {
-                new GameMetadataUpdate.Tennis(ofNullable(null), omitted()),
-                new GameMetadataUpdate.Tennis(omitted(), ofNullable(null))
             };
         }
 
@@ -188,14 +180,6 @@ class GameMetadataServiceImplTest {
                     .isEqualTo(untouched);
         }
 
-        @ParameterizedTest
-        @MethodSource("nullForEachTennisSetting")
-        void nullForATennisSetting_isRefused(GameMetadataUpdate update) {
-            assertThatThrownBy(() -> service.updateGameMetadata(game, update))
-                    .isInstanceOf(NullNotAllowedException.class);
-            verify(tennisGameMetadataRepository, never()).save(any());
-        }
-
         private void storeEverySetting() {
             BaseballGameMetadata baseball = new BaseballGameMetadata();
             baseball.setInnings(9);
@@ -210,6 +194,12 @@ class GameMetadataServiceImplTest {
             football.setFormat(FootballFormat.FLAG_FOOTBALL);
             football.setPeriods(2);
             when(footballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(football));
+
+            TennisGameMetadata tennis = new TennisGameMetadata();
+            tennis.setFormat(TennisFormat.SINGLES);
+            tennis.setBestOf(3);
+            tennis.setTiebreakFinalSet(true);
+            when(tennisGameMetadataRepository.findById(1L)).thenReturn(Optional.of(tennis));
 
             PickleballGameMetadata pickleball = new PickleballGameMetadata();
             pickleball.setFormat(PickleballFormat.DOUBLES);
