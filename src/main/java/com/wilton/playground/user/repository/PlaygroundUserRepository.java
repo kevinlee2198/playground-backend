@@ -10,13 +10,28 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, Long> {
     Optional<PlaygroundUser> findByUsername(String username);
 
     Optional<PlaygroundUser> findByKeycloakSub(String keycloakSub);
+
+    boolean existsByUsernameAndIdNot(String username, Long id);
+
+    @Transactional
+    @Modifying
+    @Query("update PlaygroundUser u set u.username = :username, u.email = :email, u.firstName = :firstName,"
+            + " u.lastName = :lastName, u.lastModifiedDate = instant where u.id = :id")
+    void updateTokenFields(
+            @Param("id") Long id,
+            @Param("username") String username,
+            @Param("email") String email,
+            @Param("firstName") String firstName,
+            @Param("lastName") String lastName);
 
     Window<PlaygroundUser> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 

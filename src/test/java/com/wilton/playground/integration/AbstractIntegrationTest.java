@@ -268,9 +268,15 @@ public abstract class AbstractIntegrationTest {
 
     protected HttpGraphQlTester authenticatedTester(
             String userId, String username, String email, boolean emailVerified) {
+        return authenticatedTester(userId, username, email, emailVerified, "Test", "User");
+    }
+
+    protected HttpGraphQlTester authenticatedTester(
+            String userId, String username, String email, boolean emailVerified, String firstName, String lastName) {
         String token = TOKEN_PREFIX + userId;
         when(jwtDecoder.decode(token))
-                .thenReturn(buildTestJwt(userId, username, email, emailVerified, Duration.ofSeconds(3600)));
+                .thenReturn(buildTestJwt(
+                        userId, username, email, emailVerified, firstName, lastName, Duration.ofSeconds(3600)));
         return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
     }
 
@@ -376,6 +382,17 @@ public abstract class AbstractIntegrationTest {
 
     private static Jwt buildTestJwt(
             String userId, String username, String email, boolean emailVerified, Duration validity) {
+        return buildTestJwt(userId, username, email, emailVerified, "Test", "User", validity);
+    }
+
+    private static Jwt buildTestJwt(
+            String userId,
+            String username,
+            String email,
+            boolean emailVerified,
+            String firstName,
+            String lastName,
+            Duration validity) {
         Instant now = Instant.now();
         return Jwt.withTokenValue(TOKEN_PREFIX + userId)
                 .header("alg", "none")
@@ -383,8 +400,8 @@ public abstract class AbstractIntegrationTest {
                 .claim("preferred_username", username)
                 .claim("email", email)
                 .claim("email_verified", emailVerified)
-                .claim("given_name", "Test")
-                .claim("family_name", "User")
+                .claim("given_name", firstName)
+                .claim("family_name", lastName)
                 .claim("resource_access", Map.of("playground", Map.of("roles", List.of("user"))))
                 .issuedAt(now)
                 .expiresAt(now.plus(validity))

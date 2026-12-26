@@ -1,0 +1,185 @@
+package com.wilton.playground.user.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import jakarta.persistence.EntityManager;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.CannotCreateTransactionException;
+
+class PlaygroundUserServiceImplTest {
+
+    private static final Long USER_ID = 7L;
+
+    @Mock
+    private PlaygroundUserRepository playgroundUserRepository;
+
+    @Mock
+    private EntityManager entityManager;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    private PlaygroundUserServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        service = new PlaygroundUserServiceImpl(playgroundUserRepository, entityManager, eventPublisher);
+    }
+
+    @Nested
+    @ExtendWith(OutputCaptureExtension.class)
+    class SyncWithToken {
+
+        private final PlaygroundUser user = new PlaygroundUser();
+        private final Map<String, Object> claims = new HashMap<>();
+
+        @BeforeEach
+        void setUp() {
+            user.setId(USER_ID);
+            user.setUsername("old-username");
+            user.setDisplayName("Chosen");
+            user.setEmail("old@example.com");
+            user.setFirstName("OldFirst");
+            user.setLastName("OldLast");
+
+            claims.put("preferred_username", "old-username");
+            claims.put("email", "old@example.com");
+            claims.put("email_verified", true);
+            claims.put("given_name", "OldFirst");
+            claims.put("family_name", "OldLast");
+        }
+
+        @Test
+        void nothingDiffers_touchesNoDatabase() {
+            PlaygroundUser synced = sync();
+
+            assertProfile(synced, "old-username", "old@example.com", "OldFirst", "OldLast");
+            verifyNoInteractions(playgroundUserRepository);
+        }
+
+        @Test
+        void allFourDiffer_storesThem_andLeavesTheDisplayName() {
+            claims.put("preferred_username", "new-username");
+            claims.put("email", "new@example.com");
+            claims.put("given_name", "NewFirst");
+            claims.put("family_name", "NewLast");
+
+            PlaygroundUser synced = sync();
+
+            verify(playgroundUserRepository)
+                    .updateTokenFields(USER_ID, "new-username", "new@example.com", "NewFirst", "NewLast");
+            assertProfile(synced, "new-username", "new@example.com", "NewFirst", "NewLast");
+            assertThat(synced.getDisplayName()).isEqualTo("Chosen");
+        }
+
+        @Test
+        void unverifiedEmail_keepsTheStoredOne_andStoresTheRest() {
+            claims.put("email", "new@example.com");
+            claims.put("email_verified", false);
+            claims.put("given_name", "NewFirst");
+
+            PlaygroundUser synced = sync();
+
+            verify(playgroundUserRepository)
+                    .updateTokenFields(USER_ID, "old-username", "old@example.com", "NewFirst", "OldLast");
+            assertProfile(synced, "old-username", "old@example.com", "NewFirst", "OldLast");
+        }
+
+        @Test
+        void emailWithoutAVerifiedClaim_changesNothing() {
+            claims.put("email", "new@example.com");
+            claims.remove("email_verified");
+
+            assertProfile(sync(), "old-username", "old@example.com", "OldFirst", "OldLast");
+            verifyNoInteractions(playgroundUserRepository);
+        }
+
+        @Test
+        void missingClaims_changeNothing() {
+            claims.clear();
+            claims.put("email_verified", true);
+
+            assertProfile(sync(), "old-username", "old@example.com", "OldFirst", "OldLast");
+            verifyNoInteractions(playgroundUserRepository);
+        }
+
+        @Test
+        void usernameHeldByAnotherRow_keepsTheStoredOne_andStoresTheRest(CapturedOutput output) {
+            claims.put("preferred_username", "taken-username");
+            claims.put("given_name", "NewFirst");
+            when(playgroundUserRepository.existsByUsernameAndIdNot("taken-username", USER_ID))
+                    .thenReturn(true);
+
+            PlaygroundUser synced = sync();
+
+            verify(playgroundUserRepository)
+                    .updateTokenFields(USER_ID, "old-username", "old@example.com", "NewFirst", "OldLast");
+            assertProfile(synced, "old-username", "old@example.com", "NewFirst", "OldLast");
+            assertThat(output.getAll()).doesNotContain("taken-username", "old-username");
+        }
+
+        @Test
+        void refusedWrite_answersTheStoredProfile_andLogsNoValue(CapturedOutput output) {
+            claims.put("preferred_username", "new-username");
+            claims.put("email", "new@example.com");
+            doThrow(new DataIntegrityViolationException("Key (username)=(new-username) already exists"))
+                    .when(playgroundUserRepository)
+                    .updateTokenFields(any(), any(), any(), any(), any());
+
+            assertProfile(sync(), "old-username", "old@example.com", "OldFirst", "OldLast");
+            assertThat(output.getAll())
+                    .contains("DataIntegrityViolationException")
+                    .doesNotContain("new-username", "old-username", "@example.com");
+        }
+
+        @Test
+        void noTransactionToBeHad_answersTheStoredProfile() {
+            claims.put("given_name", "NewFirst");
+            doThrow(new CannotCreateTransactionException("no connection"))
+                    .when(playgroundUserRepository)
+                    .updateTokenFields(any(), any(), any(), any(), any());
+
+            assertProfile(sync(), "old-username", "old@example.com", "OldFirst", "OldLast");
+        }
+
+        private PlaygroundUser sync() {
+            Jwt jwt = Jwt.withTokenValue("token")
+                    .header("alg", "none")
+                    .subject("sub")
+                    .claims(all -> all.putAll(claims))
+                    .build();
+            return service.syncWithToken(user, jwt);
+        }
+
+        private static void assertProfile(
+                PlaygroundUser user, String username, String email, String firstName, String lastName) {
+            assertThat(user)
+                    .extracting(
+                            PlaygroundUser::getUsername,
+                            PlaygroundUser::getEmail,
+                            PlaygroundUser::getFirstName,
+                            PlaygroundUser::getLastName)
+                    .containsExactly(username, email, firstName, lastName);
+        }
+    }
+}

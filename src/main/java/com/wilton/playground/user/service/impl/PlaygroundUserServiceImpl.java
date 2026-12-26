@@ -24,19 +24,26 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Window;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class PlaygroundUserServiceImpl implements PlaygroundUserService {
+    private static final Logger log = LoggerFactory.getLogger(PlaygroundUserServiceImpl.class);
+
     private final PlaygroundUserRepository playgroundUserRepository;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher eventPublisher;
@@ -185,6 +192,45 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
         PlaygroundUser saved = playgroundUserRepository.save(playgroundUser);
         eventPublisher.publishEvent(new UserCreatedApplicationEvent(saved.getId()));
         return saved;
+    }
+
+    @Override
+    public PlaygroundUser syncWithToken(PlaygroundUser user, Jwt jwt) {
+        String username = claimOrStored(SecurityUtil.getPrincipalUsername(jwt), user.getUsername());
+        String email = SecurityUtil.isEmailVerified(jwt)
+                ? claimOrStored(SecurityUtil.getPrincipalEmail(jwt), user.getEmail())
+                : user.getEmail();
+        String firstName = claimOrStored(SecurityUtil.getPrincipalFirstName(jwt), user.getFirstName());
+        String lastName = claimOrStored(SecurityUtil.getPrincipalLastName(jwt), user.getLastName());
+
+        try {
+            if (!Objects.equals(username, user.getUsername())
+                    && playgroundUserRepository.existsByUsernameAndIdNot(username, user.getId())) {
+                log.debug("The username of the token belongs to another user; keeping the stored one");
+                username = user.getUsername();
+            }
+            if (Objects.equals(username, user.getUsername())
+                    && Objects.equals(email, user.getEmail())
+                    && Objects.equals(firstName, user.getFirstName())
+                    && Objects.equals(lastName, user.getLastName())) {
+                return user;
+            }
+            playgroundUserRepository.updateTokenFields(user.getId(), username, email, firstName, lastName);
+        } catch (DataAccessException | TransactionException e) {
+            log.warn(
+                    "Could not store the profile of the token: {}", e.getClass().getSimpleName());
+            return user;
+        }
+
+        user.setUsername(username);
+        user.setEmail(email);
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        return user;
+    }
+
+    private static String claimOrStored(String claim, String stored) {
+        return claim != null ? claim : stored;
     }
 
     @Override
