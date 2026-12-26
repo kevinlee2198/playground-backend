@@ -16,7 +16,7 @@ public interface GameMetadataService {
     GameMetadataEntity createGameMetadata(Game game, GameMetadataRequest request);
 
     /**
-     * An omitted setting keeps its value and null clears it. Tennis settings cannot be cleared.
+     * An omitted setting keeps its value and null clears it.
      *
      * @return whether a setting changed
      */

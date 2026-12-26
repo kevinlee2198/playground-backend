@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
@@ -209,8 +208,6 @@ class GameMetadataServiceImpl implements GameMetadataService {
                 yield changed;
             }
             case GameMetadataUpdate.Tennis u -> {
-                requireNotNull(u.bestOf(), "bestOf");
-                requireNotNull(u.tiebreakFinalSet(), "tiebreakFinalSet");
                 TennisGameMetadata metadata = tennisGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(
@@ -264,11 +261,5 @@ class GameMetadataServiceImpl implements GameMetadataService {
         }
         setter.accept(requested.value());
         return true;
-    }
-
-    private static void requireNotNull(ArgumentValue<?> requested, String setting) {
-        if (requested.isEmpty()) {
-            throw new NullNotAllowedException(setting);
-        }
     }
 }

@@ -8,9 +8,6 @@ public class TennisGameMetadataToTennisGameMetadataGraphQLDto
         implements Converter<TennisGameMetadata, TennisGameMetadataGraphQLDto> {
     @Override
     public TennisGameMetadataGraphQLDto convert(TennisGameMetadata source) {
-        return new TennisGameMetadataGraphQLDto(
-                source.getFormat(),
-                source.getBestOf() != null ? source.getBestOf() : 0,
-                source.getTiebreakFinalSet() != null ? source.getTiebreakFinalSet() : false);
+        return new TennisGameMetadataGraphQLDto(source.getFormat(), source.getBestOf(), source.getTiebreakFinalSet());
     }
 }
