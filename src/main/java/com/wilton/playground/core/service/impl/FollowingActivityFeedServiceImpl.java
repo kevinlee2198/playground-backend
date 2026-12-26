@@ -64,12 +64,17 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             )
             """.formatted(FOLLOWED_WITH_HISTORY_SHOWN);
 
-    private static final String NOT_ACROSS_A_BLOCK_UNLESS_THE_VIEWER_PLAYS = """
-            AND %s
-            AND (g.result_recorded_by_id IN (:blockedUserIds) AND %s) IS NOT TRUE
-            """.formatted(
-                    GameQueryBuilder.OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS,
-                    GameQueryBuilder.viewerDoesNotPlayIn("g.id"));
+    private static final String VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK =
+            """
+            AND (
+              g.id IN (SELECT ti.game_id FROM team_instance ti
+                       JOIN team_instance_members tim ON tim.team_instance_id = ti.id
+                       WHERE tim.user_id = :userId)
+              OR g.id IN (SELECT ip.game_id FROM individual_participant ip WHERE ip.user_id = :userId)
+              OR (%s
+                  AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds)))
+            )
+            """.formatted(GameQueryBuilder.OWNER_NOT_IN_A_BLOCK);
 
     private static final KeysetConfig<FeedGameResult> FEED_KEYSET = KeysetConfig.builder(FeedGameResult.class)
             .column("start_date", Instant.class)
@@ -138,12 +143,11 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
         SqlFragment readable = readableBy(principal);
         String sql = FEED_QUERY + "AND " + readable.sql() + "\n"
-                + (blockedUserIds.isEmpty() ? "" : NOT_ACROSS_A_BLOCK_UNLESS_THE_VIEWER_PLAYS);
+                + (blockedUserIds.isEmpty() ? "" : VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK);
         Map<String, Object> parameters = new HashMap<>(readable.parameters());
         parameters.put("userId", principal.id());
         if (!blockedUserIds.isEmpty()) {
             parameters.put("blockedUserIds", blockedUserIds);
-            parameters.put("viewerUserId", principal.id());
         }
 
         Window<FeedGameResult> feedWindow = KeysetWindows.execute(
