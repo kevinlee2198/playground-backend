@@ -23,7 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import reactor.core.Disposable;
 
-class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
+class GameChangedEventIntegrationTest extends AbstractIntegrationTest {
 
     private static final String OWNER_SUB = "game-updated-owner";
     private static final String GUEST_SUB = "game-updated-guest";

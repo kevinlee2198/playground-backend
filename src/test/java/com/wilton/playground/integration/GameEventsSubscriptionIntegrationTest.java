@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.GameEventFeed.GAME_CHANGED;
 import static com.wilton.playground.integration.GameEventFeed.STARTED;
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
@@ -103,18 +104,13 @@ class GameEventsSubscriptionIntegrationTest extends AbstractGameRecordingIntegra
         Disposable secondSubscription = eventTypes(unauthenticatedWsTester()).subscribe(second::add);
         try {
             Awaitility.await().atMost(TIMEOUT).until(() -> second.size() == 1);
-            assertThat(owner.document("query { game(id: %s) { revision } }".formatted(gameId))
-                            .execute()
-                            .path("game.revision")
-                            .entity(Long.class)
-                            .get())
-                    .isZero();
+            assertThat(gameRevision(owner, gameId)).isZero();
 
             pushGameChange();
 
             Awaitility.await().atMost(TIMEOUT).until(() -> first.size() >= 2 && second.size() >= 2);
-            assertThat(first).containsExactly("GameSubscriptionStartedEvent", "GameChangedEvent");
-            assertThat(second).containsExactly("GameSubscriptionStartedEvent", "GameChangedEvent");
+            assertThat(first).containsExactly(STARTED, GAME_CHANGED);
+            assertThat(second).containsExactly(STARTED, GAME_CHANGED);
         } finally {
             firstSubscription.dispose();
             secondSubscription.dispose();
@@ -126,7 +122,7 @@ class GameEventsSubscriptionIntegrationTest extends AbstractGameRecordingIntegra
         WebSocketGraphQlTester tester = authenticatedWsTester(OWNER_SUB);
 
         for (int round = 0; round < ROUNDS; round++) {
-            assertThat(publishAsSoonAsStarted(tester)).as("round %d", round).isEqualTo("GameChangedEvent");
+            assertThat(publishAsSoonAsStarted(tester)).as("round %d", round).isEqualTo(GAME_CHANGED);
         }
     }
 
@@ -142,7 +138,7 @@ class GameEventsSubscriptionIntegrationTest extends AbstractGameRecordingIntegra
                     .isTrue();
             Schedulers.boundedElastic().schedule(leaving::dispose);
 
-            assertThat(publishAsSoonAsStarted(newcomer)).as("round %d", round).isEqualTo("GameChangedEvent");
+            assertThat(publishAsSoonAsStarted(newcomer)).as("round %d", round).isEqualTo(GAME_CHANGED);
         }
     }
 
@@ -150,7 +146,7 @@ class GameEventsSubscriptionIntegrationTest extends AbstractGameRecordingIntegra
         return eventTypes(tester)
                 .publishOn(Schedulers.boundedElastic())
                 .doOnNext(type -> {
-                    if (type.equals("GameSubscriptionStartedEvent")) {
+                    if (type.equals(STARTED)) {
                         pushGameChange();
                     }
                 })

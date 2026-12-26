@@ -328,9 +328,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         List<Map<String, Object>> statsChanged = new ArrayList<>();
         Map<String, Object> event = feed.next();
         while (!GAME_CHANGED.equals(event.get("__typename"))) {
-            if (STATS_CHANGED.equals(event.get("__typename"))) {
-                statsChanged.add(event);
-            }
+            statsChanged.add(event);
             event = feed.next();
         }
         return statsChanged;
