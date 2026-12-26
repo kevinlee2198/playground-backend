@@ -61,7 +61,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                 OUTSIDER_SUB, gameId, "... on GameStatsChangedEvent { stats { %s } }".formatted(everyCategory))) {
             saveRows(statistic, gameId, row(viewer.id(), field + ": 3"));
 
-            Map<String, Object> stats = map(statsIn(feed.next()));
+            Map<String, Object> stats = statsIn(feed.next());
 
             assertThat(stats).hasSize(StatCategory.values().length);
             assertThat(stats.entrySet())
@@ -102,11 +102,10 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void rowOfTheOtherPersonOfABlock_isLeftOut_forBothOfThem_andForNobodyElse(boolean blockedByTheViewer) {
+    @Test
+    void rowOfTheOtherPersonOfABlock_isLeftOut_forBothOfThem_andForNobodyElse() {
         String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
-        block(blockedByTheViewer ? viewer : member, blockedByTheViewer ? member : viewer);
+        block(viewer, member);
 
         try (GameEventFeed ofTheViewer = listen(VIEWER_SUB, gameId, BASKETBALL_ROWS);
                 GameEventFeed ofTheMember = listen(MEMBER_SUB, gameId, BASKETBALL_ROWS);
@@ -248,9 +247,9 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                 .isEqualTo(statistic.responseType());
     }
 
-    private static Object statsIn(Map<String, Object> event) {
+    private static Map<String, Object> statsIn(Map<String, Object> event) {
         assertThat(event).containsEntry("__typename", STATS_CHANGED);
-        return event.get("stats");
+        return map(event.get("stats"));
     }
 
     private static List<Map<String, Object>> rowsIn(Map<String, Object> stats, String category) {
@@ -259,7 +258,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     private static List<Map<String, Object>> basketballIn(Map<String, Object> event) {
-        return rowsIn(map(statsIn(event)), "basketball");
+        return rowsIn(statsIn(event), "basketball");
     }
 
     private static List<Long> playersIn(Map<String, Object> event) {

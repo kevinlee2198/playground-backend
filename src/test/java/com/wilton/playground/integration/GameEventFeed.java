@@ -22,7 +22,7 @@ final class GameEventFeed implements AutoCloseable {
     private final BlockingQueue<Signal<GraphQlTester.Response>> signals = new LinkedBlockingQueue<>();
     private final Disposable subscription;
 
-    private GameEventFeed(WebSocketGraphQlTester subscriber, Object gameId, String selection) {
+    private GameEventFeed(WebSocketGraphQlTester subscriber, String gameId, String selection) {
         subscription = subscriber
                 .document("subscription { gameEvents(gameId: %s) { __typename %s } }".formatted(gameId, selection))
                 .executeSubscription()
@@ -31,7 +31,7 @@ final class GameEventFeed implements AutoCloseable {
                 .subscribe(signals::add);
     }
 
-    static GameEventFeed listening(WebSocketGraphQlTester subscriber, Object gameId, String selection) {
+    static GameEventFeed listening(WebSocketGraphQlTester subscriber, String gameId, String selection) {
         GameEventFeed feed = new GameEventFeed(subscriber, gameId, selection);
         assertThat(feed.next()).containsEntry("__typename", "GameSubscriptionStartedEvent");
         return feed;
@@ -47,9 +47,7 @@ final class GameEventFeed implements AutoCloseable {
     }
 
     Throwable failure() {
-        Signal<GraphQlTester.Response> signal = nextSignal();
-        assertThat(signal.isOnError()).as("the end with an error").isTrue();
-        return signal.getThrowable();
+        return failureIn(nextSignal());
     }
 
     Throwable failureAfterEvents() {
@@ -57,6 +55,10 @@ final class GameEventFeed implements AutoCloseable {
         while (signal.isOnNext()) {
             signal = nextSignal();
         }
+        return failureIn(signal);
+    }
+
+    private static Throwable failureIn(Signal<GraphQlTester.Response> signal) {
         assertThat(signal.isOnError()).as("the end with an error").isTrue();
         return signal.getThrowable();
     }

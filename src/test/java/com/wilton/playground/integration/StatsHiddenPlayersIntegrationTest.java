@@ -331,7 +331,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
                 .path(statistic.queryField() + ".edges[*].node.user")
                 .entityList(MAP)
                 .get();
-        return labels(users);
+        return users.stream().map(this::label).toList();
     }
 
     private Map<String, Object> page(String gameId, String sort, String range, String cursor) {
@@ -379,10 +379,6 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
 
     private static List<Integer> indexes(String text) {
         return Arrays.stream(text.split(" ")).map(Integer::valueOf).toList();
-    }
-
-    private List<String> labels(List<Map<String, Object>> players) {
-        return players.stream().map(this::label).toList();
     }
 
     private String label(Map<String, Object> player) {
