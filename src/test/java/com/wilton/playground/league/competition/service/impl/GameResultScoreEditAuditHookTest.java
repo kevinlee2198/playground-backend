@@ -125,6 +125,20 @@ class GameResultScoreEditAuditHookTest {
         }
 
         @Test
+        void aTieCorrectedToAWin_isRecordedWithTheNewWinner() {
+            when(gameResultRepository.findById(GAME_ID)).thenReturn(Optional.of(confirmedRow()));
+
+            hook.afterTeamScoreEdit(GAME_ID, ACTOR_ID, Map.of(HOME, 1, AWAY, 1), Map.of(HOME, 2, AWAY, 1));
+
+            GameResultAudit audit = savedAudit();
+            assertThat(audit.getWinnerTeamInstanceId()).isEqualTo(HOME);
+            assertThat(audit.getSnapshot())
+                    .containsEntry("scoresBefore", Map.of("100", 1, "200", 1))
+                    .containsEntry("winnerAfter", HOME)
+                    .doesNotContainKey("winnerBefore");
+        }
+
+        @Test
         void onlyOneTeamHadAScore_noWinnerBefore() {
             when(gameResultRepository.findById(GAME_ID)).thenReturn(Optional.of(confirmedRow()));
 
