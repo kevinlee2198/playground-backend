@@ -1,6 +1,7 @@
 package com.wilton.playground.notification.service.impl;
 
 import static com.wilton.playground.common.test.TestConstants.USER_1_ID;
+import static com.wilton.playground.common.test.TestConstants.USER_2_ID;
 import static com.wilton.playground.common.test.TestConstants.principal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
@@ -16,6 +17,21 @@ import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 
 class NotificationEventPublisherImplTest {
+
+    @Test
+    void event_reachesOnlyThePersonItIsFor() {
+        NotificationEventPublisherImpl publisher = new NotificationEventPublisherImpl();
+        NotificationEvent event = notificationEvent(1L);
+        List<NotificationEvent> toThePerson = new ArrayList<>();
+        List<NotificationEvent> toSomeoneElse = new ArrayList<>();
+        publisher.events(principal(USER_1_ID)).subscribe(toThePerson::add);
+        publisher.events(principal(USER_2_ID)).subscribe(toSomeoneElse::add);
+
+        publisher.publish(event);
+
+        assertThat(toThePerson).containsExactly(event);
+        assertThat(toSomeoneElse).isEmpty();
+    }
 
     @Nested
     class LastSubscriberLeaves {

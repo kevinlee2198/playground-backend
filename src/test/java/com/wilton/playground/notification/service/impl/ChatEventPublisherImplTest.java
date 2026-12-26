@@ -69,20 +69,15 @@ class ChatEventPublisherImplTest {
             ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
             ChatEvent message = chatMessageSentEvent(1L);
 
-            StepVerifier member = StepVerifier.create(publisher.events(principal(USER_1_ID)))
-                    .expectNext(message)
-                    .thenCancel()
-                    .verifyLater();
-            StepVerifier formerMember = StepVerifier.create(publisher.events(principal(USER_2_ID)))
-                    .expectSubscription()
-                    .expectNoEvent(Duration.ofMillis(200))
-                    .thenCancel()
-                    .verifyLater();
+            List<ChatEvent> toMember = new ArrayList<>();
+            List<ChatEvent> toFormerMember = new ArrayList<>();
+            publisher.events(principal(USER_1_ID)).subscribe(toMember::add);
+            publisher.events(principal(USER_2_ID)).subscribe(toFormerMember::add);
 
             publisher.publish(message);
 
-            member.verify(Duration.ofSeconds(1));
-            formerMember.verify(Duration.ofSeconds(1));
+            assertThat(toMember).containsExactly(message);
+            assertThat(toFormerMember).isEmpty();
         }
     }
 
