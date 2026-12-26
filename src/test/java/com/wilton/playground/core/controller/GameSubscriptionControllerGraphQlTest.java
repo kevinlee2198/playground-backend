@@ -14,10 +14,8 @@ import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGrap
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.dto.event.GameEndedEvent;
-import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import graphql.GraphQLError;
 import java.time.Duration;
@@ -46,9 +44,6 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     private GameService gameService;
 
     @MockitoBean
-    private GameParticipantService gameParticipantService;
-
-    @MockitoBean
     private ConversionService conversionService;
 
     @MockitoBean
@@ -66,10 +61,11 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void gameEvents_startedEventFirst_evenWhenEventsAreAlreadyWaiting() {
         when(gameEventPublisher.subscribe(1L))
-                .thenReturn(Flux.just(new GameStartedEvent(1L, Instant.now()), new GameEndedEvent(1L, Instant.now())));
+                .thenReturn(
+                        Flux.just(new GameChangedEvent(1L, Instant.now()), new GameChangedEvent(1L, Instant.now())));
 
         StepVerifier.create(gameEventTypes())
-                .expectNext("GameSubscriptionStartedEvent", "GameStartedEvent", "GameEndedEvent")
+                .expectNext("GameSubscriptionStartedEvent", "GameChangedEvent", "GameChangedEvent")
                 .expectComplete()
                 .verify(TIMEOUT);
     }
@@ -81,8 +77,8 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
         StepVerifier.create(gameEventTypes().doOnNext(_ -> events.assertSubscribers(1)))
                 .expectNext("GameSubscriptionStartedEvent")
-                .then(() -> events.next(new GameStartedEvent(1L, Instant.now())))
-                .expectNext("GameStartedEvent")
+                .then(() -> events.next(new GameChangedEvent(1L, Instant.now())))
+                .expectNext("GameChangedEvent")
                 .thenCancel()
                 .verify(TIMEOUT);
 

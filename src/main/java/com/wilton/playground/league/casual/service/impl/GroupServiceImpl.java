@@ -202,9 +202,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
                 OwnerType.GROUP, groupId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
         inviteLinkRepository.revokeActiveForOwner(OwnerType.GROUP, groupId, now, principal.id());
         gameLifecycleService.cancelForOwnerArchive(
-                gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(groupId, GameStatus.SCHEDULED, now),
-                now,
-                principal.id());
+                gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(groupId, GameStatus.SCHEDULED, now), now);
 
         eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId()));
         return saved;

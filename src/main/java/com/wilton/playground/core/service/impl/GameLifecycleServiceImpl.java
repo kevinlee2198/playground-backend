@@ -27,9 +27,6 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
-import com.wilton.playground.core.service.dto.event.GameEndedEvent;
-import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
-import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,6 +36,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -52,6 +50,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     private final GameRepository gameRepository;
     private final PermissionService permissionService;
     private final GameOwnershipResolver gameOwnershipResolver;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final GameEventPublisher gameEventPublisher;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameService gameService;
@@ -64,6 +63,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
             GameRepository gameRepository,
             PermissionService permissionService,
             GameOwnershipResolver gameOwnershipResolver,
+            ApplicationEventPublisher applicationEventPublisher,
             GameEventPublisher gameEventPublisher,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameService gameService,
@@ -73,6 +73,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
+        this.applicationEventPublisher = applicationEventPublisher;
         this.gameEventPublisher = gameEventPublisher;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameService = gameService;
@@ -92,7 +93,8 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
 
         game = gameRepository.save(game);
 
-        gameEventPublisher.publishAfterCommit(new GameStartedEvent(id, eventTime));
+        applicationEventPublisher.publishEvent(new GameStartedEvent(id, eventTime));
+        gameEventPublisher.pushGameChanged(id);
 
         log.info("Game {} started", game.getId());
         return game;
@@ -114,7 +116,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
 
         game = gameRepository.save(game);
 
-        gameEventPublisher.publishAfterCommit(new GameEndedEvent(id, eventTime));
+        gameEventPublisher.pushGameChanged(id);
 
         log.info("Game {} ended", game.getId());
         return game;
@@ -127,7 +129,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
 
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
         Game saved = gameRepository.save(game);
-        gameEventPublisher.publishAfterCommit(new GameResultsFinalizedEvent(gameId, Instant.now()));
+        gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} results finalized", saved.getId());
         return saved;
     }
@@ -158,7 +160,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CONFIRM_RESULT));
         Game saved = gameRepository.save(game);
-        gameEventPublisher.publishAfterCommit(new GameResultsFinalizedEvent(gameId, Instant.now()));
+        gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} results finalized by confirmed result", saved.getId());
         return saved;
     }
@@ -177,7 +179,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         finalizationHooks.forEach(hook -> hook.beforeUnfinalize(gameId, actorId));
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.UNFINALIZE));
         Game saved = gameRepository.save(game);
-        gameEventPublisher.publishAfterCommit(new GameResultsUnfinalizedEvent(gameId, Instant.now()));
+        gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} results unfinalized", saved.getId());
         return saved;
     }
@@ -208,15 +210,16 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         parentLock.requireWritable(game.getId(), GameWriteKind.CANCEL);
 
         Game saved = applyCancel(game);
-        gameEventPublisher.publishAfterCommit(new GameCancelledEvent(
+        applicationEventPublisher.publishEvent(new GameCancelledEvent(
                 gameId, game.getLeagueId(), game.getGroupId(), principal.id(), reason, Instant.now()));
+        gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} cancelled", gameId);
         return saved;
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Long> cancelForOwnerArchive(Collection<Long> gameIds, Instant archivedAt, Long actorId) {
+    public List<Long> cancelForOwnerArchive(Collection<Long> gameIds, Instant archivedAt) {
         if (gameIds.isEmpty()) {
             return List.of();
         }
@@ -227,8 +230,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
                 continue;
             }
             applyCancel(game);
-            gameEventPublisher.pushAfterCommit(new GameCancelledEvent(
-                    game.getId(), game.getLeagueId(), game.getGroupId(), actorId, null, archivedAt));
+            gameEventPublisher.pushGameChanged(game.getId());
             ids.add(game.getId());
         }
         log.info("Cancelling {} game(s) for an owner archive; this commits or rolls back with it", ids.size());

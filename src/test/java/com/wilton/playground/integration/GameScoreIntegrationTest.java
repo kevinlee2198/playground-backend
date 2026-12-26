@@ -293,7 +293,7 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static void assertScorePush(Map<String, Object> event, long revision, int first, int second) {
-        assertThat(event).containsEntry("__typename", "GameScoreUpdatedEvent");
+        assertThat(event).containsEntry("__typename", "GameChangedEvent");
         Map<String, Object> game = map(event.get("game"));
         assertThat(((Number) game.get("revision")).longValue()).isEqualTo(revision);
         assertThat(scoresIn(game)).containsExactly(points(first), points(second));

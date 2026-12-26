@@ -574,7 +574,7 @@ class GameServiceImpl implements GameService {
 
         Game saved = gameRepository.save(game);
         if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
-            gameEventPublisher.pushGameUpdated(game.getId());
+            gameEventPublisher.pushGameChanged(game.getId());
         }
         return saved;
     }

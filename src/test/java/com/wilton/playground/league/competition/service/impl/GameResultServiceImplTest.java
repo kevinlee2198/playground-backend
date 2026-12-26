@@ -374,25 +374,25 @@ class GameResultServiceImplTest {
         }
 
         @Test
-        void report_publishesResultChanged() {
+        void report_pushesTheGameChange() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
             stubResult(new Winner(TEAM_INSTANCE_1_ID));
 
             service.report(GAME_ID, principal());
 
-            verify(gameEventPublisher).publishResultChanged(GAME_ID);
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
         @Test
-        void rejectedReport_doesNotPublishResultChanged() {
+        void rejectedReport_pushesNothing() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
             stubResult(new NotEntered());
 
             assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(ScoreNotEnteredException.class);
 
-            verify(gameEventPublisher, never()).publishResultChanged(any());
+            verify(gameEventPublisher, never()).pushGameChanged(any());
         }
 
         @Test
@@ -782,7 +782,7 @@ class GameResultServiceImplTest {
         }
 
         @Test
-        void confirm_doesNotPublishResultChanged() {
+        void confirm_leavesThePushToTheFinalization() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
@@ -790,7 +790,7 @@ class GameResultServiceImplTest {
 
             service.confirm(GAME_ID, principalWithId(USER_ID));
 
-            verify(gameEventPublisher, never()).publishResultChanged(any());
+            verify(gameEventPublisher, never()).pushGameChanged(any());
         }
 
         @Test
@@ -1138,13 +1138,13 @@ class GameResultServiceImplTest {
         }
 
         @Test
-        void dispute_publishesResultChanged() {
+        void dispute_pushesTheGameChange() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
 
             service.dispute(GAME_ID, null, principal());
 
-            verify(gameEventPublisher).publishResultChanged(GAME_ID);
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
         @Test

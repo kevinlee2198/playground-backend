@@ -234,7 +234,7 @@ class GameResultServiceImpl implements GameResultService {
         GameResult saved = gameResultRepository.save(result);
 
         eventPublisher.publishEvent(new GameResultReportedEvent(gameId, saved.getId(), league.getId(), principal.id()));
-        gameEventPublisher.publishResultChanged(gameId);
+        gameEventPublisher.pushGameChanged(gameId);
         log.debug("Reported result for game {} by user {}", gameId, principal.id());
         return saved;
     }
@@ -336,7 +336,7 @@ class GameResultServiceImpl implements GameResultService {
 
         eventPublisher.publishEvent(
                 new GameResultDisputedEvent(gameId, league.getId(), principal.id(), reportedById, note));
-        gameEventPublisher.publishResultChanged(gameId);
+        gameEventPublisher.pushGameChanged(gameId);
         log.debug("Disputed result for game {} by user {}", gameId, principal.id());
         return game;
     }

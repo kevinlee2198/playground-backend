@@ -4,21 +4,11 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
-import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.ParticipationType;
-import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
@@ -36,7 +26,6 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
-import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -56,7 +45,6 @@ class GameSubscriptionController {
 
     private final GameEventPublisher gameEventPublisher;
     private final GameService gameService;
-    private final GameParticipantService gameParticipantService;
     private final ConversionService conversionService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
@@ -64,12 +52,10 @@ class GameSubscriptionController {
     GameSubscriptionController(
             GameEventPublisher gameEventPublisher,
             GameService gameService,
-            GameParticipantService gameParticipantService,
             ConversionService conversionService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameEventPublisher = gameEventPublisher;
         this.gameService = gameService;
-        this.gameParticipantService = gameParticipantService;
         this.conversionService = conversionService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
@@ -153,37 +139,5 @@ class GameSubscriptionController {
             result.put(event, gameCache.get(event.gameId()));
         }
         return result;
-    }
-
-    @SchemaMapping(typeName = "GameParticipantAddedEvent", field = "participant")
-    public Object participantAddedParticipant(
-            GameParticipantAddedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
-        SportType sportType = getSportType(event.gameId(), principal);
-        if (event.participationType() == ParticipationType.TEAM) {
-            TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(event.participantId(), principal);
-            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(sportType);
-            return dto;
-        } else {
-            IndividualParticipant participant =
-                    gameParticipantService.getIndividualParticipantStrict(event.participantId(), principal);
-            IndividualParticipantGraphQLDto dto =
-                    conversionService.convert(participant, IndividualParticipantGraphQLDto.class);
-            dto.setSportType(sportType);
-            return dto;
-        }
-    }
-
-    @SchemaMapping(typeName = "TeamRosterUpdatedEvent", field = "teamInstance")
-    public TeamInstanceGraphQLDto teamInstance(
-            TeamRosterUpdatedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(event.teamInstanceId(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(event.gameId(), principal));
-        return dto;
-    }
-
-    private SportType getSportType(Long gameId, PlaygroundPrincipal principal) {
-        return gameService.getGame(gameId, principal).map(Game::getSportType).orElse(null);
     }
 }

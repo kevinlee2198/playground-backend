@@ -113,7 +113,7 @@ class GameMemberServiceImplTest {
             gameMemberService.addEditor(1L, NEW_USER_ID, TestConstants.principal(OWNER_1_ID));
 
             verifyLocksBeforeReads();
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -121,7 +121,7 @@ class GameMemberServiceImplTest {
             gameMemberService.removeEditor(1L, EDITOR_1_ID, TestConstants.principal(OWNER_1_ID));
 
             verifyLocksBeforeReads();
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -129,7 +129,7 @@ class GameMemberServiceImplTest {
             gameMemberService.transferOwnership(1L, EDITOR_1_ID, TestConstants.principal(OWNER_1_ID));
 
             verifyLocksBeforeReads();
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test

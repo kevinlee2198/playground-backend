@@ -177,7 +177,7 @@ class GameMediaServiceImpl implements GameMediaService {
         if (shouldDeleteResource) {
             resourceService.deleteForOwningModule(resource.getId());
         }
-        gameEventPublisher.pushGameUpdated(gameMedia.getGame().getId());
+        gameEventPublisher.pushGameChanged(gameMedia.getGame().getId());
     }
 
     @Override
@@ -215,7 +215,7 @@ class GameMediaServiceImpl implements GameMediaService {
 
     private GameMedia saveAndPush(GameMedia gameMedia) {
         GameMedia saved = gameMediaRepository.save(gameMedia);
-        gameEventPublisher.pushGameUpdated(gameMedia.getGame().getId());
+        gameEventPublisher.pushGameChanged(gameMedia.getGame().getId());
         return saved;
     }
 

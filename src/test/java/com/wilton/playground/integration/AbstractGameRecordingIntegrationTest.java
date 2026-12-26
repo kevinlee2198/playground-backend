@@ -3,8 +3,6 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
-import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
-import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -400,11 +398,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     static Map<String, Object> removeByHandle(Account caller, String teamId, String handle) {
         return body(caller, REMOVE_HIDDEN_USER.formatted(teamId, handle, ROSTER));
-    }
-
-    static boolean rosterUpdateOf(GameSubscriptionEvent event, String teamId) {
-        return event instanceof TeamRosterUpdatedEvent updated
-                && updated.teamInstanceId().equals(Long.parseLong(teamId));
     }
 
     static Pattern idPattern(Account account) {

@@ -524,7 +524,7 @@ class GroupServiceImplTest {
             order.verify(gameRepository)
                     .findIdsByGroupIdAndGameStatusAndStartDateAfter(
                             eq(GROUP_ID), eq(GameStatus.SCHEDULED), now.capture());
-            order.verify(gameLifecycleService).cancelForOwnerArchive(eq(upcoming), now.capture(), eq(CREATOR_ID));
+            order.verify(gameLifecycleService).cancelForOwnerArchive(eq(upcoming), now.capture());
             assertThat(now.getAllValues()).hasSize(4).containsOnly(now.getValue());
             verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());
         }

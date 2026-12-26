@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -565,7 +566,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
             assertThat(rosterOf(awayId).contains(member.id())).as("member gone").isFalse();
             Awaitility.await()
                     .atMost(Duration.ofSeconds(5))
-                    .until(() -> events.stream().anyMatch(event -> rosterUpdateOf(event, awayId)));
+                    .until(() -> events.stream().anyMatch(GameChangedEvent.class::isInstance));
         } finally {
             subscription.dispose();
         }

@@ -1166,74 +1166,8 @@ type GameSubscriptionStartedEvent implements GameEvent {
   occurredAt: DateTime!
 }
 
-type GameStartedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-}
-
-type GameEndedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-}
-
-type GameResultsFinalizedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-}
-
-type GameResultsUnfinalizedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-}
-
-"""A league result was reported, re-reported, disputed or forfeited. Re-read Game.gameStatus, Game.result, Game.outcome and Game.can from `game` (a forfeit also moves gameStatus to FORFEITED)."""
-type GameResultChangedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-}
-
-"""The game was cancelled."""
-type GameCancelledEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-}
-
-"""The score of the game was saved."""
-type GameScoreUpdatedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-}
-
-type GameParticipantAddedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-  participant: GameParticipant!
-}
-
-type GameParticipantRemovedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-  """
-  The ID of the removed participant. When a singles player removes themselves from a game whose result was entered
-  after it was played, their side stays as a former player and this is that side's ID: re-read the game rather than
-  dropping the side.
-  """
-  participantId: ID!
-}
-
-type TeamRosterUpdatedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
-  """The team instance whose roster changed."""
-  teamInstance: TeamInstance!
-}
-
-"""
-A change that no other event describes: the game's details, a team's name or description, a team refreshed from its
-league team, its editors or owner, its media, its invitations, or its season being deleted. Read `game` for the new
-state.
-"""
-type GameUpdatedEvent implements GameEvent {
+"""The game as it is now, as you may see it."""
+type GameChangedEvent implements GameEvent {
   game: Game!
   occurredAt: DateTime!
 }

@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.user.config.HiddenUserProperties;
@@ -212,15 +213,13 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
             assertThat(rosterOf(awayId).equals(List.of(member.id())))
                     .as("the Away roster is unchanged")
                     .isTrue();
+            assertThat(events.size()).as("events pushed by the refused call").isZero();
 
             assertRemoved(owner, awayId, handle, member);
 
             Awaitility.await()
                     .atMost(Duration.ofSeconds(5))
-                    .until(() -> events.stream().anyMatch(event -> rosterUpdateOf(event, awayId)));
-            assertThat(events.stream().noneMatch(event -> rosterUpdateOf(event, homeId)))
-                    .as("the refused call published no roster change")
-                    .isTrue();
+                    .until(() -> events.stream().anyMatch(GameChangedEvent.class::isInstance));
         } finally {
             subscription.dispose();
         }

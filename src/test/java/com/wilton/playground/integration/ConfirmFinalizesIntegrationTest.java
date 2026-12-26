@@ -305,7 +305,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
             assertThat(push).as("subscription push").isNotNull();
             push.path("gameEvents.__typename")
                     .entity(String.class)
-                    .isEqualTo("GameResultsFinalizedEvent")
+                    .isEqualTo("GameChangedEvent")
                     .path("gameEvents.game.gameStatus")
                     .entity(String.class)
                     .isEqualTo("FINALIZED")

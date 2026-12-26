@@ -138,8 +138,8 @@ class SeasonServiceImplTest {
             order.verify(seasonRepository).findById(SEASON_ID);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.DELETE));
             order.verify(gameRepository).findWithLockBySeasonIdOrderByIdAsc(SEASON_ID);
-            order.verify(gameEventPublisher).pushGameUpdated(1L);
-            order.verify(gameEventPublisher).pushGameUpdated(2L);
+            order.verify(gameEventPublisher).pushGameChanged(1L);
+            order.verify(gameEventPublisher).pushGameChanged(2L);
             order.verify(seasonRepository).delete(season);
         }
 

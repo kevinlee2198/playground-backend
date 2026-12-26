@@ -100,8 +100,8 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
                     gate.runInQueueOrder(() -> addEditor(gameId, guestId), () -> addEditor(gameId, secondEditorId));
 
             assertThat(answers).containsOnly("AddGameEditorResponse");
-            GraphQlTester.Response first = watcher.next("GameUpdatedEvent");
-            GraphQlTester.Response second = watcher.next("GameUpdatedEvent");
+            GraphQlTester.Response first = watcher.next("GameChangedEvent");
+            GraphQlTester.Response second = watcher.next("GameChangedEvent");
             assertThat(revisionIn(first)).isBetween(1L, 2L);
             assertThat(memberIds(first)).containsAnyOf(guestId, secondEditorId);
             assertThat(revisionIn(second)).isEqualTo(2);
@@ -282,7 +282,7 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
             implements AutoCloseable {
 
         GraphQlTester.Response nextUpdate(long revision) throws InterruptedException {
-            GraphQlTester.Response push = next("GameUpdatedEvent");
+            GraphQlTester.Response push = next("GameChangedEvent");
             assertThat(revisionIn(push)).isEqualTo(revision);
             return push;
         }

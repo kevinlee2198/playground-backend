@@ -189,7 +189,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void gameEventsSubscriber_receivesGameCancelledEvent() throws InterruptedException {
+    void gameEventsSubscriber_receivesTheCancelledGame() throws InterruptedException {
         String gameId = createTennisGame(owner, "PUBLIC");
         StepVerifier verifier = StepVerifier.create(authenticatedWsTester(OWNER_SUB)
                         .document("""
@@ -202,7 +202,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                         .skip(1))
                 .assertNext(response -> response.path("gameEvents.__typename")
                         .entity(String.class)
-                        .isEqualTo("GameCancelledEvent")
+                        .isEqualTo("GameChangedEvent")
                         .path("gameEvents.occurredAt")
                         .hasValue()
                         .path("gameEvents.game.gameStatus")

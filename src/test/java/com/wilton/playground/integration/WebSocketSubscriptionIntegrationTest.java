@@ -171,9 +171,9 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     subscription {
                       gameEvents(gameId: %s) {
                         __typename
-                        ... on TeamRosterUpdatedEvent {
-                          teamInstance { roster { __typename ... on User { id } ... on HiddenUser { id } } }
-                        }
+                        game { participants(first: 10) { edges { node { ... on TeamInstance {
+                          roster { __typename ... on User { id } ... on HiddenUser { id } }
+                        } } } } }
                       }
                     }
                     """.formatted(gameId);
@@ -377,17 +377,17 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                             subscription {
                               gameEvents(gameId: %s) {
                                 __typename
-                                ... on TeamRosterUpdatedEvent { teamInstance { %s } }
+                                game { participants(first: 10) { edges { node { ... on TeamInstance { %s } } } } }
                               }
                             }
                             """.formatted(gameId, teamInstanceSelection))
                     .executeSubscription()
                     .toFlux()
-                    .filter(response -> "TeamRosterUpdatedEvent"
+                    .filter(response -> "GameChangedEvent"
                             .equals(response.path("gameEvents.__typename")
                                     .entity(String.class)
                                     .get()))
-                    .map(response -> response.path("gameEvents.teamInstance." + field)
+                    .map(response -> response.path("gameEvents.game.participants.edges[0].node." + field)
                             .entityList(MAP)
                             .get());
         }
@@ -452,7 +452,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
         }
 
         private List<Map<String, Object>> roster(GraphQlTester.Response response) {
-            return response.path("gameEvents.teamInstance.roster")
+            return response.path("gameEvents.game.participants.edges[0].node.roster")
                     .entityList(MAP)
                     .get();
         }

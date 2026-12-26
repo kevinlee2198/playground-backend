@@ -48,7 +48,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private static final String OUTSIDER_SUB = "gsr-outsider";
     private static final String ROWS = "... on GameStatsChangedEvent { stats { basketball { id version assists"
             + " user { __typename ... on User { id } } } } }";
-    private static final String MARKER = "GameUpdatedEvent";
+    private static final String MARKER = "GameChangedEvent";
     private static final String SECRET = "987654321987";
     private static final int VIEWERS = 12;
     private static final int MARKERS = 10;
@@ -313,7 +313,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     private void sendMarker() {
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(_ -> gameEventPublisher.pushGameUpdated(Long.valueOf(gameId)));
+                .executeWithoutResult(_ -> gameEventPublisher.pushGameChanged(Long.valueOf(gameId)));
     }
 
     private void saveAssists() {

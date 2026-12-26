@@ -156,6 +156,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
 
         try (GameEventFeed feed = listen(OUTSIDER_SUB, gameId, BASKETBALL_ROWS)) {
             removeFromHome(gameId, member);
+            assertThat(feed.next()).containsEntry("__typename", "GameChangedEvent");
             saveAssists(gameId, 2, viewer);
 
             assertThat(statsChangedUntilTheGameIsUpdated(feed, gameId))
@@ -212,7 +213,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                 .isEqualTo("UpdateGameResponse");
         List<Map<String, Object>> statsChanged = new ArrayList<>();
         Map<String, Object> event = feed.next();
-        while (!"GameUpdatedEvent".equals(event.get("__typename"))) {
+        while (!"GameChangedEvent".equals(event.get("__typename"))) {
             if (STATS_CHANGED.equals(event.get("__typename"))) {
                 statsChanged.add(event);
             }

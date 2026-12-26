@@ -3,9 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -48,7 +46,7 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void startedEventComesFirst_withTheGame() {
-        pushGameEnded();
+        pushGameChange();
 
         StepVerifier.create(authenticatedWsTester(OWNER_SUB)
                         .document("""
@@ -94,11 +92,11 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                             .get())
                     .isZero();
 
-            pushGameEnded();
+            pushGameChange();
 
             Awaitility.await().atMost(TIMEOUT).until(() -> first.size() >= 2 && second.size() >= 2);
-            assertThat(first).containsExactly("GameSubscriptionStartedEvent", "GameEndedEvent");
-            assertThat(second).containsExactly("GameSubscriptionStartedEvent", "GameEndedEvent");
+            assertThat(first).containsExactly("GameSubscriptionStartedEvent", "GameChangedEvent");
+            assertThat(second).containsExactly("GameSubscriptionStartedEvent", "GameChangedEvent");
         } finally {
             firstSubscription.dispose();
             secondSubscription.dispose();
@@ -110,7 +108,7 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
         WebSocketGraphQlTester tester = authenticatedWsTester(OWNER_SUB);
 
         for (int round = 0; round < ROUNDS; round++) {
-            assertThat(publishAsSoonAsStarted(tester)).as("round %d", round).isEqualTo("GameEndedEvent");
+            assertThat(publishAsSoonAsStarted(tester)).as("round %d", round).isEqualTo("GameChangedEvent");
         }
     }
 
@@ -126,7 +124,7 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .isTrue();
             Schedulers.boundedElastic().schedule(leaving::dispose);
 
-            assertThat(publishAsSoonAsStarted(newcomer)).as("round %d", round).isEqualTo("GameEndedEvent");
+            assertThat(publishAsSoonAsStarted(newcomer)).as("round %d", round).isEqualTo("GameChangedEvent");
         }
     }
 
@@ -135,7 +133,7 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                 .publishOn(Schedulers.boundedElastic())
                 .doOnNext(type -> {
                     if (type.equals("GameSubscriptionStartedEvent")) {
-                        pushGameEnded();
+                        pushGameChange();
                     }
                 })
                 .skip(1)
@@ -153,9 +151,8 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
         return response.path("gameEvents.__typename").entity(String.class).get();
     }
 
-    private void pushGameEnded() {
+    private void pushGameChange() {
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(_ ->
-                        gameEventPublisher.pushAfterCommit(new GameEndedEvent(Long.valueOf(gameId), Instant.now())));
+                .executeWithoutResult(_ -> gameEventPublisher.pushGameChanged(Long.valueOf(gameId)));
     }
 }
