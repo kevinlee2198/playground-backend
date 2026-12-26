@@ -255,6 +255,7 @@ class GameParticipantServiceImplTest {
 
             assertNotNull(result);
             assertEquals(game, result.getGame());
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -1359,6 +1360,7 @@ class GameParticipantServiceImplTest {
             verify(permissionService, never())
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
             verify(teamInstanceRepository).removeUsersFromTeamInstance(10L, Set.of(20L, 21L));
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
