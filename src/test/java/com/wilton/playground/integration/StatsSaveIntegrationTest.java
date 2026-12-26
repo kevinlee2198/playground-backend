@@ -25,7 +25,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -545,18 +544,9 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static String startedPublicGame(Account owner, String sport) {
-        Map<String, Object> created = mutation(
-                owner,
-                "createGame(input: %s)"
-                        .formatted(sport.replaceFirst(
-                                "^\\{ (\\w+): (\\{.*}) }$",
-                                "{ $1: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", visibility: PUBLIC, metadata: $2 } }"
-                                        .formatted(UUID.randomUUID()))),
-                "... on CreateGameResponse { game { id } }");
-        String gameId = (String) map(created.get("game")).get("id");
-        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
-                .isEqualTo("StartGameResponse");
-        return gameId;
+        String[] nameAndMetadata =
+                sport.replaceFirst("^\\{ (\\w+): \\{ (.*) } }$", "$1|$2").split("\\|");
+        return startedGame(owner, nameAndMetadata[0], nameAndMetadata[1], owner);
     }
 
     private void moveToArchivedLeague(Account admin, String gameId) {
