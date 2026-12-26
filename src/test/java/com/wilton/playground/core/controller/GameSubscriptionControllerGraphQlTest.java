@@ -25,7 +25,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -90,6 +92,41 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .verify(TIMEOUT);
 
         events.assertCancelled();
+    }
+
+    @Test
+    void gameEvents_eachGameIsReadWithTheRolesAndBlocksOfThatMoment() {
+        AtomicReference<String> role = new AtomicReference<>("admin");
+        stubNoBlockedUsers(1L);
+        List<Object> seen = new CopyOnWriteArrayList<>();
+        when(gameService.getGames(
+                        eq(Set.of(1L)),
+                        any(Scrollable.class),
+                        any(PlaygroundPrincipal.class),
+                        any(BlockedUserContext.class)))
+                .thenAnswer(invocation -> {
+                    PlaygroundPrincipal viewer = invocation.getArgument(2);
+                    BlockedUserContext blocked = invocation.getArgument(3);
+                    seen.add(viewer.<String>getAttribute("role", role::get));
+                    seen.add(blocked.getBlockedUserIds());
+                    return windowOf(new Game(1L));
+                });
+        when(gameGraphQLDtoFactory.create(any(Game.class))).thenReturn(new GameGraphQLDto());
+        TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
+        when(gameEventPublisher.subscribe(1L)).thenReturn(events.flux());
+
+        StepVerifier.create(gameEventTypes())
+                .expectNext("GameSubscriptionStartedEvent")
+                .then(() -> {
+                    role.set("none");
+                    stubBlockedUser(1L, 2L);
+                    events.next(new GameChangedEvent(1L));
+                })
+                .expectNext("GameChangedEvent")
+                .thenCancel()
+                .verify(TIMEOUT);
+
+        assertThat(seen).containsExactly("admin", Set.of(), "none", Set.of(2L));
     }
 
     @Test
