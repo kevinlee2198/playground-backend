@@ -6,9 +6,9 @@ import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,7 +17,9 @@ import reactor.core.publisher.Sinks;
 
 @Service
 class ChatEventPublisherImpl implements ChatEventPublisher {
-    private final Map<Long, Sinks.Many<ChatEvent>> SINKS = new ConcurrentHashMap<>();
+    private static final int BUFFER_SIZE = 256;
+
+    private final ConcurrentMap<Long, SinkEntry> sinks = new ConcurrentHashMap<>();
 
     private final ChatRoomMemberRepository chatRoomMemberRepository;
 
@@ -28,7 +30,7 @@ class ChatEventPublisherImpl implements ChatEventPublisher {
 
     @Override
     public Flux<ChatEvent> events(PlaygroundPrincipal principal) {
-        return sink(principal.id()).asFlux().doFinally(signal -> cleanupIfEmpty(principal.id()));
+        return Flux.defer(() -> join(principal.id()).asFlux().doFinally(_ -> leave(principal.id())));
     }
 
     @Override
@@ -50,13 +52,28 @@ class ChatEventPublisherImpl implements ChatEventPublisher {
     }
 
     private Sinks.Many<ChatEvent> sink(Long userId) {
-        return SINKS.computeIfAbsent(userId, id -> Sinks.many().multicast().onBackpressureBuffer());
+        return sinks.computeIfAbsent(userId, _ -> new SinkEntry(newSink(), 0)).sink();
     }
 
-    private void cleanupIfEmpty(Long userId) {
-        Sinks.Many<ChatEvent> sink = SINKS.get(userId);
-        if (sink != null && sink.currentSubscriberCount() == 0) {
-            SINKS.remove(userId);
-        }
+    private Sinks.Many<ChatEvent> join(Long userId) {
+        return sinks.compute(userId, (_, entry) -> {
+                    if (entry == null) {
+                        return new SinkEntry(newSink(), 1);
+                    }
+                    return new SinkEntry(entry.sink(), entry.subscribers() + 1);
+                })
+                .sink();
     }
+
+    private void leave(Long userId) {
+        sinks.compute(
+                userId,
+                (_, entry) -> entry.subscribers() == 1 ? null : new SinkEntry(entry.sink(), entry.subscribers() - 1));
+    }
+
+    private static Sinks.Many<ChatEvent> newSink() {
+        return Sinks.many().multicast().onBackpressureBuffer(BUFFER_SIZE, false);
+    }
+
+    private record SinkEntry(Sinks.Many<ChatEvent> sink, int subscribers) {}
 }

@@ -3,19 +3,21 @@ package com.wilton.playground.notification.service.impl;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 @Service
 class NotificationEventPublisherImpl implements NotificationEventPublisher {
-    private final Map<Long, Sinks.Many<NotificationEvent>> SINKS = new ConcurrentHashMap<>();
+    private static final int BUFFER_SIZE = 256;
+
+    private final ConcurrentMap<Long, SinkEntry> sinks = new ConcurrentHashMap<>();
 
     @Override
     public Flux<NotificationEvent> events(PlaygroundPrincipal principal) {
-        return sink(principal.id()).asFlux().doFinally(signal -> cleanupIfEmpty(principal.id()));
+        return Flux.defer(() -> join(principal.id()).asFlux().doFinally(_ -> leave(principal.id())));
     }
 
     @Override
@@ -29,13 +31,28 @@ class NotificationEventPublisherImpl implements NotificationEventPublisher {
     }
 
     private Sinks.Many<NotificationEvent> sink(Long userId) {
-        return SINKS.computeIfAbsent(userId, id -> Sinks.many().multicast().onBackpressureBuffer());
+        return sinks.computeIfAbsent(userId, _ -> new SinkEntry(newSink(), 0)).sink();
     }
 
-    private void cleanupIfEmpty(Long userId) {
-        Sinks.Many<NotificationEvent> sink = SINKS.get(userId);
-        if (sink != null && sink.currentSubscriberCount() == 0) {
-            SINKS.remove(userId);
-        }
+    private Sinks.Many<NotificationEvent> join(Long userId) {
+        return sinks.compute(userId, (_, entry) -> {
+                    if (entry == null) {
+                        return new SinkEntry(newSink(), 1);
+                    }
+                    return new SinkEntry(entry.sink(), entry.subscribers() + 1);
+                })
+                .sink();
     }
+
+    private void leave(Long userId) {
+        sinks.compute(
+                userId,
+                (_, entry) -> entry.subscribers() == 1 ? null : new SinkEntry(entry.sink(), entry.subscribers() - 1));
+    }
+
+    private static Sinks.Many<NotificationEvent> newSink() {
+        return Sinks.many().multicast().onBackpressureBuffer(BUFFER_SIZE, false);
+    }
+
+    private record SinkEntry(Sinks.Many<NotificationEvent> sink, int subscribers) {}
 }
