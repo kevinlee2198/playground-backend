@@ -202,6 +202,24 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void report_withoutAScore_isRefused_andATotalOutOfRange_isNotAccepted() {
+        Seeded seeded = seed(BASKETBALL, "PUBLIC");
+
+        assertThat(reportAnswer("reportGameResult(input: { gameId: \"%s\" })".formatted(seeded.gameId())))
+                .isEqualTo("RefusedError");
+        assertThat(reportAnswer(LeagueTestFixtures.report(seeded.gameId(), seeded.homeTi(), 1000, seeded.awayTi(), 1)))
+                .isEqualTo("InputError");
+
+        owner.document("""
+                        query { game(id: "%s") { outcome } }
+                        """.formatted(seeded.gameId()))
+                .execute()
+                .path("game.outcome")
+                .entity(String.class)
+                .isEqualTo("NOT_REPORTED");
+    }
+
+    @Test
     void aTie_isConfirmed() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 2);
@@ -374,6 +392,14 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation { confirmGameResult(input: { gameId: "%s" }) { __typename %s } }
                         """.formatted(gameId, selection)).execute();
+    }
+
+    private String reportAnswer(String report) {
+        return owner.document("mutation { " + report + " { __typename } }")
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .get();
     }
 
     private static String saveHomeWin(HttpGraphQlTester tester, SportScenario sport, Seeded seeded) {
