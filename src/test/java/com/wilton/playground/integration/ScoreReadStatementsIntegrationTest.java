@@ -1,7 +1,9 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.RequestThreadResumption.completingFirst;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.integration.StatementCounter.Statement;
 import com.wilton.playground.integration.StatementCounter.Statements;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,11 +48,16 @@ class ScoreReadStatementsIntegrationTest extends AbstractGameRecordingIntegratio
     }
 
     private void assertOneReadOf(String table, String sport) {
-        assertThat(readsOf(table, sport, 1)).isEqualTo(1);
-        assertThat(readsOf(table, sport, MANY_GAMES)).isEqualTo(1);
+        assertThat(readsOf(table, sport, 1)).hasSize(1);
+        assertThat(readsOf(table, sport, MANY_GAMES)).hasSize(1);
+        completingFirst(
+                path -> path.toString().equals("/games/edges[0]/node/participants"),
+                () -> assertThat(readsOf(table, sport, MANY_GAMES))
+                        .as("when the sides of one game are there before those of the others")
+                        .hasSize(1));
     }
 
-    private long readsOf(String table, String sport, int games) {
+    private List<Statement> readsOf(String table, String sport, int games) {
         Statements statements = StatementCounter.preparedStatements(() -> {
             List<Object> scores = owner.tester()
                     .document("""
@@ -75,7 +82,7 @@ class ScoreReadStatementsIntegrationTest extends AbstractGameRecordingIntegratio
         });
         return statements.statements().stream()
                 .filter(statement -> statement.sql().contains(table))
-                .count();
+                .toList();
     }
 
     private void save(String gameId, String sideTable, String score) {

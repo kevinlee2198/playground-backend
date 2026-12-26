@@ -67,6 +67,7 @@ import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberRem
 import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import graphql.ExecutionInput;
+import graphql.GraphQL;
 import graphql.execution.instrumentation.Instrumentation;
 import graphql.execution.instrumentation.InstrumentationState;
 import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters;
@@ -106,6 +107,18 @@ class GraphQLConfig {
             public ExecutionInput instrumentExecutionInput(
                     ExecutionInput input, InstrumentationExecutionParameters parameters, InstrumentationState state) {
                 input.getGraphQLContext().put(QueryComplexityLimits.KEY, limits);
+                return input;
+            }
+        };
+    }
+
+    @Bean
+    public Instrumentation batchLoadsSentLevelByLevel() {
+        return new Instrumentation() {
+            @Override
+            public ExecutionInput instrumentExecutionInput(
+                    ExecutionInput input, InstrumentationExecutionParameters parameters, InstrumentationState state) {
+                GraphQL.unusualConfiguration(input).dataloaderConfig().enableDataLoaderChaining(true);
                 return input;
             }
         };
