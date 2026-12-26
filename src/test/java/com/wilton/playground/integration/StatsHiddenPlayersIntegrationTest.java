@@ -10,17 +10,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.EntityType;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,15 +28,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.util.StringUtils;
-import reactor.core.Disposable;
 
 class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
-    private static final String VIEWER_SUB = "shp-viewer";
-    private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
-    private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
     private static final String FIVE_ON_FIVE = "format: FIVE_ON_FIVE";
-    private static final String GAME_USER = "user { __typename ... on User { id } ... on HiddenUser { id } }";
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
@@ -54,7 +43,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     @BeforeEach
     void provisionAccounts() {
         owner = account("shp-owner");
-        viewer = account(VIEWER_SUB);
+        viewer = account("shp-viewer");
         member = account("shp-member");
     }
 
@@ -89,7 +78,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     @MethodSource("everyStatistic")
     void gameQuery_leavesOutTheOtherPersonOfABlock_forBothOfThem(
             StatsMutation statistic, String sport, String metadata, String values) {
-        String gameId = startedGame(sport, metadata, viewer, member);
+        String gameId = startedGame(owner, sport, metadata, viewer, member);
         saveRows(statistic, gameId, values, viewer, member);
         block(viewer, member);
 
@@ -102,7 +91,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     @MethodSource("everyStatistic")
     void playerQuery_leavesOutTheOtherPersonOfABlock(
             StatsMutation statistic, String sport, String metadata, String values) {
-        String gameId = startedGame(sport, metadata, viewer, member);
+        String gameId = startedGame(owner, sport, metadata, viewer, member);
         saveRows(statistic, gameId, values, viewer, member);
         block(member, viewer);
 
@@ -154,7 +143,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
                 .mapToObj(number -> account("shp-player-" + number))
                 .sorted(Comparator.comparing(Account::id))
                 .toList();
-        String gameId = startedGame("basketball", FIVE_ON_FIVE, players.toArray(Account[]::new));
+        String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, players.toArray(Account[]::new));
         List<Integer> assists = List.of(4, 7, 2, 9, 5, 8, 1);
         String[] rows = IntStream.range(0, players.size())
                 .mapToObj(index -> row(players.get(index).id(), "assists: " + assists.get(index)))
@@ -196,7 +185,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     void lastWithoutBefore_chosenSort_startsAtItsEnd_andWalksBackToItsStart() {
         String sort = "[{ field: ASSISTS, direction: DESC }]";
         List<Account> players = List.of(owner, viewer, member);
-        String gameId = startedGame("basketball", FIVE_ON_FIVE, owner, viewer, member);
+        String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, owner, viewer, member);
         assertSaved(
                 save(
                         owner.tester(),
@@ -220,7 +209,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
 
     @Test
     void lastWithoutBefore_noRows_isAnEmptyPage() {
-        String gameId = startedGame("basketball", FIVE_ON_FIVE, viewer);
+        String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer);
 
         Map<String, Object> page = page(gameId, "[]", "last: 2, before: $cursor", null);
 
@@ -237,7 +226,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     void saveForTheOtherPersonOfABlock_isAnsweredAsForSomeoneNotInTheGame_untilTheUnblock(
             StatsMutation statistic, String sport, String metadata, String values) {
         Account stranger = account("shp-stranger");
-        String gameId = startedGame(sport, metadata, viewer, member);
+        String gameId = startedGame(owner, sport, metadata, viewer, member);
 
         block(owner, member);
         assertSavesRefused(owner, statistic, gameId, values, member, stranger);
@@ -257,7 +246,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         Account outsider = account("shp-outsider");
         Account stranger = account("shp-stranger");
         Account blockedStranger = account("shp-blocked-stranger");
-        String gameId = startedGame("basketball", FIVE_ON_FIVE, viewer, member);
+        String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
         block(outsider, member);
         block(outsider, blockedStranger);
 
@@ -287,83 +276,9 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
                 .containsExactly(2, 2);
     }
 
-    @Test
-    void savedEvent_leavesOutTheRowOfTheOtherPersonOfABlock() throws InterruptedException {
-        String gameId = startedGame("basketball", FIVE_ON_FIVE, viewer, member);
-        block(member, viewer);
-
-        assertThat(playersInTheEventOfSaving(gameId, viewer, member)).containsExactly("viewer");
-    }
-
-    @Test
-    void savedEvent_holdsTheSavedRow_whenTheGameHasEarlierRows() throws InterruptedException {
-        String gameId = basketballGameWithBothRows();
-
-        assertThat(playersInTheEventOfSaving(gameId, member)).containsExactly("member");
-    }
-
-    private List<String> playersInTheEventOfSaving(String gameId, Account... saved) throws InterruptedException {
-        BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
-        Disposable subscription = authenticatedWsTester(VIEWER_SUB)
-                .document("""
-                        subscription {
-                          gameEvents(gameId: %s) {
-                            ... on BasketballStatsSavedEvent { basketballStats { %s } }
-                          }
-                        }
-                        """.formatted(gameId, GAME_USER))
-                .executeSubscription()
-                .toFlux()
-                .skip(1)
-                .subscribe(pushes::add);
-        try {
-            Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
-
-            saveRows(StatsMutation.BASKETBALL, gameId, "assists: 2", saved);
-
-            GraphQlTester.Response push = pushes.poll(PUSH_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
-            assertThat(push != null).as("subscription push").isTrue();
-            return labels(push.path("gameEvents.basketballStats[*].user")
-                    .entityList(MAP)
-                    .get());
-        } finally {
-            subscription.dispose();
-        }
-    }
-
     private String basketballGameWithBothRows() {
-        String gameId = startedGame("basketball", FIVE_ON_FIVE, viewer, member);
+        String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
         saveRows(StatsMutation.BASKETBALL, gameId, "assists: 2", viewer, member);
-        return gameId;
-    }
-
-    private String startedGame(String sport, String metadata, Account... players) {
-        Map<String, Object> created = mutation(
-                owner,
-                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { %s }, visibility: PUBLIC } })"
-                        .formatted(sport, UUID.randomUUID(), metadata),
-                "... on CreateGameResponse { game { id } }");
-        String gameId = (String) map(created.get("game")).get("id");
-        if (metadata.contains("SINGLES")) {
-            for (Account player : players) {
-                assertThat(mutationTypename(
-                                owner,
-                                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
-                                        .formatted(gameId, player.id())))
-                        .isEqualTo("AddGameParticipantResponse");
-            }
-        } else {
-            String userIds = Arrays.stream(players)
-                    .map(player -> player.id().toString())
-                    .collect(Collectors.joining(", ", "userIds: [", "]"));
-            assertThat(mutationTypename(
-                            owner,
-                            "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\", %s } })"
-                                    .formatted(UUID.randomUUID(), gameId, userIds)))
-                    .isEqualTo("AddGameParticipantResponse");
-        }
-        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
-                .isEqualTo("StartGameResponse");
         return gameId;
     }
 

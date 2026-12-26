@@ -15,7 +15,7 @@ public sealed interface GameSubscriptionEventGraphQLDto
                 GameParticipantRemovedEventGraphQLDto,
                 TeamRosterUpdatedEventGraphQLDto,
                 GameUpdatedEventGraphQLDto,
-                BasketballStatsSavedEventGraphQLDto {
+                GameStatsChangedEventGraphQLDto {
     Long gameId();
 
     Instant occurredAt();

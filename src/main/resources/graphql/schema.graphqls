@@ -713,12 +713,11 @@ type Subscription {
   notificationEvents: NotificationEvent!
   """
   Subscribe to real-time events for a specific game.
-  Receives every change that raises Game.revision, and saved basketball stats. A GameUpdatedEvent stands for a change that
-  no other event describes: the game's details, a team's name or description, a team refreshed from its league team, its
-  editors or owner, its media, its invitations, or its season being deleted.
+  Receives every change that raises Game.revision, and every change of a statistics row. A GameUpdatedEvent stands for a
+  change that no other event describes: the game's details, a team's name or description, a team refreshed from its
+  league team, its editors or owner, its media, its invitations, or its season being deleted.
   Events of changes saved at nearly the same time can arrive in any order; compare Game.revision to tell which is newer.
-  Nothing is sent when the game is deleted, when its league or group is archived without cancelling the game, when
-  basketball stats are deleted, or when another sport's stats change.
+  Nothing is sent when the game is deleted, or when its league or group is archived without cancelling the game.
   Does not require the subscriber to be a participant — anyone viewing the game can subscribe.
   Someone not in a LOGGED game cannot subscribe to it, even with its token.
   The first event is always a GameSubscriptionStartedEvent, and no event published after it is left out. A subscriber

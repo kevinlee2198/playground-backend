@@ -5,7 +5,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.BasketballStatsFilterInputGraphQLDto;
@@ -32,7 +31,6 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
-import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -94,16 +92,6 @@ class BasketballStatsController extends AbstractStatisticController {
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         return super.batchMapGame(statDtos, principal, blockedUserContext);
-    }
-
-    @SchemaMapping(typeName = "BasketballStatsSavedEvent", field = "basketballStats")
-    public List<BasketballStatsGraphQLDto> basketballStatsForSavedEvent(
-            BasketballStatsSavedEventGraphQLDto event,
-            @ContextValue PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return basketballStatsService.getStatsByIds(event.statisticIds(), principal, blockedUserContext).stream()
-                .map(stat -> conversionService.convert(stat, BasketballStatsGraphQLDto.class))
-                .toList();
     }
 
     @PreAuthorize("isAuthenticated()")

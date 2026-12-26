@@ -1238,10 +1238,11 @@ type GameUpdatedEvent implements GameEvent {
   occurredAt: DateTime!
 }
 
-type BasketballStatsSavedEvent implements GameEvent {
+"""All current rows of the category that changed. Rows may also have been deleted."""
+type GameStatsChangedEvent implements GameEvent {
   game: Game!
   occurredAt: DateTime!
-  basketballStats: [BasketballStats!]!
+  stats: GameStats!
 }
 
 enum GameInvitationStatus {

@@ -1,6 +1,10 @@
 package com.wilton.playground.core.service;
 
+import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import java.util.List;
+import java.util.function.Supplier;
 import reactor.core.publisher.Flux;
 
 public interface GameEventPublisher {
@@ -40,4 +44,11 @@ public interface GameEventPublisher {
      * transaction however often it is called; no application event.
      */
     void pushGameUpdated(Long gameId);
+
+    /**
+     * Sends every current row of {@code category} to subscribers after the current transaction commits. {@code rows} is
+     * read when the first subscriber needs it, on that subscriber's thread and outside the transaction; all subscribers
+     * get the same list, so nobody may change it. Does not raise the game's revision. Fails without a transaction.
+     */
+    void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends PlayerStats>> rows);
 }

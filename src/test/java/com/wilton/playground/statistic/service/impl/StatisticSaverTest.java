@@ -39,6 +39,7 @@ import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
 import com.wilton.playground.statistic.repository.BasketballStatsRepository;
+import com.wilton.playground.statistic.service.GameStatsService;
 import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
@@ -46,7 +47,6 @@ import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatsSaveResult;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +88,7 @@ class StatisticSaverTest {
     private final AdvisoryLock advisoryLock = mock(AdvisoryLock.class);
     private final AppliedStatsSaves appliedStatsSaves = mock(AppliedStatsSaves.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-    private final List<List<BasketballStats>> published = new ArrayList<>();
+    private final GameStatsService gameStatsService = mock(GameStatsService.class);
     private final Game game = game();
     private final GameParentLock parentLock = parentLock(Set.of(), game);
 
@@ -103,6 +103,7 @@ class StatisticSaverTest {
             gameWriteGate,
             advisoryLock,
             appliedStatsSaves,
+            gameStatsService,
             transactions);
 
     @BeforeEach
@@ -175,7 +176,7 @@ class StatisticSaverTest {
         assertThat(result.rows()).containsExactly(stored);
         assertThat(result.refused()).containsExactly(new RefusedStatChange(10L, "assists"));
         assertThat(stored.getAssists()).isEqualTo(3);
-        assertThat(published).isEmpty();
+        verifyNoInteractions(gameStatsService);
         verifyNoInteractions(gameActions);
         verify(repository, never()).saveAll(any());
         verify(appliedStatsSaves, never()).flushAndWaitToAdd(any(), any());
@@ -199,7 +200,7 @@ class StatisticSaverTest {
                 .containsExactly(true, false);
         verify(repository, times(1)).saveAll(any());
         verify(appliedStatsSaves, never()).forgetOldest();
-        assertThat(published).isEmpty();
+        verifyNoInteractions(gameStatsService);
     }
 
     @Test
@@ -258,7 +259,7 @@ class StatisticSaverTest {
         assertThat(result.refused())
                 .extracting(field -> field.userId() + ":" + field.field())
                 .containsExactlyElementsOf(refused);
-        assertThat(published).containsExactly(result.rows());
+        verify(gameStatsService).pushChanged(GAME_ID, StatCategory.BASKETBALL);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -268,7 +269,7 @@ class StatisticSaverTest {
 
         verify(appliedStatsSaves)
                 .flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, "basketball-stats", refused));
-        assertThat(published).isEmpty();
+        verifyNoInteractions(gameStatsService);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -278,7 +279,7 @@ class StatisticSaverTest {
         BasketballStats stored = storedRow(4);
 
         assertThat(save(change)).containsExactly(stored);
-        assertThat(published).containsExactly(List.of(stored));
+        verify(gameStatsService).pushChanged(GAME_ID, StatCategory.BASKETBALL);
     }
 
     @Test
@@ -386,8 +387,7 @@ class StatisticSaverTest {
     }
 
     private StatsSaveResult<BasketballStats> saveAll(StatsChange... changes) {
-        return saver.save(
-                category, new StatsSaveRequest(GAME_ID, REQUEST_ID, List.of(changes)), SAVER, null, published::add);
+        return saver.save(category, new StatsSaveRequest(GAME_ID, REQUEST_ID, List.of(changes)), SAVER, null);
     }
 
     private void assertNotAccepted(StatsChange... changes) {

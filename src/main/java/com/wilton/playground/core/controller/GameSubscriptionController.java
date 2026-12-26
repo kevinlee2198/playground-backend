@@ -9,6 +9,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -19,6 +20,7 @@ import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import java.time.Instant;
@@ -42,6 +44,8 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.BaseSubscriber;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.FluxSink;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 @RestController
 class GameSubscriptionController {
@@ -73,7 +77,20 @@ class GameSubscriptionController {
                 .getGame(gameId, principal)
                 .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));
         return startedEventThen(gameId, gameEventPublisher.subscribe(gameId))
-                .map(event -> conversionService.convert(event, GameSubscriptionEventGraphQLDto.class));
+                .concatMap(
+                        event -> Mono.fromCallable(() -> forSubscriber(event)).subscribeOn(Schedulers.boundedElastic()),
+                        0);
+    }
+
+    private GameSubscriptionEventGraphQLDto forSubscriber(GameSubscriptionEvent event) {
+        if (event instanceof GameStatsChangedEvent changed) {
+            return new GameStatsChangedEventGraphQLDto(
+                    changed.gameId(),
+                    changed.occurredAt(),
+                    changed.category(),
+                    changed.rows().get());
+        }
+        return conversionService.convert(event, GameSubscriptionEventGraphQLDto.class);
     }
 
     private static Flux<GameSubscriptionEvent> startedEventThen(Long gameId, Flux<GameSubscriptionEvent> events) {

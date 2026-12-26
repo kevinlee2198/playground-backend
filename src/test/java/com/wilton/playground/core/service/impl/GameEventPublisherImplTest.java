@@ -13,11 +13,12 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.OverlappingPublishes;
 import com.wilton.playground.common.test.OverlappingPublishes.Target;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
@@ -27,6 +28,7 @@ import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
@@ -35,6 +37,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -85,6 +88,10 @@ class GameEventPublisherImplTest {
         }
     }
 
+    private static GameStatsChangedEvent statsChanged(Long gameId) {
+        return new GameStatsChangedEvent(gameId, Instant.now(), StatCategory.TENNIS, List::of);
+    }
+
     private static Stream<GameSubscriptionEvent> eventsThatChangeTheGame() {
         Instant now = Instant.now();
         return Stream.of(
@@ -112,8 +119,8 @@ class GameEventPublisherImplTest {
         }
 
         @Test
-        void statsSavedEvent_raisesNothing() {
-            commit(publisher, new BasketballStatsSavedEvent(1L, Instant.now(), List.of(9L)));
+        void statsChangedEvent_raisesNothing() {
+            commit(publisher, statsChanged(1L));
 
             verifyNoInteractions(gameRepository);
         }
@@ -125,7 +132,7 @@ class GameEventPublisherImplTest {
                     new GameStartedEvent(300L, Instant.now()),
                     new GameStartedEvent(20L, Instant.now()),
                     new GameEndedEvent(300L, Instant.now()),
-                    new BasketballStatsSavedEvent(10L, Instant.now(), List.of(9L)),
+                    statsChanged(10L),
                     new GameStartedEvent(100L, Instant.now()));
 
             verify(gameRepository, times(1)).raiseRevisions(new Long[] {20L, 100L, 300L});
@@ -393,6 +400,33 @@ class GameEventPublisherImplTest {
                             tuple(1L, GameUpdatedEvent.class),
                             tuple(1L, TeamRosterUpdatedEvent.class),
                             tuple(2L, GameUpdatedEvent.class));
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        void pushStatsChanged_readsTheRowsOnceForEverySubscriber_andNotBeforeTheFirstAsks() {
+            AtomicInteger reads = new AtomicInteger();
+            PlayerStats row = () -> 7L;
+            List<GameStatsChangedEvent> received = new ArrayList<>();
+            publisher.subscribe(1L).ofType(GameStatsChangedEvent.class).subscribe(received::add);
+            publisher.subscribe(1L).ofType(GameStatsChangedEvent.class).subscribe(received::add);
+
+            publisher.pushStatsChanged(1L, StatCategory.TENNIS, () -> {
+                reads.incrementAndGet();
+                return List.of(row);
+            });
+            assertThat(received).isEmpty();
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+            assertThat(received)
+                    .hasSize(2)
+                    .extracting(GameStatsChangedEvent::category)
+                    .containsOnly(StatCategory.TENNIS);
+            assertThat(reads).hasValue(0);
+            assertThat(received.getFirst().rows().get())
+                    .hasSize(1)
+                    .isSameAs(received.getLast().rows().get());
+            assertThat(reads).hasValue(1);
             verifyNoInteractions(applicationEventPublisher);
         }
 

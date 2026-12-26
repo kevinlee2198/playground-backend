@@ -1,4 +1,21 @@
 """
+The statistics rows of one game, by category. An empty list: there is no row you may see.
+In GameStatsChangedEvent, null: unchanged.
+"""
+type GameStats {
+  basketball: [BasketballStats!]
+  pickleball: [PickleballStats!]
+  tennis: [TennisStats!]
+  volleyball: [VolleyballStats!]
+  baseballBatting: [BaseballBattingStats!]
+  baseballPitching: [BaseballPitchingStats!]
+  baseballFielding: [BaseballFieldingStats!]
+  footballOffensive: [FootballOffensiveStats!]
+  footballDefensive: [FootballDefensiveStats!]
+  footballSpecialTeams: [FootballSpecialTeamsStats!]
+}
+
+"""
 Filter for basketball stats by game and/or user.
 At least one of gameIds or userIds must be provided.
 """

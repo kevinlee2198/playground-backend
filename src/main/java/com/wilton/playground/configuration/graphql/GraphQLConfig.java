@@ -4,7 +4,6 @@ import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameCancelledEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
@@ -14,6 +13,7 @@ import com.wilton.playground.core.controller.dto.event.GameResultsFinalizedEvent
 import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
@@ -268,8 +268,8 @@ class GraphQLConfig {
                                     env.getSchema().getObjectType("TeamRosterUpdatedEvent");
                                 case GameUpdatedEventGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameUpdatedEvent");
-                                case BasketballStatsSavedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("BasketballStatsSavedEvent");
+                                case GameStatsChangedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameStatsChangedEvent");
                                 case null, default -> null;
                             };
                         }))

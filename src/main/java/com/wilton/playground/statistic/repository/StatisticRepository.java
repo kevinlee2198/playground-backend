@@ -16,6 +16,8 @@ public interface StatisticRepository<T extends AbstractStatistic>
 
     List<T> findByGame_IdAndUser_IdInOrderByUser_IdAsc(Long gameId, Collection<Long> userIds);
 
+    List<T> findByGame_IdInOrderByUser_IdAsc(Collection<Long> gameIds);
+
     @Modifying(flushAutomatically = true)
     @Query("delete from #{#entityName} s where s.game.id = :gameId and s.user.id in :userIds")
     int deleteForGameAndUsers(@Param("gameId") Long gameId, @Param("userIds") Collection<Long> userIds);

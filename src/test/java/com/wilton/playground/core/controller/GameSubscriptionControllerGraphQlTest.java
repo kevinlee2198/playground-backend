@@ -19,7 +19,6 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
-import com.wilton.playground.statistic.service.BasketballStatsService;
 import graphql.GraphQLError;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,9 +47,6 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameParticipantService gameParticipantService;
-
-    @MockitoBean
-    private BasketballStatsService basketballStatsService;
 
     @MockitoBean
     private ConversionService conversionService;

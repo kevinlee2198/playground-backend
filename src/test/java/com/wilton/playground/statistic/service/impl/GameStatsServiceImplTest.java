@@ -1,9 +1,18 @@
 package com.wilton.playground.statistic.service.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.shared.PlayerStats;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.shared.StatCategory;
+import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.statistic.domain.tennis.TennisStats;
 import com.wilton.playground.statistic.repository.BaseballBattingStatsRepository;
 import com.wilton.playground.statistic.repository.BaseballFieldingStatsRepository;
 import com.wilton.playground.statistic.repository.BaseballPitchingStatsRepository;
@@ -17,10 +26,13 @@ import com.wilton.playground.statistic.repository.TennisStatsRepository;
 import com.wilton.playground.statistic.repository.VolleyballStatsRepository;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -59,6 +71,9 @@ class GameStatsServiceImplTest {
     @Mock
     private FootballSpecialTeamsStatsRepository specialTeams;
 
+    @Mock
+    private GameEventPublisher gameEventPublisher;
+
     private GameStatsServiceImpl gameStatsService;
 
     @BeforeEach
@@ -74,11 +89,35 @@ class GameStatsServiceImplTest {
                 fielding,
                 offensive,
                 defensive,
-                specialTeams);
+                specialTeams,
+                gameEventPublisher);
+    }
+
+    @Test
+    void pushChanged_leavesTheReadingToTheSubscribers() {
+        List<TennisStats> rows = List.of(new TennisStats());
+        when(tennis.findByGame_IdInOrderByUser_IdAsc(Set.of(GAME_ID))).thenReturn(rows);
+
+        gameStatsService.pushChanged(GAME_ID, StatCategory.TENNIS);
+
+        ArgumentCaptor<Supplier<List<? extends PlayerStats>>> read = ArgumentCaptor.captor();
+        verify(gameEventPublisher).pushStatsChanged(eq(GAME_ID), eq(StatCategory.TENNIS), read.capture());
+        verifyNoInteractions(tennis);
+        assertThat(read.getValue().get()).isSameAs(rows);
     }
 
     @Nested
     class DeleteRows {
+
+        @Test
+        void deleteRows_pushesOnlyTheCategoriesThatLostRows() {
+            when(pitching.deleteForGameAndUsers(GAME_ID, USER_IDS)).thenReturn(1);
+
+            gameStatsService.deleteRows(GAME_ID, SportType.BASEBALL, USER_IDS);
+
+            verify(gameEventPublisher).pushStatsChanged(eq(GAME_ID), eq(StatCategory.BASEBALL_PITCHING), any());
+            verifyNoMoreInteractions(gameEventPublisher);
+        }
 
         @ParameterizedTest
         @EnumSource(SportType.class)

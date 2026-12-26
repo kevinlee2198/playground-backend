@@ -1,6 +1,5 @@
 package com.wilton.playground.core.controller.converter;
 
-import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameCancelledEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
@@ -14,7 +13,6 @@ import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGrap
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
-import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
@@ -24,6 +22,7 @@ import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameUpdatedEvent;
@@ -52,8 +51,8 @@ public class GameSubscriptionEventToGameSubscriptionEventGraphQLDto
             case TeamRosterUpdatedEvent e ->
                 new TeamRosterUpdatedEventGraphQLDto(e.gameId(), e.occurredAt(), e.teamInstanceId());
             case GameUpdatedEvent e -> new GameUpdatedEventGraphQLDto(e.gameId(), e.occurredAt());
-            case BasketballStatsSavedEvent e ->
-                new BasketballStatsSavedEventGraphQLDto(e.gameId(), e.occurredAt(), e.statisticIds());
+            case GameStatsChangedEvent _ ->
+                throw new IllegalArgumentException("The rows of a statistics event are read outside a conversion");
         };
     }
 }

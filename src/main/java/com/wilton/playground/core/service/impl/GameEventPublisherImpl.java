@@ -1,10 +1,11 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameRevisionRow;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
@@ -14,6 +15,7 @@ import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameUpdatedEvent;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Supplier;
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +34,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.function.SingletonSupplier;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
@@ -86,6 +90,11 @@ class GameEventPublisherImpl implements GameEventPublisher {
         if (!transactionEvents.hasUpdateOf(gameId)) {
             transactionEvents.add(new GameUpdatedEvent(gameId, Instant.now()));
         }
+    }
+
+    @Override
+    public void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends PlayerStats>> rows) {
+        pushAfterCommit(new GameStatsChangedEvent(gameId, Instant.now(), category, SingletonSupplier.of(rows)));
     }
 
     private void emit(GameSubscriptionEvent event) {
@@ -153,7 +162,7 @@ class GameEventPublisherImpl implements GameEventPublisher {
                     GameParticipantRemovedEvent _,
                     TeamRosterUpdatedEvent _,
                     GameUpdatedEvent _ -> true;
-            case GameSubscriptionStartedEvent _, BasketballStatsSavedEvent _ -> false;
+            case GameSubscriptionStartedEvent _, GameStatsChangedEvent _ -> false;
         };
     }
 
