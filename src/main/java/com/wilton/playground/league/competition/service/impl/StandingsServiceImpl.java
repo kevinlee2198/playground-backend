@@ -88,11 +88,7 @@ class StandingsServiceImpl implements StandingsService {
                 winnerTeamInstanceId = teamInstanceId;
             }
             if (winnerTeamInstanceId == null) {
-                log.warn(
-                        "standings_game_excluded seasonId={} gameId={} reason={}",
-                        seasonId,
-                        gameId,
-                        forfeited ? FORFEIT_WITHOUT_RESULT : NO_WINNER);
+                log.warn("standings_game_excluded reason={}", forfeited ? FORFEIT_WITHOUT_RESULT : NO_WINNER);
                 continue;
             }
 
