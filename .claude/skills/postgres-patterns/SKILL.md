@@ -31,7 +31,7 @@ Quick reference for PostgreSQL best practices in this project.
 
 | Use Case | Correct Type | Avoid |
 |----------|-------------|-------|
-| IDs, those of users too | `bigint DEFAULT nextval('…_seq')` | `int`, `bigserial`, random UUID |
+| IDs, those of users too | `bigint DEFAULT nextval('…_seq')` | `int`, random UUID |
 | Strings | `text` | `varchar(255)` |
 | Timestamps | `timestamptz` | `timestamp` |
 | Money | `numeric(10,2)` | `float` |
