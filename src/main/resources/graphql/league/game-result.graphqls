@@ -24,7 +24,7 @@ extend type Game {
 
 """
 Coarse state of a Game's result, used by clients to drive UI states such as
-"needs score entered", "awaiting opponent confirmation", or "final".
+"needs score entered", "awaiting confirmation", or "final".
 """
 enum GameOutcome {
   """No GameResult row, and a side's score is missing."""
@@ -48,7 +48,7 @@ extend type Mutation {
   """
   Reports the result of a league game, a win or a tie, read from its score.
   With `totals` the score is saved first: sets already entered stay when the totals are the same, and are removed otherwise.
-  Reporting again replaces a result that is not confirmed yet.
+  Any member of its League may report. Reporting again replaces a result that is not confirmed yet.
   Refused when the game is gone, cancelled, forfeited or finalized, its result is confirmed, the caller may not report it,
   the totals are not of its two teams, no totals are given and a score is missing, or its League is archived.
   Not accepted when a total cannot be used.
@@ -56,9 +56,10 @@ extend type Mutation {
   reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
 
   """
-  Confirms a previously reported result, a win or a tie. Captains may not confirm their own
-  report (`SelfConfirmBlockedError`); league admins bypass that rule. The result is read from the
-  current scores, so a missing score returns `ScoreNotEnteredError`. Moves the game to FINALIZED.
+  Confirms a previously reported result, a win or a tie. Captains of either team or league admins.
+  Captains may not confirm their own report (`SelfConfirmBlockedError`); league admins bypass that rule.
+  The result is read from the current scores, so a missing score returns `ScoreNotEnteredError`.
+  Moves the game to FINALIZED.
   Returns LeagueArchivedError once the League is archived.
   """
   confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
@@ -158,7 +159,7 @@ type GameResultAlreadyConfirmedError implements Error {
 
 """
 The viewer reported the result and is not a league admin, so they cannot
-confirm it. The opposing team's captain (or any league admin) must confirm.
+confirm it. Another captain of either team, or a league admin, must confirm.
 """
 type SelfConfirmBlockedError implements Error {
   message: String!
