@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
@@ -14,6 +16,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -31,6 +35,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 
 class PlaygroundUserServiceImplTest {
 
+    private static final Logger SERVICE_LOGGER = (Logger) LoggerFactory.getLogger(PlaygroundUserServiceImpl.class);
     private static final Long USER_ID = 7L;
     private static final Instant LAST_CHANGE = Instant.parse("2026-01-01T12:00:00Z");
 
@@ -61,6 +66,7 @@ class PlaygroundUserServiceImplTest {
 
         @BeforeEach
         void setUp() {
+            SERVICE_LOGGER.setLevel(Level.DEBUG);
             user.setId(USER_ID);
             user.setUsername("old-username");
             user.setDisplayName("Chosen");
@@ -74,6 +80,11 @@ class PlaygroundUserServiceImplTest {
             claims.put("email_verified", true);
             claims.put("given_name", "OldFirst");
             claims.put("family_name", "OldLast");
+        }
+
+        @AfterEach
+        void restoreTheLogLevel() {
+            SERVICE_LOGGER.setLevel(null);
         }
 
         @Test
@@ -152,7 +163,9 @@ class PlaygroundUserServiceImplTest {
             verify(playgroundUserRepository)
                     .updateTokenFields(USER_ID, "old-username", "old@example.com", "NewFirst", "OldLast");
             assertProfile(synced, "old-username", "old@example.com", "NewFirst", "OldLast");
-            assertThat(output.getAll()).doesNotContain("taken-username", "old-username");
+            assertThat(output.getAll())
+                    .contains("The username of the token belongs to another user")
+                    .doesNotContain("taken-username", "old-username", "@example.com", "NewFirst", "OldFirst");
         }
 
         @ParameterizedTest
