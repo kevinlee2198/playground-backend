@@ -72,8 +72,7 @@ class StatsSaveSchemaTest extends AbstractIntegrationTest {
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         "userId", "ID!",
                         "set", category + "StatsValues",
-                        "increments", "[" + category + "StatIncrement!]",
-                        "expect", category + "StatsValues"));
+                        "increments", "[" + category + "StatIncrement!]"));
         assertThat(inputFields(category + "StatIncrement"))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("field", category + "StatField!", "by", "Int!"));
     }
@@ -95,8 +94,7 @@ class StatsSaveSchemaTest extends AbstractIntegrationTest {
     @MethodSource("categories")
     void everyCategory_givesTheSameAnswers(String category, StatSheet<?> sheet) {
         assertThat(outputFields("Save" + category + "StatsResponse"))
-                .containsExactlyInAnyOrderEntriesOf(
-                        Map.of("stats", "[" + category + "Stats!]!", "refused", "[RefusedStatChange!]!"));
+                .containsExactlyInAnyOrderEntriesOf(Map.of("stats", "[" + category + "Stats!]!"));
         assertThat(((GraphQLUnionType) schema().getType("Save" + category + "StatsResult"))
                         .getTypes().stream().map(GraphQLNamedType::getName))
                 .containsExactlyInAnyOrder("Save" + category + "StatsResponse", "RefusedError");
@@ -120,15 +118,16 @@ class StatsSaveSchemaTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void savedStats_sayThatAPlayerWithoutAStoredRowIsAbsent() {
-        assertThat(descriptions("Basketball").get("response.stats"))
-                .contains("The rows this save stored", "A player for whom nothing was stored is absent");
+    void requestId_saysWhatARepeatReturns() {
+        assertThat(descriptions("Basketball").get("input.requestId"))
+                .contains("returns the current rows, whatever the game's state is now")
+                .doesNotContain("refusals");
     }
 
     @Test
-    void refusedStatChange_namesThePlayerAndTheField() {
-        assertThat(outputFields("RefusedStatChange"))
-                .containsExactlyInAnyOrderEntriesOf(Map.of("userId", "ID!", "field", "String!"));
+    void savedStats_sayThatAPlayerWithoutAStoredRowIsAbsent() {
+        assertThat(descriptions("Basketball").get("response.stats"))
+                .contains("The rows this save stored", "A player for whom nothing was stored is absent");
     }
 
     private static String type(StatField<?> field) {

@@ -17,11 +17,8 @@ import com.wilton.playground.statistic.controller.dto.StatIncrementGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.StatsChangeGraphQLDto;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.service.BasketballStatsService;
-import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import com.wilton.playground.statistic.service.dto.StatsSaveResult;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -197,8 +194,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(input.capture(), eq(StatsSaveRequest.class)))
                 .thenReturn(request);
         when(basketballStatsService.saveStats(eq(request), eq(principal), any()))
-                .thenReturn(new StatsSaveResult<>(
-                        List.of(stats1, stats2), List.of(new RefusedStatChange(2L, "personalFouls"))));
+                .thenReturn(List.of(stats1, stats2));
         when(conversionService.convert(stats1, BasketballStatsGraphQLDto.class)).thenReturn(dto1);
         when(conversionService.convert(stats2, BasketballStatsGraphQLDto.class)).thenReturn(dto2);
 
@@ -213,7 +209,6 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                               {
                                 userId: 2
                                 set: { personalFouls: 4 }
-                                expect: { personalFouls: null }
                                 increments: [{ field: TWO_POINTERS_MADE, by: -1 }]
                               }
                             ]
@@ -223,7 +218,6 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                                 id
                                 points
                               }
-                              refused { userId field }
                             }
                           }
                         }
@@ -237,15 +231,11 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                         1L,
                         requestId,
                         List.of(
-                                new StatsChangeGraphQLDto(1L, cleared, null, null),
+                                new StatsChangeGraphQLDto(1L, cleared, null),
                                 new StatsChangeGraphQLDto(
                                         2L,
                                         Map.of("personalFouls", 4),
-                                        List.of(new StatIncrementGraphQLDto("TWO_POINTERS_MADE", -1)),
-                                        Collections.singletonMap("personalFouls", null)))));
-        response.path("saveBasketballStats.refused")
-                .entityList(Object.class)
-                .containsExactly(Map.of("userId", "2", "field", "personalFouls"));
+                                        List.of(new StatIncrementGraphQLDto("TWO_POINTERS_MADE", -1))))));
         response.path("saveBasketballStats.stats[0].id")
                 .entity(String.class)
                 .isEqualTo("20")

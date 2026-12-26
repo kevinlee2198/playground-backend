@@ -34,7 +34,7 @@ final class StatsTestClient {
             Object gameId,
             String selection,
             String... rows) {
-        return tester.document("mutation { %s { %s ... on %s { stats { %s } refused { userId field } } } }"
+        return tester.document("mutation { %s { %s ... on %s { stats { %s } } } }"
                         .formatted(call(mutation, requestId, gameId, rows), ANSWER, mutation.responseType(), selection))
                 .execute();
     }
@@ -56,12 +56,8 @@ final class StatsTestClient {
         return "{ userId: %s, increments: [{ field: %s, by: %d }] }".formatted(userId, field, by);
     }
 
-    static String expecting(Object userId, String values, String expected) {
-        return "{ userId: %s, set: { %s }, expect: { %s } }".formatted(userId, values, expected);
-    }
-
     static StatsChange change(Long userId, String field, Object value) {
-        return new StatsChange(userId, Map.of(field, value), List.of(), Map.of());
+        return new StatsChange(userId, Map.of(field, value), List.of());
     }
 
     static GraphQlTester.Response saveAssists(HttpGraphQlTester tester, Long userId, Object gameId, int assists) {

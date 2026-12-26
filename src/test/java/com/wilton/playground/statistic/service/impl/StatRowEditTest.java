@@ -9,7 +9,6 @@ import com.wilton.playground.statistic.domain.StatSheet;
 import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
 import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
-import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import java.util.Collections;
@@ -30,7 +29,7 @@ class StatRowEditTest {
         volleyball.setKills(5);
         volleyball.setAces(2);
 
-        assertThat(apply(set(Map.of("kills", 7)))).isEmpty();
+        apply(set(Map.of("kills", 7)));
 
         assertThat(volleyball.getKills()).isEqualTo(7);
         assertThat(volleyball.getAces()).isEqualTo(2);
@@ -65,54 +64,12 @@ class StatRowEditTest {
     }
 
     @Test
-    void expect_thatHolds_letsTheFieldBeSet() {
-        volleyball.setKills(5);
-
-        assertThat(apply(expecting(Map.of("kills", 7), Map.of("kills", 5)))).isEmpty();
-
-        assertThat(volleyball.getKills()).isEqualTo(7);
-    }
-
-    @Test
-    void expect_ofAnEmptyField_holdsOnlyWhileItIsEmpty() {
-        Map<String, Object> empty = Collections.singletonMap("aces", null);
-
-        assertThat(apply(expecting(Map.of("aces", 3), empty))).isEmpty();
-        assertThat(apply(expecting(Map.of("aces", 4), empty))).containsExactly(new RefusedStatChange(USER_ID, "aces"));
-
-        assertThat(volleyball.getAces()).isEqualTo(3);
-    }
-
-    @Test
-    void expect_thatNoLongerHolds_refusesThatFieldOnly() {
-        volleyball.setKills(6);
-        volleyball.setAces(2);
-
-        assertThat(apply(expecting(Map.of("kills", 7, "aces", 3), Map.of("kills", 5, "aces", 2))))
-                .containsExactly(new RefusedStatChange(USER_ID, "kills"));
-
-        assertThat(volleyball.getKills()).isEqualTo(6);
-        assertThat(volleyball.getAces()).isEqualTo(3);
-    }
-
-    @Test
-    void innings_areSetComparedAndAddedInThirds() {
-        pitching.setInningsPitchedThirds(19);
-
-        assertThat(applyPitching(expecting(Map.of("inningsPitched", 6.2), Map.of("inningsPitched", 6.1))))
-                .isEmpty();
+    void innings_areSetAndAddedInThirds() {
+        applyPitching(set(Map.of("inningsPitched", 6.2)));
         assertThat(pitching.getInningsPitchedThirds()).isEqualTo(20);
 
         applyPitching(increments(new StatIncrement("inningsPitched", 2)));
         assertThat(pitching.getInningsPitchedThirds()).isEqualTo(22);
-    }
-
-    @Test
-    void anExpectedInningsValueThatCannotExist_neverHolds() {
-        pitching.setInningsPitchedThirds(19);
-
-        assertThat(applyPitching(expecting(Map.of("inningsPitched", 7.0), Map.of("inningsPitched", 6.5))))
-                .containsExactly(new RefusedStatChange(USER_ID, "inningsPitched"));
     }
 
     @Test
@@ -125,10 +82,13 @@ class StatRowEditTest {
 
     @Test
     void valueAtTheEndOfItsRange_isAccepted() {
-        assertThat(apply(set(Map.of("kills", 999)))).isEmpty();
-        assertThat(StatRowEdit.apply(FootballOffensiveStats.SHEET, football, set(Map.of("passingYards", -99))))
-                .isEmpty();
-        assertThat(applyPitching(set(Map.of("inningsPitched", 999.0)))).isEmpty();
+        apply(set(Map.of("kills", 999)));
+        StatRowEdit.apply(FootballOffensiveStats.SHEET, football, set(Map.of("passingYards", -99)));
+        applyPitching(set(Map.of("inningsPitched", 999.0)));
+
+        assertThat(volleyball.getKills()).isEqualTo(999);
+        assertThat(football.getPassingYards()).isEqualTo(-99);
+        assertThat(pitching.getInningsPitchedThirds()).isEqualTo(2997);
     }
 
     @Test
@@ -146,8 +106,8 @@ class StatRowEditTest {
 
     @Test
     void incrementsThatPassOutsideTheRangeAndComeBack_areFine() {
-        assertThat(apply(increments(new StatIncrement("kills", -1), new StatIncrement("kills", 2))))
-                .isEmpty();
+        apply(increments(new StatIncrement("kills", -1), new StatIncrement("kills", 2)));
+
         assertThat(volleyball.getKills()).isEqualTo(1);
     }
 
@@ -184,21 +144,6 @@ class StatRowEditTest {
     }
 
     @Test
-    void refusedPart_isComparedAsItIsStored_soTheRowBreaksTheRule() {
-        volleyball.setKills(3);
-
-        assertNotAccepted(expecting(Map.of("kills", 1, "attackAttempts", 2), Map.of("kills", 0)));
-    }
-
-    @Test
-    void refusedLimit_isComparedAsItIsStored_soTheRowBreaksTheRule() {
-        volleyball.setKills(4);
-        volleyball.setAttackAttempts(5);
-
-        assertNotAccepted(expecting(Map.of("kills", 6, "attackAttempts", 6), Map.of("kills", 4, "attackAttempts", 3)));
-    }
-
-    @Test
     void secondDecision_isNotAccepted() {
         pitching.setLoss(true);
 
@@ -214,23 +159,19 @@ class StatRowEditTest {
                 .isThrownBy(() -> StatRowEdit.apply(sheet, row, change));
     }
 
-    private List<RefusedStatChange> apply(StatsChange change) {
-        return StatRowEdit.apply(VolleyballStats.SHEET, volleyball, change);
+    private void apply(StatsChange change) {
+        StatRowEdit.apply(VolleyballStats.SHEET, volleyball, change);
     }
 
-    private List<RefusedStatChange> applyPitching(StatsChange change) {
-        return StatRowEdit.apply(BaseballPitchingStats.SHEET, pitching, change);
+    private void applyPitching(StatsChange change) {
+        StatRowEdit.apply(BaseballPitchingStats.SHEET, pitching, change);
     }
 
     private static StatsChange set(Map<String, Object> values) {
-        return new StatsChange(USER_ID, values, List.of(), Map.of());
-    }
-
-    private static StatsChange expecting(Map<String, Object> values, Map<String, Object> expected) {
-        return new StatsChange(USER_ID, values, List.of(), expected);
+        return new StatsChange(USER_ID, values, List.of());
     }
 
     private static StatsChange increments(StatIncrement... increments) {
-        return new StatsChange(USER_ID, Map.of(), List.of(increments), Map.of());
+        return new StatsChange(USER_ID, Map.of(), List.of(increments));
     }
 }

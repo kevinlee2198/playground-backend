@@ -5,16 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public record StatsChange(
-        Long userId, Map<String, Object> set, List<StatIncrement> increments, Map<String, Object> expect) {
+public record StatsChange(Long userId, Map<String, Object> set, List<StatIncrement> increments) {
 
     public StatsChange {
-        set = copyOf(set);
+        set = set == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(set));
         increments = increments == null ? List.of() : List.copyOf(increments);
-        expect = copyOf(expect);
-    }
-
-    private static Map<String, Object> copyOf(Map<String, Object> values) {
-        return values == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(values));
     }
 }

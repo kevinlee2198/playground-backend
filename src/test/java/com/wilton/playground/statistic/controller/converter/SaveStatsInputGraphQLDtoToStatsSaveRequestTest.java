@@ -32,23 +32,21 @@ class SaveStatsInputGraphQLDtoToStatsSaveRequestTest {
                                 cleared,
                                 List.of(
                                         new StatIncrementGraphQLDto("TWO_POINTERS_MADE", 1),
-                                        new StatIncrementGraphQLDto("RUNS", -1)),
-                                Map.of("hits", 2))))))
+                                        new StatIncrementGraphQLDto("RUNS", -1)))))))
                 .isEqualTo(new StatsSaveRequest(
                         1L,
                         requestId,
                         List.of(new StatsChange(
                                 10L,
                                 cleared,
-                                List.of(new StatIncrement("twoPointersMade", 1), new StatIncrement("runs", -1)),
-                                Map.of("hits", 2)))));
+                                List.of(new StatIncrement("twoPointersMade", 1), new StatIncrement("runs", -1))))));
     }
 
     @Test
     void partsThatWereNotSent_areEmpty() {
         StatsSaveRequest request = converter.convert(new SaveStatsInputGraphQLDto(
-                1L, UUID.randomUUID(), List.of(new StatsChangeGraphQLDto(10L, null, null, null))));
+                1L, UUID.randomUUID(), List.of(new StatsChangeGraphQLDto(10L, null, null))));
 
-        assertThat(request.changes()).containsExactly(new StatsChange(10L, Map.of(), List.of(), Map.of()));
+        assertThat(request.changes()).containsExactly(new StatsChange(10L, Map.of(), List.of()));
     }
 }
