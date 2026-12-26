@@ -1,6 +1,6 @@
 ---
 name: springboot-patterns
-description: Spring Boot 4 architecture patterns for this GraphQL sports app. Covers Spring Modulith module structure, GraphQL controllers (@QueryMapping, @MutationMapping, @SchemaMapping, @BatchMapping), converter pattern, Window pagination, service layer, Spring Events, caching, and async processing. Use for Java Spring Boot backend work.
+description: Spring Boot 4 architecture patterns for this GraphQL sports app. Covers Spring Modulith module structure, GraphQL controllers (@QueryMapping, @MutationMapping, @SchemaMapping, @BatchMapping), converter pattern, Window pagination, service layer, and Spring Events. Use for Java Spring Boot backend work.
 ---
 
 # Spring Boot Development Patterns
