@@ -1,6 +1,7 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.doThrow;
@@ -156,6 +157,32 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
                         StatCategory.BASEBALL_BATTING, 1L,
                         StatCategory.BASEBALL_PITCHING, 1L,
                         StatCategory.BASEBALL_FIELDING, 1L));
+    }
+
+    @Test
+    void aList_givesEachGameItsOwnRows() {
+        String viewersGame = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer);
+        saveOwnStats(viewer, StatsMutation.BASKETBALL, viewersGame, "assists: 2");
+        String membersGame = startedGame(owner, "basketball", FIVE_ON_FIVE, member);
+        saveOwnStats(member, StatsMutation.BASKETBALL, membersGame, "assists: 3");
+
+        List<Map<String, Object>> games = owner.tester()
+                .document(
+                        "query { games(input: { organizedByMe: true }, first: 10) { edges { node { id stats { basketball { %s } } } } } }"
+                                .formatted(ROW))
+                .execute()
+                .path("games.edges[*].node")
+                .entityList(MAP)
+                .get();
+
+        assertThat(games)
+                .extracting(
+                        game -> game.get("id"),
+                        game -> rowsIn(game, "basketball").stream()
+                                .map(this::playerOf)
+                                .toList())
+                .containsExactlyInAnyOrder(
+                        tuple(viewersGame, List.of("viewer")), tuple(membersGame, List.of("member")));
     }
 
     static Stream<Arguments> failures() {
