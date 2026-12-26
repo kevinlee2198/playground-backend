@@ -194,21 +194,19 @@ class LiveEventsTest {
     class Failing {
         @Test
         void subscriberThatFails_doesNotStopTheOthers() {
-            List<String> before = receivedOf(events());
+            List<String> received = receivedOf(events());
             List<Throwable> failures = new ArrayList<>();
-            events().skip(1)
-                    .doOnNext(_ -> {
-                        throw new IllegalStateException("broken");
-                    })
-                    .subscribe(_ -> {}, failures::add);
-            List<String> after = receivedOf(events());
+            Flux<String> failing = events().skip(1).doOnNext(_ -> {
+                throw new IllegalStateException("broken");
+            });
+            failing.subscribe(_ -> {}, failures::add);
+            failing.subscribe(_ -> {}, failures::add);
 
             liveEvents.publish(KEY, "a");
-            liveEvents.publish(KEY, "b");
+            assertThat(failures).hasSize(2).hasOnlyElementsOfType(IllegalStateException.class);
 
-            assertThat(failures).singleElement().isInstanceOf(IllegalStateException.class);
-            assertThat(before).containsExactly(FIRST, "a", "b");
-            assertThat(after).containsExactly(FIRST, "a", "b");
+            liveEvents.publish(KEY, "b");
+            assertThat(received).containsExactly(FIRST, "a", "b");
         }
 
         @Test
