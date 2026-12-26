@@ -98,18 +98,14 @@ Only use the Admin API for dynamic policies when tenants self-manage authorizati
 
 ```
 cerbos/policies/
-  derived_roles/
-  resource_policies/
-    resource_name.yaml
-    resource_name_test.yaml
-    testdata/
-  principal_policies/
-  _schemas/
-    principal.json
-    resources/
+  derived_roles_game.yaml     # one per area: chat, common, game, league
+  stat_entry_variables.yaml   # variables shared by the *_stats.yaml policies
+  resource_name.yaml
+  resource_name_test.yaml
 ```
 
+- The folder is flat, with no principal policies and no `_schemas/`
 - Policy files must be the only YAML/JSON at root (other files invalidate the repo)
-- `_schemas/` must be top-level
+- `_schemas/`, if added, must be top-level
 - Test files: suffix `_test`, extensions `.yaml`/`.yml`/`.json`
 - `testdata/` directories and hidden files are ignored
