@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -64,10 +65,25 @@ final class GameEventFeed implements AutoCloseable {
     }
 
     static String classificationOf(Throwable failure) {
+        return (String) errorIn(failure).getExtensions().get("classification");
+    }
+
+    static Map<String, Object> errorWithoutReference(Throwable failure) {
+        ResponseError error = errorIn(failure);
+        Map<String, Object> extensions = new HashMap<>(error.getExtensions());
+        assertThat(extensions.remove("reference")).isNotNull();
+        return Map.of(
+                "message", String.valueOf(error.getMessage()),
+                "path", error.getPath(),
+                "locations", error.getLocations().toString(),
+                "extensions", extensions);
+    }
+
+    private static ResponseError errorIn(Throwable failure) {
         assertThat(failure).isInstanceOf(SubscriptionErrorException.class);
         List<ResponseError> errors = ((SubscriptionErrorException) failure).getErrors();
         assertThat(errors).hasSize(1);
-        return (String) errors.getFirst().getExtensions().get("classification");
+        return errors.getFirst();
     }
 
     private static Throwable failureIn(Signal<GraphQlTester.Response> signal) {

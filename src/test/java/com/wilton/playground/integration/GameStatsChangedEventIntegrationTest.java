@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 
 class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -217,6 +218,27 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
             assertForbidden(ofAnyone);
             assertThat(ofTheViewer.next()).containsEntry("__typename", GAME_CHANGED);
             assertThat(ofTheViewer.next()).containsEntry("__typename", STATS_CHANGED);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("selections")
+    void hiddenGame_isRefusedLikeAMissingOne(String selection) {
+        String hidden = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
+        String deleted = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
+        updateGame(hidden, "visibility: PRIVATE");
+        assertThat(mutationTypename(owner, "deleteGame(input: { id: %s })".formatted(deleted)))
+                .isEqualTo("DeleteGameResponse");
+
+        for (WebSocketGraphQlTester stranger :
+                List.of(authenticatedWsTester(OUTSIDER_SUB), unauthenticatedWsTester())) {
+            try (GameEventFeed ofTheHidden = new GameEventFeed(stranger, hidden, selection);
+                    GameEventFeed ofTheDeleted = new GameEventFeed(stranger, deleted, selection)) {
+                Map<String, Object> refusal = GameEventFeed.errorWithoutReference(ofTheHidden.failure());
+                assertThat(refusal.get("extensions")).isEqualTo(Map.of("classification", "FORBIDDEN"));
+                assertThat(GameEventFeed.errorWithoutReference(ofTheDeleted.failure()))
+                        .isEqualTo(refusal);
+            }
         }
     }
 
