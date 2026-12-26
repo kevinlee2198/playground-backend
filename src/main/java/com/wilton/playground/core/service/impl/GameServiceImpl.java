@@ -335,9 +335,37 @@ class GameServiceImpl implements GameService {
         return findReadableGames(games, scrollable, principal, null, Set.of());
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<Game> getGamesOfLeague(Long leagueId, Instant from, Instant to, PlaygroundPrincipal principal) {
+        Specification<Game> games = (root, query, cb) ->
+                cb.and(cb.equal(root.get("leagueId"), leagueId), cb.between(root.get("startDate"), from, to));
+        return readable(games, principal, null, Set.of())
+                .map(readable -> gameRepository.findBy(
+                        readable,
+                        query -> query.project("location")
+                                .sortBy(Sort.by("startDate", "id"))
+                                .all()))
+                .orElseGet(List::of);
+    }
+
     private Window<Game> findReadableGames(
             Specification<Game> games,
             Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds) {
+        return readable(games, principal, blockedUserContext, linkGrantedGameIds)
+                .map(readable -> gameRepository.findBy(
+                        readable,
+                        query -> query.sortBy(scrollable.sort())
+                                .limit(scrollable.limit().max())
+                                .scroll(scrollable.position())))
+                .orElseGet(() -> Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false));
+    }
+
+    private Optional<Specification<Game>> readable(
+            Specification<Game> games,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds) {
@@ -350,22 +378,11 @@ class GameServiceImpl implements GameService {
                 : GameVisibilityAttributeMaps.forJpa(root -> root, linkGrantedGameIds);
         QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, attrMap);
 
-        Specification<Game> finalSpec =
-                switch (result) {
-                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> _ -> games;
-                    case QueryPlanResult.Conditional<Game> c -> games.and(c.specification());
-                };
-
-        if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
-        }
-
-        return gameRepository.findBy(
-                finalSpec,
-                query -> query.sortBy(scrollable.sort())
-                        .limit(scrollable.limit().max())
-                        .scroll(scrollable.position()));
+        return switch (result) {
+            case QueryPlanResult.AlwaysDenied<?> _ -> Optional.empty();
+            case QueryPlanResult.AlwaysAllowed<?> _ -> Optional.of(games);
+            case QueryPlanResult.Conditional<Game> c -> Optional.of(games.and(c.specification()));
+        };
     }
 
     @Override

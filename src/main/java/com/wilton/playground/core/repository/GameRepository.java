@@ -196,10 +196,6 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
             GameStatus gameStatus, Instant after, Instant atOrBefore);
 
     @EntityGraph(attributePaths = "location")
-    List<Game> findWithLocationByLeagueIdAndStartDateBetweenOrderByStartDateAscIdAsc(
-            Long leagueId, Instant from, Instant to);
-
-    @EntityGraph(attributePaths = "location")
     List<Game> findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
             Long groupId, Instant from, Instant to);
 

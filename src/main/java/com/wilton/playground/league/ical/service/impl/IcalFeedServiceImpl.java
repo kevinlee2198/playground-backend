@@ -14,6 +14,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
@@ -75,6 +76,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     private final GroupRepository groupRepository;
     private final GameSeriesRepository gameSeriesRepository;
     private final GameSeriesService gameSeriesService;
+    private final GameService gameService;
     private final GameRepository gameRepository;
     private final TeamInstanceRepository teamInstanceRepository;
     private final LeaguePermissionContext permissionContext;
@@ -91,6 +93,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             GroupRepository groupRepository,
             GameSeriesRepository gameSeriesRepository,
             GameSeriesService gameSeriesService,
+            GameService gameService,
             GameRepository gameRepository,
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
@@ -104,6 +107,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                 groupRepository,
                 gameSeriesRepository,
                 gameSeriesService,
+                gameService,
                 gameRepository,
                 teamInstanceRepository,
                 permissionContext,
@@ -120,6 +124,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             GroupRepository groupRepository,
             GameSeriesRepository gameSeriesRepository,
             GameSeriesService gameSeriesService,
+            GameService gameService,
             GameRepository gameRepository,
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
@@ -133,6 +138,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         this.groupRepository = groupRepository;
         this.gameSeriesRepository = gameSeriesRepository;
         this.gameSeriesService = gameSeriesService;
+        this.gameService = gameService;
         this.gameRepository = gameRepository;
         this.teamInstanceRepository = teamInstanceRepository;
         this.permissionContext = permissionContext;
@@ -143,17 +149,19 @@ class IcalFeedServiceImpl implements IcalFeedService {
     @Override
     @Transactional(readOnly = true)
     public IcalCalendar leagueFeed(String token, String orgSlug, String leagueSlug) {
-        Optional<League> readable = organizationRepository
+        Optional<League> found = organizationRepository
                 .findBySlug(orgSlug)
-                .flatMap(org -> leagueRepository.findByOrganizationIdAndSlug(org.getId(), leagueSlug))
-                .filter(l -> canRead(token, OwnerType.LEAGUE, l.getId(), permissionContext.leagueResource(l)));
-        if (readable.isEmpty()) {
+                .flatMap(org -> leagueRepository.findByOrganizationIdAndSlug(org.getId(), leagueSlug));
+        if (found.isEmpty()) {
             return IcalCalendar.empty();
         }
-        League league = readable.get();
+        League league = found.get();
+        PlaygroundPrincipal reader = reader(token, OwnerType.LEAGUE, league.getId());
+        if (!canRead(reader, OwnerType.LEAGUE, permissionContext.leagueResource(league))) {
+            return IcalCalendar.empty();
+        }
         Instant now = clock.instant();
-        List<Game> games = gameRepository.findWithLocationByLeagueIdAndStartDateBetweenOrderByStartDateAscIdAsc(
-                league.getId(), now.minus(WINDOW), now.plus(WINDOW));
+        List<Game> games = gameService.getGamesOfLeague(league.getId(), now.minus(WINDOW), now.plus(WINDOW), reader);
 
         Map<Long, List<String>> teamNamesByGameId = teamNamesByGameId(games);
         Map<Long, String> seasonNames = new HashMap<>();
@@ -181,7 +189,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     public IcalCalendar groupFeed(String token, String groupSlug) {
         Optional<Group> readable = groupRepository
                 .findBySlug(groupSlug)
-                .filter(g -> canRead(token, OwnerType.GROUP, g.getId(), groupResource(g)));
+                .filter(g -> canRead(reader(token, OwnerType.GROUP, g.getId()), OwnerType.GROUP, groupResource(g)));
         if (readable.isEmpty()) {
             return IcalCalendar.empty();
         }
@@ -221,13 +229,16 @@ class IcalFeedServiceImpl implements IcalFeedService {
         return new IcalCalendar(group.getName(), group.getTimezone(), events);
     }
 
-    private boolean canRead(String token, OwnerType kind, Long ownerId, PermissionResource resource) {
-        Optional<Long> userId = verifiedUserId(token, kind, ownerId);
-        PlaygroundPrincipal principal =
-                userId.map(IcalFeedServiceImpl::feedPrincipal).orElseGet(SecurityUtil::getAnonymousUser);
-        boolean allowed = permissionContext.isAllowed(principal, resource, PlaygroundResourceAction.READ);
-        if (!allowed && userId.isPresent()) {
-            log.info("ical_feed_read_denied userId={} kind={}", userId.get(), kind);
+    private PlaygroundPrincipal reader(String token, OwnerType kind, Long ownerId) {
+        return verifiedUserId(token, kind, ownerId)
+                .map(IcalFeedServiceImpl::feedPrincipal)
+                .orElseGet(SecurityUtil::getAnonymousUser);
+    }
+
+    private boolean canRead(PlaygroundPrincipal reader, OwnerType kind, PermissionResource resource) {
+        boolean allowed = permissionContext.isAllowed(reader, resource, PlaygroundResourceAction.READ);
+        if (!allowed && !SecurityConstants.ANONYMOUS_USER_ID.equals(reader.id())) {
+            log.info("ical_feed_read_denied userId={} kind={}", reader.id(), kind);
         }
         return allowed;
     }
