@@ -27,20 +27,16 @@ class UserSearchPagingIntegrationTest extends AbstractIntegrationTest {
 
     private record Page(List<String> usernames, boolean hasNextPage, String endCursor) {}
 
-    private record RankedUsers(Account top, Account second, List<Account> tied, Account lowest) {
+    private record RankedUsers(Account top, List<Account> tied, Account lowest) {
 
         RankedUsers alsoTied(Account account) {
             return new RankedUsers(
-                    top,
-                    second,
-                    Stream.concat(tied.stream(), Stream.of(account)).toList(),
-                    lowest);
+                    top, Stream.concat(tied.stream(), Stream.of(account)).toList(), lowest);
         }
 
         List<String> inOrder() {
             List<String> usernames = new ArrayList<>();
             usernames.add(top.username());
-            usernames.add(second.username());
             usernames.addAll(byIdDescending(tied));
             usernames.add(lowest.username());
             return usernames;
@@ -136,14 +132,14 @@ class UserSearchPagingIntegrationTest extends AbstractIntegrationTest {
     }
 
     private RankedUsers seedRankedUsers() {
-        Account lowest = account("pagewalkerxyz1");
         Account tied01 = account("pagewalker01");
         Account tied02 = account("pagewalker02");
-        Account second = account("pagewalkerx");
         Account tied03 = account("pagewalker03");
         Account top = account("pagewalker");
         Account tied04 = account("pagewalker04");
-        return new RankedUsers(top, second, List.of(tied01, tied02, tied03, tied04), lowest);
+        Account tied05 = account("pagewalker05");
+        Account lowest = account("xpagewalker");
+        return new RankedUsers(top, List.of(tied01, tied02, tied03, tied04, tied05), lowest);
     }
 
     private List<String> seedTiedUsers(int count) {

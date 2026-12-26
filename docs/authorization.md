@@ -624,7 +624,7 @@ This section documents the **exact behavior** for every query and nested field w
 **`searchUsers(query)`** — User search
 
 - **Behavior:** **Blocked users are completely excluded** from search results (database-level filter). Neither the blocker nor the blocked user will see the other in search results.
-- **Note:** PRIVATE profiles of non-blocked users do appear in search results but with restricted fields nulled — see [Profile Visibility](#profile-visibility)
+- **Note:** PRIVATE profiles of non-blocked users do appear in search results but with restricted fields nulled — see [Profile Visibility](#profile-visibility). A search matches their `firstName` and `lastName` only for a follower, so that it does not reveal the hidden name; everyone finds them by `username` and `displayName`.
 
 #### Game Queries
 

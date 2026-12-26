@@ -48,48 +48,43 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
     private final EntityManager entityManager;
     private final ApplicationEventPublisher eventPublisher;
 
-    private static final String WEIGHTED_SCORE_SQL = """
-                    (GREATEST(
-                        similarity(:query, COALESCE(u.first_name, '')),
-                        similarity(:query, COALESCE(u.last_name, '')),
-                        similarity(:query, COALESCE(u.display_name, '')),
-                        similarity(:query, COALESCE(u.username, ''))
-                    ) + CASE WHEN f.id IS NOT NULL THEN 0.3 ELSE 0.0 END)::double precision""";
+    private static final String SEARCH_RANK_SQL = """
+                    (CASE
+                        WHEN strpos(visible.names, '| ' || typed.text || ' |') > 0 THEN 4
+                        WHEN strpos(visible.names, ' ' || typed.text) > 0 THEN 2
+                        ELSE 0
+                    END + CASE WHEN f.id IS NOT NULL THEN 1 ELSE 0 END)""";
 
     private static final String SEARCH_USERS_QUERY = """
-                    SELECT
-                        u.id,
-                        u.username,
-                        u.first_name AS firstName,
-                        u.last_name AS lastName,
-                        u.display_name AS displayName,
-                        GREATEST(
-                            similarity(:query, COALESCE(u.first_name, '')),
-                            similarity(:query, COALESCE(u.last_name, '')),
-                            similarity(:query, COALESCE(u.display_name, '')),
-                            similarity(:query, COALESCE(u.username, ''))
-                        )::double precision AS similarityScore,
-                        WEIGHTED_SCORE_SQL AS weightedScore
+                    SELECT u.id, SEARCH_RANK_SQL AS rank
                     FROM playground_user u
+                    CROSS JOIN (SELECT search_text(:query) AS text) typed
+                    CROSS JOIN LATERAL (
+                        SELECT CASE WHEN length(typed.text) < 3 THEN '% ' ELSE '%' END || typed.text || '%' AS pattern
+                    ) searched
                     LEFT JOIN follow f ON (
                         f.follower_id = :currentUserId AND f.following_id = u.id
                     )
+                    LEFT JOIN user_preferences p ON p.user_id = u.id
+                    CROSS JOIN LATERAL (
+                        SELECT u.search_names || CASE
+                            WHEN f.id IS NOT NULL OR p.profile_visibility IS DISTINCT FROM 'PRIVATE'
+                            THEN u.search_real_name
+                            ELSE ''
+                        END AS names
+                    ) visible
                     WHERE u.id NOT IN (:excludedUserIds)
-                      AND (
-                          u.first_name || ' ' ||
-                          u.last_name || ' ' ||
-                          COALESCE(u.display_name, '') || ' ' ||
-                          COALESCE(u.username, '')
-                      ) % :query
-                    """.replace("WEIGHTED_SCORE_SQL", WEIGHTED_SCORE_SQL);
+                      AND typed.text <> ''
+                      AND (u.search_names || u.search_real_name) LIKE searched.pattern
+                      AND visible.names LIKE searched.pattern
+                    """.replace("SEARCH_RANK_SQL", SEARCH_RANK_SQL);
 
     private static final KeysetConfig<UserSearchResult> USER_SEARCH_KEYSET = KeysetConfig.builder(
                     UserSearchResult.class)
-            .column("weighted_score", Double.class)
-            .sqlColumn(WEIGHTED_SCORE_SQL)
-            .extractor(UserSearchResult::weightedScore)
+            .column("rank", Integer.class)
+            .sqlColumn(SEARCH_RANK_SQL)
+            .extractor(UserSearchResult::rank)
             .descending()
-            .nullsLast()
             .done()
             .column("id", Long.class)
             .sqlColumn("u.id")
