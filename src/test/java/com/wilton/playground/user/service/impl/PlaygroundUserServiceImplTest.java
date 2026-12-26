@@ -12,10 +12,13 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -138,28 +141,24 @@ class PlaygroundUserServiceImplTest {
             assertThat(output.getAll()).doesNotContain("taken-username", "old-username");
         }
 
-        @Test
-        void refusedWrite_answersTheStoredProfile_andLogsNoValue(CapturedOutput output) {
+        @ParameterizedTest
+        @MethodSource("writeFailures")
+        void failedWrite_answersTheStoredProfile_andLogsNoValue(RuntimeException failure, CapturedOutput output) {
             claims.put("preferred_username", "new-username");
             claims.put("email", "new@example.com");
-            doThrow(new DataIntegrityViolationException("Key (username)=(new-username) already exists"))
-                    .when(playgroundUserRepository)
-                    .updateTokenFields(any(), any(), any(), any(), any());
+            claims.put("given_name", "NewFirst");
+            doThrow(failure).when(playgroundUserRepository).updateTokenFields(any(), any(), any(), any(), any());
 
             assertProfile(sync(), "old-username", "old@example.com", "OldFirst", "OldLast");
             assertThat(output.getAll())
-                    .contains("DataIntegrityViolationException")
-                    .doesNotContain("new-username", "old-username", "@example.com");
+                    .contains(failure.getClass().getSimpleName())
+                    .doesNotContain("new-username", "old-username", "@example.com", "NewFirst", "OldFirst");
         }
 
-        @Test
-        void noTransactionToBeHad_answersTheStoredProfile() {
-            claims.put("given_name", "NewFirst");
-            doThrow(new CannotCreateTransactionException("no connection"))
-                    .when(playgroundUserRepository)
-                    .updateTokenFields(any(), any(), any(), any(), any());
-
-            assertProfile(sync(), "old-username", "old@example.com", "OldFirst", "OldLast");
+        private static Stream<RuntimeException> writeFailures() {
+            return Stream.of(
+                    new DataIntegrityViolationException("Key (username)=(new-username) already exists"),
+                    new CannotCreateTransactionException("no connection"));
         }
 
         private PlaygroundUser sync() {
