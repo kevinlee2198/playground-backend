@@ -6,7 +6,9 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
@@ -41,13 +43,13 @@ class FeedController {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
-        return feedService
-                .getFollowingActivityFeed(
-                        new Scrollable(position, limit, Sort.unsorted()), principal, blockedUserContext)
-                .map(game -> {
-                    GameGraphQLDto dto = gameGraphQLDtoFactory.create(game);
-                    dto.setLinkAuthorized(true);
-                    return dto;
-                });
+        Window<Game> games = feedService.getFollowingActivityFeed(
+                new Scrollable(position, limit, Sort.unsorted()), principal, blockedUserContext);
+        Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(games.getContent());
+        return games.map(game -> {
+            GameGraphQLDto dto = dtosById.get(game.getId());
+            dto.setLinkAuthorized(true);
+            return dto;
+        });
     }
 }
