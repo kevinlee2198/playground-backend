@@ -212,11 +212,11 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ConfirmGameResultResponse");
 
         assertThat(standings(owner, leagueId))
-                .containsExactly("Reds:1:1:0:1:1.0", "Blues:2:0:1:1:0.0", "Greens:3:0:0:0:null");
+                .containsExactly("Reds:1:1:0:0:1:1.0", "Blues:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
 
         assertThat(savePoints(owner, gameId, redsTi, 0, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
-                .containsExactly("Blues:1:1:0:1:1.0", "Reds:2:0:1:1:0.0", "Greens:3:0:0:0:null");
+                .containsExactly("Blues:1:1:0:0:1:1.0", "Reds:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
 
         assertThat(savePoints(owner, gameId, redsTi, 1, bluesTi, 1)).isEqualTo("InputError");
         assertThat(queryBasketballScore(Long.valueOf(redsTi))).isZero();
@@ -226,14 +226,14 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(bluesTi);
         assertThat(standings(owner, leagueId))
-                .containsExactly("Blues:1:1:0:1:1.0", "Reds:2:0:1:1:0.0", "Greens:3:0:0:0:null");
+                .containsExactly("Blues:1:1:0:0:1:1.0", "Reds:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
     }
 
     private List<String> standings(HttpGraphQlTester tester, String leagueId) {
         return tester
                 .document("""
                         query { league(idOrSlug: "%s") { currentSeason { standings {
-                          rank team { name } wins losses gamesPlayed winPct
+                          rank team { name } wins losses ties gamesPlayed winPct
                         } } } }
                         """.formatted(leagueId))
                 .execute()
@@ -241,12 +241,13 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entityList(Map.class)
                 .get()
                 .stream()
-                .map(row -> "%s:%s:%s:%s:%s:%s"
+                .map(row -> "%s:%s:%s:%s:%s:%s:%s"
                         .formatted(
                                 ((Map<?, ?>) row.get("team")).get("name"),
                                 row.get("rank"),
                                 row.get("wins"),
                                 row.get("losses"),
+                                row.get("ties"),
                                 row.get("gamesPlayed"),
                                 row.get("winPct")))
                 .toList();

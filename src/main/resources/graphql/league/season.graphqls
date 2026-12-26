@@ -52,7 +52,7 @@ type Season implements Node {
   """
   Every non-archived team (0-0 included) plus archived teams with ≥1 counting game.
   Order: winPct DESC (nulls last), wins DESC, losses ASC, then team.name ASC (case-insensitive), team.id ASC (display only; not a rank key).
-  Winners are derived from current team scores (forfeits use the stored forfeit winner), so manager corrections to a FINALIZED game show up immediately (N1). No head-to-head or point differential in v1.
+  Wins and ties are read from current team scores (forfeits use the stored forfeit winner), so manager corrections to a FINALIZED game show up immediately (N1). No head-to-head or point differential in v1.
   Bounded by the number of LeagueTeams in the season, so not paginated.
   """
   standings: [StandingRow!]!
@@ -64,9 +64,10 @@ type StandingRow {
   team: LeagueTeam!
   wins: Int!
   losses: Int!
-  """wins + losses."""
+  ties: Int!
+  """wins + losses + ties."""
   gamesPlayed: Int!
-  """wins / gamesPlayed. Null when gamesPlayed = 0 (render a dash)."""
+  """(wins + half of the ties) / gamesPlayed. Null when gamesPlayed = 0 (render a dash)."""
   winPct: Float
 }
 
