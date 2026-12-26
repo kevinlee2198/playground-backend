@@ -130,12 +130,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<TeamInstance> getTeamInstance(Long id, PlaygroundPrincipal principal) {
-        return teamInstanceRepository.findById(id);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public TeamInstance getTeamInstanceStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException {
         return teamInstanceRepository
                 .findById(id)

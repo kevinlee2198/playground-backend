@@ -18,8 +18,6 @@ import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface GameParticipantService {
-    Optional<TeamInstance> getTeamInstance(Long id, PlaygroundPrincipal principal);
-
     TeamInstance getTeamInstanceStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
     IndividualParticipant getIndividualParticipantStrict(Long id, PlaygroundPrincipal principal)
