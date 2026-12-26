@@ -37,7 +37,7 @@ Report:
 
 ```bash
 # Secrets in source
-grep -rn "password\s*=\s*\"" src/ --include="*.java" --include="*.yaml" --include="*.properties"
+grep -rn "password\s*=\s*\"\|password:" src/ --include="*.java" --include="*.yaml" --include="*.properties"
 grep -rn "sk-\|api_key\|secret" src/ --include="*.java" --include="*.yaml"
 
 # Check for System.out.println (use logger instead)
