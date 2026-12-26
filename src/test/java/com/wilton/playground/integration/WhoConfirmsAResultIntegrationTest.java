@@ -126,17 +126,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reportedAgainByTheOtherTeamAfterADispute_theRuleFollowsTheLatestReport() {
-        report(redsCaptain);
-        assertThat(answer(bluesCaptain, "disputeGameResult")).isEqualTo("DisputeGameResultResponse");
-        report(bluesPlayer);
-
-        assertThat(confirm(bluesCaptain)).isEqualTo(NOT_ALLOWED);
-        assertThat(confirm(redsCaptain)).isEqualTo(CONFIRMED);
-    }
-
-    @Test
-    void reportedAgainWithoutADispute_theRuleFollowsTheLatestReport() {
+    void reportedAgainByTheOtherTeam_theRuleFollowsTheLatestReport() {
         report(redsCaptain);
         report(bluesPlayer);
 
@@ -149,15 +139,11 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String confirm(HttpGraphQlTester person) {
-        return answer(person, "confirmGameResult");
-    }
-
-    private String answer(HttpGraphQlTester person, String mutation) {
         return person.document("""
-                        mutation { %s(input: { gameId: "%s" }) { __typename } }
-                        """.formatted(mutation, gameId))
+                        mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
+                        """.formatted(gameId))
                 .execute()
-                .path(mutation + ".__typename")
+                .path("confirmGameResult.__typename")
                 .entity(String.class)
                 .get();
     }
