@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,8 +27,9 @@ class GameResultUnfinalizeIntegrationTest extends AbstractIntegrationTest {
         fixtures = new LeagueTestFixtures(owner);
     }
 
-    @Test
-    void unfinalize_confirmedLeagueGame_returnsResultToAwaitingConfirm_andWritesAudit() {
+    @ParameterizedTest(name = "3-{0}")
+    @ValueSource(ints = {1, 3})
+    void unfinalize_confirmedLeagueGame_returnsResultToAwaitingConfirm_andWritesAudit(int awayPoints) {
         String orgId = fixtures.createOrganization("Unfinalize Org");
         String leagueId = fixtures.createLeague(orgId, "Unfinalize League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
@@ -38,7 +41,7 @@ class GameResultUnfinalizeIntegrationTest extends AbstractIntegrationTest {
         String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
         String homeTi = fixtures.teamInstanceId(gameId, "Reds");
         String awayTi = fixtures.teamInstanceId(gameId, "Blues");
-        fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, awayPoints);
         awayCaptain
                 .document("""
                         mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
