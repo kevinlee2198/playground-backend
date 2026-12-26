@@ -17,16 +17,13 @@ import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import java.util.Objects;
 import java.util.Set;
-import org.reactivestreams.Subscription;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
-import reactor.core.publisher.BaseSubscriber;
 import reactor.core.publisher.Flux;
-import reactor.core.publisher.FluxSink;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
@@ -56,7 +53,8 @@ class GameSubscriptionController {
             @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         PlaygroundPrincipal subscriber = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
         gameService.getGame(gameId, subscriber).orElseThrow(GameSubscriptionController::notAccessible);
-        return startedEventThen(gameId, gameEventPublisher.subscribe(gameId))
+        return gameEventPublisher
+                .subscribe(gameId)
                 .concatMap(
                         event -> Mono.fromCallable(() -> forSubscriber(subscriber, event))
                                 .subscribeOn(UNINTERRUPTED),
@@ -83,41 +81,5 @@ class GameSubscriptionController {
 
     private static AccessDeniedException notAccessible() {
         return new AccessDeniedException("Game not found or not accessible");
-    }
-
-    private static Flux<GameSubscriptionEvent> startedEventThen(Long gameId, Flux<GameSubscriptionEvent> events) {
-        return Flux.create(subscriber -> {
-            OnDemandEventRelay relay = new OnDemandEventRelay(subscriber);
-            subscriber.onDispose(relay);
-            events.subscribe(relay);
-            subscriber.next(new GameSubscriptionStartedEvent(gameId));
-            subscriber.onRequest(relay::request);
-        });
-    }
-
-    private static class OnDemandEventRelay extends BaseSubscriber<GameSubscriptionEvent> {
-        private final FluxSink<GameSubscriptionEvent> subscriber;
-
-        private OnDemandEventRelay(FluxSink<GameSubscriptionEvent> subscriber) {
-            this.subscriber = subscriber;
-        }
-
-        @Override
-        protected void hookOnSubscribe(Subscription subscription) {}
-
-        @Override
-        protected void hookOnNext(GameSubscriptionEvent event) {
-            subscriber.next(event);
-        }
-
-        @Override
-        protected void hookOnComplete() {
-            subscriber.complete();
-        }
-
-        @Override
-        protected void hookOnError(Throwable error) {
-            subscriber.error(error);
-        }
     }
 }
