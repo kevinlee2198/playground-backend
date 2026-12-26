@@ -1,7 +1,7 @@
 package com.wilton.playground.statistic.service.impl;
 
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
 import com.wilton.playground.statistic.repository.VolleyballStatsRepository;
@@ -19,7 +19,7 @@ class VolleyballStatsServiceImpl extends AbstractStatisticService<VolleyballStat
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                new StatisticCategory<>("volleyball-stats", SportType.VOLLEYBALL, VolleyballStats.SHEET, repository),
+                new StatisticCategory<>("volleyball-stats", StatCategory.VOLLEYBALL, VolleyballStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

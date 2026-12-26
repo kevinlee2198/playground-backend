@@ -4,7 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
@@ -31,7 +31,7 @@ class BasketballStatsServiceImpl extends AbstractStatisticService<BasketballStat
             GamePermissionPrincipals gamePermissionPrincipals,
             GameEventPublisher gameEventPublisher) {
         super(
-                new StatisticCategory<>("basketball-stats", SportType.BASKETBALL, BasketballStats.SHEET, repository),
+                new StatisticCategory<>("basketball-stats", StatCategory.BASKETBALL, BasketballStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

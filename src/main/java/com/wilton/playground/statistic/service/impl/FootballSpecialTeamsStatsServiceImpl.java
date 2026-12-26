@@ -1,7 +1,7 @@
 package com.wilton.playground.statistic.service.impl;
 
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
 import com.wilton.playground.statistic.repository.FootballSpecialTeamsStatsRepository;
@@ -22,7 +22,7 @@ class FootballSpecialTeamsStatsServiceImpl extends AbstractStatisticService<Foot
         super(
                 new StatisticCategory<>(
                         "football-special-teams-stats",
-                        SportType.FOOTBALL,
+                        StatCategory.FOOTBALL_SPECIAL_TEAMS,
                         FootballSpecialTeamsStats.SHEET,
                         repository),
                 statisticSaver,

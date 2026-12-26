@@ -144,7 +144,7 @@ class StatisticSaver {
             Map<Long, T> storedRows,
             PlaygroundPrincipal principal,
             BlockedUserContext blocked) {
-        if (game.getSportType() != category.sportType()) {
+        if (game.getSportType() != category.statCategory().sportType()) {
             throw new InvalidRequestException();
         }
         List<RefusedStatChange> refused = new ArrayList<>();

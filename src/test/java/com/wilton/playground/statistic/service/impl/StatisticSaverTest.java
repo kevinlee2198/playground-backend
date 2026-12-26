@@ -25,6 +25,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
@@ -92,7 +93,7 @@ class StatisticSaverTest {
     private final GameParentLock parentLock = parentLock(Set.of(), game);
 
     private final StatisticCategory<BasketballStats> category =
-            new StatisticCategory<>("basketball-stats", SportType.BASKETBALL, BasketballStats.SHEET, repository);
+            new StatisticCategory<>("basketball-stats", StatCategory.BASKETBALL, BasketballStats.SHEET, repository);
 
     private final StatisticSaver saver = new StatisticSaver(
             gameService,
