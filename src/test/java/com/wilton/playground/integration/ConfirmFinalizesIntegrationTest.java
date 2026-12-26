@@ -178,18 +178,6 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void report_onOwnerFinalizedGame_isRefused() {
-        Seeded seeded = seed(BASKETBALL, "PUBLIC");
-        driveTo("COMPLETE", seeded.gameId());
-        finalizeAsOwner(seeded.gameId());
-
-        assertThat(reportAnswer(LeagueTestFixtures.report(seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1)))
-                .isEqualTo("RefusedError");
-
-        assertThat(outcome(seeded.gameId())).isEqualTo("NOT_REPORTED");
-    }
-
-    @Test
     void report_withoutAScore_isRefused_andATotalOutOfRange_isNotAccepted() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
 

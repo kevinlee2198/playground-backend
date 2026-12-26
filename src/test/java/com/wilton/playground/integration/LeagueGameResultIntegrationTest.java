@@ -420,12 +420,8 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        reporter.document("""
-                        mutation { reportGameResult(input: {
-                          gameId: "%d",
-                          totals: [{ teamInstanceId: "%d", total: 50 }, { teamInstanceId: "%d", total: 60 }]
-                        }) { __typename } }
-                        """.formatted(gameId, redsTeamInstanceId, bluesTeamInstanceId))
+        String secondReport = LeagueTestFixtures.report(gameId, redsTeamInstanceId, 50, bluesTeamInstanceId, 60);
+        reporter.document("mutation { " + secondReport + " { __typename } }")
                 .execute()
                 .path("reportGameResult.__typename")
                 .entity(String.class)
@@ -676,23 +672,16 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
             int homeScore,
             Long awayTeamInstanceId,
             int awayScore) {
-        return Long.parseLong(
-                tester.document("""
-                        mutation { reportGameResult(input: {
-                          gameId: "%d",
-                          totals: [{ teamInstanceId: "%d", total: %d }, { teamInstanceId: "%d", total: %d }]
-                        }) {
-                          __typename
-                          ... on ReportGameResultResponse { result { id } }
-                        } }
-                        """.formatted(gameId, homeTeamInstanceId, homeScore, awayTeamInstanceId, awayScore))
-                        .execute()
-                        .path("reportGameResult.__typename")
-                        .entity(String.class)
-                        .isEqualTo("ReportGameResultResponse")
-                        .path("reportGameResult.result.id")
-                        .entity(String.class)
-                        .get());
+        String report = LeagueTestFixtures.report(gameId, homeTeamInstanceId, homeScore, awayTeamInstanceId, awayScore);
+        return Long.parseLong(tester.document(
+                        "mutation { " + report + " { __typename ... on ReportGameResultResponse { result { id } } } }")
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ReportGameResultResponse")
+                .path("reportGameResult.result.id")
+                .entity(String.class)
+                .get());
     }
 
     private void confirm(HttpGraphQlTester tester, String gameId) {
