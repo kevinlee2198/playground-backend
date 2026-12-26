@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,10 +69,8 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         String privateGame = schedule("PRIVATE", 2);
         List<String> all = List.of(publicGame, protectedGame, privateGame);
         Account owner = account("season-games-owner");
-        all.forEach(gameId -> assertThat(mutationTypename(
-                        creator,
-                        "transferGameOwnership(input: { gameId: %s, userId: %d })".formatted(gameId, owner.id())))
-                .isEqualTo("TransferGameOwnershipResponse"));
+        all.forEach(gameId -> change(
+                creator, "transferGameOwnership(input: { gameId: %s, userId: %d })".formatted(gameId, owner.id())));
         HttpGraphQlTester reader = readerFor(viewer, participant, owner, all);
 
         List<String> listed = page(reader, "first: 10").ids();
@@ -122,8 +119,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     void aStatusNoReadableGameHas_isAnEmptyLastPage() {
         schedule("PUBLIC", 0);
         String privateGame = schedule("PRIVATE", 1);
-        assertThat(mutationTypename(creator, "startGame(input: { id: %s })".formatted(privateGame)))
-                .isEqualTo("StartGameResponse");
+        change(creator, "startGame(input: { id: %s })".formatted(privateGame));
 
         Page page = page(account("season-games-stranger").tester(), "status: IN_PROGRESS, first: 1");
 
@@ -161,10 +157,11 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         if (viewer == Viewer.VISITOR) {
             return graphQlTester;
         }
-        Map<Viewer, Account> existing =
-                new EnumMap<>(Map.of(Viewer.PARTICIPANT, participant, Viewer.GAME_OWNER, owner));
-        if (existing.containsKey(viewer)) {
-            return existing.get(viewer).tester();
+        if (viewer == Viewer.PARTICIPANT) {
+            return participant.tester();
+        }
+        if (viewer == Viewer.GAME_OWNER) {
+            return owner.tester();
         }
         Account reader = account("season-games-reader");
         switch (viewer) {
@@ -176,20 +173,20 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
             }
             case ORGANIZATION_ADMIN -> leagues.addOrgAdmin(organizationId, reader.id());
             case GAME_EDITOR ->
-                gameIds.forEach(gameId -> assertThat(mutationTypename(
-                                owner,
-                                "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, reader.id())))
-                        .isEqualTo("AddGameEditorResponse"));
+                gameIds.forEach(gameId -> change(
+                        owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, reader.id())));
             case PENDING_INVITEE -> gameIds.forEach(gameId -> invite(owner, reader, gameId));
             case ACCEPTED_INVITEE ->
-                gameIds.forEach(gameId -> assertThat(mutationTypename(
-                                reader,
-                                "acceptGameInvitation(input: { invitationId: %s })"
-                                        .formatted(invite(owner, reader, gameId))))
-                        .isEqualTo("AcceptGameInvitationResponse"));
+                gameIds.forEach(gameId -> change(
+                        reader,
+                        "acceptGameInvitation(input: { invitationId: %s })".formatted(invite(owner, reader, gameId))));
             default -> {}
         }
         return reader.tester();
+    }
+
+    private static void change(Account caller, String call) {
+        assertThat(mutationTypename(caller, call)).endsWith("Response");
     }
 
     private static String invite(Account owner, Account invitee, String gameId) {

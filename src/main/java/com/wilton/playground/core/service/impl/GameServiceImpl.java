@@ -317,12 +317,8 @@ class GameServiceImpl implements GameService {
             return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
-        return findReadableGames(
-                (root, query, cb) -> root.get("id").in(ids),
-                scrollable,
-                principal,
-                blockedUserContext,
-                linkGrantedGameIds);
+        Specification<Game> games = (root, query, cb) -> root.get("id").in(ids);
+        return findPage(games.and(readableBy(principal, blockedUserContext, linkGrantedGameIds)), scrollable);
     }
 
     @Override
@@ -332,7 +328,7 @@ class GameServiceImpl implements GameService {
         Specification<Game> ofSeason = (root, query, cb) -> cb.equal(root.get("seasonId"), seasonId);
         Specification<Game> games =
                 status == null ? ofSeason : ofSeason.and((root, query, cb) -> cb.equal(root.get("gameStatus"), status));
-        return findReadableGames(games, scrollable, principal, null, Set.of());
+        return findPage(games.and(readableBy(principal, null, Set.of())), scrollable);
     }
 
     @Override
@@ -340,35 +336,23 @@ class GameServiceImpl implements GameService {
     public List<Game> getGamesOfLeague(Long leagueId, Instant from, Instant to, PlaygroundPrincipal principal) {
         Specification<Game> games = (root, query, cb) ->
                 cb.and(cb.equal(root.get("leagueId"), leagueId), cb.between(root.get("startDate"), from, to));
-        return readable(games, principal, null, Set.of())
-                .map(readable -> gameRepository.findBy(
-                        readable,
-                        query -> query.project("location")
-                                .sortBy(Sort.by("startDate", "id"))
-                                .all()))
-                .orElseGet(List::of);
+        return gameRepository.findBy(
+                games.and(readableBy(principal, null, Set.of())),
+                query -> query.project("location")
+                        .sortBy(Sort.by("startDate", "id"))
+                        .all());
     }
 
-    private Window<Game> findReadableGames(
-            Specification<Game> games,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext,
-            Set<Long> linkGrantedGameIds) {
-        return readable(games, principal, blockedUserContext, linkGrantedGameIds)
-                .map(readable -> gameRepository.findBy(
-                        readable,
-                        query -> query.sortBy(scrollable.sort())
-                                .limit(scrollable.limit().max())
-                                .scroll(scrollable.position())))
-                .orElseGet(() -> Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false));
+    private Window<Game> findPage(Specification<Game> games, Scrollable scrollable) {
+        return gameRepository.findBy(
+                games,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
-    private Optional<Specification<Game>> readable(
-            Specification<Game> games,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext,
-            Set<Long> linkGrantedGameIds) {
+    private Specification<Game> readableBy(
+            PlaygroundPrincipal principal, BlockedUserContext blockedUserContext, Set<Long> linkGrantedGameIds) {
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
                 principal == null ? SecurityUtil.getAnonymousUser() : principal,
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
@@ -379,9 +363,9 @@ class GameServiceImpl implements GameService {
         QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, attrMap);
 
         return switch (result) {
-            case QueryPlanResult.AlwaysDenied<?> _ -> Optional.empty();
-            case QueryPlanResult.AlwaysAllowed<?> _ -> Optional.of(games);
-            case QueryPlanResult.Conditional<Game> c -> Optional.of(games.and(c.specification()));
+            case QueryPlanResult.AlwaysDenied<?> _ -> (_, _, cb) -> cb.disjunction();
+            case QueryPlanResult.AlwaysAllowed<?> _ -> (_, _, cb) -> cb.conjunction();
+            case QueryPlanResult.Conditional<Game> c -> c.specification();
         };
     }
 
