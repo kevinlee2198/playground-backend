@@ -4,9 +4,8 @@ type GameResult implements Node {
   reportedAt: DateTime!
   confirmedBy: User
   confirmedAt: DateTime
-  """The winning team: the forfeit winner for forfeits, otherwise derived from current team scores.
-  Null while the current scores are tied or a team's score is missing; such games are excluded from standings.
-  A confirmed result keeps a winner: a score edit that would tie it is not accepted."""
+  """The winning team: the forfeit winner for forfeits, otherwise read from the current scores.
+  Null for a tie, and while a team's score is missing. A game with a missing score is left out of the standings."""
   winnerTeamInstance: TeamInstance
 }
 
@@ -15,11 +14,6 @@ extend type Game {
   Reported or confirmed result, or null when none is recorded or the viewer cannot read the league (C4). Disputes and voids clear it.
   """
   result: GameResult
-  """
-  Whether the Game's sport permits a draw outcome (equal scores). Static per
-  sport. None of the currently implemented sports allow draws.
-  """
-  sportAllowsDraws: Boolean!
   """
   Coarse state of the Game's result derived from `gameStatus`, the optional
   `GameResult` row, and sport-specific score presence. See `GameOutcome` for
@@ -30,25 +24,18 @@ extend type Game {
 
 """
 Coarse state of a Game's result, used by clients to drive UI states such as
-"needs score entered", "awaiting opponent confirmation", or "final".
-CONFIRMED means the result row is confirmed and the game is FINALIZED. Managers
-may still correct the scores, but not to a tie; the winner is always derived from
-current scores (GameResult.winnerTeamInstance). Unfinalizing returns the outcome to
-REPORTED_AWAITING_CONFIRM.
+"needs score entered", "awaiting confirmation", or "final".
 """
 enum GameOutcome {
-  """No GameResult row and no derivable winner from currently-entered scores."""
+  """No GameResult row, and a side's score is missing."""
   NOT_REPORTED
-  """
-  Sport-specific scores have been entered such that a winner can be derived
-  (i.e. unequal scores), but no GameResult row has been recorded yet. Drives
-  a "Report" affordance in the UI.
-  """
+  """Both sides have a score, a tie included, but no GameResult row has been recorded yet."""
   SCORE_ENTERED
   """GameResult row exists with confirmedAt = null."""
   REPORTED_AWAITING_CONFIRM
   """
-  Result confirmed; Game.gameStatus is FINALIZED. A manager may still correct the scores, but not to a tie.
+  Result confirmed; Game.gameStatus is FINALIZED. A manager may still correct the scores.
+  Unfinalizing returns the outcome to REPORTED_AWAITING_CONFIRM.
   """
   CONFIRMED
   """Game.gameStatus = FORFEITED — the winner is GameResult.winnerTeamInstance."""
@@ -59,33 +46,20 @@ enum GameOutcome {
 
 extend type Mutation {
   """
-  Records a reported result for the Game. The implied winner is derived
-  from the current scores; when they are tied or one is missing the call
-  returns `ScoreNotEnteredError`. Re-report
-  overwrites an unconfirmed result; once confirmed,
-  `GameResultAlreadyConfirmedError` is returned.
-  Returns LeagueArchivedError once the League is archived.
+  Reports the result of a league game, a win or a tie, read from its score.
+  With `totals` the score is saved first: sets already entered stay when the totals are the same, and are removed otherwise.
+  Any member of its League may report. Reporting again replaces a result that is not confirmed yet.
+  Refused when the game is gone, cancelled, forfeited or finalized, its result is confirmed, the caller may not report it,
+  the totals are not of its two teams, no totals are given and a score is missing, or its League is archived.
+  Not accepted when a total cannot be used.
   """
   reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
 
   """
-  Atomic alternative to `reportGameResult` for clients that already have
-  the final score at report time. Validates the per-sport `scores` payload
-  against the game's sport and `TeamInstance` membership, saves each team's
-  total, then performs the same report flow as `reportGameResult` (Cerbos
-  check, winner derivation, re-report-vs-confirmed guard, event publication).
-  Sets that were already entered stay when the totals are the same, and are
-  removed otherwise. The two-step flow (`saveGameScore` then
-  `reportGameResult`) remains available for clients that enter the sets.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  reportGameResultWithScore(input: ReportGameResultWithScoreInput!): ReportGameResultWithScoreResult!
-
-  """
-  Confirms a previously reported result. Captains may not confirm their own
-  report (`SelfConfirmBlockedError`); league admins bypass that rule. The
-  winner is derived from the current scores, so tied scores return
-  `ScoreNotEnteredError`. Moves the game to FINALIZED.
+  Confirms a previously reported result, a win or a tie. Captains of either team or league admins.
+  Captains may not confirm their own report (`SelfConfirmBlockedError`); league admins bypass that rule.
+  The result is read from the current scores, so a missing score returns `ScoreNotEnteredError`.
+  Moves the game to FINALIZED.
   Returns LeagueArchivedError once the League is archived.
   """
   confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
@@ -105,44 +79,14 @@ extend type Mutation {
 
 input ReportGameResultInput {
   gameId: ID!
+  """The final totals of both teams. Omit to report the score already entered."""
+  totals: [TeamTotalInput!]
 }
 
-input ReportGameResultWithScoreInput {
-  gameId: ID!
-  scores: SportScoreInput!
-}
-
-"""
-Sport-specific score payload for `reportGameResultWithScore`. Exactly one
-field must be set, matching the game's sport (enforced by `@oneOf`). Each
-branch carries a list of two team-score entries — one per `TeamInstance`
-on the game.
-"""
-input SportScoreInput @oneOf {
-  basketball: TeamScoresInput
-  football: TeamScoresInput
-  baseball: TeamScoresInput
-  tennis: TeamScoresInput
-  volleyball: TeamScoresInput
-  pickleball: TeamScoresInput
-}
-
-"""
-Two team-score entries — one per `TeamInstance` on the game. The numeric
-value is interpreted per-sport: basketball / football / baseball use raw
-points, tennis / volleyball use sets won, pickleball uses games won.
-"""
-input TeamScoresInput {
-  teamScores: [TeamScoreEntryInput!]!
-}
-
-input TeamScoreEntryInput {
+input TeamTotalInput {
   teamInstanceId: ID!
-  """
-  Sport-dependent value: basketball / football / baseball points,
-  0 to 999; tennis / volleyball sets won and pickleball games won, 0 to 25.
-  """
-  value: Int!
+  """Points, 0 to 999, or sets won, 0 to 25, by the kind of score of the sport."""
+  total: Int!
 }
 
 input ConfirmGameResultInput {
@@ -177,8 +121,7 @@ type DisputeGameResultResponse {
 }
 
 """
-The Game's scores are tied or not entered, so no winner can be derived. Enter
-them with `saveGameScore` before reporting or confirming.
+A side of the Game has no score, so there is no result to confirm. Enter it with `saveGameScore` first.
 """
 type ScoreNotEnteredError implements Error {
   message: String!
@@ -207,7 +150,7 @@ type GameResultNotConfirmedError implements Error {
 }
 
 """
-The Game's result has already been confirmed, so it can no longer be reported over or disputed.
+The Game's result has already been confirmed, so it can no longer be confirmed or disputed.
 """
 type GameResultAlreadyConfirmedError implements Error {
   message: String!
@@ -216,7 +159,7 @@ type GameResultAlreadyConfirmedError implements Error {
 
 """
 The viewer reported the result and is not a league admin, so they cannot
-confirm it. The opposing team's captain (or any league admin) must confirm.
+confirm it. Another captain of either team, or a league admin, must confirm.
 """
 type SelfConfirmBlockedError implements Error {
   message: String!
@@ -225,47 +168,8 @@ type SelfConfirmBlockedError implements Error {
 }
 
 """
-Discriminator for `ScoreValidationError` and `TeamScoreError`. Lets clients
-switch on a stable code instead of parsing messages.
-"""
-enum ScoreErrorCode {
-  """`SportScoreInput` branch chosen does not match the game's sport."""
-  SPORT_MISMATCH
-  """The score input did not provide exactly two team-score entries."""
-  WRONG_TEAM_COUNT
-  """Both team-score entries reference the same `teamInstanceId`."""
-  DUPLICATE_TEAM
-  """A `teamInstanceId` in the input does not belong to the target game."""
-  TEAM_NOT_ON_GAME
-  """Negative, or above the highest total of the sport"""
-  OUT_OF_RANGE
-}
-
-"""
-Top-level validation failure for `reportGameResultWithScore` — issues that
-are not tied to a specific `teamInstanceId` (sport mismatch, wrong team
-count). Per-team issues use `TeamScoreError`.
-"""
-type ScoreValidationError implements Error {
-  message: String!
-  code: ScoreErrorCode!
-  gameId: ID!
-}
-
-"""
-Per-team validation failure for `reportGameResultWithScore`. Carries the
-offending `teamInstanceId` so clients can highlight the specific input row.
-"""
-type TeamScoreError implements Error {
-  message: String!
-  code: ScoreErrorCode!
-  gameId: ID!
-  teamInstanceId: ID!
-}
-
-"""
-The game's status (e.g. CANCELLED) does not allow result actions. Clients should not
-surface report/confirm affordances for a game in this state.
+The game's status (e.g. CANCELLED) does not allow its result to be confirmed, disputed or voided.
+Clients should not offer the refused action for a game in this state.
 """
 type GameNotReportableError implements Error {
   message: String!
@@ -273,25 +177,7 @@ type GameNotReportableError implements Error {
   gameStatus: GameStatus!
 }
 
-union ReportGameResultResult =
-    ReportGameResultResponse
-  | GameNotFoundError
-  | LeagueArchivedError
-  | ScoreNotEnteredError
-  | GameResultAlreadyConfirmedError
-  | GameNotReportableError
-  | InsufficientLeagueRoleError
-
-union ReportGameResultWithScoreResult =
-    ReportGameResultResponse
-  | GameNotFoundError
-  | LeagueArchivedError
-  | ScoreValidationError
-  | TeamScoreError
-  | ScoreNotEnteredError
-  | GameResultAlreadyConfirmedError
-  | GameNotReportableError
-  | InsufficientLeagueRoleError
+union ReportGameResultResult = ReportGameResultResponse | RefusedError | InputError
 
 union ConfirmGameResultResult =
     ConfirmGameResultResponse

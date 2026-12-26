@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -8,6 +9,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.score.GameScoreResult;
+import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -30,7 +32,6 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.GameResultStateRules;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
-import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotConfirmedException;
@@ -38,23 +39,19 @@ import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
-import com.wilton.playground.league.exception.ScoreErrorCode;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
-import com.wilton.playground.league.exception.ScoreValidationException;
 import com.wilton.playground.league.exception.SelfConfirmBlockedException;
-import com.wilton.playground.league.exception.TeamScoreException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,12 +116,12 @@ class GameResultServiceImpl implements GameResultService {
 
     @Override
     @Transactional
-    public GameResult report(Long gameId, PlaygroundPrincipal principal) {
+    public GameResult report(Long gameId, Map<Long, Integer> totalsByTeamInstanceId, PlaygroundPrincipal principal) {
         requireReporterBeforeTheLock(gameId, principal);
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
-        leagueLock.requireLockedFor(locked);
-        Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
+        leagueLock.requireLockedFor(game);
+        leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
         assertGameResultAllowed(
@@ -136,59 +133,27 @@ class GameResultServiceImpl implements GameResultService {
         if (leagueLock.archived()) {
             throw new LeagueArchivedException(league.getId());
         }
-        GameResult existing = requireReportable(game);
-        return doReport(game, league, principal, existing);
-    }
-
-    @Override
-    @Transactional
-    public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
-        requireReporterBeforeTheLock(gameId, principal);
-        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
-        leagueLock.requireLockedFor(locked);
-        Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
-        League league = requireLeague(game.getLeagueId());
-        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
-        assertGameResultAllowed(
-                principal,
-                gameResultResource(gameId, league, teamInstances),
-                league.getId(),
-                PlaygroundResourceAction.REPORT,
-                CAPTAIN_OR_ADMIN);
-        if (leagueLock.archived()) {
-            throw new LeagueArchivedException(league.getId());
-        }
-        GameResult existing = requireReportable(game);
-        if (scores.sport() != game.getSportType()) {
-            throw new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH);
-        }
-
-        List<ReportWithScoreInput.TeamScore> teamScores = scores.teamScores();
-        if (teamScores == null || teamScores.size() != 2) {
-            throw new ScoreValidationException(ScoreErrorCode.WRONG_TEAM_COUNT);
-        }
-
-        Set<Long> gameTeamInstanceIds = new HashSet<>();
-        for (TeamInstance ti : teamInstances) {
-            gameTeamInstanceIds.add(ti.getId());
-        }
-
-        Map<Long, Integer> totals = new HashMap<>();
-        for (ReportWithScoreInput.TeamScore entry : teamScores) {
-            if (!game.getSportType().scoreKind().allowsTotal(entry.value())) {
-                throw new TeamScoreException(ScoreErrorCode.OUT_OF_RANGE, entry.teamInstanceId());
+        GameResult result = requireReportable(game);
+        if (totalsByTeamInstanceId != null) {
+            Set<Long> teamInstanceIds =
+                    teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet());
+            if (!totalsByTeamInstanceId.keySet().equals(teamInstanceIds)) {
+                throw new InvalidRequestException();
             }
-            if (totals.putIfAbsent(entry.teamInstanceId(), entry.value()) != null) {
-                throw new TeamScoreException(ScoreErrorCode.DUPLICATE_TEAM, entry.teamInstanceId());
-            }
-            if (!gameTeamInstanceIds.contains(entry.teamInstanceId())) {
-                throw new TeamScoreException(ScoreErrorCode.TEAM_NOT_ON_GAME, entry.teamInstanceId());
-            }
+            gameScoreService.saveTotals(game, totalsByTeamInstanceId);
         }
-        gameScoreService.saveTotals(locked, totals);
+        requireScore(gameId);
 
-        return doReport(game, league, principal, existing);
+        result.setReportedById(principal.id());
+        result.setReportedAt(Instant.now());
+        result.setConfirmedById(null);
+        result.setConfirmedAt(null);
+        GameResult saved = gameResultRepository.save(result);
+
+        eventPublisher.publishEvent(new GameResultReportedEvent(gameId, saved.getId(), league.getId(), principal.id()));
+        gameEventPublisher.pushGameChanged(gameId);
+        log.debug("Reported result for game {} by user {}", gameId, principal.id());
+        return saved;
     }
 
     private void requireReporterBeforeTheLock(Long gameId, PlaygroundPrincipal principal) {
@@ -212,31 +177,6 @@ class GameResultServiceImpl implements GameResultService {
             leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
             throw e;
         }
-    }
-
-    private GameResult doReport(Game game, League league, PlaygroundPrincipal principal, GameResult existing) {
-        Long gameId = game.getId();
-        GameResult result = existing;
-        if (result == null) {
-            result = new GameResult();
-            result.setId(gameId);
-        }
-
-        if (winnerOf(gameId) == null) {
-            throw new ScoreNotEnteredException();
-        }
-
-        Instant now = Instant.now();
-        result.setReportedById(principal.id());
-        result.setReportedAt(now);
-        result.setConfirmedById(null);
-        result.setConfirmedAt(null);
-        GameResult saved = gameResultRepository.save(result);
-
-        eventPublisher.publishEvent(new GameResultReportedEvent(gameId, saved.getId(), league.getId(), principal.id()));
-        gameEventPublisher.pushGameChanged(gameId);
-        log.debug("Reported result for game {} by user {}", gameId, principal.id());
-        return saved;
     }
 
     @Override
@@ -273,9 +213,7 @@ class GameResultServiceImpl implements GameResultService {
         if (Objects.equals(result.getReportedById(), principal.id()) && !isLeagueAdmin(principal, league)) {
             throw new SelfConfirmBlockedException(gameId, principal.id());
         }
-        if (winnerOf(gameId) == null) {
-            throw new ScoreNotEnteredException();
-        }
+        requireScore(gameId);
 
         Instant now = Instant.now();
         result.setConfirmedById(principal.id());
@@ -392,6 +330,12 @@ class GameResultServiceImpl implements GameResultService {
         return unfinalized;
     }
 
+    private void requireScore(Long gameId) {
+        if (gameScoreService.resultsOf(List.of(gameId)).get(gameId) instanceof NotEntered) {
+            throw new ScoreNotEnteredException();
+        }
+    }
+
     private Long winnerOf(Long gameId) {
         GameScoreResult result = gameScoreService.resultsOf(List.of(gameId)).get(gameId);
         return result instanceof Winner(Long teamInstanceId) ? teamInstanceId : null;
@@ -406,15 +350,21 @@ class GameResultServiceImpl implements GameResultService {
         if (status == GameStatus.CANCELLED || status == GameStatus.FORFEITED) {
             throw new GameNotReportableException(game.getId(), status);
         }
-        GameResult existing =
-                gameResultRepository.findWithLockById(game.getId()).orElse(null);
-        if (existing != null && existing.getConfirmedAt() != null) {
+        GameResult result =
+                gameResultRepository.findWithLockById(game.getId()).orElseGet(() -> newResult(game.getId()));
+        if (result.getConfirmedAt() != null) {
             throw new GameResultAlreadyConfirmedException(game.getId());
         }
         if (!GameResultStateRules.isReportableStatus(status)) {
             throw new GameNotReportableException(game.getId(), status);
         }
-        return existing;
+        return result;
+    }
+
+    private static GameResult newResult(Long gameId) {
+        GameResult result = new GameResult();
+        result.setId(gameId);
+        return result;
     }
 
     private void assertGameResultAllowed(

@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class GameResultNotConfirmedException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class GameResultNotConfirmedException extends RefusedException {
 
     private final Long gameId;
 

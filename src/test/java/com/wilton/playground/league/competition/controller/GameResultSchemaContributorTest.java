@@ -266,14 +266,14 @@ class GameResultSchemaContributorTest {
         }
 
         @Test
-        void noResult_tiedScores_returnsNOT_REPORTED() {
+        void noResult_tiedScores_returnsSCORE_ENTERED() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
             when(gameScoreService.resultsOf(any())).thenReturn(Map.of(GAME_ID, new Tie()));
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
-            assertThat(result).containsEntry(game, GameOutcome.NOT_REPORTED);
+            assertThat(result).containsEntry(game, GameOutcome.SCORE_ENTERED);
         }
 
         @Test
@@ -307,32 +307,6 @@ class GameResultSchemaContributorTest {
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
             assertThat(result).containsEntry(game, GameOutcome.CONFIRMED);
-        }
-    }
-
-    @Nested
-    class SportAllowsDraws {
-
-        @Test
-        void allCurrentSports_returnFalse() {
-            List<SportType> sports = List.of(
-                    SportType.BASKETBALL,
-                    SportType.FOOTBALL,
-                    SportType.BASEBALL,
-                    SportType.TENNIS,
-                    SportType.VOLLEYBALL,
-                    SportType.PICKLEBALL);
-            for (SportType sport : sports) {
-                GameGraphQLDto dto = new GameGraphQLDto();
-                dto.setId(GAME_ID);
-                dto.setSportType(sport);
-
-                Map<GameGraphQLDto, Boolean> result = contributor.sportAllowsDraws(List.of(dto));
-
-                assertThat(result.get(dto))
-                        .as("sportAllowsDraws should be false for %s", sport)
-                        .isFalse();
-            }
         }
     }
 

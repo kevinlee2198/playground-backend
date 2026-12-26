@@ -25,8 +25,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
 
-    private record SportScenario(
-            String sportType, String gameDefaults, String scoreKey, String higherScore, String lowerScore) {
+    private record SportScenario(String sportType, String gameDefaults, String higherScore, String lowerScore) {
 
         @Override
         public String toString() {
@@ -35,39 +34,30 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static final SportScenario BASKETBALL = new SportScenario(
-            "BASKETBALL",
-            "basketball: { format: FIVE_ON_FIVE, periods: 4 }",
-            "basketball",
-            "{ points: 5 }",
-            "{ points: 1 }");
+            "BASKETBALL", "basketball: { format: FIVE_ON_FIVE, periods: 4 }", "{ points: 5 }", "{ points: 1 }");
 
     static Stream<Arguments> leagueSports() {
         return Stream.of(
                         BASKETBALL,
-                        new SportScenario(
-                                "BASEBALL", "baseball: { innings: 9 }", "baseball", "{ points: 5 }", "{ points: 1 }"),
+                        new SportScenario("BASEBALL", "baseball: { innings: 9 }", "{ points: 5 }", "{ points: 1 }"),
                         new SportScenario(
                                 "FOOTBALL",
                                 "football: { format: FLAG_FOOTBALL, periods: 4 }",
-                                "football",
                                 "{ points: 5 }",
                                 "{ points: 1 }"),
                         new SportScenario(
                                 "TENNIS",
                                 "tennis: { format: DOUBLES, bestOf: 3 }",
-                                "tennis",
                                 "{ tennisSets: [{ games: 6 }, { games: 6 }] }",
                                 "{ tennisSets: [{ games: 3 }, { games: 4 }] }"),
                         new SportScenario(
                                 "PICKLEBALL",
                                 "pickleball: { format: DOUBLES, bestOf: 3 }",
-                                "pickleball",
                                 "{ sets: [{ points: 11 }, { points: 11 }] }",
                                 "{ sets: [{ points: 7 }, { points: 9 }] }"),
                         new SportScenario(
                                 "VOLLEYBALL",
                                 "volleyball: { format: INDOOR, bestOf: 3 }",
-                                "volleyball",
                                 "{ sets: [{ points: 25 }, { points: 25 }] }",
                                 "{ sets: [{ points: 20 }, { points: 18 }] }"))
                 .map(Arguments::of);
@@ -114,7 +104,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     @MethodSource("leagueSports")
     void afterConfirm_ownerScoreEditAllowed_participantDenied(SportScenario sport) {
         Seeded seeded = seed(sport, "PUBLIC");
-        reportWithScore(owner, sport, seeded, 3, 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
         confirm(owner, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
@@ -188,41 +178,39 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reportWithScore_onOwnerFinalizedGame_returnsGameNotReportable() {
+    void report_withoutAScore_isRefused_andATotalOutOfRange_isNotAccepted() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
-        driveTo("COMPLETE", seeded.gameId());
-        finalizeAsOwner(seeded.gameId());
 
-        owner.document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%s",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%s", value: 3 },
-                            { teamInstanceId: "%s", value: 1 }
-                          ] } }
-                        }) { __typename ... on GameNotReportableError { gameStatus } } }
-                        """.formatted(seeded.gameId(), seeded.homeTi(), seeded.awayTi()))
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotReportableError")
-                .path("reportGameResultWithScore.gameStatus")
-                .entity(String.class)
-                .isEqualTo("FINALIZED");
+        assertThat(reportAnswer("reportGameResult(input: { gameId: \"%s\" })".formatted(seeded.gameId())))
+                .isEqualTo("RefusedError");
+        assertThat(reportAnswer(LeagueTestFixtures.report(seeded.gameId(), seeded.homeTi(), 1000, seeded.awayTi(), 1)))
+                .isEqualTo("InputError");
+
+        assertThat(outcome(seeded.gameId())).isEqualTo("NOT_REPORTED");
     }
 
     @Test
-    void confirm_tiedScores_returnsScoreNotEntered() {
+    void aTie_isConfirmed() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 1);
-        assertThat(savePoints(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 2))
-                .isEqualTo("SaveGameScoreResponse");
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 2);
 
-        confirm(owner, seeded.gameId(), "... on ScoreNotEnteredError { gameId }")
+        confirm(
+                        owner,
+                        seeded.gameId(),
+                        "... on ConfirmGameResultResponse {"
+                                + " result { winnerTeamInstance { id } } game { gameStatus outcome } }")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("ScoreNotEnteredError");
-        assertThat(gameStatus(owner, seeded.gameId())).isEqualTo("SCHEDULED");
+                .isEqualTo("ConfirmGameResultResponse")
+                .path("confirmGameResult.result.winnerTeamInstance")
+                .valueIsNull()
+                .path("confirmGameResult.game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FINALIZED")
+                .path("confirmGameResult.game.outcome")
+                .entity(String.class)
+                .isEqualTo("CONFIRMED");
+        assertThat(gameStatus(owner, seeded.gameId())).isEqualTo("FINALIZED");
     }
 
     @Test
@@ -376,20 +364,12 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId, selection)).execute();
     }
 
-    private void reportWithScore(HttpGraphQlTester tester, SportScenario sport, Seeded seeded, int home, int away) {
-        tester.document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%s",
-                          scores: { %s: { teamScores: [
-                            { teamInstanceId: "%s", value: %d },
-                            { teamInstanceId: "%s", value: %d }
-                          ] } }
-                        }) { __typename } }
-                        """.formatted(seeded.gameId(), sport.scoreKey(), seeded.homeTi(), home, seeded.awayTi(), away))
+    private String reportAnswer(String report) {
+        return owner.document("mutation { " + report + " { __typename } }")
                 .execute()
-                .path("reportGameResultWithScore.__typename")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("ReportGameResultResponse");
+                .get();
     }
 
     private static String saveHomeWin(HttpGraphQlTester tester, SportScenario sport, Seeded seeded) {
@@ -403,6 +383,16 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId))
                 .execute()
                 .path("game.gameStatus")
+                .entity(String.class)
+                .get();
+    }
+
+    private String outcome(String gameId) {
+        return owner.document("""
+                        query { game(id: "%s") { outcome } }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.outcome")
                 .entity(String.class)
                 .get();
     }

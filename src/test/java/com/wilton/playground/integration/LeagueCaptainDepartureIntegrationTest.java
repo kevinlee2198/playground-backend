@@ -6,14 +6,18 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * A captain who leaves or is removed from a league stops being the captain of their teams there, and
  * is denied the captain-only result mutations.
  */
 class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private HttpGraphQlTester admin;
     private HttpGraphQlTester homeCaptain;
@@ -47,20 +51,37 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
         reportedGameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
         unreportedGameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
 
-        reportScore(awayCaptain, reportedGameId)
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("ReportGameResultResponse");
+        fixtures.reportWithScore(
+                awayCaptain,
+                reportedGameId,
+                fixtures.teamInstanceId(reportedGameId, "Reds"),
+                90,
+                fixtures.teamInstanceId(reportedGameId, "Blues"),
+                80);
     }
 
     @Test
     void removedCaptain_isDeniedReportConfirmDispute() {
         fixtures.removeMember(leagueId, homeId);
 
-        reportScore(homeCaptain, unreportedGameId)
-                .path("reportGameResultWithScore.__typename")
+        String homeTi = fixtures.teamInstanceId(unreportedGameId, "Reds");
+        String awayTi = fixtures.teamInstanceId(unreportedGameId, "Blues");
+        homeCaptain
+                .document("mutation { " + LeagueTestFixtures.report(unreportedGameId, homeTi, 90, awayTi, 80)
+                        + " { __typename } }")
+                .execute()
+                .path("reportGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError");
+                .isEqualTo("RefusedError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from game_result where id = ?", Integer.class, Long.valueOf(unreportedGameId)))
+                .isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from points_score where team_instance_id in (?, ?)",
+                        Integer.class,
+                        Long.valueOf(homeTi),
+                        Long.valueOf(awayTi)))
+                .isZero();
         homeCaptain
                 .document("""
                         mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
@@ -118,20 +139,6 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
                 .findFirst()
                 .orElseThrow();
         return node.get("captain");
-    }
-
-    private GraphQlTester.Response reportScore(HttpGraphQlTester reporter, String gameId) {
-        return reporter.document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%s",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%s", value: 90 },
-                            { teamInstanceId: "%s", value: 80 }
-                          ] } }
-                        }) { __typename } }
-                        """.formatted(
-                        gameId, fixtures.teamInstanceId(gameId, "Reds"), fixtures.teamInstanceId(gameId, "Blues")))
-                .execute();
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

@@ -1,8 +1,10 @@
 package com.wilton.playground.league.exception;
 
-public class ScoreNotEnteredException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class ScoreNotEnteredException extends RefusedException {
 
     public ScoreNotEnteredException() {
-        super("The game has no score, or it is a tie");
+        super("The game has no score");
     }
 }

@@ -153,6 +153,27 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         assertThat(listed.equals(opened)).isTrue();
     }
 
+    @Test
+    void aPrivateGame_countsInTheStandings_forAVisitorWhoCannotOpenIt() {
+        String privateGame = schedule("PRIVATE", 0);
+        change(
+                creator,
+                "forfeitGame(input: { gameId: %s, winnerTeamInstanceId: %s })"
+                        .formatted(privateGame, leagues.teamInstanceId(privateGame, "Home")));
+
+        assertThat(canOpen(graphQlTester, privateGame)).isFalse();
+        graphQlTester
+                .document(
+                        "query { league(idOrSlug: \"%s\") { season(id: %s) { standings { team { name } wins losses } } } }"
+                                .formatted(leagueId, seasonId))
+                .execute()
+                .path("league.season.standings")
+                .entityList(MAP)
+                .containsExactly(
+                        Map.of("team", Map.of("name", "Home"), "wins", 1, "losses", 0),
+                        Map.of("team", Map.of("name", "Away"), "wins", 0, "losses", 1));
+    }
+
     private HttpGraphQlTester readerFor(Viewer viewer, Account participant, Account owner, List<String> gameIds) {
         if (viewer == Viewer.VISITOR) {
             return graphQlTester;

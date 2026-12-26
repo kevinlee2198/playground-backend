@@ -133,19 +133,16 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .doesNotContain(ICAL_UTC.format(firstStart));
 
         rick.document("""
-                        mutation { reportGameResultWithScore(input: {
+                        mutation { reportGameResult(input: {
                           gameId: "%s",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%s", value: 72 },
-                            { teamInstanceId: "%s", value: 65 }
-                          ] } }
+                          totals: [{ teamInstanceId: "%s", total: 72 }, { teamInstanceId: "%s", total: 65 }]
                         }) { __typename } }
                         """.formatted(
                                 gameId,
                                 teamInstances.get("Reds").get("id"),
                                 teamInstances.get("Blues").get("id")))
                 .execute()
-                .path("reportGameResultWithScore.__typename")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
         rick.document("""

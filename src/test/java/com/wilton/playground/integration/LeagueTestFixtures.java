@@ -214,19 +214,19 @@ final class LeagueTestFixtures {
 
     void reportWithScore(
             HttpGraphQlTester reporter, String gameId, String homeTiId, int home, String awayTiId, int away) {
-        reporter.document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%s",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%s", value: %d },
-                            { teamInstanceId: "%s", value: %d }
-                          ] } }
-                        }) { __typename } }
-                        """.formatted(gameId, homeTiId, home, awayTiId, away))
+        reporter.document("mutation { " + report(gameId, homeTiId, home, awayTiId, away) + " { __typename } }")
                 .execute()
-                .path("reportGameResultWithScore.__typename")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
+    }
+
+    static String report(Object gameId, Object homeTiId, int home, Object awayTiId, int away) {
+        return """
+                reportGameResult(input: {
+                  gameId: "%s",
+                  totals: [{ teamInstanceId: "%s", total: %d }, { teamInstanceId: "%s", total: %d }]
+                })""".formatted(gameId, homeTiId, home, awayTiId, away);
     }
 
     String createInviteLinkToken(String ownerField, String ownerId) {

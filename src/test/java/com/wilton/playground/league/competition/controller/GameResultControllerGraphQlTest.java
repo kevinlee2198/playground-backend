@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -17,7 +18,6 @@ import com.wilton.playground.league.competition.controller.dto.GameResultGraphQL
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
-import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotConfirmedException;
@@ -25,17 +25,18 @@ import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
-import com.wilton.playground.league.exception.ScoreErrorCode;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
-import com.wilton.playground.league.exception.ScoreValidationException;
 import com.wilton.playground.league.exception.SelfConfirmBlockedException;
-import com.wilton.playground.league.exception.TeamScoreException;
 import java.time.Instant;
-import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(GameResultController.class)
@@ -43,7 +44,6 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long GAME_ID = 200L;
     private static final Long LEAGUE_ID = 100L;
-    private static final Long TEAM_INSTANCE_ID = 300L;
     private static final Long USER_ID = 1L;
 
     @MockitoBean
@@ -69,20 +69,13 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenAnswer(a -> buildGameResultDto(((GameResult) a.getArgument(0)).getId()));
     }
 
-    private void stubScoresConverter() {
-        when(conversionService.convert(any(), eq(ReportWithScoreInput.class)))
-                .thenReturn(new ReportWithScoreInput.Basketball(
-                        List.of(new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_ID, 90))));
-    }
-
     @Test
-    void reportGameResult_happyPath_returnsReportGameResultResponse() {
+    void reportGameResult_withoutTotals_passesNull() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         stubResultConverter(GAME_ID);
-        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenReturn(buildGameResult(GAME_ID));
+        when(gameResultService.report(GAME_ID, null, p)).thenReturn(buildGameResult(GAME_ID));
 
         graphQlTester
                 .document("""
@@ -103,492 +96,59 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void reportGameResult_gameNotFound_returnsGameNotFoundError() {
+    void reportGameResult_withTotals_passesThemByTeam() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameNotFoundException());
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResult(input: { gameId: "200" }) {
-                            __typename
-                            ... on GameNotFoundError { message gameId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotFoundError")
-                .path("reportGameResult.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void reportGameResult_scoreNotEntered_returnsScoreNotEnteredError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ScoreNotEnteredException());
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResult(input: { gameId: "200" }) {
-                            __typename
-                            ... on ScoreNotEnteredError { message gameId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("ScoreNotEnteredError")
-                .path("reportGameResult.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void reportGameResult_alreadyConfirmed_returnsGameResultAlreadyConfirmedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameResultAlreadyConfirmedException(GAME_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResult(input: { gameId: "200" }) {
-                            __typename
-                            ... on GameResultAlreadyConfirmedError { message gameId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("GameResultAlreadyConfirmedError")
-                .path("reportGameResult.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void reportGameResult_insufficientRole_returnsInsufficientLeagueRoleError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new InsufficientLeagueRoleException(LEAGUE_ID, "MEMBER"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResult(input: { gameId: "200" }) {
-                            __typename
-                            ... on InsufficientLeagueRoleError { message leagueId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError")
-                .path("reportGameResult.leagueId")
-                .entity(String.class)
-                .isEqualTo("100");
-    }
-
-    @Test
-    void reportGameResult_cancelledGame_returnsGameNotReportableError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameNotReportableException(GAME_ID, GameStatus.CANCELLED));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResult(input: { gameId: "200" }) {
-                            __typename
-                            ... on GameNotReportableError { message gameId gameStatus }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotReportableError")
-                .path("reportGameResult.gameId")
-                .entity(String.class)
-                .isEqualTo("200")
-                .path("reportGameResult.gameStatus")
-                .entity(String.class)
-                .isEqualTo("CANCELLED");
-    }
-
-    @Test
-    void reportGameResult_leagueArchived_returnsLeagueArchivedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new LeagueArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResult(input: { gameId: "200" }) {
-                            __typename
-                            ... on LeagueArchivedError { message leagueId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("reportGameResult.leagueId")
-                .entity(String.class)
-                .isEqualTo("7")
-                .path("reportGameResult.message")
-                .entity(String.class)
-                .isEqualTo("League 7 is archived");
-    }
-
-    @Test
-    void reportGameResultWithScore_happyPath_basketball_returnsReportGameResultResponse() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubScoresConverter();
         stubResultConverter(GAME_ID);
-        when(gameResultService.reportWithScore(
-                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenReturn(buildGameResult(GAME_ID));
+        when(gameResultService.report(GAME_ID, Map.of(300L, 90, 301L, 85), p)).thenReturn(buildGameResult(GAME_ID));
 
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResultWithScore(input: {
-                            gameId: "200",
-                            scores: { basketball: { teamScores: [
-                              { teamInstanceId: "300", value: 90 },
-                              { teamInstanceId: "301", value: 85 }
-                            ] } }
-                          }) {
-                            __typename
-                            ... on ReportGameResultResponse { result { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResultWithScore.__typename")
+        reportTotals("{ teamInstanceId: \"300\", total: 90 }, { teamInstanceId: \"301\", total: 85 }")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("ReportGameResultResponse")
-                .path("reportGameResultWithScore.result.id")
-                .entity(String.class)
-                .isEqualTo("200");
+                .isEqualTo("ReportGameResultResponse");
     }
 
     @Test
-    void reportGameResultWithScore_sportMismatch_returnsScoreValidationError() {
+    void reportGameResult_sameTeamTwice_passesOneTeam() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        stubScoresConverter();
-        when(gameResultService.reportWithScore(
-                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH));
+        stubResultConverter(GAME_ID);
+        when(gameResultService.report(GAME_ID, Map.of(300L, 85), p)).thenReturn(buildGameResult(GAME_ID));
 
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResultWithScore(input: {
-                            gameId: "200",
-                            scores: { basketball: { teamScores: [
-                              { teamInstanceId: "300", value: 90 },
-                              { teamInstanceId: "301", value: 85 }
-                            ] } }
-                          }) {
-                            __typename
-                            ... on ScoreValidationError { message code gameId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResultWithScore.__typename")
+        reportTotals("{ teamInstanceId: \"300\", total: 90 }, { teamInstanceId: \"300\", total: 85 }")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("ScoreValidationError")
-                .path("reportGameResultWithScore.code")
-                .entity(String.class)
-                .isEqualTo("SPORT_MISMATCH")
-                .path("reportGameResultWithScore.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
+                .isEqualTo("ReportGameResultResponse");
     }
 
-    @Test
-    void reportGameResultWithScore_wrongTeamCount_returnsScoreValidationError() {
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{ teamInstanceId: \"300\", total: 90 }",
+                "{ teamInstanceId: \"300\", total: 90 }, { teamInstanceId: \"301\", total: 85 },"
+                        + " { teamInstanceId: \"302\", total: 80 }"
+            })
+    void reportGameResult_notTwoTotals_isTopLevelBadRequest(String totals) {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        stubScoresConverter();
-        when(gameResultService.reportWithScore(
-                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ScoreValidationException(ScoreErrorCode.WRONG_TEAM_COUNT));
 
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResultWithScore(input: {
-                            gameId: "200",
-                            scores: { basketball: { teamScores: [
-                              { teamInstanceId: "300", value: 90 }
-                            ] } }
-                          }) {
-                            __typename
-                            ... on ScoreValidationError { message code gameId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("ScoreValidationError")
-                .path("reportGameResultWithScore.code")
-                .entity(String.class)
-                .isEqualTo("WRONG_TEAM_COUNT")
-                .path("reportGameResultWithScore.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
+        reportTotals(totals)
+                .errors()
+                .satisfy(errors -> assertThat(errors)
+                        .singleElement()
+                        .extracting(ResponseError::getErrorType)
+                        .hasToString("BAD_REQUEST"));
+
+        verifyNoInteractions(gameResultService);
     }
 
-    @Test
-    void reportGameResultWithScore_scoreOutOfRange_returnsTeamScoreError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubScoresConverter();
-        when(gameResultService.reportWithScore(
-                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new TeamScoreException(ScoreErrorCode.OUT_OF_RANGE, TEAM_INSTANCE_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResultWithScore(input: {
-                            gameId: "200",
-                            scores: { basketball: { teamScores: [
-                              { teamInstanceId: "300", value: -1 },
-                              { teamInstanceId: "301", value: 85 }
-                            ] } }
-                          }) {
-                            __typename
-                            ... on TeamScoreError { message code gameId teamInstanceId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("TeamScoreError")
-                .path("reportGameResultWithScore.code")
-                .entity(String.class)
-                .isEqualTo("OUT_OF_RANGE")
-                .path("reportGameResultWithScore.gameId")
-                .entity(String.class)
-                .isEqualTo("200")
-                .path("reportGameResultWithScore.teamInstanceId")
-                .entity(String.class)
-                .isEqualTo("300");
-    }
-
-    @Test
-    void reportGameResultWithScore_duplicateTeam_returnsTeamScoreError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubScoresConverter();
-        when(gameResultService.reportWithScore(
-                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new TeamScoreException(ScoreErrorCode.DUPLICATE_TEAM, TEAM_INSTANCE_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResultWithScore(input: {
-                            gameId: "200",
-                            scores: { basketball: { teamScores: [
-                              { teamInstanceId: "300", value: 90 },
-                              { teamInstanceId: "300", value: 85 }
-                            ] } }
-                          }) {
-                            __typename
-                            ... on TeamScoreError { code gameId teamInstanceId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("TeamScoreError")
-                .path("reportGameResultWithScore.code")
-                .entity(String.class)
-                .isEqualTo("DUPLICATE_TEAM")
-                .path("reportGameResultWithScore.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void reportGameResultWithScore_teamNotOnGame_returnsTeamScoreError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubScoresConverter();
-        when(gameResultService.reportWithScore(
-                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new TeamScoreException(ScoreErrorCode.TEAM_NOT_ON_GAME, TEAM_INSTANCE_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResultWithScore(input: {
-                            gameId: "200",
-                            scores: { basketball: { teamScores: [
-                              { teamInstanceId: "300", value: 90 },
-                              { teamInstanceId: "999", value: 85 }
-                            ] } }
-                          }) {
-                            __typename
-                            ... on TeamScoreError { code gameId teamInstanceId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("TeamScoreError")
-                .path("reportGameResultWithScore.code")
-                .entity(String.class)
-                .isEqualTo("TEAM_NOT_ON_GAME")
-                .path("reportGameResultWithScore.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void reportGameResultWithScore_scoreNotEntered_returnsScoreNotEnteredError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubScoresConverter();
-        when(gameResultService.reportWithScore(
-                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ScoreNotEnteredException());
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResultWithScore(input: {
-                            gameId: "200",
-                            scores: { basketball: { teamScores: [
-                              { teamInstanceId: "300", value: 90 },
-                              { teamInstanceId: "301", value: 90 }
-                            ] } }
-                          }) {
-                            __typename
-                            ... on ScoreNotEnteredError { message gameId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("ScoreNotEnteredError")
-                .path("reportGameResultWithScore.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void reportGameResultWithScore_alreadyConfirmed_returnsGameResultAlreadyConfirmedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubScoresConverter();
-        when(gameResultService.reportWithScore(
-                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameResultAlreadyConfirmedException(GAME_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResultWithScore(input: {
-                            gameId: "200",
-                            scores: { basketball: { teamScores: [
-                              { teamInstanceId: "300", value: 90 },
-                              { teamInstanceId: "301", value: 85 }
-                            ] } }
-                          }) {
-                            __typename
-                            ... on GameResultAlreadyConfirmedError { message gameId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("GameResultAlreadyConfirmedError")
-                .path("reportGameResultWithScore.gameId")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void reportGameResultWithScore_leagueArchived_returnsLeagueArchivedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubScoresConverter();
-        when(gameResultService.reportWithScore(
-                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new LeagueArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          reportGameResultWithScore(input: {
-                            gameId: "200",
-                            scores: { basketball: { teamScores: [
-                              { teamInstanceId: "300", value: 90 },
-                              { teamInstanceId: "301", value: 85 }
-                            ] } }
-                          }) {
-                            __typename
-                            ... on LeagueArchivedError { message leagueId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("reportGameResultWithScore.leagueId")
-                .entity(String.class)
-                .isEqualTo("7")
-                .path("reportGameResultWithScore.message")
-                .entity(String.class)
-                .isEqualTo("League 7 is archived");
+    private GraphQlTester.Response reportTotals(String totals) {
+        return graphQlTester.document("""
+                        mutation { reportGameResult(input: { gameId: "200", totals: [%s] }) { __typename } }
+                        """.formatted(totals)).execute();
     }
 
     @Test

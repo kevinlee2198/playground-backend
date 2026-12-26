@@ -1,6 +1,8 @@
 package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.core.domain.score.GameScoreResult;
+import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
+import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
@@ -15,7 +17,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,12 +31,14 @@ class StandingsServiceImpl implements StandingsService {
 
     private static final String FORFEITED = "FORFEITED";
     private static final String FORFEIT_WITHOUT_RESULT = "FORFEIT_WITHOUT_RESULT";
-    private static final String NO_WINNER = "NO_WINNER";
+    private static final String NO_SCORE = "NO_SCORE";
 
-    private static final Comparator<StandingRow> DISPLAY_ORDER = Comparator.comparing(
+    private static final Comparator<StandingRow> RANK_ORDER = Comparator.comparing(
                     StandingRow::winPct, Comparator.nullsLast(Comparator.<Double>reverseOrder()))
             .thenComparing(StandingRow::wins, Comparator.reverseOrder())
-            .thenComparingInt(StandingRow::losses)
+            .thenComparingInt(StandingRow::losses);
+
+    private static final Comparator<StandingRow> DISPLAY_ORDER = RANK_ORDER
             .thenComparing(StandingRow::teamName, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(StandingRow::teamId);
 
@@ -81,14 +84,11 @@ class StandingsServiceImpl implements StandingsService {
             }
 
             boolean forfeited = FORFEITED.equals(gameRows.get(0).getGameStatus());
-            Long winnerTeamInstanceId = null;
-            if (forfeited) {
-                winnerTeamInstanceId = gameRows.get(0).getForfeitWinnerTeamInstanceId();
-            } else if (resultsByGameId.get(gameId) instanceof Winner(Long teamInstanceId)) {
-                winnerTeamInstanceId = teamInstanceId;
-            }
-            if (winnerTeamInstanceId == null) {
-                log.warn("standings_game_excluded reason={}", forfeited ? FORFEIT_WITHOUT_RESULT : NO_WINNER);
+            GameScoreResult result = forfeited
+                    ? forfeitResult(gameRows.get(0).getForfeitWinnerTeamInstanceId())
+                    : resultsByGameId.getOrDefault(gameId, new NotEntered());
+            if (result instanceof NotEntered) {
+                log.warn("standings_game_excluded reason={}", forfeited ? FORFEIT_WITHOUT_RESULT : NO_SCORE);
                 continue;
             }
 
@@ -98,7 +98,9 @@ class StandingsServiceImpl implements StandingsService {
                     continue;
                 }
                 TeamStats stats = statsByTeamId.computeIfAbsent(sourceTeamId, _ -> new TeamStats());
-                if (row.getTeamInstanceId().equals(winnerTeamInstanceId)) {
+                if (result instanceof Tie) {
+                    stats.ties++;
+                } else if (result.equals(new Winner(row.getTeamInstanceId()))) {
                     stats.wins++;
                 } else {
                     stats.losses++;
@@ -121,11 +123,16 @@ class StandingsServiceImpl implements StandingsService {
         List<StandingRow> unranked = new ArrayList<>(teamsById.size());
         for (LeagueTeam team : teamsById.values()) {
             TeamStats stats = statsByTeamId.getOrDefault(team.getId(), new TeamStats());
-            int played = stats.wins + stats.losses;
-            Double winPct = played == 0 ? null : (double) stats.wins / played;
-            unranked.add(new StandingRow(team.getId(), team.getName(), 0, stats.wins, stats.losses, played, winPct));
+            int played = stats.wins + stats.losses + stats.ties;
+            Double winPct = played == 0 ? null : (stats.wins + stats.ties / 2.0) / played;
+            unranked.add(new StandingRow(
+                    team.getId(), team.getName(), 0, stats.wins, stats.losses, stats.ties, played, winPct));
         }
         return rank(unranked);
+    }
+
+    private static GameScoreResult forfeitResult(Long winnerTeamInstanceId) {
+        return winnerTeamInstanceId == null ? new NotEntered() : new Winner(winnerTeamInstanceId);
     }
 
     static List<StandingRow> rank(List<StandingRow> unranked) {
@@ -134,19 +141,23 @@ class StandingsServiceImpl implements StandingsService {
         for (int i = 0; i < sorted.size(); i++) {
             StandingRow row = sorted.get(i);
             StandingRow previous = i == 0 ? null : ranked.get(i - 1);
-            int rank = previous != null && sharesRank(previous, row) ? previous.rank() : i + 1;
+            int rank = previous != null && RANK_ORDER.compare(previous, row) == 0 ? previous.rank() : i + 1;
             ranked.add(new StandingRow(
-                    row.teamId(), row.teamName(), rank, row.wins(), row.losses(), row.gamesPlayed(), row.winPct()));
+                    row.teamId(),
+                    row.teamName(),
+                    rank,
+                    row.wins(),
+                    row.losses(),
+                    row.ties(),
+                    row.gamesPlayed(),
+                    row.winPct()));
         }
         return ranked;
-    }
-
-    private static boolean sharesRank(StandingRow a, StandingRow b) {
-        return Objects.equals(a.winPct(), b.winPct()) && a.wins() == b.wins() && a.losses() == b.losses();
     }
 
     private static final class TeamStats {
         int wins;
         int losses;
+        int ties;
     }
 }

@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class SelfConfirmBlockedException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class SelfConfirmBlockedException extends RefusedException {
 
     private final Long gameId;
     private final Long userId;

@@ -112,22 +112,19 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
 
         rick.document("""
-                        mutation { reportGameResultWithScore(input: {
+                        mutation { reportGameResult(input: {
                           gameId: "%d",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%d", value: 90 },
-                            { teamInstanceId: "%d", value: 80 }
-                          ] } }
+                          totals: [{ teamInstanceId: "%d", total: 90 }, { teamInstanceId: "%d", total: 80 }]
                         }) {
                           __typename
                           ... on ReportGameResultResponse { result { id reportedBy { id } confirmedAt } }
                         } }
                         """.formatted(gameId, redsTeamInstanceId, bluesTeamInstanceId))
                 .execute()
-                .path("reportGameResultWithScore.__typename")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse")
-                .path("reportGameResultWithScore.result.confirmedAt")
+                .path("reportGameResult.result.confirmedAt")
                 .valueIsNull();
 
         admin.document("""
@@ -176,7 +173,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void ownerEditFlipsWinnerAfterConfirm_flipsStandings_tieIsNotAccepted() {
+    void ownerEditAfterConfirm_changesTheStandings_toATieToo() {
         HttpGraphQlTester owner = authenticatedTester("standings-owner");
         provisionUser(owner);
         HttpGraphQlTester homeCaptain = authenticatedTester("standings-home");
@@ -212,28 +209,31 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ConfirmGameResultResponse");
 
         assertThat(standings(owner, leagueId))
-                .containsExactly("Reds:1:1:0:1:1.0", "Blues:2:0:1:1:0.0", "Greens:3:0:0:0:null");
+                .containsExactly("Reds:1:1:0:0:1:1.0", "Blues:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
 
         assertThat(savePoints(owner, gameId, redsTi, 0, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
-                .containsExactly("Blues:1:1:0:1:1.0", "Reds:2:0:1:1:0.0", "Greens:3:0:0:0:null");
+                .containsExactly("Blues:1:1:0:0:1:1.0", "Reds:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
 
-        assertThat(savePoints(owner, gameId, redsTi, 1, bluesTi, 1)).isEqualTo("InputError");
-        assertThat(queryBasketballScore(Long.valueOf(redsTi))).isZero();
-        assertThat(queryBasketballScore(Long.valueOf(bluesTi))).isOne();
+        assertThat(savePoints(owner, gameId, redsTi, 1, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
+        assertThat(standings(owner, leagueId))
+                .containsExactly("Blues:1:0:0:1:1:0.5", "Reds:1:0:0:1:1:0.5", "Greens:3:0:0:0:0:null");
+        winnerTeamInstance(owner, gameId).path("game.result.winnerTeamInstance").valueIsNull();
+
+        assertThat(savePoints(owner, gameId, redsTi, 2, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
+        assertThat(standings(owner, leagueId))
+                .containsExactly("Reds:1:1:0:0:1:1.0", "Blues:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
         winnerTeamInstance(owner, gameId)
                 .path("game.result.winnerTeamInstance.id")
                 .entity(String.class)
-                .isEqualTo(bluesTi);
-        assertThat(standings(owner, leagueId))
-                .containsExactly("Blues:1:1:0:1:1.0", "Reds:2:0:1:1:0.0", "Greens:3:0:0:0:null");
+                .isEqualTo(redsTi);
     }
 
     private List<String> standings(HttpGraphQlTester tester, String leagueId) {
         return tester
                 .document("""
                         query { league(idOrSlug: "%s") { currentSeason { standings {
-                          rank team { name } wins losses gamesPlayed winPct
+                          rank team { name } wins losses ties gamesPlayed winPct
                         } } } }
                         """.formatted(leagueId))
                 .execute()
@@ -241,12 +241,13 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entityList(Map.class)
                 .get()
                 .stream()
-                .map(row -> "%s:%s:%s:%s:%s:%s"
+                .map(row -> "%s:%s:%s:%s:%s:%s:%s"
                         .formatted(
                                 ((Map<?, ?>) row.get("team")).get("name"),
                                 row.get("rank"),
                                 row.get("wins"),
                                 row.get("losses"),
+                                row.get("ties"),
                                 row.get("gamesPlayed"),
                                 row.get("winPct")))
                 .toList();
@@ -392,7 +393,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void postConfirmReReport_failsWithAlreadyConfirmedError_andRowSurvives() {
+    void postConfirmReReport_isRefused_andRowSurvives() {
         HttpGraphQlTester admin = authenticatedTester("race-admin");
         provisionUser(admin);
         Long orgId = Long.parseLong(createOrganization(admin, "Race Org"));
@@ -419,22 +420,12 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        reporter.document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%d",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%d", value: 50 },
-                            { teamInstanceId: "%d", value: 60 }
-                          ] } }
-                        }) {
-                          __typename
-                          ... on GameResultAlreadyConfirmedError { gameId }
-                        } }
-                        """.formatted(gameId, redsTeamInstanceId, bluesTeamInstanceId))
+        String secondReport = LeagueTestFixtures.report(gameId, redsTeamInstanceId, 50, bluesTeamInstanceId, 60);
+        reporter.document("mutation { " + secondReport + " { __typename } }")
                 .execute()
-                .path("reportGameResultWithScore.__typename")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("GameResultAlreadyConfirmedError");
+                .isEqualTo("RefusedError");
 
         assert queryGameResultExists(resultId) : "Confirmed GameResult row must survive failed re-report";
         assert queryBasketballScore(redsTeamInstanceId) == 90 : "Confirmed Reds score must not be overwritten";
@@ -681,26 +672,16 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
             int homeScore,
             Long awayTeamInstanceId,
             int awayScore) {
-        return Long.parseLong(
-                tester.document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%d",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%d", value: %d },
-                            { teamInstanceId: "%d", value: %d }
-                          ] } }
-                        }) {
-                          __typename
-                          ... on ReportGameResultResponse { result { id } }
-                        } }
-                        """.formatted(gameId, homeTeamInstanceId, homeScore, awayTeamInstanceId, awayScore))
-                        .execute()
-                        .path("reportGameResultWithScore.__typename")
-                        .entity(String.class)
-                        .isEqualTo("ReportGameResultResponse")
-                        .path("reportGameResultWithScore.result.id")
-                        .entity(String.class)
-                        .get());
+        String report = LeagueTestFixtures.report(gameId, homeTeamInstanceId, homeScore, awayTeamInstanceId, awayScore);
+        return Long.parseLong(tester.document(
+                        "mutation { " + report + " { __typename ... on ReportGameResultResponse { result { id } } } }")
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("ReportGameResultResponse")
+                .path("reportGameResult.result.id")
+                .entity(String.class)
+                .get());
     }
 
     private void confirm(HttpGraphQlTester tester, String gameId) {

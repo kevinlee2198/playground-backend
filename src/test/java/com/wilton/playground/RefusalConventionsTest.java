@@ -49,6 +49,7 @@ class RefusalConventionsTest {
             GameStatus.class.getName(),
             IcalTokenRateLimiter.class.getName(),
             UserPreferencesService.class.getName(),
+            "com.wilton.playground.league.competition.service.impl.GameResultServiceImpl",
             "com.wilton.playground.user.controller.UserIcalTokenController");
 
     private static final Map<String, String> REPORTS_OF_OUR_OWN_BUGS = Map.ofEntries(

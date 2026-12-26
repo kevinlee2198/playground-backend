@@ -6,6 +6,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.score.GameScoreResult;
+import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameScoreService;
@@ -103,15 +104,6 @@ class GameResultSchemaContributor {
         return readableGameIds;
     }
 
-    @BatchMapping(typeName = "Game", field = "sportAllowsDraws")
-    public Map<GameGraphQLDto, Boolean> sportAllowsDraws(List<GameGraphQLDto> games) {
-        Map<GameGraphQLDto, Boolean> out = new HashMap<>();
-        for (GameGraphQLDto game : games) {
-            out.put(game, false);
-        }
-        return out;
-    }
-
     @BatchMapping(typeName = "Game", field = "outcome")
     public Map<GameGraphQLDto, GameOutcome> outcome(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -133,8 +125,9 @@ class GameResultSchemaContributor {
         Map<Long, GameScoreResult> scoreResults = gameScoreService.resultsOf(gameIds);
 
         for (GameGraphQLDto game : games) {
-            boolean winnerDerivable = scoreResults.get(game.getId()) instanceof Winner;
-            out.put(game, GameOutcomes.derive(game.getGameStatus(), resultsById.get(game.getId()), winnerDerivable));
+            GameScoreResult score = scoreResults.get(game.getId());
+            boolean scoreEntered = score instanceof Winner || score instanceof Tie;
+            out.put(game, GameOutcomes.derive(game.getGameStatus(), resultsById.get(game.getId()), scoreEntered));
         }
         return out;
     }

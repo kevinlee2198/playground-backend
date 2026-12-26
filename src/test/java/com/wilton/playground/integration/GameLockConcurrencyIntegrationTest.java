@@ -98,9 +98,10 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     void reportVsCancel_noResultRowOnCancelledGame() throws Exception {
         List<String> outcome = race(() -> cancel(), () -> report());
 
-        assertThat(outcome).containsExactly("CancelGameResponse", "GameNotReportableError");
+        assertThat(outcome).containsExactly("CancelGameResponse", "RefusedError");
         assertThat(gameStatus()).isEqualTo("CANCELLED");
         assertThat(resultRows()).isZero();
+        assertThat(scoreRows()).isZero();
     }
 
     @Test
@@ -197,23 +198,21 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void scoreEditToTieThenConfirm_confirmRejectsTie() throws Exception {
+    void scoreEditToTieThenConfirm_confirmsTheTie() throws Exception {
         fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, 1);
 
         List<String> outcome = race(() -> savePoints(owner, gameId, homeTi, 1, awayTi, 1), () -> confirm());
 
-        assertThat(outcome).containsExactly("SaveGameScoreResponse", "ScoreNotEnteredError");
-        assertThat(gameStatus()).isEqualTo("SCHEDULED");
-        assertThat(confirmedAt()).isNull();
+        assertThat(outcome).containsExactly("SaveGameScoreResponse", "ConfirmGameResultResponse");
+        assertThat(gameStatus()).isEqualTo("FINALIZED");
+        assertThat(confirmedAt()).isNotNull();
     }
 
     @ParameterizedTest
     @CsvSource({
-        "REPORT,PUBLIC,InsufficientLeagueRoleError",
-        "REPORT_WITH_SCORE,PUBLIC,InsufficientLeagueRoleError",
+        "REPORT,PUBLIC,RefusedError",
         "ROSTER_REFRESH,PUBLIC,InsufficientLeagueRoleError",
-        "REPORT,PRIVATE,GameNotFoundError",
-        "REPORT_WITH_SCORE,PRIVATE,GameNotFoundError"
+        "REPORT,PRIVATE,RefusedError"
     })
     void aCallerWithoutRights_isRefused_withoutWaitingForTheGame(LeagueWrite write, String visibility, String refusal)
             throws Exception {
@@ -229,18 +228,18 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(refusal);
         }
         assertThat(resultRows()).isZero();
+        assertThat(scoreRows()).isZero();
     }
 
     @ParameterizedTest
     @CsvSource({
-        "REPORT,ORGANIZATION_ADMIN",
-        "REPORT,MEMBER",
-        "REPORT_WITH_SCORE,ORGANIZATION_ADMIN",
-        "REPORT_WITH_SCORE,MEMBER",
-        "ROSTER_REFRESH,ORGANIZATION_ADMIN",
-        "ROSTER_REFRESH,LEAGUE_ADMIN"
+        "REPORT,ORGANIZATION_ADMIN,RefusedError",
+        "REPORT,MEMBER,RefusedError",
+        "ROSTER_REFRESH,ORGANIZATION_ADMIN,InsufficientLeagueRoleError",
+        "ROSTER_REFRESH,LEAGUE_ADMIN,InsufficientLeagueRoleError"
     })
-    void aCallerWhoLosesTheRoleWhileWaiting_isRefused(LeagueWrite write, LeagueStanding standing) throws Exception {
+    void aCallerWhoLosesTheRoleWhileWaiting_isRefused(LeagueWrite write, LeagueStanding standing, String refusal)
+            throws Exception {
         assertThat(savePoints(owner, gameId, homeTi, 3, awayTi, 0)).isEqualTo("SaveGameScoreResponse");
         jdbcTemplate.update("update league_team set name = 'Crimson' where id = ?", Long.valueOf(redsId));
         HttpGraphQlTester caller = provisionedTester("glc-caller");
@@ -282,7 +281,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
             assertThat(lost).endsWith("Response");
             gate.release();
 
-            assertThat(refused.get(10, TimeUnit.SECONDS)).isEqualTo("InsufficientLeagueRoleError");
+            assertThat(refused.get(10, TimeUnit.SECONDS)).isEqualTo(refusal);
         }
         assertThat(resultRows()).isZero();
         assertThat(gameRevision(owner, gameId)).isEqualTo(before);
@@ -296,14 +295,13 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
     private String send(HttpGraphQlTester caller, LeagueWrite write) {
         return switch (write) {
-            case REPORT -> typename(caller, "reportGameResult", "gameId: \"%s\"".formatted(gameId));
-            case REPORT_WITH_SCORE ->
+            case REPORT ->
                 typename(
                         caller,
-                        "reportGameResultWithScore",
-                        ("gameId: \"%s\", scores: { basketball: { teamScores: ["
-                                        + " { teamInstanceId: \"%s\", value: 5 },"
-                                        + " { teamInstanceId: \"%s\", value: 1 } ] } }")
+                        "reportGameResult",
+                        ("gameId: \"%s\", totals: ["
+                                        + " { teamInstanceId: \"%s\", total: 5 },"
+                                        + " { teamInstanceId: \"%s\", total: 1 } ]")
                                 .formatted(gameId, homeTi, awayTi));
             case ROSTER_REFRESH ->
                 typename(caller, "refreshTeamInstanceFromTeam", "teamInstanceId: %s".formatted(homeTi));
@@ -312,7 +310,6 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
     private enum LeagueWrite {
         REPORT,
-        REPORT_WITH_SCORE,
         ROSTER_REFRESH
     }
 
@@ -349,7 +346,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String report() {
-        return typename(owner, "reportGameResult", "gameId: \"%s\"".formatted(gameId));
+        return send(owner, LeagueWrite.REPORT);
     }
 
     private String confirm() {
@@ -406,6 +403,14 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     private Long resultRows() {
         return jdbcTemplate.queryForObject(
                 "select count(*) from game_result where id = ?", Long.class, Long.valueOf(gameId));
+    }
+
+    private Long scoreRows() {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from points_score where team_instance_id in (?, ?)",
+                Long.class,
+                Long.valueOf(homeTi),
+                Long.valueOf(awayTi));
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

@@ -252,7 +252,13 @@ class SeasonController {
     public List<StandingRowGraphQLDto> seasonStandings(SeasonGraphQLDto source) {
         return standingsService.standingsForSeason(source.getId()).stream()
                 .map(row -> new StandingRowGraphQLDto(
-                        row.teamId(), row.rank(), row.wins(), row.losses(), row.gamesPlayed(), row.winPct()))
+                        row.teamId(),
+                        row.rank(),
+                        row.wins(),
+                        row.losses(),
+                        row.ties(),
+                        row.gamesPlayed(),
+                        row.winPct()))
                 .toList();
     }
 
