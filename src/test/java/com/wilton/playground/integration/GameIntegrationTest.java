@@ -197,6 +197,37 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void createTennisGame_withOnlyAFormat_answersNullForTheRulesNobodyChose() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-tennis-no-rules");
+
+            tester.document("""
+                            mutation {
+                              createGame(input: { tennis: {
+                                requestId: "%s",
+                                startDate: "2026-04-01T18:00:00Z",
+                                metadata: { format: SINGLES }
+                              }}) {
+                                ... on CreateGameResponse {
+                                  game {
+                                    metadata {
+                                      ... on TennisGameMetadata {
+                                        bestOf
+                                        tiebreakFinalSet
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(UUID.randomUUID()))
+                    .execute()
+                    .path("createGame.game.metadata.bestOf")
+                    .valueIsNull()
+                    .path("createGame.game.metadata.tiebreakFinalSet")
+                    .valueIsNull();
+        }
+
+        @Test
         void createFootballGame_returnsGameWithMetadata() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-football");
 
