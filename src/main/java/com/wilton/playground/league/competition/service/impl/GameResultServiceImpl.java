@@ -119,9 +119,9 @@ class GameResultServiceImpl implements GameResultService {
     public GameResult report(Long gameId, Map<Long, Integer> totalsByTeamInstanceId, PlaygroundPrincipal principal) {
         requireReporterBeforeTheLock(gameId, principal);
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
-        leagueLock.requireLockedFor(locked);
-        Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
+        leagueLock.requireLockedFor(game);
+        leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
         assertGameResultAllowed(
@@ -140,14 +140,10 @@ class GameResultServiceImpl implements GameResultService {
             if (!totalsByTeamInstanceId.keySet().equals(teamInstanceIds)) {
                 throw new InvalidRequestException();
             }
-            gameScoreService.saveTotals(locked, totalsByTeamInstanceId);
+            gameScoreService.saveTotals(game, totalsByTeamInstanceId);
         }
         requireScore(gameId);
 
-        if (result == null) {
-            result = new GameResult();
-            result.setId(gameId);
-        }
         result.setReportedById(principal.id());
         result.setReportedAt(Instant.now());
         result.setConfirmedById(null);
@@ -354,15 +350,21 @@ class GameResultServiceImpl implements GameResultService {
         if (status == GameStatus.CANCELLED || status == GameStatus.FORFEITED) {
             throw new GameNotReportableException(game.getId(), status);
         }
-        GameResult existing =
-                gameResultRepository.findWithLockById(game.getId()).orElse(null);
-        if (existing != null && existing.getConfirmedAt() != null) {
+        GameResult result =
+                gameResultRepository.findWithLockById(game.getId()).orElseGet(() -> newResult(game.getId()));
+        if (result.getConfirmedAt() != null) {
             throw new GameResultAlreadyConfirmedException(game.getId());
         }
         if (!GameResultStateRules.isReportableStatus(status)) {
             throw new GameNotReportableException(game.getId(), status);
         }
-        return existing;
+        return result;
+    }
+
+    private static GameResult newResult(Long gameId) {
+        GameResult result = new GameResult();
+        result.setId(gameId);
+        return result;
     }
 
     private void assertGameResultAllowed(

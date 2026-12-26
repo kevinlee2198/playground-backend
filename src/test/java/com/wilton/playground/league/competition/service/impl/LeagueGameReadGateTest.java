@@ -1,6 +1,6 @@
 package com.wilton.playground.league.competition.service.impl;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -111,14 +111,14 @@ class LeagueGameReadGateTest {
         }
 
         @Test
-        void readableLeagueGame_returnsGame() {
-            Game game = leagueGame(LEAGUE_ID);
-            when(gameService.getGame(GAME_ID, principal)).thenReturn(Optional.of(game));
+        void readableLeagueGame_passes() {
+            when(gameService.getGame(GAME_ID, principal)).thenReturn(Optional.of(leagueGame(LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(new League()));
             when(teamInstanceRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(List.of());
             when(permissionContext.gameResultResource(any(), any(), any())).thenReturn(mock(PermissionResource.class));
 
-            assertThat(gate.requireReadableLeagueGame(GAME_ID, principal)).isSameAs(game);
+            assertThatCode(() -> gate.requireReadableLeagueGame(GAME_ID, principal))
+                    .doesNotThrowAnyException();
         }
     }
 }
