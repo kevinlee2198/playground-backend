@@ -180,7 +180,9 @@ Nothing connects an action to its mutation: when step 3 is forgotten, only the a
 
 "Involved" means the user is the owner, an editor, a participant, an invitee (PENDING or ACCEPTED), a member of the game's group, or an admin of its group or league. A game that was logged after it was played is read by other people only through its link, and only when it is not `PRIVATE`.
 
-**PRIVATE game filtering:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `followingActivityFeed`) when the viewer is not involved. `game(id)` returns `null` for uninvolved users. The `gameEvents` subscription rejects uninvolved users with `AccessDeniedException`.
+**PRIVATE game filtering:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `followingActivityFeed`, `Season.games`) and from a league's calendar feed when the viewer is not involved. A calendar feed read without a valid token is read as an anonymous user; the URL of a PUBLIC league's feed carries no token, so it never answers with a PRIVATE game. `Group.games` and a group's calendar feed are for the group's members only, who are involved in all of its games. `game(id)` returns `null` for uninvolved users. The `gameEvents` subscription rejects uninvolved users with `AccessDeniedException`.
+
+**One exception, by decision:** `Season.standings` counts every game of the season, PRIVATE ones included, for everyone who may read the season, because a league has one table. From the totals a viewer can work out that a PRIVATE game took place, between which teams and who won, but not its score, date or place.
 
 **Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Visibility controls discovery and future access, not retroactive removal.
 
@@ -630,12 +632,16 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`games(filter, sort, ...)`** — Game list query
 
-- **Behavior:** **No blocking check.** All matching games are returned.
-- If using the `playerId` filter to find a blocked user's games, results are **still returned** — no short-circuiting.
+- **Behavior:** **Games of a blocked owner are left out**, whoever blocked whom, except games the viewer plays in. Games that only have blocked users as players still appear.
+- The `userId` filter returns no games unless that user's game list is visible to the viewer (`User.gameHistoryVisible`).
 
 **`followingActivityFeed`** — Activity feed
 
-- **Behavior:** **No blocking check.** Shows games where the viewer or users the viewer follows participate. Games containing blocked users still appear.
+- **Behavior:** **Games of a blocked owner are left out**, and so are games whose result a blocked user entered after they were played, even when the viewer plays in them. Games that only have blocked users as players still appear.
+
+**`Season.games`, `Group.games` and the calendar feeds** — The games of one season, league or group
+
+- **Behavior:** **No blocking check.** No game is left out because of a block, just as `game(id)` still opens it.
 
 #### Nested Game Fields
 
@@ -777,8 +783,8 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `user(id)` / `user(username)`   | **Hidden** — returns `null` for blocked users. **Partial** — returns partial User with restricted fields nulled for PRIVATE profiles when viewer is not a follower (see [Profile Visibility](#profile-visibility)) |
 | `searchUsers`                   | **Hidden** — blocked users excluded from results. **Partial** — PRIVATE profile users appear with restricted fields nulled (see [Profile Visibility](#profile-visibility))                                         |
 | `game(id)`                      | **Unaffected** — always returns the game                                                                                                                                                                           |
-| `games(...)`                    | **Unaffected** — all matching games returned                                                                                                                                                                       |
-| `followingActivityFeed`         | **Unaffected** — games with blocked participants still appear                                                                                                                                                      |
+| `games(...)`                    | **Hidden** — games of a blocked owner left out, unless the viewer plays in them                                                                                                                                    |
+| `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked                                                                                                                  |
 | `TeamInstance.players`          | **Anonymized** — blocked players in list with null identifying fields                                                                                                                                              |
 | `IndividualParticipant.player`  | **Anonymized** — blocked player with null identifying fields                                                                                                                                                       |
 | `Game.media`                    | **Hidden** — blocked users' media excluded                                                                                                                                                                         |

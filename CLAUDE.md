@@ -132,6 +132,10 @@ All schema changes go into `src/main/resources/db/migration/V1__initial_schema.s
 - **Integration tests** extend `AbstractIntegrationTest` (`src/test/java/.../integration/`): the whole server, with PostGIS and Cerbos in containers and the real policies. Sign in with `authenticatedTester(keycloakSub, username)`; the first argument is any unique string, not the person's id, which `getCurrentUserId(tester)` returns. Create data through GraphQL mutations; use a repository or SQL only for a state no mutation can create.
 - **Repository tests** extend `AbstractDataJpaTest` (`src/test/java/.../common/repository/`).
 
+## Review
+
+In multi-task work, each task is reviewed (`pr-review-toolkit:code-reviewer`) and its findings fixed before the next task starts and before anything is pushed. A task that changes more than about 150 lines outside tests is simplified first (`pr-review-toolkit:code-simplifier`); a deletion, a change to tests only or a small fix is not. A branch of several tasks gets a simplifier and a review of the whole branch before its pull request.
+
 # Behavioral
 
 **Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.

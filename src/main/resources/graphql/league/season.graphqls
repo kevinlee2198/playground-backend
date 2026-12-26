@@ -39,6 +39,7 @@ type Season implements Node {
   Games scheduled under this Season. Filter by `status` and `sort`.
   Readable without authentication for Games in PUBLIC Leagues; returns
   empty for UNLISTED Leagues when the caller is not a member.
+  Leaves out PRIVATE games you may not open.
   """
   games(
     status: GameStatus

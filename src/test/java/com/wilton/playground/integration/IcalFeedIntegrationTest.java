@@ -84,6 +84,28 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void leagueFeed_holdsTheLeaguesOwnGamesOfTheNextNinetyDays_inOrderOfStart() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        String orgId = leagues.createOrganization("Ical Window");
+        String leagueId = leagues.createLeague(orgId, "Window", "PUBLIC");
+        String otherLeagueId = leagues.createLeague(orgId, "Other", "PUBLIC");
+        String last = scheduleGameIn(leagues, leagueId, 89);
+        String first = scheduleGameIn(leagues, leagueId, 2);
+        scheduleGameIn(leagues, leagueId, 91);
+        scheduleGameIn(leagues, otherLeagueId, 2);
+
+        List<String> links = http("GET", leagueFeedPath(member, leagueId))
+                .body()
+                .lines()
+                .filter(line -> line.startsWith("URL"))
+                .toList();
+
+        assertThat(links).hasSize(2);
+        assertThat(links.getFirst().endsWith("/game/" + first)).isTrue();
+        assertThat(links.getLast().endsWith("/game/" + last)).isTrue();
+    }
+
+    @Test
     void unlistedLeague_everyNonReaderGetsTheSameEmptyCalendar_orgAdminGetsTheGames() {
         TestLeague league = createLeagueWithGame("UNLISTED");
         String adminPath = leagueFeedPath(admin, league.idString());
@@ -408,6 +430,17 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("CreateScheduledGameResponse");
         return new TestLeague(Long.valueOf(leagueId), orgSlug, leagueSlug);
+    }
+
+    private static String scheduleGameIn(LeagueTestFixtures leagues, String leagueId, int days) {
+        String seasonId = leagues.createSeason(leagueId);
+        return leagues.scheduleGame(
+                leagueId,
+                seasonId,
+                leagues.createTeam(seasonId, "Home"),
+                leagues.createTeam(seasonId, "Away"),
+                "PUBLIC",
+                Instant.now().plus(days, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
 
     private String createTeam(String seasonId, String name) {

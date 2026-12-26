@@ -174,11 +174,6 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<Game> findBySeasonId(Long seasonId, ScrollPosition position, Limit limit, Sort sort);
-
-    Window<Game> findBySeasonIdAndGameStatus(
-            Long seasonId, GameStatus gameStatus, ScrollPosition position, Limit limit, Sort sort);
-
     Window<Game> findByGroupId(Long groupId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<Game> findByGroupIdAndGameStatus(
@@ -199,10 +194,6 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     List<Game> findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
             GameStatus gameStatus, Instant after, Instant atOrBefore);
-
-    @EntityGraph(attributePaths = "location")
-    List<Game> findWithLocationByLeagueIdAndStartDateBetweenOrderByStartDateAscIdAsc(
-            Long leagueId, Instant from, Instant to);
 
     @EntityGraph(attributePaths = "location")
     List<Game> findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
