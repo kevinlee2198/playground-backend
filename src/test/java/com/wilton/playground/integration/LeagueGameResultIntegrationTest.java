@@ -221,10 +221,15 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         assertThat(savePoints(owner, gameId, redsTi, 1, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
                 .containsExactly("Blues:1:0:0:1:1:0.5", "Reds:1:0:0:1:1:0.5", "Greens:3:0:0:0:0:null");
+        winnerTeamInstance(owner, gameId).path("game.result.winnerTeamInstance").valueIsNull();
 
         assertThat(savePoints(owner, gameId, redsTi, 2, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
                 .containsExactly("Reds:1:1:0:0:1:1.0", "Blues:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
+        winnerTeamInstance(owner, gameId)
+                .path("game.result.winnerTeamInstance.id")
+                .entity(String.class)
+                .isEqualTo(redsTi);
     }
 
     private List<String> standings(HttpGraphQlTester tester, String leagueId) {
