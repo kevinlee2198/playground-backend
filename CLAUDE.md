@@ -13,7 +13,7 @@ Nothing in this repository's history may show that an AI tool took part. This ov
 
 ## Project Overview
 
-Spring Boot 4.0.3 GraphQL backend for a sports app that organizes and manages games with friends. Uses Java 25, Spring Modulith for modular architecture, and PostgreSQL for persistence.
+Spring Boot 4.2 GraphQL backend for a sports app that organizes and manages games with friends. Java 25, Spring Modulith, PostgreSQL.
 
 ## Build & Run Commands
 
@@ -21,7 +21,7 @@ Spring Boot 4.0.3 GraphQL backend for a sports app that organizes and manages ga
 # Run locally (starts Docker Compose services automatically)
 ./gradlew bootRun --args='--spring.profiles.active=local'
 
-# Run tests
+# Run tests (the integration and repository tests need Docker)
 ./gradlew test
 
 # Run a single test class
@@ -30,53 +30,40 @@ Spring Boot 4.0.3 GraphQL backend for a sports app that organizes and manages ga
 # Run a single test method
 ./gradlew test --tests "com.wilton.playground.SomeTest.testMethod"
 
-# Format code (Palantir Java Format)
+# Format code (Palantir Java Format; every compile runs it too)
 ./gradlew spotlessApply
-
-# Build JAR
-./gradlew bootJar
 ```
+
+Profiles:
+- `local`: everything in Docker Compose, Keycloak included
+- `dev`: Keycloak from outside, Postgres and Cerbos in Docker Compose
 
 ## Architecture
 
 **Spring Modulith** with feature-based modules:
 
-- **core**: Game management, participants, team instances, game media
-- **user**: User management, follows, authentication
-- **notification**: Chat messaging, WebSocket subscriptions
-- **statistic**: Sport-specific statistics (basketball, football, pickleball, tennis, etc.)
+- **core**: Games, participants, teams, game invitations, game media
+- **user**: Users, follows, blocks, preferences
+- **league**: Leagues, seasons, groups, organizations, invite links, calendar feeds
+- **notification**: Chat, notifications, WebSocket subscriptions
+- **statistic**: Sport-specific statistics
+- **resource**: Uploaded files (AWS S3, presigned URLs)
 - **common**: Shared utilities, exceptions, security, base entities
 - **configuration**: Spring config, security, GraphQL setup
 
-Each module follows: `controller → service → repository → domain`
-
-**Additional technologies:**
-- **AWS S3**: Resource/file storage (presigned URLs)
-- **Quartz**: Job scheduling (JDBC job store with PostgreSQL)
-- **PostGIS + hibernate-spatial**: Geospatial data support
-- **Virtual threads**: Enabled (`spring.threads.virtual.enabled=true`)
-- **No `@RequestScope`**: It relies on `RequestContextHolder` ThreadLocal, which is not propagated to the different threads that Spring GraphQL data fetchers (`@SchemaMapping`, `@BatchMapping`) execute on — especially with virtual threads enabled. Use explicit parameter passing or `computeIfAbsent` caching instead.
-- **Spring Events**: Event-driven communication between modules (listeners in `core` and `statistic` modules)
-
-## Skills
-
-- **Adding a new sport type**: Use the `add-sport-type` skill (`.claude/skills/add-sport-type/`) for a step-by-step guide covering all ~20 files that need updating (enums, GraphQL schema, entities, sealed interfaces, repositories, services, converters, controllers, DTOs, migrations, statistics, Cerbos policies, tests).
-
 ## Key Patterns
 
-- **GraphQL-first**: Schemas in `src/main/resources/graphql/*.graphqls`
-- **Converter pattern**: Controllers use `*InputGraphQLDtoTo*Request` and `*To*GraphQLDto` converters
-- **Base entity**: All JPA entities extend `AbstractAuditingEntity<ID>` for audit fields
-- **Authorization**: Cerbos ABAC policies in `cerbos/policies/` directory
-- **Authentication**: Keycloak OAuth2 with JWT Bearer tokens
-- **Logging**: Use `org.slf4j.Logger` via `LoggerFactory.getLogger(ClassName.class)`
-- **Constructor injection**: All Spring beans (`@Service`, `@Component`, `@Controller`, etc.) with constructor dependencies must have `@Autowired` annotated above the constructor
-- **Comments**: See the `no-comments` skill (`/no-comments`); what may stay is listed in `.claude/agents/comment-sicko.md`.
-- **Imports**: Never import `*`. Never use inline fully-qualified class names — always add a proper import and use the simple name.
-- **File editing**: Always use the Edit/Write tools for file content changes. NEVER use shell commands to modify files — no `cat` / `echo` / heredoc for writes, no `python3 -c`, `python -c`, `sed -i`, `awk`, `perl -e`, or similar inline-script hacks. This applies to everyone — main thread and subagents alike. Reading files via shell (`cat`, `head`, `tail`) is also discouraged; use the Read tool.
-- **`Collectors.toMap` and nulls**: `Collectors.toMap` throws NPE on null values. Use `HashMap` with imperative loop when values may be null (e.g., batch mappings where auth filtering can remove entities).
-- **Nullable fields**: Never declare `Optional<T>` as a JPA entity field (breaks Hibernate mapping). Store nullable values as the raw type and return the raw type from entity, DTO, and record getters. Reserve `Optional<T>` for repository query methods (Spring Data `findByX` results) and service-layer finder methods that mirror that pattern. Don't use `Optional<T>` as a field, method parameter, or collection element.
-- **Repository queries**: Prefer Spring Data JPA auto-generated queries from method names over `@Query` annotations. Only use `@Query` when the derived query cannot express the logic (e.g., native SQL, complex joins, aggregations). In a derived query name, write `_` at every step into a nested object (a relation of any kind, an embedded value or an embedded id) and nowhere else: cut a property expression at its `_`s and each piece is exactly one property of the type it is read on, so camelCase never steps into another object. `findByGame_IdAndUser_Id` reads `game.id` and `user.id` through the `game` and `user` relations, and `findByMembers_User_Id` takes one `_` per step. `findByLeagueIdAndUserId` is right only where `leagueId` and `userId` are plain fields, as the league module maps its foreign keys. Rejected: `findByGameIdAndUserId` where `game` and `user` are relations, and mixed names such as `findByMembers_UserId` and `findByMembersId_UserId`. `OrderBy` properties follow the same rule (`findByGame_IdOrderByUser_UsernameAsc`). On an entity with both a `game` relation and a plain `gameId` field, `findByGameId` is the field and `findByGame_Id` the relation. This keeps every step into another table visible in the name, and a name written this way cannot be re-read by a field added later. `RepositoryQueryNamingConventionsTest` fails the build on any derived query that breaks the rule or that Spring Data reads as a different path; each failure says what is wrong and, where a name breaks the rule but Spring Data can read it, the one spelling to write instead. It has no exemptions.
+- **Adding a sport**: use the `add-sport-type` skill (`.claude/skills/add-sport-type/`); it lists every file.
+- **Authorization**: Cerbos policies in `cerbos/policies/`. Who may do what is described in `docs/authorization.md`, which does not yet cover managing leagues, groups and organizations.
+- **No `@RequestScope`**: GraphQL data fetchers run on other threads than the request, so its ThreadLocal is empty there. Pass parameters, or cache with `computeIfAbsent`.
+- **Base entity**: JPA entities extend `AbstractAuditingEntity<ID>`, or `AbstractTimestampEntity<ID>` where the row does not keep who wrote it
+- **Constructor injection**: every Spring bean with constructor dependencies has `@Autowired` above the constructor
+- **Comments**: only what `.claude/agents/comment-sicko.md` lets stay. The `no-comments` skill (`/no-comments`) removes the rest.
+- **Imports**: never `*`, and never a fully-qualified class name inline: import it and use the simple name.
+- **File editing**: change files only with the Edit and Write tools, never through the shell: no `cat`, `echo` or heredoc writes, no `python -c`, `sed -i`, `awk`, `perl -e` or similar. This applies to subagents too. Read files with the Read tool.
+- **`Collectors.toMap`** throws on a null value. Fill a `HashMap` in a loop when a value may be null, as in a batch mapping where authorization removes entities.
+- **Nullable values** are stored and returned as the raw type. `Optional<T>` is only the return type of finder methods in repositories and services, never a field, a getter's type, a parameter or a collection element.
+- **Repository queries**: prefer a query derived from the method name; use `@Query` only for what a name cannot express. In a derived name write `_` at every step into a nested object and nowhere else: `findByGame_IdAndUser_Id` through the relations `game` and `user`, but `findByLeagueIdAndUserId` where both are plain fields. `OrderBy` follows the same rule. `RepositoryQueryNamingConventionsTest` fails the build otherwise and names the right spelling; the `jpa-patterns` skill has more examples.
 
 ## Visibility
 
@@ -95,9 +82,9 @@ Each module follows: `controller → service → repository → domain`
 
 Layers: controllers, listeners and jobs call services; services call repositories. A service never uses a type from `controller`. The domain uses neither.
 
-Modules: a public class is not module API. A module may offer service interfaces, DTOs, events, enums and exceptions, never a repository; the repositories other modules use today are a fixed list that may only shrink. A new `@NamedInterface` or `allowedDependencies` entry is explained in the commit that adds it.
+Modules: a public class is not module API. A module may offer service interfaces, DTOs, events, enums and exceptions, never a repository; the uses other modules make of repositories today may only shrink. A new `@NamedInterface` or `allowedDependencies` entry is explained in the commit that adds it.
 
-New and changed code follows this section now. Existing code is being brought in line kind by kind, and each kind's rule is added to `VisibilityConventionsTest` as it is; `ModularityTests` checks the module rules. An exception goes in the test with its reason.
+New and changed code follows this section. Existing code is brought in line kind by kind, and each kind's rule is then added to `VisibilityConventionsTest`; an exception goes in the test with its reason. `ModularityTests` checks the module rules.
 
 ## App-wide rules
 
@@ -128,45 +115,24 @@ The web client and this server share these rules. New and changed code follows t
 
 ## GraphQL
 
-- Endpoint: `POST /graphql`
-- GraphiQL UI: `GET /graphiql` (local/dev only)
-- WebSocket: `ws://localhost:8080/graphql` (subscriptions)
-- Custom scalars: `DateTime`, `Long`, `Date` — defined in `configuration/graphql/` as custom `Coercing` classes and registered in `GraphQLConfig`. New scalars follow the same in-repo pattern (mirror `DateTimeScalar.java`); do NOT add the `graphql-java-extended-scalars` dependency. See the `graphql-best-practice` skill for details.
-- **IDs are unique per-type, not globally unique.** Types implement the `Node` interface for the `id: ID!` contract, but IDs come from separate database tables. Do not implement a generic `node(id: ID!)` query. When an operation needs to identify an entity that could be one of multiple types (e.g., removing a game participant), use `@oneOf` input to explicitly specify the type.
-- **ID types:** All entity IDs are BIGINT PostgreSQL primary keys (sequence-generated). `PlaygroundUser` has a separate `keycloak_sub` column (unique, not the PK) used only by the JWT authentication converter for login/provisioning. The Keycloak `sub` never leaks past the security layer — all internal code uses the Long PK.
-- **GraphQL ID scalar:** All entity IDs use `ID!` in the GraphQL schema. It's up to the implementation to decide the backing type — Spring GraphQL auto-coerces between `String` and `Long`. Never change `ID!` to `Long!` for entity identifiers.
-- **Pagination**: Cursor-based window pagination (Relay connections) for infinite scroll. Do not add `totalCount` to Connection types — it adds unnecessary `COUNT(*)` overhead and the frontend does not need it.
-  - **Top-down (feed, notifications)**: Newest at top, scroll down for older → sort **DESC** + client uses `first`/`after`
-  - **Bottom-up (chat)**: Oldest at top, newest at bottom, scroll up for older → sort **ASC** + client uses `last`/`before`
-- **Design**: The web client is the only consumer, and nothing is deployed. Breaking changes are fine when the client changes with them. Always aim for the most correct GraphQL design.
-
-## External Services (Docker Compose)
-
-- **PostGIS 18-3.6** (PostgreSQL 18 + PostGIS): Database on port 5432, with hibernate-spatial for geospatial queries
-- **Keycloak 26.5.0**: OAuth2/OIDC on port 8081 (local profile)
-- **Cerbos 0.50.0**: Authorization engine on port 3593
-
-Profiles:
-- `local`: All services in Docker Compose including Keycloak
-- `dev`: External Keycloak, local Postgres + Cerbos
-- `prod`: Production configuration
+- **Schema first**: `src/main/resources/graphql/**/*.graphqls`. The web client is the only consumer, and nothing is deployed: choose the most correct design; breaking changes are fine when the client changes with them.
+- **Entity IDs** are `ID!` in the schema, never `Long!`, and `Long` in the code. They are unique per type, not globally: add no `node(id: ID!)` query, and use a `@oneOf` input where an operation could mean one of several types.
+- **Keycloak's `sub`** (`PlaygroundUser.keycloakSub`) stays in the security layer, which finds the account by it. All other code uses the Long id.
+- **Custom scalars** follow `DateTimeScalar.java` in `configuration/graphql/`; do not add the `graphql-java-extended-scalars` dependency.
+- **Pagination**: Relay connections, never with `totalCount`. Newest at the top (feed, notifications): sort **DESC**, the client uses `first`/`after`. Newest at the bottom (chat): sort **ASC**, the client uses `last`/`before`.
 
 ## Database
 
-PostgreSQL with Spring Data JPA. Migrations in `src/main/resources/db/migration/`. Connection defaults: `localhost:5432/playground`, user `myuser`, password `secret`.
-Always prioritize correct database design. Breaking changes are encouraged if it makes it more correct. Nothing is using this DB right now so always add changes to the V1 flyway
+All schema changes go into `src/main/resources/db/migration/V1__initial_schema.sql`: nothing uses this database yet. Choose the most correct design, even if it breaks what is there.
 
 ## Testing
 
-**Four test layers:**
-- **Unit tests**: JUnit 5 + Mockito. Use `MockitoAnnotations.openMocks(this)` + manual constructor injection (not `@ExtendWith(MockitoExtension.class)` or `@InjectMocks`). Group with `@Nested` classes. AssertJ assertions.
-- **GraphQL controller tests**: `@GraphQlTest` extending `AbstractGraphQlTest` (`src/test/java/.../common/graphql/`). Uses `WebGraphQlTester`, `setAuthentication()`, `stubNoBlockedUsers()`.
-- **Integration tests**: `@SpringBootTest` extending `AbstractIntegrationTest` (`src/test/java/.../integration/`). Testcontainers with PostGIS + Cerbos (real policies from `cerbos/policies/`). JWT mocked via `authenticatedTester(keycloakSub, username)` — the first arg is a unique Keycloak sub string (not the Long PK). Use `getCurrentUserId(tester)` after provisioning to get the database-assigned Long ID. Tables truncated after each test. All data created via GraphQL mutations.
-- **Repository tests**: `@DataJpaTest` extending `AbstractDataJpaTest` (`src/test/java/.../common/repository/`).
+- **Unit tests**: JUnit 5, Mockito and AssertJ. Use `MockitoAnnotations.openMocks(this)` and call the constructor yourself, not `@ExtendWith(MockitoExtension.class)` or `@InjectMocks`. Group with `@Nested` classes.
+- **GraphQL controller tests**: `@GraphQlTest`, extending `AbstractGraphQlTest` (`src/test/java/.../common/graphql/`), with its `setAuthentication()` and `stubNoBlockedUsers()`.
+- **Integration tests** extend `AbstractIntegrationTest` (`src/test/java/.../integration/`): the whole server, with PostGIS and Cerbos in containers and the real policies. Sign in with `authenticatedTester(keycloakSub, username)`; the first argument is any unique string, not the person's id, which `getCurrentUserId(tester)` returns. Create data through GraphQL mutations.
+- **Repository tests** extend `AbstractDataJpaTest` (`src/test/java/.../common/repository/`).
 
 # Behavioral
-
-Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
 
 **Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
 
@@ -178,7 +144,6 @@ Before implementing:
 - State your assumptions explicitly. If uncertain, ask.
 - If multiple interpretations exist, present them - don't pick silently.
 - If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
 
 ## 2. Simplicity First
 
@@ -197,14 +162,9 @@ Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, sim
 **Touch only what you must. Clean up only your own mess.**
 
 When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
+- Don't "improve" or refactor adjacent code, comments, or formatting that isn't broken.
 - Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
+- Remove imports/variables/functions that YOUR changes made unused. Mention older dead code - don't delete it.
 
 The test: Every changed line should trace directly to the user's request.
 
@@ -212,20 +172,5 @@ The test: Every changed line should trace directly to the user's request.
 
 **Define success criteria. Loop until verified.**
 
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
-
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
-
----
-
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+- To fix a bug, write a test that reproduces it, then make it pass. For validation, the tests are the invalid inputs. For a refactor, tests pass before and after.
+- For multi-step tasks, state a brief plan with a check for each step.
