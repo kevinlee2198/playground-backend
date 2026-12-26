@@ -69,7 +69,6 @@ final class UnconvertedMutations {
             "removeStandingRsvp",
             "renameChatRoom",
             "reportGameIssue",
-            "reportGameResult",
             "reportGameResultWithScore",
             "rescheduleGame",
             "resendInvitation",

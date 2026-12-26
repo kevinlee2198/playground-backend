@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -56,6 +57,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -120,7 +122,7 @@ class GameResultServiceImpl implements GameResultService {
 
     @Override
     @Transactional
-    public GameResult report(Long gameId, PlaygroundPrincipal principal) {
+    public GameResult report(Long gameId, Map<Long, Integer> totalsByTeamInstanceId, PlaygroundPrincipal principal) {
         requireReporterBeforeTheLock(gameId, principal);
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game locked = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
@@ -138,6 +140,14 @@ class GameResultServiceImpl implements GameResultService {
             throw new LeagueArchivedException(league.getId());
         }
         GameResult existing = requireReportable(game);
+        if (totalsByTeamInstanceId != null) {
+            Set<Long> teamInstanceIds =
+                    teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet());
+            if (!totalsByTeamInstanceId.keySet().equals(teamInstanceIds)) {
+                throw new InvalidRequestException();
+            }
+            gameScoreService.saveTotals(locked, totalsByTeamInstanceId);
+        }
         return doReport(game, league, principal, existing);
     }
 

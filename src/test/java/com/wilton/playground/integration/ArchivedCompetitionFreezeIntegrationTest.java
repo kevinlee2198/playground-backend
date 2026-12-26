@@ -48,83 +48,34 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void report_archived_homeCaptain_returnsLeagueArchivedError_noResultRow() {
+    void report_archived_homeCaptain_isRefused_andNothingIsWritten() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertLeagueArchived(answer(homeCaptain, report(competition.gameId()), "reportGameResult"), competition);
-        assertThat(resultRows(competition.gameId())).isZero();
-    }
-
-    @Test
-    void report_member_archived_returnsLeagueArchivedError_noResultRow() {
-        Competition competition = competition("UNLISTED");
-        archive(competition.leagueId());
-
-        assertLeagueArchived(answer(member, report(competition.gameId()), "reportGameResult"), competition);
-        assertThat(resultRows(competition.gameId())).isZero();
-    }
-
-    @Test
-    void report_member_activeLeague_reachesTheStateChecks() {
-        Competition competition = competition("UNLISTED");
-
-        assertThat(answer(member, report(competition.gameId()), "reportGameResult"))
-                .containsEntry("__typename", "ScoreNotEnteredError");
-        assertThat(resultRows(competition.gameId())).isZero();
-    }
-
-    @Test
-    void reportWithScore_archived_admin_returnsLeagueArchivedError_noResultRow() {
-        Competition competition = competition("UNLISTED");
-        archive(competition.leagueId());
-
-        assertLeagueArchived(
-                answer(admin, reportWithScore(competition, 90, 80), "reportGameResultWithScore"), competition);
+        assertThat(answer(homeCaptain, report(competition), "reportGameResult"))
+                .containsEntry("__typename", "RefusedError");
         assertThat(resultRows(competition.gameId())).isZero();
         assertThat(scoreRows(competition)).isZero();
     }
 
     @Test
-    void report_archived_finalizedGame_admin_returnsLeagueArchivedError_notAlreadyConfirmed() {
+    void report_archived_member_isRefused_andNothingIsWritten() {
         Competition competition = competition("UNLISTED");
-        reportAsHomeCaptain(competition);
-        assertThat(answer(awayCaptain, confirm(competition.gameId()), "confirmGameResult"))
-                .containsEntry("__typename", "ConfirmGameResultResponse");
-        Map<String, Object> confirmedRow = resultRow(competition.gameId());
         archive(competition.leagueId());
 
-        assertLeagueArchived(answer(admin, report(competition.gameId()), "reportGameResult"), competition);
-        assertThat(resultRow(competition.gameId())).isEqualTo(confirmedRow);
-        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+        assertThat(answer(member, report(competition), "reportGameResult")).containsEntry("__typename", "RefusedError");
+        assertThat(resultRows(competition.gameId())).isZero();
+        assertThat(scoreRows(competition)).isZero();
     }
 
     @Test
-    void report_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
-        Competition archived = competition("UNLISTED");
-        Competition active = competition("UNLISTED");
-        archive(archived.leagueId());
+    void report_member_activeLeague_isReported() {
+        Competition competition = competition("UNLISTED");
 
-        Map<String, Object> archivedAnswer = answer(stranger, report(archived.gameId()), "reportGameResult");
-        Map<String, Object> activeAnswer = answer(stranger, report(active.gameId()), "reportGameResult");
-
-        assertThat(activeAnswer).containsEntry("__typename", "GameNotFoundError");
-        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
-        assertThat(resultRows(archived.gameId())).isZero();
-    }
-
-    @Test
-    void report_stranger_publicLeague_sameAnswerForArchivedAndActive() {
-        Competition archived = competition("PUBLIC");
-        Competition active = competition("PUBLIC");
-        archive(archived.leagueId());
-
-        Map<String, Object> archivedAnswer = answer(stranger, report(archived.gameId()), "reportGameResult");
-        Map<String, Object> activeAnswer = answer(stranger, report(active.gameId()), "reportGameResult");
-
-        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
-        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
-        assertThat(resultRows(archived.gameId())).isZero();
+        assertThat(answer(member, report(competition), "reportGameResult"))
+                .containsEntry("__typename", "ReportGameResultResponse");
+        assertThat(resultRows(competition.gameId())).isOne();
+        assertThat(scoreRows(competition)).isEqualTo(2);
     }
 
     @Test
@@ -699,8 +650,9 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("message", "League " + competition.leagueId() + " is archived");
     }
 
-    private static String report(Long gameId) {
-        return "reportGameResult(input: { gameId: \"%d\" })".formatted(gameId);
+    private static String report(Competition competition) {
+        return LeagueTestFixtures.report(
+                competition.gameId(), competition.homeTeamInstanceId(), 90, competition.awayTeamInstanceId(), 80);
     }
 
     private static String confirm(Long gameId) {
@@ -723,18 +675,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 90,
                 competition.awayTeamInstanceId().toString(),
                 80);
-    }
-
-    private static String reportWithScore(Competition competition, int home, int away) {
-        return """
-                reportGameResultWithScore(input: {
-                  gameId: "%d",
-                  scores: { basketball: { teamScores: [
-                    { teamInstanceId: "%d", value: %d },
-                    { teamInstanceId: "%d", value: %d }
-                  ] } }
-                })""".formatted(
-                competition.gameId(), competition.homeTeamInstanceId(), home, competition.awayTeamInstanceId(), away);
     }
 
     private static String createScheduledGame(Competition competition) {

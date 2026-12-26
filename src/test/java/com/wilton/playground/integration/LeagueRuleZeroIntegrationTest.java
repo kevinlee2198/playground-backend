@@ -2,17 +2,15 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
-
-    private static final String UNKNOWN_TEAM_INSTANCE_ID = "999999";
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -20,10 +18,9 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
     private HttpGraphQlTester stranger;
+    private LeagueTestFixtures fixtures;
     private String unlistedLeagueId;
     private String unlistedGameId;
-    private String unlistedRedsInstanceId;
-    private String unlistedBluesInstanceId;
     private String publicGameId;
 
     @BeforeEach
@@ -32,7 +29,7 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
         member = provisionedTester("rule0-member");
         stranger = provisionedTester("rule0-stranger");
         Long memberId = getCurrentUserId(member);
-        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        fixtures = new LeagueTestFixtures(admin);
 
         String orgId = fixtures.createOrganization("Metro");
 
@@ -42,8 +39,6 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
         String bluesId = fixtures.createTeam(unlistedSeasonId, "Blues");
         fixtures.addMember(unlistedLeagueId, member, memberId);
         unlistedGameId = fixtures.scheduleGame(unlistedLeagueId, unlistedSeasonId, redsId, bluesId, "PUBLIC");
-        unlistedRedsInstanceId = fixtures.teamInstanceId(unlistedGameId, "Reds");
-        unlistedBluesInstanceId = fixtures.teamInstanceId(unlistedGameId, "Blues");
 
         String publicLeagueId = fixtures.createLeague(orgId, "Open", "PUBLIC");
         String publicSeasonId = fixtures.createSeason(publicLeagueId);
@@ -98,24 +93,12 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void report_strangerOnUnlisted_getsGameNotFound() {
-        stranger.document("""
-                        mutation { reportGameResult(input: { gameId: "%s" }) {
-                          __typename
-                          ... on GameNotFoundError { gameId }
-                        } }
-                        """.formatted(unlistedGameId))
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotFoundError")
-                .path("reportGameResult.gameId")
-                .entity(String.class)
-                .isEqualTo(unlistedGameId);
+    void report_strangerOnUnlisted_isRefused() {
+        assertReportRefused(stranger, unlistedGameId, "Reds", "Blues");
     }
 
     @Test
-    void report_casualGameId_getsGameNotFound() {
+    void report_casualGame_isRefused() {
         String casualGameId = admin.document("""
                         mutation { createGame(input: { basketball: {
                           requestId: "%s", startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }
@@ -126,29 +109,28 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
 
-        admin.document("""
-                        mutation { reportGameResult(input: { gameId: "%s" }) { __typename } }
-                        """.formatted(casualGameId))
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotFoundError");
+        for (String team : List.of("Hawks", "Owls")) {
+            admin.document("""
+                            mutation { addGameParticipant(input: { teamInstance: {
+                              requestId: "%s", gameId: "%s", name: "%s"
+                            }}) { __typename } }
+                            """.formatted(UUID.randomUUID(), casualGameId, team))
+                    .execute()
+                    .path("addGameParticipant.__typename")
+                    .entity(String.class)
+                    .isEqualTo("AddGameParticipantResponse");
+        }
+
+        assertReportRefused(admin, casualGameId, "Hawks", "Owls");
     }
 
     @Test
-    void report_readerWithoutRoleOnPublic_getsInsufficientLeagueRole() {
-        stranger.document("""
-                        mutation { reportGameResult(input: { gameId: "%s" }) { __typename } }
-                        """.formatted(publicGameId))
-                .execute()
-                .path("reportGameResult.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError");
+    void report_readerWithoutRoleOnPublic_isRefused() {
+        assertReportRefused(stranger, publicGameId, "Lions", "Tigers");
     }
 
     @Test
-    void report_memberOnNeitherRoster_privateGame_getsGameNotFound() {
-        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+    void report_memberOnNeitherRoster_privateGame_isRefused() {
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Uptown"), "Closed Games", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         fixtures.addMember(leagueId, member, getCurrentUserId(member));
@@ -159,58 +141,28 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
                 fixtures.createTeam(seasonId, "Wolves"),
                 "PRIVATE");
 
-        member.document("""
-                        mutation { reportGameResult(input: { gameId: "%s" }) { __typename } }
-                        """.formatted(privateGameId))
+        assertReportRefused(member, privateGameId, "Bears", "Wolves");
+    }
+
+    private void assertReportRefused(HttpGraphQlTester caller, String gameId, String homeTeam, String awayTeam) {
+        String homeId = fixtures.teamInstanceId(gameId, homeTeam);
+        String awayId = fixtures.teamInstanceId(gameId, awayTeam);
+
+        caller.document("mutation { " + LeagueTestFixtures.report(gameId, homeId, 90, awayId, 80) + " { __typename } }")
                 .execute()
                 .path("reportGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("GameNotFoundError");
-    }
+                .isEqualTo("RefusedError");
 
-    @Test
-    void reportWithScore_strangerWithForeignTeamId_getsGameNotFound() {
-        reportWithScore(stranger, unlistedGameId, UNKNOWN_TEAM_INSTANCE_ID, unlistedBluesInstanceId)
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotFoundError");
-    }
-
-    @Test
-    void reportWithScore_readerWithoutRoleOnPublic_getsInsufficientRoleBeforeValidation() {
-        reportWithScore(stranger, publicGameId, UNKNOWN_TEAM_INSTANCE_ID, "999998")
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError");
-    }
-
-    @Test
-    void reportWithScore_deniedCaller_writesNoScore() {
-        reportWithScore(stranger, unlistedGameId, unlistedRedsInstanceId, unlistedBluesInstanceId)
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotFoundError");
-
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from game_result where id = ?", Integer.class, Long.valueOf(gameId)))
+                .isZero();
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from points_score where team_instance_id in (?, ?)",
                         Integer.class,
-                        Long.valueOf(unlistedRedsInstanceId),
-                        Long.valueOf(unlistedBluesInstanceId)))
+                        Long.valueOf(homeId),
+                        Long.valueOf(awayId)))
                 .isZero();
-    }
-
-    private GraphQlTester.Response reportWithScore(
-            HttpGraphQlTester caller, String gameId, String homeTeamInstanceId, String awayTeamInstanceId) {
-        return caller.document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%s",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%s", value: 90 },
-                            { teamInstanceId: "%s", value: 80 }
-                          ] } }
-                        }) { __typename } }
-                        """.formatted(gameId, homeTeamInstanceId, awayTeamInstanceId))
-                .execute();
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

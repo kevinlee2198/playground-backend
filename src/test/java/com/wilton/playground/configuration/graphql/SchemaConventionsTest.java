@@ -1134,7 +1134,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void everyLeagueGroupInviteMutationUnionHasAnAuthorizationErrorMember() {
+        void everyLeagueGroupInviteMutationUnionAnswersACallerWithoutRights() {
             GraphQLSchema schema = graphQlSource.schema();
             Set<String> authorizationErrors = authorizationErrorNames(schema);
 
@@ -1148,15 +1148,17 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                 }
                 if (!(GraphQLTypeUtil.unwrapAll(mutation.getType()) instanceof GraphQLUnionType union)
                         || union.getTypes().stream()
-                                .noneMatch(member -> authorizationErrors.contains(member.getName()))) {
+                                .map(GraphQLNamedType::getName)
+                                .noneMatch(member ->
+                                        member.equals("RefusedError") || authorizationErrors.contains(member))) {
                     offenders.add(name);
                 }
             }
 
             assertThat(checked).as("league/group/invite mutations were found").isPositive();
             assertThat(offenders)
-                    .as("Every league/group/invite mutation's result union needs an AuthorizationError member"
-                            + " (e.g. InsufficientLeagueRoleError). Only the two permanent exemption maps may skip"
+                    .as("Every league/group/invite mutation's result union needs RefusedError or an AuthorizationError"
+                            + " member (e.g. InsufficientLeagueRoleError). Only the two permanent exemption maps may skip"
                             + " it; B4-B8 add no entries")
                     .isEmpty();
         }
@@ -1334,7 +1336,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         void competitionWriteUnions_carryLeagueArchivedError() {
             GraphQLSchema schema = graphQlSource.schema();
             List<String> unions = List.of(
-                    "ReportGameResultResult",
                     "ReportGameResultWithScoreResult",
                     "ConfirmGameResultResult",
                     "DisputeGameResultResult",

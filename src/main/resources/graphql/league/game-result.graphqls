@@ -47,12 +47,12 @@ enum GameOutcome {
 
 extend type Mutation {
   """
-  Records a reported result for the Game. A win or a tie is read
-  from the current scores; when one is missing the call
-  returns `ScoreNotEnteredError`. Re-report
-  overwrites an unconfirmed result; once confirmed,
-  `GameResultAlreadyConfirmedError` is returned.
-  Returns LeagueArchivedError once the League is archived.
+  Reports the result of a league game, a win or a tie, read from its score.
+  With `totals` the score is saved first: sets already entered stay when the totals are the same, and are removed otherwise.
+  Reporting again replaces a result that is not confirmed yet.
+  Refused when the game is gone, cancelled, forfeited or finalized, its result is confirmed, the caller may not report it,
+  the totals are not of its two teams, no totals are given and a score is missing, or its League is archived.
+  Not accepted when a total cannot be used.
   """
   reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
 
@@ -92,6 +92,14 @@ extend type Mutation {
 
 input ReportGameResultInput {
   gameId: ID!
+  """The final totals of both teams. Omit to report the score already entered."""
+  totals: [TeamTotalInput!]
+}
+
+input TeamTotalInput {
+  teamInstanceId: ID!
+  """Points, 0 to 999, or sets won, 0 to 25, by the kind of score of the sport."""
+  total: Int!
 }
 
 input ReportGameResultWithScoreInput {
@@ -259,14 +267,7 @@ type GameNotReportableError implements Error {
   gameStatus: GameStatus!
 }
 
-union ReportGameResultResult =
-    ReportGameResultResponse
-  | GameNotFoundError
-  | LeagueArchivedError
-  | ScoreNotEnteredError
-  | GameResultAlreadyConfirmedError
-  | GameNotReportableError
-  | InsufficientLeagueRoleError
+union ReportGameResultResult = ReportGameResultResponse | RefusedError | InputError
 
 union ReportGameResultWithScoreResult =
     ReportGameResultResponse

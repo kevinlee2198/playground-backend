@@ -911,16 +911,13 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     private void reportWithScore(HttpGraphQlTester tester, Long gameId) {
         List<Long> teamInstanceIds = selectLongs("SELECT id FROM team_instance WHERE game_id = ? ORDER BY id", gameId);
         tester.document("""
-                        mutation { reportGameResultWithScore(input: {
+                        mutation { reportGameResult(input: {
                           gameId: "%d",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%d", value: 90 },
-                            { teamInstanceId: "%d", value: 80 }
-                          ] } }
+                          totals: [{ teamInstanceId: "%d", total: 90 }, { teamInstanceId: "%d", total: 80 }]
                         }) { __typename } }
                         """.formatted(gameId, teamInstanceIds.get(0), teamInstanceIds.get(1)))
                 .execute()
-                .path("reportGameResultWithScore.__typename")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
     }

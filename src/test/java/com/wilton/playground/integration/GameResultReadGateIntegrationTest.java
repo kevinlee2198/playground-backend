@@ -53,21 +53,13 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, memberId), null);
         gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
 
-        homeCaptain
-                .document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%s",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%s", value: 90 },
-                            { teamInstanceId: "%s", value: 80 }
-                          ] } }
-                        }) { __typename } }
-                        """.formatted(
-                        gameId, fixtures.teamInstanceId(gameId, "Reds"), fixtures.teamInstanceId(gameId, "Blues")))
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("ReportGameResultResponse");
+        fixtures.reportWithScore(
+                homeCaptain,
+                gameId,
+                fixtures.teamInstanceId(gameId, "Reds"),
+                90,
+                fixtures.teamInstanceId(gameId, "Blues"),
+                80);
     }
 
     @Test

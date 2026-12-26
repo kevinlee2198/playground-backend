@@ -36,7 +36,6 @@ import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.SeasonService;
-import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -46,6 +45,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -120,7 +120,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveInFlight_reportWithScore_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
+    void archiveInFlight_report_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
         Competition competition = competition();
 
         String answer = waiterBehindThenProbe(
@@ -129,10 +129,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 "archiveLeague " + competition.leagueId(),
                 () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
                 LEAGUE_SHARE_LOCK,
-                () -> typename(admin, reportWithScore(competition)),
+                () -> typename(admin, report(competition)),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
-        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(resultRows(competition.gameId())).isZero();
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
@@ -140,7 +140,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void archiveInFlight_confirm_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
         Competition competition = competition();
-        assertThat(typename(homeCaptain, reportWithScore(competition))).isEqualTo("ReportGameResultResponse");
+        assertThat(typename(homeCaptain, report(competition))).isEqualTo("ReportGameResultResponse");
 
         String answer = waiterBehindThenProbe(
                 transactionManager,
@@ -633,9 +633,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "reportWithScore " + competition.gameId(),
-                () -> gameResultService.reportWithScore(
-                        competition.gameId(), scores(competition), principal(homeCaptain)),
+                "report " + competition.gameId(),
+                () -> gameResultService.report(competition.gameId(), totals(competition), principal(homeCaptain)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
 
@@ -677,13 +676,13 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 GameRowLockGate gate = GameRowLockGate.holding(
                         transactionManager,
                         jdbcTemplate,
-                        "reportWithScore " + competition.gameId(),
-                        () -> gameResultService.reportWithScore(
-                                competition.gameId(), scores(competition), principal(homeCaptain)))) {
+                        "report " + competition.gameId(),
+                        () -> gameResultService.report(
+                                competition.gameId(), totals(competition), principal(homeCaptain)))) {
             gate.hold();
 
             String secondReport = withoutWaiting(
-                    pool.submit(() -> typename(homeCaptain, reportWithScore(secondGame))),
+                    pool.submit(() -> typename(homeCaptain, report(secondGame))),
                     "the report on game " + secondGame.gameId());
 
             assertThat(secondReport).isEqualTo("ReportGameResultResponse");
@@ -762,8 +761,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "reportWithScore " + upcoming.gameId(),
-                () -> gameResultService.reportWithScore(upcoming.gameId(), scores(upcoming), principal(homeCaptain)),
+                "report " + upcoming.gameId(),
+                () -> gameResultService.report(upcoming.gameId(), totals(upcoming), principal(homeCaptain)),
                 LEAGUE_UPDATE,
                 () -> archive(upcoming.leagueId()));
 
@@ -1182,25 +1181,17 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate.queryForObject("select start_date from game where id = ?", Timestamp.class, gameId);
     }
 
-    private static ReportWithScoreInput scores(Competition competition) {
-        return new ReportWithScoreInput.Basketball(List.of(
-                new ReportWithScoreInput.TeamScore(competition.homeTeamInstanceId(), 90),
-                new ReportWithScoreInput.TeamScore(competition.awayTeamInstanceId(), 80)));
+    private static Map<Long, Integer> totals(Competition competition) {
+        return Map.of(competition.homeTeamInstanceId(), 90, competition.awayTeamInstanceId(), 80);
     }
 
-    private static String reportWithScore(Competition competition) {
-        return """
-                reportGameResultWithScore(input: {
-                  gameId: "%d",
-                  scores: { basketball: { teamScores: [
-                    { teamInstanceId: "%d", value: 90 },
-                    { teamInstanceId: "%d", value: 80 }
-                  ] } }
-                })""".formatted(competition.gameId(), competition.homeTeamInstanceId(), competition.awayTeamInstanceId());
+    private static String report(Competition competition) {
+        return LeagueTestFixtures.report(
+                competition.gameId(), competition.homeTeamInstanceId(), 90, competition.awayTeamInstanceId(), 80);
     }
 
     private void confirmed(Competition competition) {
-        assertThat(typename(homeCaptain, reportWithScore(competition))).isEqualTo("ReportGameResultResponse");
+        assertThat(typename(homeCaptain, report(competition))).isEqualTo("ReportGameResultResponse");
         assertThat(typename(admin, "confirmGameResult(input: { gameId: \"%d\" })".formatted(competition.gameId())))
                 .isEqualTo("ConfirmGameResultResponse");
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");

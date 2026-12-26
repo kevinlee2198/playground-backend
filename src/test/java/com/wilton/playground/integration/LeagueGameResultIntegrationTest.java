@@ -112,22 +112,19 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
 
         rick.document("""
-                        mutation { reportGameResultWithScore(input: {
+                        mutation { reportGameResult(input: {
                           gameId: "%d",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%d", value: 90 },
-                            { teamInstanceId: "%d", value: 80 }
-                          ] } }
+                          totals: [{ teamInstanceId: "%d", total: 90 }, { teamInstanceId: "%d", total: 80 }]
                         }) {
                           __typename
                           ... on ReportGameResultResponse { result { id reportedBy { id } confirmedAt } }
                         } }
                         """.formatted(gameId, redsTeamInstanceId, bluesTeamInstanceId))
                 .execute()
-                .path("reportGameResultWithScore.__typename")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse")
-                .path("reportGameResultWithScore.result.confirmedAt")
+                .path("reportGameResult.result.confirmedAt")
                 .valueIsNull();
 
         admin.document("""
@@ -396,7 +393,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void postConfirmReReport_failsWithAlreadyConfirmedError_andRowSurvives() {
+    void postConfirmReReport_isRefused_andRowSurvives() {
         HttpGraphQlTester admin = authenticatedTester("race-admin");
         provisionUser(admin);
         Long orgId = Long.parseLong(createOrganization(admin, "Race Org"));
@@ -424,21 +421,15 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ConfirmGameResultResponse");
 
         reporter.document("""
-                        mutation { reportGameResultWithScore(input: {
+                        mutation { reportGameResult(input: {
                           gameId: "%d",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%d", value: 50 },
-                            { teamInstanceId: "%d", value: 60 }
-                          ] } }
-                        }) {
-                          __typename
-                          ... on GameResultAlreadyConfirmedError { gameId }
-                        } }
+                          totals: [{ teamInstanceId: "%d", total: 50 }, { teamInstanceId: "%d", total: 60 }]
+                        }) { __typename } }
                         """.formatted(gameId, redsTeamInstanceId, bluesTeamInstanceId))
                 .execute()
-                .path("reportGameResultWithScore.__typename")
+                .path("reportGameResult.__typename")
                 .entity(String.class)
-                .isEqualTo("GameResultAlreadyConfirmedError");
+                .isEqualTo("RefusedError");
 
         assert queryGameResultExists(resultId) : "Confirmed GameResult row must survive failed re-report";
         assert queryBasketballScore(redsTeamInstanceId) == 90 : "Confirmed Reds score must not be overwritten";
@@ -687,22 +678,19 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
             int awayScore) {
         return Long.parseLong(
                 tester.document("""
-                        mutation { reportGameResultWithScore(input: {
+                        mutation { reportGameResult(input: {
                           gameId: "%d",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%d", value: %d },
-                            { teamInstanceId: "%d", value: %d }
-                          ] } }
+                          totals: [{ teamInstanceId: "%d", total: %d }, { teamInstanceId: "%d", total: %d }]
                         }) {
                           __typename
                           ... on ReportGameResultResponse { result { id } }
                         } }
                         """.formatted(gameId, homeTeamInstanceId, homeScore, awayTeamInstanceId, awayScore))
                         .execute()
-                        .path("reportGameResultWithScore.__typename")
+                        .path("reportGameResult.__typename")
                         .entity(String.class)
                         .isEqualTo("ReportGameResultResponse")
-                        .path("reportGameResultWithScore.result.id")
+                        .path("reportGameResult.result.id")
                         .entity(String.class)
                         .get());
     }

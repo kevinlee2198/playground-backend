@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class InsufficientLeagueRoleException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class InsufficientLeagueRoleException extends RefusedException {
 
     private final Long leagueId;
 

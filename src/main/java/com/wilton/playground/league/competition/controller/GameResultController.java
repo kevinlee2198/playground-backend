@@ -13,6 +13,7 @@ import com.wilton.playground.league.competition.controller.dto.GameResultGraphQL
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultWithScoreInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.TeamTotalInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.VoidGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.VoidGameResultResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.GameNotReportableError;
@@ -42,6 +43,9 @@ import com.wilton.playground.league.exception.SelfConfirmBlockedException;
 import com.wilton.playground.league.exception.TeamScoreException;
 import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
 import jakarta.validation.Valid;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -65,23 +69,10 @@ class GameResultController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object reportGameResult(
-            @Argument ReportGameResultInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameResult result = gameResultService.report(input.gameId(), principal);
-            return new ReportGameResultResponseGraphQLDto(toResultDto(result));
-        } catch (GameNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), input.gameId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (GameNotReportableException e) {
-            return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
-        } catch (ScoreNotEnteredException e) {
-            return new ScoreNotEnteredError(e.getMessage(), input.gameId());
-        } catch (GameResultAlreadyConfirmedException e) {
-            return new GameResultAlreadyConfirmedError(e.getMessage(), input.gameId());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
+            @Argument @Valid ReportGameResultInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        GameResult result = gameResultService.report(input.gameId(), totalsByTeam(input.totals()), principal);
+        return new ReportGameResultResponseGraphQLDto(toResultDto(result));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -185,6 +176,15 @@ class GameResultController {
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
+    }
+
+    private static Map<Long, Integer> totalsByTeam(List<TeamTotalInputGraphQLDto> totals) {
+        if (totals == null) {
+            return null;
+        }
+        Map<Long, Integer> byTeam = new HashMap<>();
+        totals.forEach(total -> byTeam.put(total.teamInstanceId(), total.total()));
+        return byTeam;
     }
 
     private GameResultGraphQLDto toResultDto(GameResult result) {

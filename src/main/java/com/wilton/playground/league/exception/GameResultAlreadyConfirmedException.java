@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class GameResultAlreadyConfirmedException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class GameResultAlreadyConfirmedException extends RefusedException {
 
     public GameResultAlreadyConfirmedException(Long gameId) {
         super("Game " + gameId + " result is already confirmed");
