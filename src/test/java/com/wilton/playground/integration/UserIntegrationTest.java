@@ -1,5 +1,8 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -176,6 +179,77 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                     .path("searchUsers.edges[0].node.username")
                     .entity(String.class)
                     .isEqualTo("searchbeta");
+        }
+
+        @Test
+        void theBeginningOfAName_findsThePerson() {
+            HttpGraphQlTester viewer = authenticatedTester("user-search-viewer");
+            person("user-search-richardson", "Alexander");
+
+            assertThat(search(viewer, "alex")).contains("user-search-richardson");
+        }
+
+        @Test
+        void theBeginningOfAName_findsNobodyInABlockWithTheViewer() {
+            HttpGraphQlTester viewer = authenticatedTester("user-search-viewer");
+            HttpGraphQlTester blocked = person("user-search-blocked", "Alexander");
+            HttpGraphQlTester blocking = person("user-search-blocking", "Alexander");
+            block(viewer, blocked);
+            block(blocking, viewer);
+
+            assertThat(search(viewer, "alex")).doesNotContain("user-search-blocked", "user-search-blocking");
+            assertThat(search(authenticatedTester(USER1_ID, "searchalpha"), "alex"))
+                    .contains("user-search-blocked", "user-search-blocking");
+        }
+
+        @Test
+        void theRealNameOfAPrivateProfile_findsThePersonOnlyForAFollower() {
+            HttpGraphQlTester stranger = authenticatedTester("user-search-viewer");
+            HttpGraphQlTester follower = authenticatedTester("user-search-follower");
+            HttpGraphQlTester hidden = person("user-search-private", "Alexander");
+            followUser(follower, getCurrentUserId(hidden));
+            hidden.document("""
+                            mutation {
+                              updateUserPreferences(input: { profileVisibility: PRIVATE }) { __typename }
+                            }
+                            """)
+                    .execute()
+                    .path("updateUserPreferences.__typename")
+                    .entity(String.class)
+                    .isEqualTo("UpdateUserPreferencesResponse");
+
+            assertThat(search(stranger, "alex")).doesNotContain("user-search-private");
+            assertThat(search(follower, "alex")).contains("user-search-private");
+        }
+
+        private HttpGraphQlTester person(String username, String firstName) {
+            HttpGraphQlTester tester = authenticatedTester(
+                    username, username, username + "@test.example.com", false, firstName, "Richardson");
+            provisionUser(tester);
+            return tester;
+        }
+
+        private void block(HttpGraphQlTester blocker, HttpGraphQlTester blocked) {
+            blocker.document("mutation { blockUser(input: { userId: %d }) { __typename } }"
+                            .formatted(getCurrentUserId(blocked)))
+                    .execute()
+                    .path("blockUser.__typename")
+                    .entity(String.class)
+                    .isEqualTo("BlockUserResponse");
+        }
+
+        private List<String> search(HttpGraphQlTester viewer, String query) {
+            return viewer.document("""
+                            query {
+                              searchUsers(input: { query: "%s" }, first: 50) {
+                                edges { node { username } }
+                              }
+                            }
+                            """.formatted(query))
+                    .execute()
+                    .path("searchUsers.edges[*].node.username")
+                    .entityList(String.class)
+                    .get();
         }
     }
 }
