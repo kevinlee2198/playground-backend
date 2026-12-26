@@ -167,7 +167,7 @@ Every rule is also refused when the game's league or group is archived, except `
 4. Add the action to `POSSIBLE_WHEN` and `thePolicyOfEveryAction` in `GameRulesTest`, and to `ALSO_WHEN_ARCHIVED` if an archive does not refuse it. Add its rows to `GameActionsMatchTheChecksIntegrationTest`: one allowed, one refused by the policy, one by the game's state if a state refuses it, and one in an archived league or group.
 5. Add its row to the table above.
 
-Nothing connects an action to its mutation: when the mutation does not call `gameActions.require`, only the action's rows in `GameActionsMatchTheChecksIntegrationTest` fail.
+Nothing connects an action to its mutation: when step 3 is forgotten, only the action's rows in `GameActionsMatchTheChecksIntegrationTest` fail.
 
 ### Visibility-Based Access
 
