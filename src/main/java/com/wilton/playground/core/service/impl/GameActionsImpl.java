@@ -246,4 +246,25 @@ class GameActionsImpl implements GameActions {
     private static Set<Long> gameIdsOf(Collection<GameQuestion> questions) {
         return questions.stream().map(GameQuestion::gameId).collect(Collectors.toSet());
     }
+
+    private record GameVersion(Long gameId, long revision) {
+        static GameVersion of(Game game) {
+            return new GameVersion(game.getId(), game.getRevision());
+        }
+    }
+
+    private static class FactsByGame<T> {
+        private final Map<GameVersion, T> loaded = new HashMap<>();
+
+        synchronized Map<Long, T> of(Collection<Game> games, Function<List<Game>, Map<Long, T>> load) {
+            List<Game> missing = games.stream()
+                    .filter(game -> !loaded.containsKey(GameVersion.of(game)))
+                    .toList();
+            if (!missing.isEmpty()) {
+                Map<Long, T> facts = load.apply(missing);
+                missing.forEach(game -> loaded.put(GameVersion.of(game), facts.get(game.getId())));
+            }
+            return games.stream().collect(Collectors.toMap(Game::getId, game -> loaded.get(GameVersion.of(game))));
+        }
+    }
 }
