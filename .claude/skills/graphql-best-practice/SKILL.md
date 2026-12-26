@@ -13,7 +13,7 @@ Schema design and API patterns for this project's Spring GraphQL stack.
 - **Relay connections**: Cursor-based pagination with `Edge`/`Connection`/`PageInfo` — never add `totalCount`
 - **Node interface**: All entity types implement `Node { id: ID! }` — IDs are unique per-type, not globally
 - **@oneOf for polymorphic inputs**: When a mutation accepts one of several input shapes, use `@oneOf`
-- **No breaking-change anxiety**: Nothing consumes this API yet — always aim for the most correct design
+- **No breaking-change anxiety**: The web client is the only consumer and changes with the schema — always aim for the most correct design
 
 ## Reference Guide
 
@@ -31,12 +31,11 @@ Load detailed guidance based on context:
 
 | Type | ID Source | GraphQL Type |
 |------|-----------|-------------|
-| User, CurrentUser | JWT `sub` claim (string) | `ID!` |
-| All other entities | PostgreSQL BIGINT | `ID!` (backed by `Long`) |
+| All entities, users included | PostgreSQL BIGINT | `ID!` (backed by `Long`) |
 
 ### Custom Scalars
 
-All scalars live in `com.wilton.playground.configuration.graphql` as custom `Coercing<JavaType, String>` classes and are registered in `GraphQLConfig.runtimeWiringConfigurer()`:
+All scalars live in `com.wilton.playground.configuration.graphql` as custom `Coercing` classes and are registered in `GraphQLConfig.runtimeWiringConfigurer()`:
 
 - `DateTime` — `java.time.Instant` (ISO 8601 via `DateTimeFormatter.ISO_INSTANT`)
 - `Long` — 64-bit integers (safe in JSON range, string fallback)
@@ -44,7 +43,7 @@ All scalars live in `com.wilton.playground.configuration.graphql` as custom `Coe
 
 **Adding a new scalar:**
 
-1. Create `XxxScalar.java` in `configuration/graphql/` mirroring `DateTimeScalar.java` — three override methods (`serialize`, `parseValue`, `parseLiteral`) using pattern-switch on `Object` / `Value<?>`.
+1. Create `XxxScalar.java` in `configuration/graphql/` mirroring `DateTimeScalar.java` — three override methods (`serialize`, `parseValue`, `parseLiteral`) using pattern matching on `Object` / `Value<?>`.
 2. Add `scalar Xxx` to `schema.graphqls` with a `"""doc"""` block comment matching the existing style.
 3. Register in `GraphQLConfig.runtimeWiringConfigurer()` with `GraphQLScalarType.newScalar().name("Xxx").description("...").coercing(new XxxScalar()).build()`.
 
@@ -71,7 +70,7 @@ type GameEdge {
 ### Naming Conventions
 
 - Types: `PascalCase` — `Game`, `ChatRoom`, `GameParticipant`
-- Fields: `camelCase` — `createdAt`, `sportType`, `chatRoom`
+- Fields: `camelCase` — `createdDate`, `sportType`, `chatRoom`
 - Enums: `UPPER_SNAKE_CASE` values — `BASKETBALL`, `IN_PROGRESS`
 - Inputs: `PascalCase` with `Input` suffix — `CreateGameInput`, `SendChatMessageInput`
 - Connections: `{Type}Connection`, `{Type}Edge`
@@ -83,7 +82,7 @@ When an operation needs to identify entities that could be one of multiple types
 ```graphql
 input RemoveGameParticipantInput @oneOf {
   teamInstance: RemoveTeamInstanceInput
-  individualParticipant: RemoveIndividualParticipantInput
+  individual: RemoveIndividualParticipantInput
 }
 ```
 
@@ -92,18 +91,16 @@ input RemoveGameParticipantInput @oneOf {
 ```graphql
 interface ChatMessage implements Node {
   id: ID!
-  chatRoom: ChatRoom!
-  sender: User!
-  sentAt: DateTime!
+  chatRoom: ChatRoom
+  createdDate: DateTime!
 }
 
-type TextChatMessage implements ChatMessage & Node {
+type MemberJoinedChatMessage implements SystemChatMessage & ChatMessage & Node {
   id: ID!
-  chatRoom: ChatRoom!
-  sender: User!
-  sentAt: DateTime!
-  content: String!
+  chatRoom: ChatRoom
+  createdDate: DateTime!
+  member: User!
 }
 ```
 
-Type resolution is configured in `GraphQLConfig` using switch expressions on Java sealed classes.
+Type resolution is configured in `GraphQLConfig` using switch expressions on the GraphQL DTO classes.
