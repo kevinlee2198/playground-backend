@@ -25,10 +25,6 @@ extend type Game {
 """
 Coarse state of a Game's result, used by clients to drive UI states such as
 "needs score entered", "awaiting opponent confirmation", or "final".
-CONFIRMED means the result row is confirmed and the game is FINALIZED. Managers
-may still correct the scores; a win or a tie is always read from the
-current scores (GameResult.winnerTeamInstance). Unfinalizing returns the outcome to
-REPORTED_AWAITING_CONFIRM.
 """
 enum GameOutcome {
   """No GameResult row, and a side's score is missing."""
@@ -37,7 +33,10 @@ enum GameOutcome {
   SCORE_ENTERED
   """GameResult row exists with confirmedAt = null."""
   REPORTED_AWAITING_CONFIRM
-  """Result confirmed; Game.gameStatus is FINALIZED. A manager may still correct the scores."""
+  """
+  Result confirmed; Game.gameStatus is FINALIZED. A manager may still correct the scores.
+  Unfinalizing returns the outcome to REPORTED_AWAITING_CONFIRM.
+  """
   CONFIRMED
   """Game.gameStatus = FORFEITED — the winner is GameResult.winnerTeamInstance."""
   FORFEITED
