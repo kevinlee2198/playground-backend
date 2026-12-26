@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
@@ -218,6 +219,25 @@ public class LeaguePermissionContext {
     public PermissionResource gameResultResource(Long gameId, League league, List<Long> sourceTeamIds) {
         return gameResultResource(
                 gameId, league.getId(), league.getOrganizationId(), league.getVisibility(), sourceTeamIds);
+    }
+
+    public PermissionResource gameResultResource(
+            Long gameId, League league, List<Long> sourceTeamIds, GameResult resultOrNull) {
+        PermissionResource game = gameResultResource(gameId, league, sourceTeamIds);
+        Map<String, PermissionAttribute> attrs = new HashMap<>(game.getAttributes());
+        attrs.put(
+                "reportedByTeamIds", idListAttr(resultOrNull == null ? Set.of() : resultOrNull.getReportedByTeamIds()));
+        if (resultOrNull != null) {
+            attrs.put(
+                    "reportedById",
+                    PermissionAttribute.stringValue(
+                            resultOrNull.getReportedById().toString()));
+        }
+        return PermissionResource.builder()
+                .kind(game.getKind())
+                .id(game.getId())
+                .attributes(attrs)
+                .build();
     }
 
     public PermissionResource gameResultResource(

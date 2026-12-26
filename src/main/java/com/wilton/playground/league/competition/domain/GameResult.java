@@ -9,7 +9,10 @@ import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.validation.constraints.NotNull;
+import java.sql.Types;
 import java.time.Instant;
+import java.util.Set;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.springframework.data.domain.Persistable;
 
 /**
@@ -32,6 +35,11 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
     @NotNull
     @Column(name = "reported_by_id")
     private Long reportedById;
+
+    @NotNull
+    @JdbcTypeCode(Types.ARRAY)
+    @Column(name = "reported_by_team_ids", columnDefinition = "BIGINT[]")
+    private Long[] reportedByTeamIds = new Long[0];
 
     @NotNull
     @Column(name = "reported_at")
@@ -72,6 +80,14 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
 
     public void setReportedById(Long reportedById) {
         this.reportedById = reportedById;
+    }
+
+    public Set<Long> getReportedByTeamIds() {
+        return Set.of(reportedByTeamIds);
+    }
+
+    public void setReportedByTeamIds(Set<Long> reportedByTeamIds) {
+        this.reportedByTeamIds = reportedByTeamIds.toArray(Long[]::new);
     }
 
     public Instant getReportedAt() {

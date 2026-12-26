@@ -46,7 +46,23 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - league_admin
+
+    - actions:
+        - confirm
+      effect: EFFECT_ALLOW
+      derivedRoles:
         - team_captain_for_game
+      condition:
+        match:
+          all:
+            of:
+              - expr: |
+                  !request.resource.attr.reportedByTeamIds.exists(
+                     t, t in request.principal.attr.captainOfLeagueTeamIds
+                   )
+              - expr: |
+                  !has(request.resource.attr.reportedById)
+                  || request.resource.attr.reportedById != request.principal.id
 
     - actions:
         - dispute
