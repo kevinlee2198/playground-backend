@@ -221,7 +221,8 @@ class GameResultSchemaContributorTest {
             when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID, otherLeagueId)), any()))
                     .thenReturn(Set.of(LEAGUE_ID));
             when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(unconfirmedResult(GAME_ID)));
-            when(gameScoreService.resultsOf(any())).thenReturn(Map.of(otherGameId, new Winner(TI_ID)));
+            when(gameScoreService.resultsOf(Set.of(GAME_ID, otherGameId)))
+                    .thenReturn(Map.of(otherGameId, new Winner(TI_ID)));
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(readable, hidden), principal());
 
@@ -609,8 +610,10 @@ class GameResultSchemaContributorTest {
             GameResultGraphQLDto forfeit = new GameResultGraphQLDto(GAME_ID, USER_ID, Instant.now(), null, null, TI_ID);
             GameResultGraphQLDto scored =
                     new GameResultGraphQLDto(OTHER_GAME_ID, USER_ID, Instant.now(), null, null, null);
-            when(gameScoreService.resultsOf(Set.of(OTHER_GAME_ID)))
-                    .thenReturn(Map.of(OTHER_GAME_ID, new Winner(OTHER_TI_ID)));
+            Long tiedGameId = 102L;
+            GameResultGraphQLDto tied = new GameResultGraphQLDto(tiedGameId, USER_ID, Instant.now(), null, null, null);
+            when(gameScoreService.resultsOf(Set.of(OTHER_GAME_ID, tiedGameId)))
+                    .thenReturn(Map.of(OTHER_GAME_ID, new Winner(OTHER_TI_ID), tiedGameId, new Tie()));
             TeamInstance forfeitTi = new TeamInstance();
             forfeitTi.setId(TI_ID);
             TeamInstance scoredTi = new TeamInstance();
@@ -625,7 +628,7 @@ class GameResultSchemaContributorTest {
                     .thenReturn(scoredDto);
 
             Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> result =
-                    contributor.winnerTeamInstance(List.of(forfeit, scored));
+                    contributor.winnerTeamInstance(List.of(forfeit, scored, tied));
 
             assertThat(result).containsEntry(forfeit, forfeitDto).containsEntry(scored, scoredDto);
             verify(teamInstanceRepository).findAllById(any());
