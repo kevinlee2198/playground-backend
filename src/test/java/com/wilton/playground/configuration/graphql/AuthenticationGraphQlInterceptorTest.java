@@ -87,7 +87,7 @@ class AuthenticationGraphQlInterceptorTest {
             Map<String, Object> payload = Map.of("Authorization", "Bearer test-token");
             Mono<Object> result = interceptor.handleConnectionInitialization(sessionInfo, payload);
 
-            assertThat(result.block()).isEqualTo(payload);
+            assertThat(result.blockOptional()).isEmpty();
             assertThat(attributes.get("principal")).isEqualTo(principal);
             verify(expiryScheduler).scheduleExpiry("session-1", expiry);
         }
@@ -112,7 +112,7 @@ class AuthenticationGraphQlInterceptorTest {
             Map<String, Object> payload = Map.of("Authorization", "Bearer test-token");
             Mono<Object> result = interceptor.handleConnectionInitialization(sessionInfo, payload);
 
-            assertThat(result.block()).isEqualTo(payload);
+            assertThat(result.blockOptional()).isEmpty();
             assertThat(attributes.get("principal")).isEqualTo(principal);
             verify(expiryScheduler, never()).scheduleExpiry(any(), any());
         }
@@ -127,7 +127,7 @@ class AuthenticationGraphQlInterceptorTest {
             Map<String, Object> payload = Map.of();
             Mono<Object> result = interceptor.handleConnectionInitialization(sessionInfo, payload);
 
-            assertThat(result.block()).isEqualTo(payload);
+            assertThat(result.blockOptional()).isEmpty();
             assertThat(attributes).doesNotContainKey("principal");
             verify(expiryScheduler, never()).scheduleExpiry(any(), any());
         }

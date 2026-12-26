@@ -121,7 +121,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
         } else {
             log.warn("WebSocket connection_init: no Authorization token on session {}", sessionInfo.getId());
         }
-        return Mono.just(connectionInitPayload);
+        return Mono.empty();
     }
 
     @Override
