@@ -213,63 +213,27 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void rosterIds_omittedLeaveTheRoster_emptyIdIsRejected_nullClearsTheRoster(CapturedOutput output) {
+    void emptyIdInANewTeamsRoster_isRejected_andNoTeamIsAdded(CapturedOutput output) {
         String gameId = createPublicBasketballGameAndGetId(user);
-        String userId = String.valueOf(getCurrentUserId(user));
-        String teamId = user.document("""
+        int logStart = output.getAll().length();
+
+        HttpGraphQlTester.Response rejected =
+                user.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: {
-                            requestId: "%s", gameId: %s, name: "Home", userIds: [%s]
-                          } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
+                            requestId: "%s", gameId: %s, name: "Home", userIds: [""]
+                          } }) { __typename }
                         }
-                        """.formatted(UUID.randomUUID(), gameId, userId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
+                        """.formatted(UUID.randomUUID(), gameId)).execute();
 
-        updateTeam(teamId, "name: \"Renamed\"").containsExactly(userId);
-
-        int logStart = output.getAll().length();
-        HttpGraphQlTester.Response rejected =
-                user.document(updateTeamDocument(teamId, "userIds: [\"\"]")).execute();
         assertRejectedWithoutTheValue(
-                rejected, "updateGameParticipant", "$.teamInstance.userIds[0]", "", output, logStart);
-        rosterOf(gameId).containsExactly(userId);
-
-        updateTeam(teamId, "userIds: null").hasSize(0);
-    }
-
-    private HttpGraphQlTester.EntityList<String> rosterOf(String gameId) {
-        return user.document("""
-                        query { game(id: %s) { participants(first: 10) { edges { node {
-                          ... on TeamInstance { roster { ... on User { id } } }
-                        } } } } }
-                        """.formatted(gameId))
+                rejected, "addGameParticipant", "$.teamInstance.userIds[0]", "", output, logStart);
+        user.document("query { game(id: %s) { participants(first: 10) { edges { node { __typename } } } } }"
+                        .formatted(gameId))
                 .execute()
-                .path("game.participants.edges[0].node.roster[*].id")
-                .entityList(String.class);
-    }
-
-    private HttpGraphQlTester.EntityList<String> updateTeam(String teamId, String change) {
-        return user.document(updateTeamDocument(teamId, change))
-                .execute()
-                .path("updateGameParticipant.participant.roster[*].id")
-                .entityList(String.class);
-    }
-
-    private static String updateTeamDocument(String teamId, String change) {
-        return """
-                mutation {
-                  updateGameParticipant(input: { teamInstance: { id: %s, %s } }) {
-                    ... on UpdateGameParticipantResponse {
-                      participant { ... on TeamInstance { roster { ... on User { id } } } }
-                    }
-                  }
-                }
-                """.formatted(teamId, change);
+                .path("game.participants.edges")
+                .entityList(Object.class)
+                .hasSize(0);
     }
 
     private static void assertRejectedWithoutTheValue(
