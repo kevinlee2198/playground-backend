@@ -1,6 +1,6 @@
 ---
 name: springboot-test-driven-development
-description: Test-driven development for this Spring Boot 4 project using JUnit 5, Mockito, Spring GraphQL testing (HttpGraphQlTester), Testcontainers, and Gradle. Use when adding features, fixing bugs, or refactoring.
+description: Test-driven development for this Spring Boot 4 project using JUnit 5, Mockito, Spring GraphQL testing (WebGraphQlTester, HttpGraphQlTester), Testcontainers, and Gradle. Use when adding features, fixing bugs, or refactoring.
 ---
 
 # Spring Boot TDD Workflow
@@ -17,20 +17,31 @@ TDD guidance for this Spring Boot 4 GraphQL project.
 ## Unit Tests (JUnit 5 + Mockito)
 
 ```java
-@ExtendWith(MockitoExtension.class)
-class GameServiceTest {
-    @Mock GameRepository gameRepository;
-    @InjectMocks GameService gameService;
+class NotificationServiceImplTest {
+    private NotificationServiceImpl service;
 
-    @Test
-    void createsGame() {
-        CreateGameRequest req = new CreateGameRequest("Pickup Basketball", SportType.BASKETBALL);
-        when(gameRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    @Mock
+    private NotificationRepository notificationRepository;
 
-        Game result = gameService.createGame(req, mockPrincipal());
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        service = new NotificationServiceImpl(notificationRepository);
+    }
 
-        assertThat(result.title()).isEqualTo("Pickup Basketball");
-        verify(gameRepository).save(any());
+    @Nested
+    class GetNotifications {
+        @Test
+        void returnsAllNotifications() {
+            Notification notification = new Notification();
+            when(notificationRepository.findByUser_Id(any(), any(), any(), any()))
+                .thenReturn(Window.from(List.of(notification), _ -> ScrollPosition.keyset(), false));
+
+            Window<Notification> result =
+                service.getNotifications(Scrollable.ofSize(10), TestConstants.principal(1L));
+
+            assertThat(result.getContent()).containsExactly(notification);
+        }
     }
 }
 ```
@@ -43,73 +54,87 @@ Patterns:
 
 ## GraphQL Controller Tests
 
-Use `HttpGraphQlTester` for GraphQL endpoint testing:
+Extend `AbstractGraphQlTest`, which provides the `WebGraphQlTester` as `graphQlTester`:
 
 ```java
 @GraphQlTest(GameController.class)
-class GameControllerTest {
-    @Autowired HttpGraphQlTester graphQlTester;
-    @MockBean GameService gameService;
+class GameControllerGraphQlTest extends AbstractGraphQlTest {
+    @MockitoBean
+    private GameService gameService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
+    // ... a @MockitoBean for every other constructor parameter of the controller
 
     @Test
-    void returnsGame() {
-        when(gameService.getGameStrict(eq(1L), any())).thenReturn(testGame());
+    void game_returnsGame() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        Game game = testGame();
+        when(gameService.getGameStrict(eq(1L), eq(principal), isNull())).thenReturn(game);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(testGameDto());
 
         graphQlTester.document("""
                 query {
                     game(id: 1) {
                         id
-                        title
+                        sportType
                     }
                 }
             """)
             .execute()
-            .path("game.title").entity(String.class).isEqualTo("Pickup Basketball");
+            .path("game.sportType").entity(String.class).isEqualTo("BASKETBALL");
     }
 }
 ```
 
-For mutations with authentication:
+For mutations, `setAuthentication` signs the person in as well:
 
 ```java
 @Test
-void createsGame() {
-    when(gameService.createGame(any(), any())).thenReturn(testGame());
+void createGame_returnsResponse() {
+    var principal = TestConstants.principal(1L);
+    setAuthentication(principal);
+    Game game = testGame();
+    when(conversionService.convert(any(), eq(CreateGameRequest.class))).thenReturn(new CreateGameRequest());
+    when(gameService.createGame(any(CreateGameRequest.class), eq(principal))).thenReturn(game);
+    when(gameGraphQLDtoFactory.create(game)).thenReturn(testGameDto());
 
-    graphQlTester
-        .mutate().header("Authorization", "Bearer test-token")
-        .build()
-        .document("""
+    graphQlTester.document("""
             mutation {
-                createGame(input: { title: "Test", sportType: BASKETBALL }) {
-                    game { id title }
+                createGame(input: { basketball: {
+                    requestId: "%s"
+                    startDate: "2026-03-09T10:00:00Z"
+                    metadata: { format: FIVE_ON_FIVE }
+                }}) {
+                    ... on CreateGameResponse { game { id sportType } }
                 }
             }
-        """)
+        """.formatted(UUID.randomUUID()))
         .execute()
-        .path("createGame.game.title").entity(String.class).isEqualTo("Test");
+        .path("createGame.game.sportType").entity(String.class).isEqualTo("BASKETBALL");
 }
 ```
 
 ## Persistence Tests
 
 ```java
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-class GameRepositoryTest {
-    @Autowired GameRepository gameRepository;
+class GameRepositoryTest extends AbstractDataJpaTest {
+    @Autowired
+    private GameRepository gameRepository;
 
     @Test
-    void findsByStatus() {
-        GameEntity entity = new GameEntity();
-        entity.setTitle("Test");
-        entity.setStatus(GameStatus.CREATED);
-        gameRepository.save(entity);
+    void findsByIds() {
+        Game game = new Game();
+        game.setSportType(SportType.BASKETBALL);
+        game.setStartDate(Instant.parse("2026-06-01T12:00:00Z"));
+        Game saved = gameRepository.save(game);
 
-        Window<GameEntity> result = gameRepository.findByStatus(
-            GameStatus.CREATED, ScrollPosition.offset(), Limit.of(10), Sort.by("id"));
+        Window<Game> result = gameRepository.findByIdIn(
+            Set.of(saved.getId()), ScrollPosition.keyset(), Limit.of(10), Sort.by("id"));
 
-        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent()).containsExactly(saved);
     }
 }
 ```
@@ -117,13 +142,10 @@ class GameRepositoryTest {
 ## Integration Tests
 
 ```java
-@SpringBootTest
-@ActiveProfiles("test")
-class GameIntegrationTest {
-    @Autowired HttpGraphQlTester graphQlTester;
-
+class GameIntegrationTest extends AbstractIntegrationTest {
     @Test
     void fullGameLifecycle() {
+        HttpGraphQlTester tester = authenticatedTester("integ-game-lifecycle");
         // Create, start, end game through GraphQL
     }
 }
@@ -132,11 +154,12 @@ class GameIntegrationTest {
 ## Spring Modulith Tests
 
 ```java
-@ApplicationModuleTest
-class CoreModuleTest {
+class ModularityTests {
     @Test
-    void moduleBootstraps(ApplicationModule module) {
+    void verifyModularity() {
         // Verifies module isolation and dependencies
+        ApplicationModules.of(PlaygroundApplication.class, ApplicationModules.Filters.withoutModule("configuration"))
+            .verify();
     }
 }
 ```
@@ -144,7 +167,7 @@ class CoreModuleTest {
 ## Assertions
 
 - Prefer AssertJ (`assertThat`) for readability
-- For GraphQL: use `HttpGraphQlTester` path assertions
+- For GraphQL: use the tester's path assertions
 - For exceptions: `assertThatThrownBy(...).isInstanceOf(...)`
 - For collections: `assertThat(list).hasSize(3).extracting("name").contains("test")`
 
@@ -155,8 +178,8 @@ class CoreModuleTest {
 ./gradlew test
 
 # Run single test class
-./gradlew test --tests "com.wilton.playground.core.service.GameServiceTest"
+./gradlew test --tests "com.wilton.playground.core.controller.GameControllerGraphQlTest"
 
 # Run single method
-./gradlew test --tests "com.wilton.playground.core.service.GameServiceTest.createsGame"
+./gradlew test --tests "com.wilton.playground.core.controller.GameControllerGraphQlTest.game_returnsGame"
 ```
