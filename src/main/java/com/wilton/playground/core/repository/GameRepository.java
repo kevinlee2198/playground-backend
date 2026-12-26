@@ -174,11 +174,6 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<Game> findBySeasonId(Long seasonId, ScrollPosition position, Limit limit, Sort sort);
-
-    Window<Game> findBySeasonIdAndGameStatus(
-            Long seasonId, GameStatus gameStatus, ScrollPosition position, Limit limit, Sort sort);
-
     Window<Game> findByGroupId(Long groupId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<Game> findByGroupIdAndGameStatus(

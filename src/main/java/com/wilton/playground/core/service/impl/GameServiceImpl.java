@@ -32,6 +32,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
@@ -316,13 +317,33 @@ class GameServiceImpl implements GameService {
             return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
-        if (principal == null) {
-            principal = SecurityUtil.getAnonymousUser();
-        }
+        return findReadableGames(
+                (root, query, cb) -> root.get("id").in(ids),
+                scrollable,
+                principal,
+                blockedUserContext,
+                linkGrantedGameIds);
+    }
 
-        Specification<Game> baseSpec = (root, query, cb) -> root.get("id").in(ids);
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Game> getGamesOfSeason(
+            Long seasonId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
+        Specification<Game> ofSeason = (root, query, cb) -> cb.equal(root.get("seasonId"), seasonId);
+        Specification<Game> games =
+                status == null ? ofSeason : ofSeason.and((root, query, cb) -> cb.equal(root.get("gameStatus"), status));
+        return findReadableGames(games, scrollable, principal, null, Set.of());
+    }
+
+    private Window<Game> findReadableGames(
+            Specification<Game> games,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds) {
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
-                principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
+                principal == null ? SecurityUtil.getAnonymousUser() : principal,
+                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<Game>> attrMap = linkGrantedGameIds.isEmpty()
                 ? GAME_ATTR_MAP
@@ -332,8 +353,8 @@ class GameServiceImpl implements GameService {
         Specification<Game> finalSpec =
                 switch (result) {
                     case QueryPlanResult.AlwaysDenied<?> _ -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
-                    case QueryPlanResult.Conditional<Game> c -> baseSpec.and(c.specification());
+                    case QueryPlanResult.AlwaysAllowed<?> _ -> games;
+                    case QueryPlanResult.Conditional<Game> c -> games.and(c.specification());
                 };
 
         if (finalSpec == null) {
