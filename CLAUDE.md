@@ -91,7 +91,7 @@ New and changed code follows this section. Existing code is brought in line kind
 The web client and this server share these rules. New and changed code follows them; existing code is being brought in line. A feature that has to break one says so in its design, with the reason.
 
 - **The person's next step.** Add a separate error, field or state only where the person's next step differs and the app cannot take that step for them. Otherwise use the general one.
-- **Explicit types.** Simplify by removing cases nobody reads, never by turning types into codes, strings to parse or field/value pairs. Each statistics category keeps its own row type, and each kind of score its own type. The one exception is what a person may do: one general shape with one enum of actions, not a new permission type for each kind of thing.
+- **Explicit types.** Where the product defines what something contains, it has a type of its own, so that the schema and the compiler keep it accurate and it can be queried: each statistics category keeps its own row type, and each kind of score its own type. Never replace such a type with codes, strings to parse or field/value pairs; simplify by removing cases nobody reads. Where things mean the same whatever they are about, one general type is the explicit choice: what a person may do is one shape with one enum of actions, not a new permission type for each kind of thing.
 - **Nothing without a reader.** Add a mutation, field, setting, event or notification kind together with the screen that uses it, and remove what your change leaves unread. The league, group and organization modules were built before their screens and stay until those are designed.
 
 **Mutations**
