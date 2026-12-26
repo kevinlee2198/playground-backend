@@ -93,7 +93,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
 
         game = gameRepository.save(game);
 
-        applicationEventPublisher.publishEvent(new GameStartedEvent(id, eventTime));
+        applicationEventPublisher.publishEvent(new GameStartedEvent(id));
         gameEventPublisher.pushGameChanged(id);
 
         log.info("Game {} started", game.getId());
@@ -210,8 +210,8 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         parentLock.requireWritable(game.getId(), GameWriteKind.CANCEL);
 
         Game saved = applyCancel(game);
-        applicationEventPublisher.publishEvent(new GameCancelledEvent(
-                gameId, game.getLeagueId(), game.getGroupId(), principal.id(), reason, Instant.now()));
+        applicationEventPublisher.publishEvent(
+                new GameCancelledEvent(gameId, game.getLeagueId(), game.getGroupId(), principal.id(), reason));
         gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} cancelled", gameId);
         return saved;

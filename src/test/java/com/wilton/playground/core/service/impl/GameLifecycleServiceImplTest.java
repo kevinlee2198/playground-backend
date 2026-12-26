@@ -316,11 +316,10 @@ class GameLifecycleServiceImplTest {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-            Instant eventTime = Instant.parse("2025-06-01T12:30:00Z");
 
-            lifecycleService.startGame(1L, eventTime, TestConstants.principal(1L));
+            lifecycleService.startGame(1L, Instant.parse("2025-06-01T12:30:00Z"), TestConstants.principal(1L));
 
-            verify(applicationEventPublisher).publishEvent(new GameStartedEvent(1L, eventTime));
+            verify(applicationEventPublisher).publishEvent(new GameStartedEvent(1L));
             verify(gameEventPublisher).pushGameChanged(1L);
             verifyNoMoreInteractions(applicationEventPublisher, gameEventPublisher);
         }
@@ -664,11 +663,7 @@ class GameLifecycleServiceImplTest {
             Game result = lifecycleService.cancelGame(1L, "rain", TestConstants.principal(1L));
 
             assertThat(result.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
-            ArgumentCaptor<GameCancelledEvent> cancelled = ArgumentCaptor.forClass(GameCancelledEvent.class);
-            verify(applicationEventPublisher).publishEvent(cancelled.capture());
-            assertThat(cancelled.getValue())
-                    .isEqualTo(new GameCancelledEvent(
-                            1L, 7L, null, 1L, "rain", cancelled.getValue().occurredAt()));
+            verify(applicationEventPublisher).publishEvent(new GameCancelledEvent(1L, 7L, null, 1L, "rain"));
             verify(gameEventPublisher).pushGameChanged(1L);
             verifyNoMoreInteractions(applicationEventPublisher, gameEventPublisher);
         }
