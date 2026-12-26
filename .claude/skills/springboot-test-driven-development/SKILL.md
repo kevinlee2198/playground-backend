@@ -1,6 +1,6 @@
 ---
 name: springboot-test-driven-development
-description: Test-driven development for this Spring Boot 4 project using JUnit 5, Mockito, Spring GraphQL testing (WebGraphQlTester, HttpGraphQlTester), Testcontainers, and Gradle. Use when adding features, fixing bugs, or refactoring.
+description: Test-driven development for this Spring Boot 4 project using JUnit, Mockito, Spring GraphQL testing (WebGraphQlTester, HttpGraphQlTester), Testcontainers, and Gradle. Use when adding features, fixing bugs, or refactoring.
 ---
 
 # Spring Boot TDD Workflow
@@ -14,7 +14,7 @@ TDD guidance for this Spring Boot 4 GraphQL project.
 3. Refactor with tests green
 4. Run `./gradlew test` to verify
 
-## Unit Tests (JUnit 5 + Mockito)
+## Unit Tests (JUnit + Mockito)
 
 ```java
 class NotificationServiceImplTest {
