@@ -14,24 +14,22 @@ import java.util.stream.Collectors;
  */
 class FactsByGame<T> {
 
-    private record Loaded<T>(long revision, T facts) {}
-
-    private final Map<Long, Loaded<T>> loadedByGameId = new HashMap<>();
-
-    synchronized Map<Long, T> of(Collection<Game> games, Function<List<Game>, Map<Long, T>> load) {
-        List<Game> missing = games.stream().filter(game -> !isLoaded(game)).toList();
-        if (!missing.isEmpty()) {
-            Map<Long, T> facts = load.apply(missing);
-            missing.forEach(game ->
-                    loadedByGameId.put(game.getId(), new Loaded<>(game.getRevision(), facts.get(game.getId()))));
+    private record GameVersion(Long gameId, long revision) {
+        static GameVersion of(Game game) {
+            return new GameVersion(game.getId(), game.getRevision());
         }
-        return games.stream()
-                .collect(Collectors.toMap(
-                        Game::getId, game -> loadedByGameId.get(game.getId()).facts()));
     }
 
-    private boolean isLoaded(Game game) {
-        Loaded<T> loaded = loadedByGameId.get(game.getId());
-        return loaded != null && loaded.revision() == game.getRevision();
+    private final Map<GameVersion, T> loaded = new HashMap<>();
+
+    synchronized Map<Long, T> of(Collection<Game> games, Function<List<Game>, Map<Long, T>> load) {
+        List<Game> missing = games.stream()
+                .filter(game -> !loaded.containsKey(GameVersion.of(game)))
+                .toList();
+        if (!missing.isEmpty()) {
+            Map<Long, T> facts = load.apply(missing);
+            missing.forEach(game -> loaded.put(GameVersion.of(game), facts.get(game.getId())));
+        }
+        return games.stream().collect(Collectors.toMap(Game::getId, game -> loaded.get(GameVersion.of(game))));
     }
 }
