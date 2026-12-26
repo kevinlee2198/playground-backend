@@ -8,7 +8,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -58,7 +57,9 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String second,
             Map<String, Object> firstScore,
             Map<String, Object> secondScore) {
-        Sides sides = metadata.contains("SINGLES") ? singles(sport) : teams(sport, metadata, "PUBLIC");
+        Sides sides = metadata.contains("SINGLES")
+                ? plannedSingles(owner, sport)
+                : plannedTeams(owner, sport, metadata, "PUBLIC");
 
         assertThat(save(owner, sides, first, second)).isEqualTo("SaveGameScoreResponse");
 
@@ -108,7 +109,7 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void aScoreNobodyEntered_isNull() {
         assertThat(scoresOf(basketball("PUBLIC"))).containsExactly(null, null);
-        assertThat(scoresOf(singles("tennis"))).containsExactly(null, null);
+        assertThat(scoresOf(plannedSingles(owner, "tennis"))).containsExactly(null, null);
     }
 
     @Test
@@ -136,8 +137,8 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void theHighestNumbers_areSaved() {
         Sides basketball = basketball("PUBLIC");
-        Sides volleyball = teams("volleyball", "{ format: INDOOR }", "PUBLIC");
-        Sides tennis = singles("tennis");
+        Sides volleyball = plannedTeams(owner, "volleyball", "{ format: INDOOR }", "PUBLIC");
+        Sides tennis = plannedSingles(owner, "tennis");
         String sets = "{ sets: [%s] }".formatted(String.join(", ", Collections.nCopies(25, "{ points: 999 }")));
 
         assertThat(save(owner, basketball, "{ points: 999 }", "{ points: 998 }"))
@@ -334,38 +335,7 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private Sides basketball(String visibility) {
-        return teams("basketball", "{ format: FIVE_ON_FIVE }", visibility);
-    }
-
-    private Sides teams(String sport, String metadata, String visibility) {
-        String gameId = game(sport, metadata, visibility);
-        for (String name : List.of("Home", "Away")) {
-            addParticipant("teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" }"
-                    .formatted(UUID.randomUUID(), gameId, name));
-        }
-        return sidesOf(gameId, "team_instance");
-    }
-
-    private Sides singles(String sport) {
-        String gameId = game(sport, "{ format: SINGLES }", "PUBLIC");
-        for (Account player : List.of(owner, account("score-opponent"))) {
-            addParticipant("individual: { gameId: %s, userId: %d }".formatted(gameId, player.id()));
-        }
-        return sidesOf(gameId, "individual_participant");
-    }
-
-    private String game(String sport, String metadata, String visibility) {
-        Map<String, Object> created = mutation(
-                owner,
-                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: %s, visibility: %s } })"
-                        .formatted(sport, UUID.randomUUID(), metadata, visibility),
-                "... on CreateGameResponse { game { id } }");
-        return (String) map(created.get("game")).get("id");
-    }
-
-    private void addParticipant(String participant) {
-        assertThat(mutationTypename(owner, "addGameParticipant(input: { %s })".formatted(participant)))
-                .isEqualTo("AddGameParticipantResponse");
+        return plannedTeams(owner, "basketball", "{ format: FIVE_ON_FIVE }", visibility);
     }
 
     private static Map<String, Object> points(int points) {

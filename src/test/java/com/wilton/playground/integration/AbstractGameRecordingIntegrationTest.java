@@ -222,6 +222,39 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return answer;
     }
 
+    Sides plannedTeams(Account owner, String sport, String metadata, String visibility) {
+        String gameId = plannedGame(owner, sport, metadata, visibility);
+        for (String name : List.of("Home", "Away")) {
+            addParticipant(
+                    owner,
+                    "teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" }"
+                            .formatted(UUID.randomUUID(), gameId, name));
+        }
+        return sidesOf(gameId, "team_instance");
+    }
+
+    Sides plannedSingles(Account owner, String sport) {
+        String gameId = plannedGame(owner, sport, "{ format: SINGLES }", "PUBLIC");
+        for (Account player : List.of(owner, account("planned-opponent"))) {
+            addParticipant(owner, "individual: { gameId: %s, userId: %d }".formatted(gameId, player.id()));
+        }
+        return sidesOf(gameId, "individual_participant");
+    }
+
+    private static String plannedGame(Account owner, String sport, String metadata, String visibility) {
+        Map<String, Object> created = mutation(
+                owner,
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: %s, visibility: %s } })"
+                        .formatted(sport, UUID.randomUUID(), metadata, visibility),
+                "... on CreateGameResponse { game { id } }");
+        return (String) map(created.get("game")).get("id");
+    }
+
+    private static void addParticipant(Account owner, String participant) {
+        assertThat(mutationTypename(owner, "addGameParticipant(input: { %s })".formatted(participant)))
+                .isEqualTo("AddGameParticipantResponse");
+    }
+
     Sides sidesOf(String gameId, String table) {
         List<Long> ids = jdbcTemplate.queryForList(
                 "SELECT id FROM " + table + " WHERE game_id = ? ORDER BY id", Long.class, Long.parseLong(gameId));
