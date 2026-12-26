@@ -2,6 +2,7 @@ package com.wilton.playground.configuration.graphql;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import java.util.Map;
@@ -86,9 +87,16 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     private void putPrincipalInContext(WebGraphQlRequest request, PlaygroundPrincipal principal) {
         request.configureExecutionInput((_, builder) -> builder.graphQLContext(ctx -> {
                     ctx.put(PRINCIPAL_KEY, principal);
-                    ctx.put(BLOCKED_CONTEXT_KEY, blockedUserContextFactory.forPrincipal(principal));
+                    ctx.put(BLOCKED_CONTEXT_KEY, blockedUserContextFor(principal, blockedUserContextFactory));
                 })
                 .build());
+    }
+
+    static BlockedUserContext blockedUserContextFor(
+            PlaygroundPrincipal principal, BlockedUserContext.Factory blockedUserContextFactory) {
+        return SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())
+                ? BlockedUserContext.empty()
+                : blockedUserContextFactory.create(principal.id());
     }
 
     @Override

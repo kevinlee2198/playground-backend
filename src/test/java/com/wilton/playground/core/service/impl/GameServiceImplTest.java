@@ -139,9 +139,6 @@ class GameServiceImplTest {
     private BlockedUserContext blockedUserContext;
 
     @Mock
-    private BlockedUserContext blocksOfThePrincipal;
-
-    @Mock
     private GameOwnershipResolver gameOwnershipResolver;
 
     @Mock
@@ -199,8 +196,7 @@ class GameServiceImplTest {
                 playgroundUserRepository,
                 gameParticipantUserIdResolver,
                 gameInviteeResolver,
-                new GamePermissionPrincipals(
-                        userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of(), _ -> blocksOfThePrincipal),
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameWriteGate,
                 userPreferencesService,
                 gameEventPublisher,
@@ -212,111 +208,6 @@ class GameServiceImplTest {
 
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
-    }
-
-    @Nested
-    class EveryReadIsAskedWithTheBlocks {
-
-        private final PlaygroundPrincipal viewer = TestConstants.principal(1L);
-
-        @BeforeEach
-        void theViewerIsInABlockWithOnePerson() {
-            when(blocksOfThePrincipal.getBlockedUserIds()).thenReturn(Set.of(99L));
-            when(gameRepository.findById(7L)).thenReturn(Optional.of(createGame(7L, 2L)));
-            stubOwnershipResolve(7L, 2L);
-            stubPermissionAllowed(PlaygroundResourceAction.READ);
-            when(plan.isAlwaysDenied()).thenReturn(true);
-            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
-                    .thenReturn(plan);
-        }
-
-        @Test
-        void getGame() {
-            gameService.getGame(7L, viewer);
-
-            assertCheckedWithTheBlocks();
-        }
-
-        @Test
-        void getGameStrict() {
-            gameService.getGameStrict(7L, viewer);
-
-            assertCheckedWithTheBlocks();
-        }
-
-        @Test
-        void getGameStrict_withAToken() {
-            gameService.getGameStrict(7L, viewer, ShareTokens.newToken());
-
-            assertCheckedWithTheBlocks();
-        }
-
-        @Test
-        void isReadable() {
-            gameService.isReadable(createGame(7L, 2L), viewer);
-
-            assertCheckedWithTheBlocks();
-        }
-
-        @Test
-        void getGames_byIds() {
-            gameService.getGames(Set.of(7L), Scrollable.ofSize(1), viewer);
-
-            assertPlannedWithTheBlocks();
-        }
-
-        @Test
-        void getGames_byIds_withLinkedGames() {
-            gameService.getGames(Set.of(7L), Scrollable.ofSize(1), viewer, Set.of(7L));
-
-            assertPlannedWithTheBlocks();
-        }
-
-        @Test
-        void getGames_byRequest_whateverContextTheCallerHasForTheOwners() {
-            gameService.getGames(
-                    new QueryGameRequest(), List.of(), ScrollSubrange.create(null, 10, true), viewer, null);
-
-            assertPlannedWithTheBlocks();
-        }
-
-        @Test
-        void getGamesOfSeason() {
-            gameService.getGamesOfSeason(3L, null, Scrollable.ofSize(1), viewer);
-
-            assertPlannedWithTheBlocks();
-        }
-
-        @Test
-        void getGamesOfLeague() {
-            gameService.getGamesOfLeague(4L, Instant.EPOCH, Instant.EPOCH.plusSeconds(1), viewer);
-
-            assertPlannedWithTheBlocks();
-        }
-
-        private void assertCheckedWithTheBlocks() {
-            ArgumentCaptor<PermissionPrincipal> asked = ArgumentCaptor.forClass(PermissionPrincipal.class);
-            verify(permissionService).hasPermission(asked.capture(), any(PermissionActionsOnResource.class));
-            assertHasTheBlocks(asked.getValue());
-        }
-
-        private void assertPlannedWithTheBlocks() {
-            ArgumentCaptor<PermissionPrincipal> asked = ArgumentCaptor.forClass(PermissionPrincipal.class);
-            verify(permissionService).planResources(asked.capture(), eq("game"), eq("read"));
-            assertHasTheBlocks(asked.getValue());
-        }
-
-        private static void assertHasTheBlocks(PermissionPrincipal asked) {
-            assertThat(asked.getAttributes()).containsKey("blocked_user_ids");
-            assertThat(asked.getAttributes()
-                            .get("blocked_user_ids")
-                            .getAttributeValue()
-                            .toValue()
-                            .getListValue()
-                            .getValuesList())
-                    .extracting(Value::getStringValue)
-                    .containsExactly("99");
-        }
     }
 
     @Nested

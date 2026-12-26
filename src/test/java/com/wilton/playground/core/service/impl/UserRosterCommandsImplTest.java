@@ -23,7 +23,6 @@ import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -169,10 +168,7 @@ class UserRosterCommandsImplTest {
                 individualParticipantRepository,
                 gameOwnershipResolver,
                 gameInviteeResolver,
-                new GamePermissionPrincipals(
-                        userId -> new GroupAccess(Set.of(), Set.of()),
-                        userId -> Set.of(),
-                        _ -> BlockedUserContext.empty()),
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 permissionService,
                 followService,
                 recordedGamePlayers,

@@ -23,7 +23,6 @@ import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -116,10 +115,7 @@ class GameLifecycleServiceImplTest {
                 gameOwnershipResolver,
                 applicationEventPublisher,
                 gameEventPublisher,
-                new GamePermissionPrincipals(
-                        userId -> new GroupAccess(Set.of(), Set.of()),
-                        userId -> Set.of(),
-                        _ -> BlockedUserContext.empty()),
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameService,
                 List.of(hookA, hookB),
                 gameWriteGate,
@@ -272,10 +268,7 @@ class GameLifecycleServiceImplTest {
                     gameOwnershipResolver,
                     applicationEventPublisher,
                     gameEventPublisher,
-                    new GamePermissionPrincipals(
-                            userId -> new GroupAccess(Set.of(), Set.of()),
-                            userId -> Set.of(),
-                            _ -> BlockedUserContext.empty()),
+                    new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                     gameService,
                     List.of(),
                     gameWriteGate,

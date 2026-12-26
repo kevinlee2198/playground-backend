@@ -26,7 +26,6 @@ import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -173,10 +172,7 @@ class GameParticipantServiceImplTest {
                 gameEventPublisher,
                 gameInviteeResolver,
                 guestParticipantRepository,
-                new GamePermissionPrincipals(
-                        userId -> new GroupAccess(Set.of(), Set.of()),
-                        userId -> Set.of(),
-                        _ -> BlockedUserContext.empty()),
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameWriteGate,
                 gameService,
                 recordedGamePlayers,

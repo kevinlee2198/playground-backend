@@ -94,7 +94,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
             }
             """.formatted(USER, GUEST);
     private static final String GAME_PAGE = "... on GameChangedEvent { game " + GAME_FIELDS + " }";
-    private static final int STATEMENTS_OF_A_GAME_PAGE = 28;
+    private static final int STATEMENTS_OF_A_GAME_PAGE = 27;
     private static final int POLICY_CALLS_OF_A_GAME_PAGE = 3;
     private static final String MARKER = GameEventFeed.GAME_CHANGED;
     private static final String SECRET = "987654321987";
@@ -170,7 +170,6 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     private void assertActionsNeedOneLoad() {
-        int ofTheViewer = 1;
         int ofTheGame = 1;
         int ofTheActions = 1;
         clearInvocations(permissionService);
@@ -181,7 +180,6 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .entityList(Boolean.class)
                 .hasSize(2));
 
-        assertReadsOf("user_block", ofTheViewer + ofTheActions, page);
         assertReadsOf("game_result", ofTheActions, page);
         assertReadsOf("individual_participant", ofTheGame + ofTheActions, page);
         assertReadsOf("game_member", ofTheGame + ofTheActions, page);
@@ -477,7 +475,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                     return call.callRealMethod();
                 })
                 .when(blockedUserContextFactory)
-                .forPrincipal(argThat(principal -> principal.id().equals(viewer.id())));
+                .create(viewer.id());
     }
 
     private void holdTheGameReadOfTheViewer(Hold hold) {

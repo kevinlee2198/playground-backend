@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContextFactory;
@@ -109,6 +110,21 @@ class SubscriptionEventPrincipalInstrumentationTest {
             verifyNoInteractions(previous, userBlockRepository);
             fresh.getBlockedUserIds();
             verify(userBlockRepository).findCounterpartIdsOf(principal.id());
+        }
+
+        @Test
+        void eachEvent_anonymousPrincipal_emptyContext_factoryNotCalled() {
+            GraphQLContext context = GraphQLContext.newContext()
+                    .of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, SecurityUtil.getAnonymousUser())
+                    .of(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY, mock(BlockedUserContext.class))
+                    .build();
+            when(executionContext.getGraphQLContext()).thenReturn(context);
+
+            instrumentation.beginSubscribedFieldEvent(parameters, null);
+
+            assertThat((Object) context.get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY))
+                    .isSameAs(BlockedUserContext.empty());
+            verifyNoInteractions(blockedUserContextFactory);
         }
 
         @Test

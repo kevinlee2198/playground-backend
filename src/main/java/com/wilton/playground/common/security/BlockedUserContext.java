@@ -21,10 +21,6 @@ public interface BlockedUserContext {
     }
 
     interface Factory {
-        /**
-         * The blocks of {@code principal}, loaded on first use. Every call gives the same instance, also in a transaction
-         * that can write, until {@link PlaygroundPrincipal#attributes} is cleared. An anonymous principal has none.
-         */
-        BlockedUserContext forPrincipal(PlaygroundPrincipal principal);
+        BlockedUserContext create(Long principalId);
     }
 }

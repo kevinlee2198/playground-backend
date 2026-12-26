@@ -7,9 +7,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import java.time.Duration;
 import java.util.Set;
@@ -111,47 +108,6 @@ class BlockedUserContextTest {
             assertThat(firstCallSawTheSecond)
                     .as("the second thread reached the query while the first was loading")
                     .isTrue();
-        }
-    }
-
-    @Nested
-    class ForPrincipal {
-
-        private final PlaygroundPrincipal principal = TestConstants.principal(PRINCIPAL_ID);
-
-        private BlockedUserContext.Factory factory;
-
-        @BeforeEach
-        void setUp() {
-            factory = new BlockedUserContextFactory(userBlockRepository);
-        }
-
-        @Test
-        void samePrincipal_loadsOnce_howeverOftenItIsAsked() {
-            stubCounterparts(10L);
-
-            assertThat(factory.forPrincipal(principal).getBlockedUserIds()).containsExactly(10L);
-            assertThat(factory.forPrincipal(principal).getBlockedUserIds()).containsExactly(10L);
-
-            verify(userBlockRepository, times(1)).findCounterpartIdsOf(PRINCIPAL_ID);
-        }
-
-        @Test
-        void copyWithEmptyAttributes_loadsAgain() {
-            stubCounterparts(10L);
-            factory.forPrincipal(principal).getBlockedUserIds();
-            stubCounterparts(20L);
-
-            assertThat(factory.forPrincipal(principal.withEmptyAttributes()).getBlockedUserIds())
-                    .containsExactly(20L);
-        }
-
-        @Test
-        void anonymous_hasNoBlocks_andNoneAreLoaded() {
-            BlockedUserContext context = factory.forPrincipal(SecurityUtil.getAnonymousUser());
-
-            assertThat(context.getBlockedUserIds()).isEmpty();
-            verifyNoInteractions(userBlockRepository);
         }
     }
 

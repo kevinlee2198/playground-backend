@@ -22,7 +22,7 @@ public class TestGraphQlConfiguration {
                             && authentication.getPrincipal() instanceof PlaygroundPrincipal principal) {
                         request.configureExecutionInput((executionInput, builder) -> builder.graphQLContext(ctx -> {
                                     ctx.put("principal", principal);
-                                    ctx.put("blockedUserContext", blockedUserContextFactory.forPrincipal(principal));
+                                    ctx.put("blockedUserContext", blockedUserContextFactory.create(principal.id()));
                                 })
                                 .build());
                     }

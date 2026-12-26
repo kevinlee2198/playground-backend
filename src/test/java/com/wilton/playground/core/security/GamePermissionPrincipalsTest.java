@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -32,15 +31,12 @@ class GamePermissionPrincipalsTest {
     @Mock
     private GameLeagueAccessLookup leagueAccessLookup;
 
-    @Mock
-    private BlockedUserContext blockedUserContext;
-
     private GamePermissionPrincipals principals;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        principals = new GamePermissionPrincipals(groupAccessLookup, leagueAccessLookup, _ -> blockedUserContext);
+        principals = new GamePermissionPrincipals(groupAccessLookup, leagueAccessLookup);
         when(groupAccessLookup.load(any())).thenReturn(new GroupAccess(Set.of(), Set.of()));
         when(leagueAccessLookup.loadAdminLeagueIds(any())).thenReturn(Set.of());
     }
@@ -105,16 +101,6 @@ class GamePermissionPrincipalsTest {
         principals.build(principal);
 
         verify(groupAccessLookup, times(1)).load(7L);
-    }
-
-    @Test
-    void build_attachesTheBlocksOfThePrincipal() {
-        when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of(99L));
-
-        PermissionPrincipal result = principals.build(TestConstants.principal(7L));
-
-        assertThat(stringList(result.getAttributes().get("blocked_user_ids"))).containsExactly("99");
-        assertThat(result.getAttributes()).containsKey(GamePermissionPrincipals.GROUP_MEMBER_IDS);
     }
 
     @Test
