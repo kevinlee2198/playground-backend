@@ -16,8 +16,9 @@ WebSocket connections cannot send custom HTTP headers after the initial handshak
      "payload": { "Authorization": "Bearer <JWT>" } }
    └── AuthenticationGraphQlInterceptor validates JWT
 
-3. Server sends connection_ack:
-   { "type": "connection_ack" }
+3. Server sends connection_ack, with the connection_init payload sent back:
+   { "type": "connection_ack",
+     "payload": { "Authorization": "Bearer <JWT>" } }
    └── Principal stored in WebSocket session
 
 4. All subsequent operations use the stored principal
@@ -136,4 +137,4 @@ JWT tokens can expire during a long-lived WebSocket connection. This project val
 | `@AuthenticationPrincipal` is null | Interceptor not propagating session principal | Check `WebSocketGraphQlInterceptor` implementation |
 | Connection closed with 4403 | The JWT expired | Reconnect with a fresh token |
 | `@PreAuthorize` refuses the operation | Principal not in SecurityContext | Ensure interceptor sets SecurityContext for each WS operation |
-| Connection drops silently | Server keep-alive timeout | Configure `spring.graphql.websocket.keep-alive` |
+| Connection drops silently | An idle connection was cut | Check `spring.graphql.websocket.keep-alive`: the server pings at that interval |

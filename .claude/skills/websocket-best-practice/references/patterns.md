@@ -173,7 +173,8 @@ class GameEventPublisherImpl implements GameEventPublisher {
             .onBackpressureBuffer(BUFFER_SIZE));
     }
 
-    // Called for each published event after the transaction has committed
+    // Not shown: publishAfterCommit collects the events in a TransactionSynchronization,
+    // whose afterCommit() calls emit for each. The real emit logs a failed EmitResult
     private void emit(GameSubscriptionEvent event) {
         SinkEntry entry = sinks.get(event.gameId());
         if (entry == null) {
@@ -226,6 +227,7 @@ class GameSubscriptionController {
         gameService
             .getGame(gameId, principal) // throws AccessDeniedException if the caller may not see it
             .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));
+        // The real method sends a GameSubscriptionStartedEvent first, once it is listening
         return gameEventPublisher.subscribe(gameId)
             .map(event -> conversionService.convert(event, GameSubscriptionEventGraphQLDto.class));
     }
@@ -251,12 +253,12 @@ class GameSubscriptionController {
 ```java
 Sinks.EmitResult result = sink.tryEmitNext(event);
 if (result.isFailure()) {
-    log.warn("Failed to emit event to user {}: {}", userId, result);
+    log.warn("{} did not reach its subscribers: {}", event.getClass().getSimpleName(), result);
     // Options: retry, drop, or buffer externally
 }
 ```
 
-For high-throughput scenarios, consider bounded buffers:
+For high-throughput scenarios, consider a larger buffer than the default 256:
 
 ```java
 Sinks.many().multicast().onBackpressureBuffer(1000, false);

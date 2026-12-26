@@ -88,5 +88,5 @@ class ChatEventPublisherImpl implements ChatEventPublisher {
 ## Current Limitations
 
 - **Single-instance only**: `ConcurrentHashMap<Long, Sinks.Many<T>>` lives in JVM memory — subscriptions don't work across multiple app instances
-- **No persistence**: Events are only held in memory. A chat sink buffers up to 256 events for a user without a subscription and drops the rest; game events nobody is subscribed to are dropped
+- **No persistence**: Events are only held in memory. A chat or notification sink buffers up to 256 events for a user without a subscription and drops the rest; game events nobody is subscribed to are dropped
 - For multi-instance scaling, would need Redis Pub/Sub or similar to bridge sinks across instances
