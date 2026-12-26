@@ -72,7 +72,12 @@ import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberAdd
 import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberRemovedEventGraphQLDto;
 import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
+import graphql.ExecutionInput;
+import graphql.execution.instrumentation.Instrumentation;
+import graphql.execution.instrumentation.InstrumentationState;
+import graphql.execution.instrumentation.parameters.InstrumentationExecutionParameters;
 import graphql.schema.GraphQLScalarType;
+import graphql.validation.QueryComplexityLimits;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -81,6 +86,8 @@ import org.springframework.graphql.execution.RuntimeWiringConfigurer;
 
 @Configuration
 class GraphQLConfig {
+    private static final int MAX_QUERY_DEPTH = 17;
+
     @Bean
     public static BeanPostProcessor strictIdArgumentBinding() {
         return new BeanPostProcessor() {
@@ -90,6 +97,22 @@ class GraphQLConfig {
                     configurer.configureBinder(options -> options.conversionService(new StrictIdConversionService()));
                 }
                 return bean;
+            }
+        };
+    }
+
+    @Bean
+    public Instrumentation queryDepthLimit() {
+        QueryComplexityLimits limits = QueryComplexityLimits.newLimits()
+                .maxDepth(MAX_QUERY_DEPTH)
+                .maxFieldsCount(QueryComplexityLimits.DEFAULT_MAX_FIELDS_COUNT)
+                .build();
+        return new Instrumentation() {
+            @Override
+            public ExecutionInput instrumentExecutionInput(
+                    ExecutionInput input, InstrumentationExecutionParameters parameters, InstrumentationState state) {
+                input.getGraphQLContext().put(QueryComplexityLimits.KEY, limits);
+                return input;
             }
         };
     }

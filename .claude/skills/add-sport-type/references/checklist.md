@@ -441,7 +441,7 @@ A sport with per-set or per-game scores adds an output and an input record for t
 
 Also update these existing `@oneOf` DTO records to add the new sport field:
 
-7. **`core/controller/dto/CreateGameInputGraphQLDto.java`** - add `Create{Sport}GameInputGraphQLDto {sport}`
+7. **`core/controller/dto/CreateGameInputGraphQLDto.java`** - add `@Valid Create{Sport}GameInputGraphQLDto {sport}`
 8. **`core/controller/dto/LogGameSportInputGraphQLDto.java`** - add `@Valid Create{Sport}GameMetadataInputGraphQLDto {sport}`
 9. **`core/controller/dto/sport/GameMetadataInputGraphQLDto.java`** - add `{Sport}GameMetadataInputGraphQLDto {sport}`
 10. **`core/controller/dto/sport/ParticipantMetadataInputGraphQLDto.java`** - add `{Sport}ParticipantMetadataInputGraphQLDto {sport}`

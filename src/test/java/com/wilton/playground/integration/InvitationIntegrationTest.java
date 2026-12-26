@@ -358,10 +358,36 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void storedEmailDiffersFromVerifiedJwtEmail_getsRecipientMismatch() {
+        void emailChangedToAVerifiedMatchingOne_accepts() {
+            insertInvitation(null, "invitee@example.com", "rb-token-changed");
+            provisionUser(authenticatedTester("rb-changed", "rb-changed", "before@example.com", true));
+            HttpGraphQlTester invitee = authenticatedTester("rb-changed", "rb-changed", "invitee@example.com", true);
+
+            invitee.document(ACCEPT_BY_TOKEN.formatted("rb-token-changed"))
+                    .execute()
+                    .path("acceptInvitation.invitation.status")
+                    .entity(String.class)
+                    .isEqualTo("ACCEPTED");
+        }
+
+        @Test
+        void emailChangedToAnUnverifiedMatchingOne_getsRecipientMismatch() {
+            insertInvitation(null, "victim@example.com", "rb-token-claimed");
+            provisionUser(authenticatedTester("rb-claimed", "rb-claimed", "attacker@example.com", true));
+            HttpGraphQlTester attacker = authenticatedTester("rb-claimed", "rb-claimed", "victim@example.com", false);
+
+            attacker.document(ACCEPT_BY_TOKEN.formatted("rb-token-claimed"))
+                    .execute()
+                    .path("acceptInvitation.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvitationRecipientMismatchError");
+        }
+
+        @Test
+        void unverifiedFirstEmail_thenVerifiedOtherOne_getsRecipientMismatchForTheFirst() {
             insertInvitation(null, "victim@example.com", "rb-token-stored");
-            provisionUser(authenticatedTester("rb-stored", "rb-stored"));
-            HttpGraphQlTester attacker = authenticatedTester("rb-stored", "rb-stored", "victim@example.com", true);
+            provisionUser(authenticatedTester("rb-stored", "rb-stored", "victim@example.com", false));
+            HttpGraphQlTester attacker = authenticatedTester("rb-stored", "rb-stored", "attacker@example.com", true);
 
             attacker.document(ACCEPT_BY_TOKEN.formatted("rb-token-stored"))
                     .execute()

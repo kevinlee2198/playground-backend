@@ -9,7 +9,7 @@
 
 1. Client sends `Authorization: Bearer <JWT>` header with GraphQL request
 2. Spring Security's OAuth2 resource server validates the JWT against Keycloak
-3. `PlaygroundPrincipalJwtAuthenticationConverter` extracts `PlaygroundPrincipal` from the JWT `sub` claim
+3. `PlaygroundPrincipalJwtAuthenticationConverter` finds the account by the JWT `sub` claim and builds its `PlaygroundPrincipal`
 4. `AuthenticationGraphQlInterceptor` (implements `WebGraphQlInterceptor`) propagates the principal into GraphQL execution context
 5. Controllers access it via `@AuthenticationPrincipal PlaygroundPrincipal principal`
 
@@ -29,13 +29,13 @@
 
 ### GraphQL Layer — @PreAuthorize
 
-Use `@PreAuthorize("isAuthenticated()")` on mutations and subscriptions:
+Use `@PreAuthorize("isAuthenticated()")` on mutations and subscriptions (`gameEvents` has none, because anyone who may see a game may watch it):
 
 ```java
 @PreAuthorize("isAuthenticated()")
 @MutationMapping
-public CreateGameResponseGraphQLDto createGame(
-        @Argument CreateGameInputGraphQLDto input,
+public Object createGame(
+        @Argument @Valid CreateGameInputGraphQLDto input,
         @AuthenticationPrincipal PlaygroundPrincipal principal) {
     // ...
 }
@@ -56,29 +56,40 @@ Fine-grained authorization happens in the service layer via Cerbos:
 
 ```java
 // Service checks Cerbos for resource-level permissions
-public Game updateGame(Long id, UpdateGameRequest request, PlaygroundPrincipal principal) {
-    GameEntity game = gameRepository.findById(id).orElseThrow();
-    cerbosService.checkPermission(principal, game, "update"); // throws AccessDeniedException
+@Transactional
+public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
+    GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(request.getId()));
+    Game locked = gameRepository
+        .findWithLockById(request.getId())
+        .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getId()));
+    parentLock.requireCovers(locked);
+    Game game = getGameStrict(request.getId(), principal); // refuses a game the caller may not read
+    gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), Action.UPDATE)), locked, parentLock, principal);
     // ... update logic
 }
 ```
+
+`GameActions` answers for games, from the same rules as `Game.can`. Other resources are checked with `SecurityUtil.canUserPerformActionStrict`, which throws `AccessDeniedException`.
 
 See the `cerbos-patterns` skill for policy design.
 
 ## Security Configuration
 
 ```java
+// SecurityConfiguration, without its error handlers and the smaller permitAll() paths
 @Bean
-SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-    return http
-        .csrf(csrf -> csrf.disable())  // Stateless API
-        .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
-        .authorizeHttpRequests(auth -> auth
-            .requestMatchers("/graphql").permitAll()  // Auth handled at GraphQL level
-            .requestMatchers("/actuator/health").permitAll()
-            .anyRequest().authenticated())
-        .build();
+public SecurityFilterChain filterChain(HttpSecurity http) {
+    http.csrf(AbstractHttpConfigurer::disable)  // Stateless API
+        .addFilterBefore(corsFilter, CsrfFilter.class)
+        .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .oauth2ResourceServer(oauth2 -> oauth2.jwt(
+            jwt -> jwt.jwtAuthenticationConverter(playgroundPrincipalJwtAuthenticationConverter)))
+        .authorizeHttpRequests(authorize -> authorize
+            .requestMatchers(HttpMethod.GET, "/graphql").permitAll()  // Auth handled at GraphQL level
+            .requestMatchers(HttpMethod.POST, "/graphql").permitAll()
+            .requestMatchers(HttpMethod.GET, "/actuator/**").permitAll()
+            .anyRequest().authenticated());
+    return http.build();
 }
 ```
 
@@ -91,19 +102,11 @@ The `/graphql` endpoint is `permitAll()` because:
 
 ### Depth Limiting
 
-Prevent deeply nested queries that could cause excessive resolution:
-
-```yaml
-# application.yml
-spring:
-  graphql:
-    execution:
-      max-depth: 10
-```
+This project sets no limit of its own. graphql-java's defaults apply: it refuses a query nested deeper than 100 fields or with more than 100,000 fields (`QueryComplexityLimits`). Spring Boot has no property for a lower limit; graphql-java's `MaxQueryDepthInstrumentation`, registered as a bean, would set one.
 
 ### Introspection
 
-Disable introspection in production:
+Introspection is on in every profile. This property turns it off, for example in production:
 
 ```yaml
 spring:
@@ -126,7 +129,7 @@ GraphQL errors should not leak internal details:
 
 ## Best Practices
 
-1. **Always require auth on mutations and subscriptions** — use `@PreAuthorize("isAuthenticated()")`
+1. **Require auth on mutations, and on subscriptions other than `gameEvents`** — use `@PreAuthorize("isAuthenticated()")`
 2. **Pass `PlaygroundPrincipal` to services** — let services handle resource-level authorization
 3. **Don't expose internal IDs or error details** — sanitize error responses
 4. **Log security events** — failed auth, denied access, suspicious queries

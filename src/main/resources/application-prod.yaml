@@ -4,6 +4,10 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: https://auth.sports-playground.fyi/realms/playground
+  graphql:
+    schema:
+      introspection:
+        enabled: false
 
 logging:
   level:

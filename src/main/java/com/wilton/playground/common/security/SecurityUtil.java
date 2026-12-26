@@ -38,6 +38,7 @@ public final class SecurityUtil {
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String USERNAME_CLAIM = "preferred_username";
     private static final String EMAIL_CLAIM = "email";
+    private static final String EMAIL_VERIFIED_CLAIM = "email_verified";
     private static final String FIRST_NAME_CLAIM = "given_name";
     private static final String LAST_NAME_CLAIM = "family_name";
     private static final String RESOURCE_ACCESS_CLAIM = "resource_access";
@@ -94,6 +95,10 @@ public final class SecurityUtil {
 
     public static String getPrincipalEmail(Jwt principal) {
         return principal.getClaimAsString(EMAIL_CLAIM);
+    }
+
+    public static boolean isEmailVerified(Jwt principal) {
+        return Boolean.TRUE.equals(principal.getClaimAsBoolean(EMAIL_VERIFIED_CLAIM));
     }
 
     public static String getPrincipalFirstName(Jwt principal) {

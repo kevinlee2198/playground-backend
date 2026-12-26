@@ -13,7 +13,7 @@ Real-time event streaming patterns for this project's GraphQL subscriptions.
 2. Client sends `connection_init` with JWT token for authentication
 3. Client sends a `subscribe` message with a GraphQL subscription query
 4. Server returns a `Flux<T>` — a reactive stream that pushes events to the client
-5. Events are published server-side via `Sinks.Many<T>` (one per user)
+5. Events are published server-side via `Sinks.Many<T>` (one per user; one per game for `gameEvents`)
 
 ## Reference Guide
 
@@ -31,14 +31,14 @@ Load detailed guidance based on context:
 
 ```java
 @RestController
-public class ChatSubscriptionController {
-    private final ChatEventPublisher chatEventPublisher;
+class ChatSubscriptionController {
+    private final ChatEventPublisher eventPublisher;
     private final ConversionService conversionService;
 
     @Autowired
-    public ChatSubscriptionController(ChatEventPublisher chatEventPublisher,
-                                       ConversionService conversionService) {
-        this.chatEventPublisher = chatEventPublisher;
+    ChatSubscriptionController(ChatEventPublisher eventPublisher,
+                               ConversionService conversionService) {
+        this.eventPublisher = eventPublisher;
         this.conversionService = conversionService;
     }
 
@@ -46,7 +46,7 @@ public class ChatSubscriptionController {
     @SubscriptionMapping
     public Flux<ChatEventGraphQLDto> chatEvents(
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return chatEventPublisher.subscribe(principal.getId())
+        return eventPublisher.events(principal)
             .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
     }
 }
@@ -56,30 +56,37 @@ public class ChatSubscriptionController {
 
 ```java
 @Service
-public class ChatEventPublisherImpl implements ChatEventPublisher {
-    private final ConcurrentHashMap<String, Sinks.Many<ChatEvent>> sinks = new ConcurrentHashMap<>();
+class ChatEventPublisherImpl implements ChatEventPublisher {
+    private final Map<Long, Sinks.Many<ChatEvent>> SINKS = new ConcurrentHashMap<>();
 
     @Override
-    public Flux<ChatEvent> subscribe(String userId) {
-        return sinks.computeIfAbsent(userId, k ->
-            Sinks.many().multicast().onBackpressureBuffer()
-        ).asFlux();
+    public Flux<ChatEvent> events(PlaygroundPrincipal principal) {
+        return sink(principal.id()).asFlux().doFinally(signal -> cleanupIfEmpty(principal.id()));
     }
 
     @Override
-    public void publish(ChatEvent event, Set<String> recipientUserIds) {
-        for (String userId : recipientUserIds) {
-            Sinks.Many<ChatEvent> sink = sinks.get(userId);
-            if (sink != null) {
-                sink.tryEmitNext(event);
-            }
+    @Transactional(readOnly = true)
+    public void publish(ChatEvent event) {
+        // The members of the room; the real method adds the person a ChatRoomMemberRemovedEvent is about
+        chatRoomMemberRepository
+            .findUserIdsByChatRoomId(event.getChatRoomId())
+            .forEach(userId -> emit(sink(userId), event));
+    }
+
+    private void emit(Sinks.Many<ChatEvent> sink, ChatEvent event) {
+        synchronized (sink) { // a sink refuses an emit while another thread emits
+            sink.tryEmitNext(event);
         }
+    }
+
+    private Sinks.Many<ChatEvent> sink(Long userId) {
+        return SINKS.computeIfAbsent(userId, id -> Sinks.many().multicast().onBackpressureBuffer());
     }
 }
 ```
 
 ## Current Limitations
 
-- **Single-instance only**: `ConcurrentHashMap<String, Sinks.Many<T>>` lives in JVM memory — subscriptions don't work across multiple app instances
-- **No persistence**: Events published while a user is disconnected are lost
+- **Single-instance only**: `ConcurrentHashMap<Long, Sinks.Many<T>>` lives in JVM memory — subscriptions don't work across multiple app instances
+- **No persistence**: Events are only held in memory. A chat or notification sink buffers up to 256 events for a user without a subscription and drops the rest; game events nobody is subscribed to are dropped
 - For multi-instance scaling, would need Redis Pub/Sub or similar to bridge sinks across instances

@@ -102,6 +102,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.LongStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -409,6 +410,26 @@ class GameServiceImplTest {
             assertThat(linkScoped).isFalse();
             assertThat(request.getViewerUserId()).isNull();
             assertThat(sql.getValue()).contains("\nAND FALSE").doesNotContain("TRUE");
+        }
+
+        @Test
+        void moreThanOneHundredAskedFor_returnsOneHundredAndANextPage() {
+            when(plan.isAlwaysAllowed()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            Query query = mock(Query.class);
+            when(query.getResultList())
+                    .thenReturn(LongStream.rangeClosed(1, 101)
+                            .mapToObj(id -> new GameSearchResult(id, null, null))
+                            .toList());
+            when(entityManager.createNativeQuery(any(), eq(GameSearchResult.class)))
+                    .thenReturn(query);
+
+            Window<GameSearchResult> result = gameService.getGames(
+                    new QueryGameRequest(), List.of(), ScrollSubrange.create(null, 500, true), null, null);
+
+            assertThat(result.getContent()).hasSize(100);
+            assertThat(result.hasNext()).isTrue();
         }
 
         @Test

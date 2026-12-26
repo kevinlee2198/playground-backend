@@ -113,14 +113,16 @@ Keep this mapping configurable and decoupled from policy definitions.
 
 ### Step 4: JPA Specification Example
 
+`JpaQueryPlanAdapter` in `common/security/queryplan/` translates the plan (`SqlQueryPlanAdapter` does it for native SQL):
+
 ```java
-public <T> Specification<T> buildAuthSpec(PlanResourcesResponse plan) {
-    return switch (plan.getFilter().getKind()) {
-        case KIND_ALWAYS_ALLOWED -> (root, query, cb) -> cb.conjunction();
-        case KIND_ALWAYS_DENIED -> (root, query, cb) -> cb.disjunction();
-        case KIND_CONDITIONAL -> translateAst(plan.getFilter().getCondition());
+PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
+Specification<Game> finalSpec =
+    switch (JpaQueryPlanAdapter.toSpecification(plan, GAME_ATTR_MAP)) {
+        case QueryPlanResult.AlwaysDenied<?> _ -> null; // return an empty page without a query
+        case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
+        case QueryPlanResult.Conditional<Game> c -> baseSpec.and(c.specification());
     };
-}
 ```
 
 ## When to Use Which API

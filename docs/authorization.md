@@ -160,6 +160,16 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 
 Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. "Has room" counts members only; guests do not count. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
 
+**To add an action:**
+
+1. Add the value to the enum `Action`, in Java and in `game.graphqls`.
+2. Add its row to `GameRules.GAME_RULES`: the policy it asks, the kind of write, and when it is possible. An action on a team also needs a row in `TEAM_RULES` and its value in `GameQuestion.ACTIONS_ON_A_TEAM`. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
+3. In the mutation, take the locks, load the game, then call `gameActions.require` before anything is decided or written.
+4. Add the action to `POSSIBLE_WHEN` and `thePolicyOfEveryAction` in `GameRulesTest`, and to `ALSO_WHEN_ARCHIVED` if an archive does not refuse it. Add its rows to `GameActionsMatchTheChecksIntegrationTest`: one allowed, one refused by the policy, one by the game's state if a state refuses it, and one in an archived league or group.
+5. Add its row to the table above.
+
+Nothing connects an action to its mutation: when step 3 is forgotten, only the action's rows in `GameActionsMatchTheChecksIntegrationTest` fail.
+
 ### Visibility-Based Access
 
 | Tier          | View                     | Self-Join                                         | Discovery                         |
