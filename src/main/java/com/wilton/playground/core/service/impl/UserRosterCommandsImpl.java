@@ -35,13 +35,10 @@ import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -211,23 +208,18 @@ class UserRosterCommandsImpl implements UserRosterCommands {
 
     private TeamAdd lockedTeamAdd(Game game, Long teamInstanceId, Long userId) {
         teamInstanceRepository.findWithLockById(teamInstanceId);
-        List<Long> roster = rostersOf(teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId)))
-                .get(teamInstanceId);
-        if (roster == null) {
+        List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
+        if (rows.isEmpty()) {
             throw teamNotFound(teamInstanceId);
         }
-        return new TeamAdd(game, teamInstanceId, List.of(userId), roster);
+        return new TeamAdd(game, teamInstanceId, List.of(userId), userIdsIn(rows));
     }
 
-    private static Map<Long, List<Long>> rostersOf(List<TeamRosterRow> rows) {
-        Map<Long, List<Long>> rosters = new HashMap<>();
-        for (TeamRosterRow row : rows) {
-            List<Long> roster = rosters.computeIfAbsent(row.getTeamInstanceId(), id -> new ArrayList<>());
-            if (row.getUserId() != null) {
-                roster.add(row.getUserId());
-            }
-        }
-        return rosters;
+    private static List<Long> userIdsIn(List<TeamRosterRow> rows) {
+        return rows.stream()
+                .map(TeamRosterRow::getUserId)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     private void admitIndividual(Game game, Long newcomer, PlaygroundPrincipal principal) {
@@ -251,11 +243,10 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         Game game = add.game();
         Set<Long> newcomers = add.newcomers();
         Set<Long> playersElsewhere = new HashSet<>(individualParticipantRepository.findUserIdsByGameId(game.getId()));
-        rostersOf(teamInstanceRepository.findRosterRowsByGameId(game.getId())).forEach((teamInstanceId, roster) -> {
-            if (!teamInstanceId.equals(add.teamInstanceId())) {
-                playersElsewhere.addAll(roster);
-            }
-        });
+        List<TeamRosterRow> otherTeams = teamInstanceRepository.findRosterRowsByGameId(game.getId()).stream()
+                .filter(row -> !row.getTeamInstanceId().equals(add.teamInstanceId()))
+                .toList();
+        playersElsewhere.addAll(userIdsIn(otherTeams));
         if (!Collections.disjoint(newcomers, playersElsewhere)) {
             throw new DuplicateException();
         }
@@ -376,10 +367,6 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                 .findFirst()
                 .flatMap(row -> findGameAccess(row.getGameId()))
                 .orElseThrow(() -> teamNotFound(teamInstanceId));
-        List<Long> rosterUserIds = rows.stream()
-                .map(TeamRosterRow::getUserId)
-                .filter(Objects::nonNull)
-                .toList();
-        return new TeamAccess(game, rosterUserIds);
+        return new TeamAccess(game, userIdsIn(rows));
     }
 }

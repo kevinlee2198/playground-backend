@@ -41,9 +41,6 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @Query("select ti.game.id from TeamInstance ti where ti.id = :id")
     Optional<Long> findGameIdById(@Param("id") Long id);
 
-    @Query("select distinct ti.game.id from TeamInstance ti where ti.id in :ids")
-    Set<Long> findGameIdsByIdIn(@Param("ids") Collection<Long> ids);
-
     @Query("select ti.sourceTeamId from TeamInstance ti where ti.game.id = :gameId and ti.sourceTeamId is not null")
     List<Long> findSourceTeamIdsByGameId(@Param("gameId") Long gameId);
 

@@ -11,7 +11,6 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -382,7 +381,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                     INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
                     participant,
                     PlaygroundResourceAction.DELETE,
-                    individualParticipantEnricher(game, ownership, userId, invitees));
+                    RosterResources.individualParticipant(GameAuthScope.of(game), ownership, invitees, userId));
             parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
         }
         Set<Long> before = accountsBefore(game);
@@ -423,7 +422,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 List.of(unlockedCheck.get()),
                 actionDenied(PlaygroundResourceAction.DELETE, TEAM_INSTANCE_RESOURCE_NAME),
                 principal);
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(teamInstanceRepository.findGameIdsByIdIn(List.of(id)));
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(
+                teamInstanceRepository.findGameIdById(id).stream().toList());
         lockGame(parentLock);
         Optional<TeamInstance> teamInstanceOpt = teamInstanceRepository.findWithLockById(id);
         if (teamInstanceOpt.isEmpty()) {
@@ -441,7 +441,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
                 PlaygroundResourceAction.DELETE,
-                teamInstanceEnricher(game, ownership, invitees));
+                RosterResources.teamInstance(GameAuthScope.of(game), ownership, invitees, null, null));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
         if (game.getGameStatus() == GameStatus.FORFEITED) {
             throw new WrongStateException();
@@ -675,8 +675,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private Optional<RosterCheck> participantDeleteCheck(Long id) {
-        return individualParticipantRepository.findAuthRowsByIdIn(List.of(id)).stream()
-                .findFirst()
+        return individualParticipantRepository
+                .findAuthRowById(id)
                 .flatMap(row -> unlockedGameAccess(row.getGameId())
                         .map(game -> new RosterCheck(
                                 id,
@@ -725,18 +725,5 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     private static String actionDenied(PlaygroundResourceAction action, String kind) {
         return "User cannot " + action + " on " + kind;
-    }
-
-    private ResourceAttributeEnricher teamInstanceEnricher(
-            Game game, GameOwnershipResolver.GameOwnership ownership, GameInviteeResolver.GameInvitees invitees) {
-        return RosterResources.teamInstance(GameAuthScope.of(game), ownership, invitees, null, null);
-    }
-
-    private ResourceAttributeEnricher individualParticipantEnricher(
-            Game game,
-            GameOwnershipResolver.GameOwnership ownership,
-            Long participantUserId,
-            GameInviteeResolver.GameInvitees invitees) {
-        return RosterResources.individualParticipant(GameAuthScope.of(game), ownership, invitees, participantUserId);
     }
 }

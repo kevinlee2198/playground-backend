@@ -162,11 +162,10 @@ class GameParticipantServiceImplTest {
                 .thenAnswer(inv -> GameParentLocks.writable(inv.getArgument(0)));
         when(individualParticipantRepository.findGameIdsByIdIn(anyCollection())).thenReturn(Set.of(1L));
         when(teamInstanceRepository.findGameIdById(any())).thenReturn(Optional.of(1L));
-        when(teamInstanceRepository.findGameIdsByIdIn(anyCollection())).thenReturn(Set.of(1L));
         when(teamInstanceRepository.findRosterRowsByIdIn(anyCollection()))
                 .thenAnswer(inv -> emptyTeamRows(1L, inv.getArgument(0)));
-        when(individualParticipantRepository.findAuthRowsByIdIn(anyCollection()))
-                .thenAnswer(inv -> participantRows(1L, 10L, inv.getArgument(0)));
+        when(individualParticipantRepository.findAuthRowById(any()))
+                .thenReturn(Optional.of(new ParticipantRow(1L, 10L)));
         when(gameRepository.findAuthRowsByIdIn(anyCollection())).thenAnswer(inv -> authRows(inv.getArgument(0)));
         service = new GameParticipantServiceImpl(
                 teamInstanceRepository,
@@ -785,8 +784,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void notFound_returnsEmpty() {
-            when(individualParticipantRepository.findAuthRowsByIdIn(List.of(999L)))
-                    .thenReturn(List.of());
+            when(individualParticipantRepository.findAuthRowById(999L)).thenReturn(Optional.empty());
 
             Optional<IndividualParticipant> result =
                     service.deleteIndividualParticipant(999L, TestConstants.principal(1L));
@@ -902,8 +900,8 @@ class GameParticipantServiceImplTest {
             service.deleteTeamInstance(10L, TestConstants.principal(1L));
 
             InOrder order = inOrder(teamInstanceRepository, gameWriteGate);
-            order.verify(teamInstanceRepository).findGameIdsByIdIn(List.of(10L));
-            order.verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            order.verify(teamInstanceRepository, times(2)).findGameIdById(10L);
+            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
             order.verify(teamInstanceRepository).findWithLockById(10L);
         }
 
@@ -940,8 +938,8 @@ class GameParticipantServiceImplTest {
         }
 
         private void stubTeam(Game game, GameParentLock parentLock) {
-            when(teamInstanceRepository.findGameIdsByIdIn(List.of(10L))).thenReturn(Set.of(game.getId()));
-            when(gameWriteGate.lockParentsOf(Set.of(game.getId()))).thenReturn(parentLock);
+            when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.of(game.getId()));
+            when(gameWriteGate.lockParentsOf(List.of(game.getId()))).thenReturn(parentLock);
             when(teamInstanceRepository.findWithLockById(10L)).thenReturn(Optional.of(createTeamInstance(10L, game)));
             stubOwnershipResolve(game.getId(), 1L);
         }
@@ -1523,8 +1521,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void deleteIndividualParticipant_missingId_emptyWithoutCerbosOrLock() {
-            when(individualParticipantRepository.findAuthRowsByIdIn(List.of(999L)))
-                    .thenReturn(List.of());
+            when(individualParticipantRepository.findAuthRowById(999L)).thenReturn(Optional.empty());
             when(individualParticipantRepository.findGameIdsByIdIn(List.of(999L)))
                     .thenReturn(Set.of());
 
@@ -1589,7 +1586,6 @@ class GameParticipantServiceImplTest {
             order.verify(gameWriteGate).lockParentsOf(List.of(1L));
             order.verify(gameRepository).findWithLockById(1L);
             order.verify(teamInstanceRepository).findWithLockById(10L);
-            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
         }
 
         @Test
@@ -1634,7 +1630,7 @@ class GameParticipantServiceImplTest {
             service.deleteTeamInstance(10L, TestConstants.principal(1L));
 
             InOrder order = inOrder(gameWriteGate, gameRepository, teamInstanceRepository);
-            order.verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
             order.verify(gameRepository).findWithLockById(1L);
             order.verify(teamInstanceRepository).findWithLockById(10L);
             verify(teamInstanceRepository).deleteById(10L);
@@ -1996,12 +1992,6 @@ class GameParticipantServiceImplTest {
                 .toList();
     }
 
-    private static List<ParticipantAuthRow> participantRows(Long gameId, Long userId, Collection<Long> ids) {
-        return ids.stream()
-                .map(id -> (ParticipantAuthRow) new ParticipantRow(id, gameId, userId))
-                .toList();
-    }
-
     private static List<GameAuthRow> authRows(Collection<Long> gameIds) {
         return gameIds.stream()
                 .map(id -> (GameAuthRow) new AuthRow(id, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null))
@@ -2010,7 +2000,7 @@ class GameParticipantServiceImplTest {
 
     private record RosterRow(Long getTeamInstanceId, Long getGameId, Long getUserId) implements TeamRosterRow {}
 
-    private record ParticipantRow(Long getId, Long getGameId, Long getUserId) implements ParticipantAuthRow {}
+    private record ParticipantRow(Long getGameId, Long getUserId) implements ParticipantAuthRow {}
 
     private record AuthRow(
             Long getId,

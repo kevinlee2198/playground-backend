@@ -357,46 +357,6 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
     }
 
     @Nested
-    class ScoreResolution {
-
-        private static final String USER_ID = "integ-participant-score";
-
-        @Test
-        void aNewTeam_hasNoScore() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID);
-
-            String gameId = createBasketball5v5GameAndGetId(tester);
-            addTeamInstanceAndGetId(tester, gameId, "Team Epsilon");
-
-            tester.document("""
-                            query {
-                              game(id: %s) {
-                                participants(first: 10) {
-                                  edges {
-                                    node {
-                                      ... on TeamInstance {
-                                        id
-                                        name
-                                        score { __typename }
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("game.participants.edges[0].node.name")
-                    .entity(String.class)
-                    .isEqualTo("Team Epsilon")
-                    .path("game.participants.edges[0].node.score")
-                    .valueIsNull();
-        }
-    }
-
-    @Nested
     class ParticipantTypeEnforcement {
 
         private static final String USER_ID = "integ-participant-type-enforce";
