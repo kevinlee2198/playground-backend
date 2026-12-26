@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.GameEventFeed.STARTED;
 import static com.wilton.playground.integration.GameEventFeed.STATS_CHANGED;
+import static com.wilton.playground.integration.RequestThreadResumption.completingFirst;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -56,8 +57,8 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private static final String USER =
             "... on User { id username displayName profilePicture { __typename ... on ImageResource { thumbnailUrl } } }";
     private static final String GUEST = "... on GuestParticipant { __typename id displayName }";
-    private static final String GAME_PAGE = """
-            ... on GameChangedEvent { game {
+    private static final String GAME_FIELDS = """
+            {
               id revision gameStatus visibility shareToken description startDate startDay sportType statEntryMode
               canUpdate: can(action: UPDATE)
               canDelete: can(action: DELETE)
@@ -90,9 +91,10 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 address { street city state postalCode country }
                 coordinates { latitude longitude }
               }
-            } }
+            }
             """.formatted(USER, GUEST);
-    private static final int MOST_STATEMENTS_OF_A_GAME_PAGE = 45;
+    private static final String GAME_PAGE = "... on GameChangedEvent { game " + GAME_FIELDS + " }";
+    private static final int MOST_STATEMENTS_OF_A_GAME_PAGE = 30;
     private static final int MOST_POLICY_CALLS_OF_A_GAME_PAGE = 4;
     private static final String MARKER = GameEventFeed.GAME_CHANGED;
     private static final String SECRET = "987654321987";
@@ -157,6 +159,38 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         assertThat(cost.statements()).as("%s", cost).isLessThanOrEqualTo(MOST_STATEMENTS_OF_A_GAME_PAGE * viewers);
         assertThat(cost.policyCalls()).isLessThanOrEqualTo(MOST_POLICY_CALLS_OF_A_GAME_PAGE * viewers);
+    }
+
+    @Test
+    void theGamePage_loadsWhatItsActionsNeedOnce_howeverSoonItsTeamsAreThere() {
+        addAwayTeamGuestLocationAndScore();
+
+        assertActionsNeedOneLoad();
+        completingFirst(path -> path.toString().equals("/game/participants"), this::assertActionsNeedOneLoad);
+    }
+
+    private void assertActionsNeedOneLoad() {
+        int ofTheGame = 1;
+        int ofTheActions = 1;
+        clearInvocations(permissionService);
+        Statements page = StatementCounter.preparedStatements(() -> authenticatedTester(OUTSIDER_SUB)
+                .document("query { game(id: %s) %s }".formatted(gameId, GAME_FIELDS))
+                .execute()
+                .path("game.participants.edges[*].node.canJoin")
+                .entityList(Boolean.class)
+                .hasSize(2));
+
+        assertReadsOf("game_result", ofTheActions, page);
+        assertReadsOf("individual_participant", ofTheGame + ofTheActions, page);
+        assertReadsOf("game_member", ofTheGame + ofTheActions, page);
+        assertThat(policyCalls()).isEqualTo(ofTheGame + 2);
+    }
+
+    private static void assertReadsOf(String table, int expected, Statements statements) {
+        assertThat(statements.statements().stream()
+                        .filter(statement -> statement.sql().contains("from " + table + " ")))
+                .as("reads of %s in %s", table, statements)
+                .hasSize(expected);
     }
 
     @Test

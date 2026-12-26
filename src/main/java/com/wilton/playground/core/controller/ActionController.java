@@ -9,6 +9,7 @@ import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
 import graphql.GraphQLContext;
 import graphql.schema.DataFetchingEnvironment;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.dataloader.DataLoader;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,15 +23,20 @@ import reactor.core.publisher.Mono;
 @RestController
 class ActionController {
 
+    // graphql-java dispatches a level's loader once for each question of that level. With one loader for both,
+    // the later dispatches of the game's level take the teams' questions as they come in, in one batch or more.
     private static final String GAME_ACTIONS_LOADER = "gameActions";
+    private static final String TEAM_ACTIONS_LOADER = "teamActions";
     private static final String PRINCIPAL_CONTEXT_KEY = "principal";
 
     @Autowired
     ActionController(GameActions gameActions, BatchLoaderRegistry batchLoaderRegistry) {
-        batchLoaderRegistry
-                .<GameQuestion, Boolean>forName(GAME_ACTIONS_LOADER)
-                .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(() -> gameActions.can(
-                        questions, environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
+        for (String loader : List.of(GAME_ACTIONS_LOADER, TEAM_ACTIONS_LOADER)) {
+            batchLoaderRegistry
+                    .<GameQuestion, Boolean>forName(loader)
+                    .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(() -> gameActions.can(
+                            questions, environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
+        }
     }
 
     @SchemaMapping(typeName = "Game", field = "can")
@@ -39,7 +45,7 @@ class ActionController {
             @Argument Action action,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
-        return answer(GameQuestion.ofGame(game.getId(), action), principal, environment);
+        return answer(GAME_ACTIONS_LOADER, GameQuestion.ofGame(game.getId(), action), principal, environment);
     }
 
     @SchemaMapping(typeName = "TeamInstance", field = "can")
@@ -48,15 +54,22 @@ class ActionController {
             @Argument Action action,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
-        return answer(GameQuestion.ofTeam(team.getGameId(), team.getId(), action), principal, environment);
+        return answer(
+                TEAM_ACTIONS_LOADER,
+                GameQuestion.ofTeam(team.getGameId(), team.getId(), action),
+                principal,
+                environment);
     }
 
     private static CompletableFuture<Boolean> answer(
-            GameQuestion question, PlaygroundPrincipal principal, DataFetchingEnvironment environment) {
+            String loaderName,
+            GameQuestion question,
+            PlaygroundPrincipal principal,
+            DataFetchingEnvironment environment) {
         if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
             return CompletableFuture.completedFuture(false);
         }
-        DataLoader<GameQuestion, Boolean> loader = environment.getDataLoader(GAME_ACTIONS_LOADER);
+        DataLoader<GameQuestion, Boolean> loader = environment.getDataLoader(loaderName);
         return loader.load(question);
     }
 }
