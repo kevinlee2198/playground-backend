@@ -12,6 +12,7 @@ import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
@@ -30,6 +31,7 @@ class StatementCounter {
     private static final String HEADER = "X-Statement-Count";
     private static final ThreadLocal<Measurement> CURRENT = new ThreadLocal<>();
     private static final Map<String, Measurement> OPEN = new ConcurrentHashMap<>();
+    private static final List<Queue<Statement>> ON_EVERY_THREAD = new CopyOnWriteArrayList<>();
 
     static {
         ContextRegistry.getInstance()
@@ -73,11 +75,24 @@ class StatementCounter {
         return new Statements(List.copyOf(measurement.statements()));
     }
 
+    static Statements statementsOnEveryThread(Runnable call) {
+        Queue<Statement> statements = new ConcurrentLinkedQueue<>();
+        ON_EVERY_THREAD.add(statements);
+        try {
+            call.run();
+        } finally {
+            ON_EVERY_THREAD.remove(statements);
+        }
+        return new Statements(List.copyOf(statements));
+    }
+
     private static String record(String sql) {
+        Statement statement = new Statement(Thread.currentThread().getName(), sql);
         Measurement measurement = CURRENT.get();
         if (measurement != null) {
-            measurement.statements().add(new Statement(Thread.currentThread().getName(), sql));
+            measurement.statements().add(statement);
         }
+        ON_EVERY_THREAD.forEach(statements -> statements.add(statement));
         return sql;
     }
 

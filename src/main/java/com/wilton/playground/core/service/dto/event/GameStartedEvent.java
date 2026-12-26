@@ -1,5 +1,3 @@
 package com.wilton.playground.core.service.dto.event;
 
-import java.time.Instant;
-
-public record GameStartedEvent(Long gameId, Instant occurredAt) implements GameSubscriptionEvent {}
+public record GameStartedEvent(Long gameId) {}

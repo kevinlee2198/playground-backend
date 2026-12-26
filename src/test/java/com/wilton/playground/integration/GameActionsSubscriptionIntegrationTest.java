@@ -68,7 +68,7 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
         Disposable subscription = subscribe(
                 authenticatedWsTester(STRANGER_SUB),
                 gameId,
-                "... on TeamRosterUpdatedEvent { teamInstance { can(action: JOIN) } }",
+                "game { participants(first: 10) { edges { node { ... on TeamInstance { can(action: JOIN) } } } } }",
                 pushes);
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
@@ -110,8 +110,8 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
     private static void assertTeamJoin(GraphQlTester.Response push, boolean expected) {
         push.path("gameEvents.__typename")
                 .entity(String.class)
-                .isEqualTo("TeamRosterUpdatedEvent")
-                .path("gameEvents.teamInstance.can")
+                .isEqualTo("GameChangedEvent")
+                .path("gameEvents.game.participants.edges[0].node.can")
                 .entity(Boolean.class)
                 .isEqualTo(expected);
     }
@@ -167,7 +167,7 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
             BlockingQueue<GraphQlTester.Response> pushes) {
         return wsTester.document("""
                         subscription {
-                          gameEvents(gameId: %s) { __typename %s }
+                          gameEvents(gameId: %s) { __typename ... on GameChangedEvent { %s } }
                         }
                         """.formatted(gameId, selection))
                 .executeSubscription()

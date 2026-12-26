@@ -1,7 +1,7 @@
 package com.wilton.playground.statistic.service.impl;
 
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
 import com.wilton.playground.statistic.repository.PickleballStatsRepository;
@@ -19,7 +19,7 @@ class PickleballStatsServiceImpl extends AbstractStatisticService<PickleballStat
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                new StatisticCategory<>("pickleball-stats", SportType.PICKLEBALL, PickleballStats.SHEET, repository),
+                new StatisticCategory<>("pickleball-stats", StatCategory.PICKLEBALL, PickleballStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

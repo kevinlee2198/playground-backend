@@ -8,10 +8,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.integration.StatementCounter.Statement;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
@@ -78,11 +76,11 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
             assertPush(pushes, "GameSubscriptionStartedEvent", "SCHEDULED", 0);
 
             transition("startGame", gameId);
-            assertPush(pushes, "GameStartedEvent", "IN_PROGRESS", 1);
+            assertPush(pushes, "GameChangedEvent", "IN_PROGRESS", 1);
             assertThat(revisionOf(gameId)).isEqualTo(1);
 
             transition("endGame", gameId);
-            assertPush(pushes, "GameEndedEvent", "COMPLETE", 2);
+            assertPush(pushes, "GameChangedEvent", "COMPLETE", 2);
             assertThat(revisionOf(gameId)).isEqualTo(2);
         } finally {
             subscription.dispose();
@@ -102,18 +100,6 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void anUpdateAndASpecificEventAboutOneGameInOneTransaction_raiseTheRevisionOnce() {
-        String gameId = createPublicBasketballGameAndGetId(owner);
-
-        tx.executeWithoutResult(_ -> {
-            push(gameId);
-            gameEventPublisher.pushGameUpdated(Long.valueOf(gameId));
-        });
-
-        assertThat(revisionOf(gameId)).isEqualTo(1);
-    }
-
-    @Test
     void aMutationsAnswer_carriesTheRevisionOfItsEvent_andOfTheNextRead() throws InterruptedException {
         String gameId = createPublicBasketballGameAndGetId(owner);
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
@@ -122,11 +108,11 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
             assertPush(pushes, "GameSubscriptionStartedEvent", "SCHEDULED", 0);
 
             assertThat(revisionAnsweredToDescription(gameId, "Bring water")).isEqualTo(1);
-            assertPush(pushes, "GameUpdatedEvent", "SCHEDULED", 1);
+            assertPush(pushes, "GameChangedEvent", "SCHEDULED", 1);
             assertThat(revisionOf(gameId)).isEqualTo(1);
 
             assertThat(revisionAnsweredToDescription(gameId, "Bring two balls")).isEqualTo(2);
-            assertPush(pushes, "GameUpdatedEvent", "SCHEDULED", 2);
+            assertPush(pushes, "GameChangedEvent", "SCHEDULED", 2);
             assertThat(revisionOf(gameId)).isEqualTo(2);
         } finally {
             subscription.dispose();
@@ -165,11 +151,11 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
     void aTransactionThatChangesTwoGames_leavesEachLoadedGameWithItsNewRevision() {
         Long first = Long.valueOf(createPublicBasketballGameAndGetId(owner));
         Long second = Long.valueOf(createPublicBasketballGameAndGetId(owner));
-        tx.executeWithoutResult(_ -> gameEventPublisher.pushGameUpdated(second));
+        tx.executeWithoutResult(_ -> gameEventPublisher.pushGameChanged(second));
 
         List<Game> games = tx.execute(_ -> {
             List<Game> loaded = gameRepository.findWithLockByIdInOrderByIdAsc(List.of(first, second));
-            loaded.forEach(game -> gameEventPublisher.pushGameUpdated(game.getId()));
+            loaded.forEach(game -> gameEventPublisher.pushGameChanged(game.getId()));
             return loaded;
         });
 
@@ -322,15 +308,22 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
 
     private Disposable subscribe(String gameId, BlockingQueue<GraphQlTester.Response> pushes) {
         return authenticatedWsTester(OWNER_SUB)
-                .document("subscription { gameEvents(gameId: %s) { __typename game { gameStatus revision } } }"
-                        .formatted(gameId))
+                .document("""
+                        subscription {
+                          gameEvents(gameId: %s) {
+                            __typename
+                            ... on GameSubscriptionStartedEvent { game { gameStatus revision } }
+                            ... on GameChangedEvent { game { gameStatus revision } }
+                          }
+                        }
+                        """.formatted(gameId))
                 .executeSubscription()
                 .toFlux()
                 .subscribe(pushes::add);
     }
 
     private void push(String gameId) {
-        gameEventPublisher.pushAfterCommit(new GameStartedEvent(Long.valueOf(gameId), Instant.now()));
+        gameEventPublisher.pushGameChanged(Long.valueOf(gameId));
     }
 
     private boolean someoneWaitsForThisTransaction() {

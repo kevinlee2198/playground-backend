@@ -23,7 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import reactor.core.Disposable;
 
-class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
+class GameChangedEventIntegrationTest extends AbstractIntegrationTest {
 
     private static final String OWNER_SUB = "game-updated-owner";
     private static final String GUEST_SUB = "game-updated-guest";
@@ -100,8 +100,8 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
                     gate.runInQueueOrder(() -> addEditor(gameId, guestId), () -> addEditor(gameId, secondEditorId));
 
             assertThat(answers).containsOnly("AddGameEditorResponse");
-            GraphQlTester.Response first = watcher.next("GameUpdatedEvent");
-            GraphQlTester.Response second = watcher.next("GameUpdatedEvent");
+            GraphQlTester.Response first = watcher.next("GameChangedEvent");
+            GraphQlTester.Response second = watcher.next("GameChangedEvent");
             assertThat(revisionIn(first)).isBetween(1L, 2L);
             assertThat(memberIds(first)).containsAnyOf(guestId, secondEditorId);
             assertThat(revisionIn(second)).isEqualTo(2);
@@ -268,8 +268,9 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
     private Watcher watch(String keycloakSub, String gameId, String gameSelection) throws InterruptedException {
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = authenticatedWsTester(keycloakSub)
-                .document("subscription { gameEvents(gameId: %s) { __typename game { revision %s } } }"
-                        .formatted(gameId, gameSelection))
+                .document(
+                        "subscription { gameEvents(gameId: %s) { __typename ... on GameChangedEvent { game { revision %s } } } }"
+                                .formatted(gameId, gameSelection))
                 .executeSubscription()
                 .toFlux()
                 .subscribe(pushes::add);
@@ -282,7 +283,7 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
             implements AutoCloseable {
 
         GraphQlTester.Response nextUpdate(long revision) throws InterruptedException {
-            GraphQlTester.Response push = next("GameUpdatedEvent");
+            GraphQlTester.Response push = next("GameChangedEvent");
             assertThat(revisionIn(push)).isEqualTo(revision);
             return push;
         }

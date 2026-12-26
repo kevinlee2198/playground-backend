@@ -553,7 +553,7 @@ class GameMediaServiceImplTest {
         void addGameMediaLink_pushesOneGameUpdate() {
             service.addGameMediaLink(createResolution(), 1L, principal);
 
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -568,7 +568,7 @@ class GameMediaServiceImplTest {
 
             service.confirmUploadedMedia(10L, principal);
 
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -578,7 +578,7 @@ class GameMediaServiceImplTest {
 
             service.deleteGameMedia(10L, principal);
 
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
     }
 

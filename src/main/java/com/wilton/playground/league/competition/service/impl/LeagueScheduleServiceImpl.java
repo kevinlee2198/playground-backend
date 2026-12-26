@@ -146,7 +146,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         game.setStartDate(newStartDate);
         Game saved = gameRepository.save(game);
         if (!newStartDate.equals(oldStartDate)) {
-            gameEventPublisher.pushGameUpdated(gameId);
+            gameEventPublisher.pushGameChanged(gameId);
         }
         eventPublisher.publishEvent(
                 new GameRescheduledEvent(saved.getId(), league.getId(), oldStartDate, newStartDate, principal.id()));
@@ -201,7 +201,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
         eventPublisher.publishEvent(
                 new GameForfeitedEvent(saved.getId(), league.getId(), winnerTeamInstanceId, principal.id()));
-        gameEventPublisher.publishResultChanged(saved.getId());
+        gameEventPublisher.pushGameChanged(saved.getId());
         log.debug("Forfeited game {} with winner team_instance {}", saved.getId(), winnerTeamInstanceId);
         return saved;
     }
@@ -268,7 +268,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         TeamInstance saved = teamInstanceRepository.save(teamInstance);
 
         if (differs) {
-            gameEventPublisher.pushGameUpdated(gameId);
+            gameEventPublisher.pushGameChanged(gameId);
         }
         log.debug(
                 "Refreshed team_instance {} from league_team {} ({} roster members)",

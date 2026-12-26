@@ -39,8 +39,6 @@ import com.wilton.playground.core.service.dto.SideScoreEntry;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Points;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Sets;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Tennis;
-import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -139,7 +137,7 @@ class GameScoreServiceImpl implements GameScoreService {
                 hook.afterTeamScoreEdit(gameId, principal.id(), totalsBefore, totalsAfter);
             }
         }
-        gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(gameId, Instant.now()));
+        gameEventPublisher.pushGameChanged(gameId);
         return game;
     }
 

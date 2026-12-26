@@ -4,19 +4,9 @@ import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameCancelledEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameEndedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameParticipantRemovedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameResultChangedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameResultsFinalizedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameChangedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameUpdatedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.football.FootballGameMetadataGraphQLDto;
@@ -246,30 +236,10 @@ class GraphQLConfig {
                             return switch (javaObject) {
                                 case GameSubscriptionStartedEventGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameSubscriptionStartedEvent");
-                                case GameStartedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameStartedEvent");
-                                case GameEndedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameEndedEvent");
-                                case GameResultsFinalizedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameResultsFinalizedEvent");
-                                case GameResultsUnfinalizedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameResultsUnfinalizedEvent");
-                                case GameResultChangedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameResultChangedEvent");
-                                case GameCancelledEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameCancelledEvent");
-                                case GameScoreUpdatedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameScoreUpdatedEvent");
-                                case GameParticipantAddedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameParticipantAddedEvent");
-                                case GameParticipantRemovedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameParticipantRemovedEvent");
-                                case TeamRosterUpdatedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("TeamRosterUpdatedEvent");
-                                case GameUpdatedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("GameUpdatedEvent");
-                                case BasketballStatsSavedEventGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("BasketballStatsSavedEvent");
+                                case GameChangedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameChangedEvent");
+                                case GameStatsChangedEventGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("GameStatsChangedEvent");
                                 case null, default -> null;
                             };
                         }))

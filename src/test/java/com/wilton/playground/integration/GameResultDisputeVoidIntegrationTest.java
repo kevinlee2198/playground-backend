@@ -462,7 +462,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         Disposable subscription = authenticatedWsTester("rd-away-captain")
                 .document("""
                         subscription {
-                          gameEvents(gameId: %s) { __typename game { gameStatus } }
+                          gameEvents(gameId: %s) { __typename ... on GameChangedEvent { game { gameStatus } } }
                         }
                         """.formatted(gameId))
                 .executeSubscription()
@@ -481,7 +481,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
             assertThat(push).as("subscription push").isNotNull();
             push.path("gameEvents.__typename")
                     .entity(String.class)
-                    .isEqualTo("GameResultsUnfinalizedEvent")
+                    .isEqualTo("GameChangedEvent")
                     .path("gameEvents.game.gameStatus")
                     .entity(String.class)
                     .isEqualTo("COMPLETE");

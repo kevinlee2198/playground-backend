@@ -52,7 +52,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
     }
 
     @Test
-    void opposingCaptainSubscriber_receivesGameResultChangedEvent_onReport_withOutcomeAwaitingConfirm()
+    void opposingCaptainSubscriber_receivesGameChangedEvent_onReport_withOutcomeAwaitingConfirm()
             throws InterruptedException {
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = subscribe(AWAY_CAPTAIN_SUB, "game { outcome }", pushes);
@@ -64,7 +64,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
             nextPush(pushes)
                     .path("gameEvents.__typename")
                     .entity(String.class)
-                    .isEqualTo("GameResultChangedEvent")
+                    .isEqualTo("GameChangedEvent")
                     .path("gameEvents.game.outcome")
                     .entity(String.class)
                     .isEqualTo("REPORTED_AWAITING_CONFIRM");
@@ -74,7 +74,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
     }
 
     @Test
-    void subscriber_receivesGameResultChangedEvent_onDispute_withResultNull() throws InterruptedException {
+    void subscriber_receivesGameChangedEvent_onDispute_withResultNull() throws InterruptedException {
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = subscribe(HOME_CAPTAIN_SUB, "game { result { id } }", pushes);
@@ -95,7 +95,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
             nextPush(pushes)
                     .path("gameEvents.__typename")
                     .entity(String.class)
-                    .isEqualTo("GameResultChangedEvent")
+                    .isEqualTo("GameChangedEvent")
                     .path("gameEvents.game.result")
                     .valueIsNull();
         } finally {
@@ -104,7 +104,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
     }
 
     @Test
-    void subscriber_receivesGameResultChangedEvent_onForfeit_withStatusForfeited() throws InterruptedException {
+    void subscriber_receivesGameChangedEvent_onForfeit_withStatusForfeited() throws InterruptedException {
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = subscribe(AWAY_CAPTAIN_SUB, "game { gameStatus outcome }", pushes);
         try {
@@ -123,7 +123,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
             nextPush(pushes)
                     .path("gameEvents.__typename")
                     .entity(String.class)
-                    .isEqualTo("GameResultChangedEvent")
+                    .isEqualTo("GameChangedEvent")
                     .path("gameEvents.game.gameStatus")
                     .entity(String.class)
                     .isEqualTo("FORFEITED")
@@ -139,7 +139,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
         return authenticatedWsTester(keycloakSub)
                 .document("""
                         subscription {
-                          gameEvents(gameId: %s) { __typename %s }
+                          gameEvents(gameId: %s) { __typename ... on GameChangedEvent { %s } }
                         }
                         """.formatted(gameId, selection))
                 .executeSubscription()

@@ -184,12 +184,12 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archive_openGamePageReceivesGameCancelledEvent() throws InterruptedException {
+    void archive_openGamePageReceivesTheCancelledGame() throws InterruptedException {
         Books books = books();
         StepVerifier verifier = StepVerifier.create(authenticatedWsTester(ADMIN_SUB)
                         .document("""
                                 subscription {
-                                  gameEvents(gameId: %d) { __typename occurredAt game { gameStatus } }
+                                  gameEvents(gameId: %d) { __typename ... on GameChangedEvent { game { gameStatus } } }
                                 }
                                 """.formatted(books.upcoming()))
                         .executeSubscription()
@@ -197,9 +197,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                         .skip(1))
                 .assertNext(response -> response.path("gameEvents.__typename")
                         .entity(String.class)
-                        .isEqualTo("GameCancelledEvent")
-                        .path("gameEvents.occurredAt")
-                        .hasValue()
+                        .isEqualTo("GameChangedEvent")
                         .path("gameEvents.game.gameStatus")
                         .entity(String.class)
                         .isEqualTo("CANCELLED"))

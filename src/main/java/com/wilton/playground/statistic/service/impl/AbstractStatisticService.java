@@ -17,7 +17,6 @@ import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatsSaveResult;
 import dev.cerbos.sdk.PlanResourcesResult;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -61,7 +60,7 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
                 ofGamesAndUsers(gameIds, userIds), scrollable, principal, blockedUserContext, linkGrantedGameIds);
     }
 
-    protected Window<T> visibleStats(
+    private Window<T> visibleStats(
             Specification<T> requested,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
@@ -137,8 +136,6 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
     @Override
     public StatsSaveResult<T> saveStats(
             StatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        return statisticSaver.save(category, request, principal, blockedUserContext, this::onSaved);
+        return statisticSaver.save(category, request, principal, blockedUserContext);
     }
-
-    protected void onSaved(List<T> rows) {}
 }

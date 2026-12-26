@@ -13,42 +13,26 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.OverlappingPublishes;
 import com.wilton.playground.common.test.OverlappingPublishes.Target;
-import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
-import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
-import com.wilton.playground.core.service.dto.event.GameEndedEvent;
-import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
-import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
-import com.wilton.playground.core.service.dto.event.GameResultChangedEvent;
-import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
-import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
-import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
-import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameChangedEvent;
+import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
-import com.wilton.playground.core.service.dto.event.GameUpdatedEvent;
-import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import reactor.core.Disposable;
@@ -58,9 +42,6 @@ import reactor.test.StepVerifier;
 class GameEventPublisherImplTest {
 
     @Mock
-    private ApplicationEventPublisher applicationEventPublisher;
-
-    @Mock
     private GameRepository gameRepository;
 
     private GameEventPublisherImpl publisher;
@@ -68,15 +49,13 @@ class GameEventPublisherImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        publisher = new GameEventPublisherImpl(applicationEventPublisher, gameRepository);
+        publisher = new GameEventPublisherImpl(gameRepository);
     }
 
-    private static void commit(GameEventPublisherImpl publisher, GameSubscriptionEvent... events) {
+    private static void commit(Runnable pushes) {
         TransactionSynchronizationManager.initSynchronization();
         try {
-            for (GameSubscriptionEvent event : events) {
-                publisher.pushAfterCommit(event);
-            }
+            pushes.run();
             List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
             synchronizations.forEach(synchronization -> synchronization.beforeCommit(false));
             synchronizations.forEach(TransactionSynchronization::afterCommit);
@@ -85,48 +64,53 @@ class GameEventPublisherImplTest {
         }
     }
 
-    private static Stream<GameSubscriptionEvent> eventsThatChangeTheGame() {
-        Instant now = Instant.now();
-        return Stream.of(
-                new GameStartedEvent(1L, now),
-                new GameEndedEvent(1L, now),
-                new GameResultsFinalizedEvent(1L, now),
-                new GameResultsUnfinalizedEvent(1L, now),
-                new GameResultChangedEvent(1L, now),
-                new GameCancelledEvent(1L, 7L, null, 3L, null, now),
-                new GameScoreUpdatedEvent(1L, now),
-                new GameParticipantAddedEvent(1L, now, 5L, ParticipationType.TEAM),
-                new GameParticipantRemovedEvent(1L, now, 5L),
-                new TeamRosterUpdatedEvent(1L, now, 5L),
-                new GameUpdatedEvent(1L, now));
+    private void commitChangeOf(Long gameId) {
+        commit(() -> publisher.pushGameChanged(gameId));
+    }
+
+    private static void pushTennisStats(GameEventPublisherImpl publisher, Long gameId) {
+        publisher.pushStatsChanged(gameId, StatCategory.TENNIS, List::of);
+    }
+
+    private List<GameSubscriptionEvent> receivedOf(Long gameId) {
+        List<GameSubscriptionEvent> received = new ArrayList<>();
+        publisher.subscribe(gameId).subscribe(received::add);
+        return received;
     }
 
     @Nested
     class Revisions {
-        @ParameterizedTest
-        @MethodSource("com.wilton.playground.core.service.impl.GameEventPublisherImplTest#eventsThatChangeTheGame")
-        void eventThatChangesTheGame_raisesItsRevision(GameSubscriptionEvent event) {
-            commit(publisher, event);
-
-            verify(gameRepository).raiseRevisions(new Long[] {1L});
-        }
-
         @Test
-        void statsSavedEvent_raisesNothing() {
-            commit(publisher, new BasketballStatsSavedEvent(1L, Instant.now(), List.of(9L)));
+        void statsChangedEvent_raisesNothing() {
+            commit(() -> pushTennisStats(publisher, 1L));
 
             verifyNoInteractions(gameRepository);
         }
 
         @Test
-        void severalEventsInOneTransaction_raiseEachGameOnce_inAscendingIdOrder() {
-            commit(
-                    publisher,
-                    new GameStartedEvent(300L, Instant.now()),
-                    new GameStartedEvent(20L, Instant.now()),
-                    new GameEndedEvent(300L, Instant.now()),
-                    new BasketballStatsSavedEvent(10L, Instant.now(), List.of(9L)),
-                    new GameStartedEvent(100L, Instant.now()));
+        void severalChangesInOneTransaction_areOneEvent_andOneRevision() {
+            List<GameSubscriptionEvent> received = receivedOf(1L);
+
+            commit(() -> {
+                publisher.pushGameChanged(1L);
+                publisher.pushGameChanged(1L);
+                publisher.pushGameChanged(1L);
+            });
+
+            assertThat(received).singleElement().isInstanceOf(GameChangedEvent.class);
+            verify(gameRepository, times(1)).raiseRevisions(new Long[] {1L});
+            verifyNoMoreInteractions(gameRepository);
+        }
+
+        @Test
+        void severalGames_areLockedInAscendingIdOrder_whateverTheEventOrder() {
+            commit(() -> {
+                publisher.pushGameChanged(300L);
+                publisher.pushGameChanged(20L);
+                publisher.pushGameChanged(300L);
+                pushTennisStats(publisher, 10L);
+                publisher.pushGameChanged(100L);
+            });
 
             verify(gameRepository, times(1)).raiseRevisions(new Long[] {20L, 100L, 300L});
             verifyNoMoreInteractions(gameRepository);
@@ -134,37 +118,27 @@ class GameEventPublisherImplTest {
 
         @Test
         void withoutATransaction_fails() {
-            assertThatThrownBy(() -> publisher.pushAfterCommit(new GameStartedEvent(1L, Instant.now())))
-                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> publisher.pushGameChanged(1L)).isInstanceOf(IllegalStateException.class);
         }
     }
 
     @Nested
     class Subscribe {
         @Test
-        void subscribe_receivesPublishedEvents() {
-            var event = new GameStartedEvent(1L, Instant.now());
-
-            StepVerifier.create(publisher.subscribe(1L).take(1))
-                    .then(() -> commit(publisher, event))
-                    .expectNext(event)
-                    .verifyComplete();
-        }
-
-        @Test
         void subscribe_isolatesGameIds() {
-            var event1 = new GameStartedEvent(1L, Instant.now());
-            var event2 = new GameStartedEvent(2L, Instant.now());
+            List<GameSubscriptionEvent> received = receivedOf(1L);
 
-            StepVerifier.create(publisher.subscribe(1L).take(1))
-                    .then(() -> commit(publisher, event2, event1))
-                    .expectNext(event1)
-                    .verifyComplete();
+            commit(() -> {
+                publisher.pushGameChanged(2L);
+                publisher.pushGameChanged(1L);
+            });
+
+            assertThat(received).extracting(GameSubscriptionEvent::gameId).containsExactly(1L);
         }
 
         @Test
         void eventNobodyListenedTo_isNotKeptForTheNextSubscriber() {
-            commit(publisher, new GameStartedEvent(1L, Instant.now()));
+            commitChangeOf(1L);
 
             assertReceivesOnlyTheNextEvent();
         }
@@ -175,7 +149,7 @@ class GameEventPublisherImplTest {
             Disposable second = publisher.subscribe(1L).subscribe();
             first.dispose();
             second.dispose();
-            commit(publisher, new GameStartedEvent(1L, Instant.now()));
+            commitChangeOf(1L);
 
             assertReceivesOnlyTheNextEvent();
         }
@@ -183,7 +157,7 @@ class GameEventPublisherImplTest {
         @Test
         void fluxNobodySubscribesTo_keepsNothing() {
             publisher.subscribe(1L);
-            commit(publisher, new GameStartedEvent(1L, Instant.now()));
+            commitChangeOf(1L);
 
             assertReceivesOnlyTheNextEvent();
         }
@@ -191,14 +165,12 @@ class GameEventPublisherImplTest {
         @Test
         void subscriberLeaves_theOtherKeepsReceiving() {
             Disposable leaver = publisher.subscribe(1L).subscribe();
-            List<GameSubscriptionEvent> received = new ArrayList<>();
-            publisher.subscribe(1L).subscribe(received::add);
+            List<GameSubscriptionEvent> received = receivedOf(1L);
 
             leaver.dispose();
 
-            var event = new GameStartedEvent(1L, Instant.now());
-            commit(publisher, event);
-            assertThat(received).containsExactly(event);
+            commitChangeOf(1L);
+            assertThat(received).hasSize(1);
         }
 
         @Test
@@ -207,58 +179,58 @@ class GameEventPublisherImplTest {
             List<GameSubscriptionEvent> received = new ArrayList<>();
             publisher.subscribe(1L).doOnSubscribe(_ -> leaver.dispose()).subscribe(received::add);
 
-            var event = new GameStartedEvent(1L, Instant.now());
-            commit(publisher, event);
+            commitChangeOf(1L);
 
             assertThat(leaver.isDisposed()).isTrue();
-            assertThat(received).containsExactly(event);
+            assertThat(received).hasSize(1);
         }
 
         @Test
         void eventWhileTheOnlySubscriberIsAttaching_isReceived() {
-            var event = new GameStartedEvent(1L, Instant.now());
             List<GameSubscriptionEvent> received = new ArrayList<>();
 
-            publisher.subscribe(1L).doOnSubscribe(_ -> commit(publisher, event)).subscribe(received::add);
+            publisher.subscribe(1L).doOnSubscribe(_ -> commitChangeOf(1L)).subscribe(received::add);
 
-            assertThat(received).containsExactly(event);
+            assertThat(received).hasSize(1);
         }
 
         @Test
         void subscriberThatFallsBehind_isEndedWithAnError_andTheOthersMissNothing() {
-            GameSubscriptionEvent[] events = IntStream.range(0, 300)
-                    .mapToObj(i -> new GameStartedEvent(1L, Instant.ofEpochSecond(i)))
-                    .toArray(GameSubscriptionEvent[]::new);
-            List<GameSubscriptionEvent> received = new ArrayList<>();
-            publisher.subscribe(1L).subscribe(received::add);
+            List<GameSubscriptionEvent> received = receivedOf(1L);
+            List<GameSubscriptionEvent> receivedBehind = new ArrayList<>();
 
-            StepVerifier.create(publisher.subscribe(1L), 0)
+            StepVerifier.create(publisher.subscribe(1L).doOnNext(receivedBehind::add), 0)
                     .expectSubscription()
-                    .then(() -> commit(publisher, events))
+                    .then(() -> commitStatsEvents(1L, 300))
                     .thenRequest(Long.MAX_VALUE)
-                    .expectNext(Arrays.copyOf(events, 256))
+                    .expectNextCount(256)
                     .expectErrorMatches(Exceptions::isOverflow)
                     .verify(Duration.ofSeconds(5));
 
-            assertThat(received).containsExactly(events);
+            assertThat(received).hasSize(300).doesNotHaveDuplicates();
+            assertThat(receivedBehind).isEqualTo(received.subList(0, 256));
         }
 
         @Test
         void subscriberThatFallsBehind_isLoggedOnce_withoutTheGame() {
-            GameSubscriptionEvent[] events = IntStream.range(0, 300)
-                    .mapToObj(i -> new GameStartedEvent(987654321L, Instant.ofEpochSecond(i)))
-                    .toArray(GameSubscriptionEvent[]::new);
-
             assertThat(warningsDuring(() -> StepVerifier.create(publisher.subscribe(987654321L), 0)
                             .expectSubscription()
-                            .then(() -> commit(publisher, events))
+                            .then(() -> commitStatsEvents(987654321L, 300))
                             .thenRequest(Long.MAX_VALUE)
                             .expectNextCount(256)
                             .expectErrorMatches(Exceptions::isOverflow)
                             .verify(Duration.ofSeconds(5))))
                     .singleElement(InstanceOfAssertFactories.STRING)
-                    .contains("GameStartedEvent")
+                    .contains("GameStatsChangedEvent")
                     .doesNotContain("987654321");
+        }
+
+        private void commitStatsEvents(Long gameId, int count) {
+            commit(() -> {
+                for (int i = 0; i < count; i++) {
+                    pushTennisStats(publisher, gameId);
+                }
+            });
         }
 
         private static List<String> warningsDuring(Runnable action) {
@@ -278,18 +250,17 @@ class GameEventPublisherImplTest {
         }
 
         private void assertReceivesOnlyTheNextEvent() {
-            var next = new GameEndedEvent(1L, Instant.now());
-            List<GameSubscriptionEvent> received = new ArrayList<>();
-            publisher.subscribe(1L).subscribe(received::add);
+            List<GameSubscriptionEvent> received = receivedOf(1L);
+            assertThat(received).isEmpty();
 
-            commit(publisher, next);
+            commitChangeOf(1L);
 
-            assertThat(received).containsExactly(next);
+            assertThat(received).hasSize(1);
         }
     }
 
     @Nested
-    class PublishAfterCommit {
+    class Push {
         @BeforeEach
         void setUp() {
             TransactionSynchronizationManager.initSynchronization();
@@ -301,136 +272,63 @@ class GameEventPublisherImplTest {
         }
 
         @Test
-        void firesSpringEventImmediately() {
-            var event = new GameStartedEvent(1L, Instant.now());
-
-            publisher.publishAfterCommit(event);
-
-            verify(applicationEventPublisher).publishEvent(event);
-        }
-
-        @Test
-        void publishResultChanged_firesOneSpringEventAndPushesToTheSinkOnlyAfterCommit() {
-            List<TransactionSynchronization> synchronizations = new ArrayList<>();
-            StepVerifier.create(publisher.subscribe(1L).take(1))
-                    .then(() -> {
-                        publisher.publishResultChanged(1L);
-                        synchronizations.addAll(TransactionSynchronizationManager.getSynchronizations());
-                        assertThat(synchronizations).hasSize(1);
-                        synchronizations.getFirst().afterCommit();
-                    })
-                    .assertNext(event -> {
-                        assertThat(event).isInstanceOf(GameResultChangedEvent.class);
-                        assertThat(event.gameId()).isEqualTo(1L);
-                        assertThat(event.occurredAt()).isNotNull();
-                    })
-                    .verifyComplete();
-
-            ArgumentCaptor<GameResultChangedEvent> captor = ArgumentCaptor.forClass(GameResultChangedEvent.class);
-            verify(applicationEventPublisher, times(1)).publishEvent(captor.capture());
-            assertThat(captor.getValue().gameId()).isEqualTo(1L);
-        }
-
-        @Test
-        void publishResultChanged_doesNotReachTheSinkWithoutCommit() {
-            StepVerifier.create(publisher.subscribe(1L).take(Duration.ofMillis(200)))
-                    .then(() -> publisher.publishResultChanged(1L))
-                    .expectNextCount(0)
-                    .verifyComplete();
-        }
-
-        @Test
-        void publishAfterCommit_stillPublishesTheApplicationEvent_andPushesAfterCommit() {
-            var event = new GameCancelledEvent(1L, 7L, null, 3L, null, Instant.now());
-            List<TransactionSynchronization> synchronizations = new ArrayList<>();
-
-            StepVerifier.create(publisher.subscribe(1L).take(1))
-                    .expectSubscription()
-                    .then(() -> {
-                        publisher.publishAfterCommit(event);
-                        synchronizations.addAll(TransactionSynchronizationManager.getSynchronizations());
-                    })
-                    .expectNoEvent(Duration.ofMillis(100))
-                    .then(() -> synchronizations.forEach(TransactionSynchronization::afterCommit))
-                    .expectNext(event)
-                    .expectComplete()
-                    .verify(Duration.ofSeconds(5));
-
-            assertThat(synchronizations).hasSize(1);
-            verify(applicationEventPublisher, times(1)).publishEvent(event);
-        }
-    }
-
-    @Nested
-    class PushAfterCommit {
-        @BeforeEach
-        void setUp() {
-            TransactionSynchronizationManager.initSynchronization();
-        }
-
-        @AfterEach
-        void tearDown() {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
-
-        @Test
-        void pushGameUpdated_sendsOneEventPerGame_howeverOftenItIsCalled_andNoApplicationEvent() {
+        void eventsArriveInTheOrderOfTheirFirstPush_andOnlyAfterCommit() {
             List<GameSubscriptionEvent> received = new ArrayList<>();
             publisher.subscribe(1L).subscribe(received::add);
             publisher.subscribe(2L).subscribe(received::add);
-            var roster = new TeamRosterUpdatedEvent(1L, Instant.now(), 5L);
 
-            publisher.pushGameUpdated(1L);
-            publisher.pushAfterCommit(roster);
-            publisher.pushGameUpdated(1L);
-            publisher.pushGameUpdated(2L);
+            publisher.pushGameChanged(1L);
+            pushTennisStats(publisher, 1L);
+            publisher.pushGameChanged(1L);
+            publisher.pushGameChanged(2L);
             assertThat(received).isEmpty();
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
 
             assertThat(received)
                     .extracting(GameSubscriptionEvent::gameId, Object::getClass)
                     .containsExactly(
-                            tuple(1L, GameUpdatedEvent.class),
-                            tuple(1L, TeamRosterUpdatedEvent.class),
-                            tuple(2L, GameUpdatedEvent.class));
-            verifyNoInteractions(applicationEventPublisher);
+                            tuple(1L, GameChangedEvent.class),
+                            tuple(1L, GameStatsChangedEvent.class),
+                            tuple(2L, GameChangedEvent.class));
         }
 
         @Test
-        void pushAfterCommit_pushesOnlyAfterCommit_publishesNoApplicationEvent() {
-            var event = new GameCancelledEvent(1L, 7L, null, 3L, null, Instant.now());
-            List<TransactionSynchronization> synchronizations = new ArrayList<>();
+        void pushStatsChanged_readsTheRowsOnceForEverySubscriber_andNotBeforeTheFirstAsks() {
+            AtomicInteger reads = new AtomicInteger();
+            PlayerStats row = () -> 7L;
+            List<GameStatsChangedEvent> received = new ArrayList<>();
+            publisher.subscribe(1L).ofType(GameStatsChangedEvent.class).subscribe(received::add);
+            publisher.subscribe(1L).ofType(GameStatsChangedEvent.class).subscribe(received::add);
 
-            StepVerifier.create(publisher.subscribe(1L).take(1))
-                    .expectSubscription()
-                    .then(() -> {
-                        publisher.pushAfterCommit(event);
-                        synchronizations.addAll(TransactionSynchronizationManager.getSynchronizations());
-                    })
-                    .expectNoEvent(Duration.ofMillis(100))
-                    .then(() -> synchronizations.forEach(TransactionSynchronization::afterCommit))
-                    .expectNext(event)
-                    .expectComplete()
-                    .verify(Duration.ofSeconds(5));
+            publisher.pushStatsChanged(1L, StatCategory.TENNIS, () -> {
+                reads.incrementAndGet();
+                return List.of(row);
+            });
+            assertThat(received).isEmpty();
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
 
-            verifyNoInteractions(applicationEventPublisher);
+            assertThat(received)
+                    .hasSize(2)
+                    .extracting(GameStatsChangedEvent::category)
+                    .containsOnly(StatCategory.TENNIS);
+            assertThat(reads).hasValue(0);
+            assertThat(received.getFirst().rows().get())
+                    .hasSize(1)
+                    .isSameAs(received.getLast().rows().get());
+            assertThat(reads).hasValue(1);
         }
 
         @Test
-        void pushAfterCommit_rolledBack_pushesNothing() {
-            var event = new GameCancelledEvent(1L, 7L, null, 3L, null, Instant.now());
-            List<TransactionSynchronization> synchronizations = new ArrayList<>();
+        void rolledBack_pushesNothing() {
+            List<GameSubscriptionEvent> received = receivedOf(1L);
 
-            StepVerifier.create(publisher.subscribe(1L).take(Duration.ofMillis(200)))
-                    .then(() -> {
-                        publisher.pushAfterCommit(event);
-                        synchronizations.addAll(TransactionSynchronizationManager.getSynchronizations());
-                        synchronizations.forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
-                    })
-                    .expectNextCount(0)
-                    .verifyComplete();
+            publisher.pushGameChanged(1L);
+            List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
+            synchronizations.forEach(
+                    synchronization -> synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
 
             assertThat(synchronizations).hasSize(1);
+            assertThat(received).isEmpty();
         }
     }
 
@@ -439,12 +337,14 @@ class GameEventPublisherImplTest {
 
         @Test
         void twoThreadsPublishingToOneGameAtOnce_subscriberReceivesEveryEvent() throws Exception {
-            GameSubscriptionEvent eventA = new GameStartedEvent(GAME_1_ID, Instant.now());
-            GameSubscriptionEvent eventB = new GameStartedEvent(GAME_1_ID, Instant.now());
-            OverlappingPublishes.assertBothArrive(eventA, eventB, () -> {
-                GameEventPublisherImpl publisher =
-                        new GameEventPublisherImpl(applicationEventPublisher, gameRepository);
-                return new Target<>(publisher.subscribe(GAME_1_ID), event -> commit(publisher, event));
+            OverlappingPublishes.assertBothArrive(StatCategory.TENNIS, StatCategory.VOLLEYBALL, () -> {
+                GameEventPublisherImpl publisher = new GameEventPublisherImpl(gameRepository);
+                return new Target<>(
+                        publisher
+                                .subscribe(GAME_1_ID)
+                                .ofType(GameStatsChangedEvent.class)
+                                .map(GameStatsChangedEvent::category),
+                        category -> commit(() -> publisher.pushStatsChanged(GAME_1_ID, category, List::of)));
             });
         }
     }

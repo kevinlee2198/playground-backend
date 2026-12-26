@@ -72,7 +72,7 @@ class GameMemberServiceImpl implements GameMemberService {
         member.setUser(findNewMember(userId, principal));
         member.setRole(GameRole.EDITOR);
         GameMember saved = gameMemberRepository.save(member);
-        gameEventPublisher.pushGameUpdated(gameId);
+        gameEventPublisher.pushGameChanged(gameId);
         return saved;
     }
 
@@ -90,7 +90,7 @@ class GameMemberServiceImpl implements GameMemberService {
         }
 
         gameMemberRepository.delete(member);
-        gameEventPublisher.pushGameUpdated(gameId);
+        gameEventPublisher.pushGameChanged(gameId);
         return member;
     }
 
@@ -116,7 +116,7 @@ class GameMemberServiceImpl implements GameMemberService {
         newOwner.setRole(GameRole.OWNER);
         GameMember saved = gameMemberRepository.save(newOwner);
         if (!userId.equals(principal.id())) {
-            gameEventPublisher.pushGameUpdated(gameId);
+            gameEventPublisher.pushGameChanged(gameId);
         }
         return saved;
     }

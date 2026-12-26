@@ -42,9 +42,6 @@ import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
-import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
-import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
-import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -128,21 +125,10 @@ class GameParticipantServiceImpl implements GameParticipantService {
         this.gameActions = gameActions;
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public TeamInstance getTeamInstanceStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException {
+    private TeamInstance getTeamInstanceStrict(Long id) {
         return teamInstanceRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", id));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public IndividualParticipant getIndividualParticipantStrict(Long id, PlaygroundPrincipal principal)
-            throws ResourceNotFoundException {
-        return individualParticipantRepository
-                .findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(INDIVIDUAL_PARTICIPANT_RESOURCE_NAME, "id", id));
     }
 
     @Override
@@ -203,8 +189,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private IndividualParticipant saveIndividualParticipant(Game game, IndividualParticipant participant) {
         participant.setGame(game);
         IndividualParticipant saved = individualParticipantRepository.save(participant);
-        gameEventPublisher.publishAfterCommit(new GameParticipantAddedEvent(
-                game.getId(), Instant.now(), saved.getId(), ParticipationType.INDIVIDUAL));
+        gameEventPublisher.pushGameChanged(game.getId());
         return saved;
     }
 
@@ -235,8 +220,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
         teamInstance.getGuests().add(guest);
         teamInstanceRepository.save(teamInstance);
 
-        gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(game.getId(), Instant.now(), teamInstanceId));
-        return getTeamInstanceStrict(teamInstanceId, principal);
+        gameEventPublisher.pushGameChanged(game.getId());
+        return getTeamInstanceStrict(teamInstanceId);
     }
 
     @Override
@@ -308,8 +293,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
         TeamInstance saved = teamInstanceRepository.save(teamInstanceToSave);
-        gameEventPublisher.publishAfterCommit(
-                new GameParticipantAddedEvent(game.getId(), Instant.now(), saved.getId(), ParticipationType.TEAM));
+        gameEventPublisher.pushGameChanged(game.getId());
         return saved;
     }
 
@@ -374,7 +358,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
         Set<Long> before = accountsBefore(game);
 
-        Long deletedParticipantId = participant.getId();
         if (vacatesOnRemoval(participant, principal)) {
             vacate(participant);
         } else {
@@ -382,8 +365,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
         recordLeaves(game, before, principal);
 
-        gameEventPublisher.publishAfterCommit(
-                new GameParticipantRemovedEvent(game.getId(), Instant.now(), deletedParticipantId));
+        gameEventPublisher.pushGameChanged(game.getId());
         return participantOptional;
     }
 
@@ -436,8 +418,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
         Set<Long> before = accountsBefore(game);
 
-        gameEventPublisher.publishAfterCommit(
-                new GameParticipantRemovedEvent(game.getId(), Instant.now(), teamInstance.getId()));
+        gameEventPublisher.pushGameChanged(game.getId());
         teamInstanceRepository.deleteById(id);
         recordLeaves(game, before, principal);
         return Optional.of(teamInstance);
@@ -487,8 +468,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         teamInstanceRepository.addUserToTeamInstance(teamInstanceId, userId);
 
-        gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(game.getId(), Instant.now(), teamInstanceId));
-        return getTeamInstanceStrict(teamInstanceId, principal);
+        gameEventPublisher.pushGameChanged(game.getId());
+        return getTeamInstanceStrict(teamInstanceId);
     }
 
     @Override
@@ -526,8 +507,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
         teamInstanceRepository.removeUserFromTeamInstance(teamInstanceId, userId);
         recordLeaves(game, before, principal);
 
-        gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(game.getId(), Instant.now(), teamInstanceId));
-        return getTeamInstanceStrict(teamInstanceId, principal);
+        gameEventPublisher.pushGameChanged(game.getId());
+        return getTeamInstanceStrict(teamInstanceId);
     }
 
     @Override
@@ -535,7 +516,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     public TeamInstance removeUsersFromTeamInstance(
             Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         if (CollectionUtils.isEmpty(userIds)) {
-            TeamInstance teamInstance = getTeamInstanceStrict(teamInstanceId, principal);
+            TeamInstance teamInstance = getTeamInstanceStrict(teamInstanceId);
             if (!gameService.isReadable(teamInstance.getGame(), principal)) {
                 throw new AccessDeniedException(removalDenied());
             }
@@ -550,8 +531,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
         teamInstanceRepository.removeUsersFromTeamInstance(teamInstanceId, userIds);
         recordLeaves(game, before, principal);
 
-        gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(game.getId(), Instant.now(), teamInstanceId));
-        return getTeamInstanceStrict(teamInstanceId, principal);
+        gameEventPublisher.pushGameChanged(game.getId());
+        return getTeamInstanceStrict(teamInstanceId);
     }
 
     @Override

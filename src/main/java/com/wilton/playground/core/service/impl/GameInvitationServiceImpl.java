@@ -119,7 +119,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
             }
         }
         if (sent) {
-            gameEventPublisher.pushGameUpdated(gameId);
+            gameEventPublisher.pushGameChanged(gameId);
         }
         return new SentGameInvitations(invitations, notInvited);
     }
@@ -175,7 +175,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         invitation.setStatus(GameInvitationStatus.ACCEPTED);
         invitation.setAcceptedDate(Instant.now());
         GameInvitation saved = gameInvitationRepository.save(invitation);
-        gameEventPublisher.pushGameUpdated(saved.getGame().getId());
+        gameEventPublisher.pushGameChanged(saved.getGame().getId());
         log.debug("Game invitation accepted");
         return saved;
     }
@@ -186,7 +186,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         GameInvitation invitation = findInvitationForInvitee(invitationId, principal);
         requireOpen(invitation);
         gameInvitationRepository.delete(invitation);
-        gameEventPublisher.pushGameUpdated(invitation.getGame().getId());
+        gameEventPublisher.pushGameChanged(invitation.getGame().getId());
         log.debug("Game invitation declined");
     }
 
@@ -234,7 +234,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
         invitation.setStatus(GameInvitationStatus.CANCELLED);
         GameInvitation saved = gameInvitationRepository.save(invitation);
-        gameEventPublisher.pushGameUpdated(gameId);
+        gameEventPublisher.pushGameChanged(gameId);
         log.debug("Game invitation cancelled");
         return saved;
     }

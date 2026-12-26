@@ -17,6 +17,7 @@ import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
+import com.wilton.playground.statistic.service.GameStatsService;
 import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
@@ -29,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -48,6 +48,7 @@ class StatisticSaver {
     private final GameWriteGate gameWriteGate;
     private final AdvisoryLock advisoryLock;
     private final AppliedStatsSaves appliedStatsSaves;
+    private final GameStatsService gameStatsService;
     private final TransactionTemplate transaction;
 
     @Autowired
@@ -59,6 +60,7 @@ class StatisticSaver {
             GameWriteGate gameWriteGate,
             AdvisoryLock advisoryLock,
             AppliedStatsSaves appliedStatsSaves,
+            GameStatsService gameStatsService,
             PlatformTransactionManager transactionManager) {
         this.gameService = gameService;
         this.gameParticipantService = gameParticipantService;
@@ -67,6 +69,7 @@ class StatisticSaver {
         this.gameWriteGate = gameWriteGate;
         this.advisoryLock = advisoryLock;
         this.appliedStatsSaves = appliedStatsSaves;
+        this.gameStatsService = gameStatsService;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -74,12 +77,11 @@ class StatisticSaver {
             StatisticCategory<T> category,
             StatsSaveRequest request,
             PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext,
-            Consumer<List<T>> onSaved) {
+            BlockedUserContext blockedUserContext) {
         StatsSaveInputRules.requireValid(request);
         BlockedUserContext blocked = BlockedUserContext.orEmpty(blockedUserContext);
         Supplier<Optional<StatsSaveResult<T>>> attempt = () -> transaction.execute(status -> {
-            Optional<StatsSaveResult<T>> result = saveInTransaction(category, request, principal, blocked, onSaved);
+            Optional<StatsSaveResult<T>> result = saveInTransaction(category, request, principal, blocked);
             if (result.isEmpty()) {
                 status.setRollbackOnly();
             }
@@ -94,8 +96,7 @@ class StatisticSaver {
             StatisticCategory<T> category,
             StatsSaveRequest request,
             PlaygroundPrincipal principal,
-            BlockedUserContext blocked,
-            Consumer<List<T>> onSaved) {
+            BlockedUserContext blocked) {
         Long gameId = request.gameId();
         List<Long> userIds =
                 request.changes().stream().map(StatsChange::userId).sorted().toList();
@@ -130,7 +131,7 @@ class StatisticSaver {
         }
         appliedStatsSaves.forgetOldest();
         if (!saved.isEmpty()) {
-            onSaved.accept(saved);
+            gameStatsService.pushChanged(gameId, category.statCategory());
         }
         return Optional.of(new StatsSaveResult<>(saved, edited.refused()));
     }
@@ -144,7 +145,7 @@ class StatisticSaver {
             Map<Long, T> storedRows,
             PlaygroundPrincipal principal,
             BlockedUserContext blocked) {
-        if (game.getSportType() != category.sportType()) {
+        if (game.getSportType() != category.statCategory().sportType()) {
             throw new InvalidRequestException();
         }
         List<RefusedStatChange> refused = new ArrayList<>();

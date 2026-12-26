@@ -1,7 +1,7 @@
 package com.wilton.playground.statistic.service.impl;
 
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.statistic.domain.baseball.BaseballFieldingStats;
 import com.wilton.playground.statistic.repository.BaseballFieldingStatsRepository;
@@ -21,7 +21,10 @@ class BaseballFieldingStatsServiceImpl extends AbstractStatisticService<Baseball
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
                 new StatisticCategory<>(
-                        "baseball-fielding-stats", SportType.BASEBALL, BaseballFieldingStats.SHEET, repository),
+                        "baseball-fielding-stats",
+                        StatCategory.BASEBALL_FIELDING,
+                        BaseballFieldingStats.SHEET,
+                        repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

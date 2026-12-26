@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
@@ -51,9 +50,7 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
-import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
-import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
-import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -69,6 +66,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -84,6 +82,9 @@ class GameLifecycleServiceImplTest {
 
     @Mock
     private GameOwnershipResolver gameOwnershipResolver;
+
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
     private GameEventPublisher gameEventPublisher;
@@ -112,6 +113,7 @@ class GameLifecycleServiceImplTest {
                 gameRepository,
                 permissionService,
                 gameOwnershipResolver,
+                applicationEventPublisher,
                 gameEventPublisher,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameService,
@@ -136,7 +138,7 @@ class GameLifecycleServiceImplTest {
 
             lifecycleService.finalizeForConfirmedResult(1L);
             lifecycleService.unfinalizeForVoidedResult(2L, 9L);
-            lifecycleService.cancelForOwnerArchive(List.of(3L), Instant.parse("2026-03-01T12:00:00Z"), 9L);
+            lifecycleService.cancelForOwnerArchive(List.of(3L), Instant.parse("2026-03-01T12:00:00Z"));
 
             assertThat(List.of(confirmed, voided, upcoming))
                     .extracting(Game::getGameStatus)
@@ -158,9 +160,7 @@ class GameLifecycleServiceImplTest {
 
             assertThat(result.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
             verifyNoInteractions(permissionService);
-            verify(gameEventPublisher)
-                    .publishAfterCommit(argThat(e -> e instanceof GameResultsFinalizedEvent f
-                            && f.gameId().equals(1L)));
+            verify(gameEventPublisher).pushGameChanged(1L);
             verifyNoMoreInteractions(gameEventPublisher);
         }
 
@@ -184,7 +184,7 @@ class GameLifecycleServiceImplTest {
 
             assertThatThrownBy(() -> lifecycleService.finalizeForConfirmedResult(999L))
                     .isInstanceOf(ResourceNotFoundException.class);
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
@@ -195,7 +195,7 @@ class GameLifecycleServiceImplTest {
             assertThatThrownBy(() -> lifecycleService.finalizeForConfirmedResult(1L))
                     .isInstanceOf(InvalidGameStatusTransitionException.class);
             verify(gameRepository, never()).save(any());
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
     }
 
@@ -217,9 +217,7 @@ class GameLifecycleServiceImplTest {
             o.verify(gameRepository).save(game);
             assertThat(result.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
             verifyNoInteractions(permissionService);
-            verify(gameEventPublisher)
-                    .publishAfterCommit(argThat(e -> e instanceof GameResultsUnfinalizedEvent u
-                            && u.gameId().equals(1L)));
+            verify(gameEventPublisher).pushGameChanged(1L);
             verifyNoMoreInteractions(gameEventPublisher);
         }
 
@@ -259,7 +257,7 @@ class GameLifecycleServiceImplTest {
                     .isInstanceOf(IllegalStateException.class);
 
             verify(gameRepository, never()).save(any());
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
@@ -268,6 +266,7 @@ class GameLifecycleServiceImplTest {
                     gameRepository,
                     permissionService,
                     gameOwnershipResolver,
+                    applicationEventPublisher,
                     gameEventPublisher,
                     new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                     gameService,
@@ -313,6 +312,19 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
+        void start_publishesTheApplicationEvent_andPushes() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            lifecycleService.startGame(1L, Instant.parse("2025-06-01T12:30:00Z"), TestConstants.principal(1L));
+
+            verify(applicationEventPublisher).publishEvent(new GameStartedEvent(1L));
+            verify(gameEventPublisher).pushGameChanged(1L);
+            verifyNoMoreInteractions(applicationEventPublisher, gameEventPublisher);
+        }
+
+        @Test
         void notFound_throwsResourceNotFound() {
             when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
 
@@ -349,7 +361,7 @@ class GameLifecycleServiceImplTest {
             assertReadOnly(() -> lifecycleService.startGame(1L, Instant.now(), TestConstants.principal(1L)));
             assertThat(game.getGameStatus()).isEqualTo(GameStatus.SCHEDULED);
             verify(gameRepository, never()).save(any());
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
@@ -446,7 +458,7 @@ class GameLifecycleServiceImplTest {
                     lifecycleService.endGame(1L, Instant.parse("2025-05-01T00:00:00Z"), TestConstants.principal(1L)));
             assertThat(game.getGameStatus()).isEqualTo(GameStatus.IN_PROGRESS);
             verify(gameRepository, never()).save(any());
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
@@ -517,7 +529,7 @@ class GameLifecycleServiceImplTest {
             assertReadOnly(() -> lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L)));
             assertThat(game.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
             verify(gameRepository, never()).save(any());
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
@@ -543,7 +555,7 @@ class GameLifecycleServiceImplTest {
 
             assertThat(result.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
             verify(gameRepository).save(game);
-            verify(gameEventPublisher).publishAfterCommit(any(GameResultsFinalizedEvent.class));
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
     }
 
@@ -604,7 +616,7 @@ class GameLifecycleServiceImplTest {
             verify(hookB, never()).beforeUnfinalize(any(), any());
             assertThat(game.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
             verify(gameRepository, never()).save(any());
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
@@ -642,7 +654,7 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void cancelGame_publishesGameCancelledEventOnce() {
+        void cancel_publishesTheApplicationEvent_andPushes() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
             game.setLeagueId(7L);
             stubParentLock(game, false);
@@ -651,14 +663,9 @@ class GameLifecycleServiceImplTest {
             Game result = lifecycleService.cancelGame(1L, "rain", TestConstants.principal(1L));
 
             assertThat(result.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
-            verify(gameEventPublisher)
-                    .publishAfterCommit(argThat(e -> e instanceof GameCancelledEvent c
-                            && c.gameId().equals(1L)
-                            && c.leagueId().equals(7L)
-                            && c.groupId() == null
-                            && c.actorId().equals(1L)
-                            && c.reason().equals("rain")));
-            verifyNoMoreInteractions(gameEventPublisher);
+            verify(applicationEventPublisher).publishEvent(new GameCancelledEvent(1L, 7L, null, 1L, "rain"));
+            verify(gameEventPublisher).pushGameChanged(1L);
+            verifyNoMoreInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
@@ -710,7 +717,7 @@ class GameLifecycleServiceImplTest {
 
             assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(3L)))
                     .isInstanceOf(AccessDeniedException.class);
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
             verify(gameRepository, never()).save(any());
         }
 
@@ -721,7 +728,7 @@ class GameLifecycleServiceImplTest {
 
             assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(1L)))
                     .isInstanceOf(InvalidGameStatusTransitionException.class);
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
             verify(gameRepository, never()).save(any());
         }
 
@@ -751,7 +758,7 @@ class GameLifecycleServiceImplTest {
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
             assertThat(game.getGameStatus()).isEqualTo(GameStatus.SCHEDULED);
             verify(gameRepository, never()).save(any());
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
@@ -789,7 +796,6 @@ class GameLifecycleServiceImplTest {
     @Nested
     class CancelForOwnerArchive {
         private static final Instant ARCHIVED_AT = Instant.parse("2026-03-01T12:00:00Z");
-        private static final Long ACTOR_ID = 5L;
         private static final Long LEAGUE_ID = 7L;
 
         @Test
@@ -798,7 +804,7 @@ class GameLifecycleServiceImplTest {
             Game g2 = leagueGame(2L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(2)));
             stubLocked(List.of(1L, 2L), g1, g2);
 
-            List<Long> result = lifecycleService.cancelForOwnerArchive(List.of(1L, 2L), ARCHIVED_AT, ACTOR_ID);
+            List<Long> result = lifecycleService.cancelForOwnerArchive(List.of(1L, 2L), ARCHIVED_AT);
 
             assertThat(result).containsExactly(1L, 2L);
             assertThat(g1.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
@@ -818,7 +824,7 @@ class GameLifecycleServiceImplTest {
             List<Long> ids = List.of(1L, 2L, 3L, 4L);
             stubLocked(ids, started, past, cancelled, atTheArchive);
 
-            List<Long> result = lifecycleService.cancelForOwnerArchive(ids, ARCHIVED_AT, ACTOR_ID);
+            List<Long> result = lifecycleService.cancelForOwnerArchive(ids, ARCHIVED_AT);
 
             assertThat(result).isEmpty();
             assertThat(started.getGameStatus()).isEqualTo(GameStatus.IN_PROGRESS);
@@ -826,22 +832,19 @@ class GameLifecycleServiceImplTest {
             assertThat(cancelled.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
             assertThat(atTheArchive.getGameStatus()).isEqualTo(GameStatus.SCHEDULED);
             verify(gameRepository, never()).save(any());
-            verify(gameEventPublisher, never()).pushAfterCommit(any());
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
-        void pushesGameCancelledToSubscribers_publishesNoApplicationEvent() {
+        void ownerArchive_onlyPushes() {
             Game game = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
             stubLocked(List.of(1L), game);
-            ArgumentCaptor<GameSubscriptionEvent> captor = ArgumentCaptor.forClass(GameSubscriptionEvent.class);
 
-            lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT, ACTOR_ID);
+            lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT);
 
-            verify(gameEventPublisher).pushAfterCommit(captor.capture());
-            assertThat(captor.getValue())
-                    .isEqualTo(new GameCancelledEvent(1L, LEAGUE_ID, null, ACTOR_ID, null, ARCHIVED_AT));
-            verify(gameEventPublisher, never()).publishAfterCommit(any());
+            verify(gameEventPublisher).pushGameChanged(1L);
             verifyNoMoreInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -849,18 +852,18 @@ class GameLifecycleServiceImplTest {
             Game game = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
             stubLocked(List.of(1L), game);
 
-            lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT, ACTOR_ID);
+            lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT);
 
             verifyNoInteractions(permissionService, gameService, gameOwnershipResolver);
         }
 
         @Test
         void emptyIds_locksNothing() {
-            List<Long> result = lifecycleService.cancelForOwnerArchive(List.of(), ARCHIVED_AT, ACTOR_ID);
+            List<Long> result = lifecycleService.cancelForOwnerArchive(List.of(), ARCHIVED_AT);
 
             assertThat(result).isEmpty();
             verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(applicationEventPublisher, gameEventPublisher);
         }
 
         @Test
@@ -868,7 +871,7 @@ class GameLifecycleServiceImplTest {
             Game game = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
             stubLocked(List.of(1L), game);
 
-            lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT, ACTOR_ID);
+            lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT);
 
             // The ordered locked finder is the only read: an earlier unlocked load would leave a managed, stale Game.
             verify(gameRepository).findWithLockByIdInOrderByIdAsc(List.of(1L));
@@ -879,7 +882,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void joinsTheCallersTransactionOnly() throws NoSuchMethodException {
             Transactional transactional = GameLifecycleServiceImpl.class
-                    .getMethod("cancelForOwnerArchive", Collection.class, Instant.class, Long.class)
+                    .getMethod("cancelForOwnerArchive", Collection.class, Instant.class)
                     .getAnnotation(Transactional.class);
 
             assertThat(transactional).isNotNull();

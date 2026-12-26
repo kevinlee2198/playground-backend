@@ -265,7 +265,7 @@ class SeasonServiceImpl implements SeasonService {
 
         gameRepository
                 .findWithLockBySeasonIdOrderByIdAsc(seasonId)
-                .forEach(game -> gameEventPublisher.pushGameUpdated(game.getId()));
+                .forEach(game -> gameEventPublisher.pushGameChanged(game.getId()));
         seasonRepository.delete(season);
     }
 

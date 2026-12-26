@@ -3,12 +3,11 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
-import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
-import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +81,36 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     Account account(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
         return new Account(tester, getCurrentUserId(tester));
+    }
+
+    static String startedGame(Account owner, String sport, String metadata, Account... players) {
+        Map<String, Object> created = mutation(
+                owner,
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { %s }, visibility: PUBLIC } })"
+                        .formatted(sport, UUID.randomUUID(), metadata),
+                "... on CreateGameResponse { game { id } }");
+        String gameId = (String) map(created.get("game")).get("id");
+        if (metadata.contains("SINGLES")) {
+            for (Account player : players) {
+                assertThat(mutationTypename(
+                                owner,
+                                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
+                                        .formatted(gameId, player.id())))
+                        .isEqualTo("AddGameParticipantResponse");
+            }
+        } else {
+            String userIds = Arrays.stream(players)
+                    .map(player -> player.id().toString())
+                    .collect(Collectors.joining(", ", "userIds: [", "]"));
+            assertThat(mutationTypename(
+                            owner,
+                            "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\", %s } })"
+                                    .formatted(UUID.randomUUID(), gameId, userIds)))
+                    .isEqualTo("AddGameParticipantResponse");
+        }
+        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("StartGameResponse");
+        return gameId;
     }
 
     String loggedPublic(Account logger, String sport, LogSide one, LogSide two) {
@@ -369,11 +398,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     static Map<String, Object> removeByHandle(Account caller, String teamId, String handle) {
         return body(caller, REMOVE_HIDDEN_USER.formatted(teamId, handle, ROSTER));
-    }
-
-    static boolean rosterUpdateOf(GameSubscriptionEvent event, String teamId) {
-        return event instanceof TeamRosterUpdatedEvent updated
-                && updated.teamInstanceId().equals(Long.parseLong(teamId));
     }
 
     static Pattern idPattern(Account account) {

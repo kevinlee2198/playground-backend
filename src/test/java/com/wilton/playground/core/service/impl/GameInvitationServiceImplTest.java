@@ -491,7 +491,7 @@ class GameInvitationServiceImplTest {
             verifyNoInteractions(gameEventPublisher);
 
             gameInvitationService.sendInvitations(1L, List.of(1L, 2L, 3L, 99L), owner);
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -502,7 +502,7 @@ class GameInvitationServiceImplTest {
             GameInvitation second = gameInvitationService.acceptInvitation(10L, TestConstants.principal(2L));
 
             assertThat(second).isSameAs(first);
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -511,7 +511,7 @@ class GameInvitationServiceImplTest {
 
             gameInvitationService.declineInvitation(10L, TestConstants.principal(2L));
 
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -522,7 +522,7 @@ class GameInvitationServiceImplTest {
             assertThatThrownBy(() -> gameInvitationService.cancelInvitation(10L, owner))
                     .isInstanceOf(WrongStateException.class);
 
-            verify(gameEventPublisher).pushGameUpdated(1L);
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         private void stubPendingInvitation() {

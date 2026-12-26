@@ -17,7 +17,6 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
-import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
@@ -67,8 +66,7 @@ class StatisticServicesTest {
                         "basketball-stats",
                         BasketballStats::new,
                         BasketballStatsRepository.class,
-                        (repository, saver, permissions, principals) -> new BasketballStatsServiceImpl(
-                                repository, saver, permissions, principals, mock(GameEventPublisher.class))),
+                        BasketballStatsServiceImpl::new),
                 new Category<>(
                         "volleyball-stats",
                         VolleyballStats::new,

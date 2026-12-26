@@ -1,7 +1,7 @@
 package com.wilton.playground.statistic.service.impl;
 
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.statistic.domain.tennis.TennisStats;
 import com.wilton.playground.statistic.repository.TennisStatsRepository;
@@ -19,7 +19,7 @@ class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats> imple
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                new StatisticCategory<>("tennis-stats", SportType.TENNIS, TennisStats.SHEET, repository),
+                new StatisticCategory<>("tennis-stats", StatCategory.TENNIS, TennisStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

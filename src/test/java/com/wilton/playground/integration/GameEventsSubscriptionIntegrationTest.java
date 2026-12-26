@@ -1,15 +1,20 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.GameEventFeed.GAME_CHANGED;
+import static com.wilton.playground.integration.GameEventFeed.STARTED;
+import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
+import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,13 +27,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
-import reactor.test.StepVerifier;
 
-class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
+class GameEventsSubscriptionIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String OWNER_SUB = "game-events-owner";
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final int ROUNDS = 40;
+    private static final int CHANGES_OF_A_WRITER = 20;
 
     @Autowired
     private GameEventPublisher gameEventPublisher;
@@ -47,34 +52,46 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void startedEventComesFirst_withTheGame() {
-        pushGameEnded();
+    void startedEvent_hasTheGameAndItsStats() {
+        Account player = account("game-events-player");
+        String startedGameId = startedGame(account(OWNER_SUB), "basketball", "format: FIVE_ON_FIVE", player);
+        assertAssistsSaved(saveAssists(owner, player.id(), startedGameId, 3), 3);
 
-        StepVerifier.create(authenticatedWsTester(OWNER_SUB)
-                        .document("""
-                                subscription {
-                                  gameEvents(gameId: %s) { __typename occurredAt game { id gameStatus revision } }
-                                }
-                                """.formatted(gameId))
-                        .executeSubscription()
-                        .toFlux()
-                        .take(1))
-                .assertNext(response -> response.path("gameEvents.__typename")
-                        .entity(String.class)
-                        .isEqualTo("GameSubscriptionStartedEvent")
-                        .path("gameEvents.occurredAt")
-                        .hasValue()
-                        .path("gameEvents.game.id")
-                        .entity(String.class)
-                        .isEqualTo(gameId)
-                        .path("gameEvents.game.gameStatus")
-                        .entity(String.class)
-                        .isEqualTo("SCHEDULED")
-                        .path("gameEvents.game.revision")
-                        .entity(Long.class)
-                        .isEqualTo(1L))
-                .expectComplete()
-                .verify(TIMEOUT);
+        try (GameEventFeed feed = new GameEventFeed(authenticatedWsTester(OWNER_SUB), startedGameId, """
+                ... on GameSubscriptionStartedEvent {
+                  game { id gameStatus revision stats { basketball { assists } tennis { aces } } }
+                }
+                """)) {
+            Map<String, Object> event = feed.next();
+
+            assertThat(event).containsEntry("__typename", STARTED);
+            Map<String, Object> game = map(event.get("game"));
+            assertThat(game)
+                    .containsEntry("id", startedGameId)
+                    .containsEntry("gameStatus", "IN_PROGRESS")
+                    .containsEntry("revision", (int) gameRevision(owner, startedGameId));
+            assertThat(map(game.get("stats")))
+                    .containsEntry("basketball", List.of(Map.of("assists", 3)))
+                    .containsEntry("tennis", null);
+        }
+    }
+
+    @Test
+    void everyRevision_isNotLowerThanTheOneBefore() {
+        try (GameEventFeed feed = GameEventFeed.listening(
+                authenticatedWsTester(OWNER_SUB), gameId, "... on GameChangedEvent { game { revision } }")) {
+            Runnable writer = () -> IntStream.range(0, CHANGES_OF_A_WRITER).forEach(_ -> pushGameChange());
+            CompletableFuture.allOf(CompletableFuture.runAsync(writer), CompletableFuture.runAsync(writer))
+                    .join();
+
+            List<Integer> revisions = IntStream.range(0, 2 * CHANGES_OF_A_WRITER)
+                    .mapToObj(_ -> (Integer) map(feed.next().get("game")).get("revision"))
+                    .toList();
+
+            assertThat(revisions).isSorted();
+            assertThat(revisions.getLast()).isEqualTo(2 * CHANGES_OF_A_WRITER).isEqualTo((int)
+                    gameRevision(owner, gameId));
+        }
     }
 
     @Test
@@ -87,18 +104,13 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
         Disposable secondSubscription = eventTypes(unauthenticatedWsTester()).subscribe(second::add);
         try {
             Awaitility.await().atMost(TIMEOUT).until(() -> second.size() == 1);
-            assertThat(owner.document("query { game(id: %s) { revision } }".formatted(gameId))
-                            .execute()
-                            .path("game.revision")
-                            .entity(Long.class)
-                            .get())
-                    .isZero();
+            assertThat(gameRevision(owner, gameId)).isZero();
 
-            pushGameEnded();
+            pushGameChange();
 
             Awaitility.await().atMost(TIMEOUT).until(() -> first.size() >= 2 && second.size() >= 2);
-            assertThat(first).containsExactly("GameSubscriptionStartedEvent", "GameEndedEvent");
-            assertThat(second).containsExactly("GameSubscriptionStartedEvent", "GameEndedEvent");
+            assertThat(first).containsExactly(STARTED, GAME_CHANGED);
+            assertThat(second).containsExactly(STARTED, GAME_CHANGED);
         } finally {
             firstSubscription.dispose();
             secondSubscription.dispose();
@@ -110,7 +122,7 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
         WebSocketGraphQlTester tester = authenticatedWsTester(OWNER_SUB);
 
         for (int round = 0; round < ROUNDS; round++) {
-            assertThat(publishAsSoonAsStarted(tester)).as("round %d", round).isEqualTo("GameEndedEvent");
+            assertThat(publishAsSoonAsStarted(tester)).as("round %d", round).isEqualTo(GAME_CHANGED);
         }
     }
 
@@ -126,7 +138,7 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .isTrue();
             Schedulers.boundedElastic().schedule(leaving::dispose);
 
-            assertThat(publishAsSoonAsStarted(newcomer)).as("round %d", round).isEqualTo("GameEndedEvent");
+            assertThat(publishAsSoonAsStarted(newcomer)).as("round %d", round).isEqualTo(GAME_CHANGED);
         }
     }
 
@@ -134,8 +146,8 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
         return eventTypes(tester)
                 .publishOn(Schedulers.boundedElastic())
                 .doOnNext(type -> {
-                    if (type.equals("GameSubscriptionStartedEvent")) {
-                        pushGameEnded();
+                    if (type.equals(STARTED)) {
+                        pushGameChange();
                     }
                 })
                 .skip(1)
@@ -153,9 +165,8 @@ class GameEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
         return response.path("gameEvents.__typename").entity(String.class).get();
     }
 
-    private void pushGameEnded() {
+    private void pushGameChange() {
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(_ ->
-                        gameEventPublisher.pushAfterCommit(new GameEndedEvent(Long.valueOf(gameId), Instant.now())));
+                .executeWithoutResult(_ -> gameEventPublisher.pushGameChanged(Long.valueOf(gameId)));
     }
 }

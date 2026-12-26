@@ -72,8 +72,6 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
-import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
-import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -257,6 +255,7 @@ class GameParticipantServiceImplTest {
 
             assertNotNull(result);
             assertEquals(game, result.getGame());
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -857,7 +856,8 @@ class GameParticipantServiceImplTest {
 
             assertTrue(result.isPresent());
             verify(teamInstanceRepository).deleteById(10L);
-            verifyOneRemovalEventEach(10L);
+            verify(gameEventPublisher).pushGameChanged(1L);
+            verifyNoMoreInteractions(gameEventPublisher);
         }
 
         @Test
@@ -1232,10 +1232,7 @@ class GameParticipantServiceImplTest {
             order.verify(recordedGamePlayers).accountsOn(GAME_ID);
             order.verify(teamInstanceRepository).removeUserFromTeamInstance(10L, HIDDEN_ID);
             order.verify(recordedGamePlayers).left(game, Set.of(HIDDEN_ID), OWNER_ID);
-            verify(gameEventPublisher)
-                    .publishAfterCommit(argThat(event -> event instanceof TeamRosterUpdatedEvent updated
-                            && updated.gameId().equals(GAME_ID)
-                            && updated.teamInstanceId().equals(10L)));
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
         @Test
@@ -1363,6 +1360,7 @@ class GameParticipantServiceImplTest {
             verify(permissionService, never())
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
             verify(teamInstanceRepository).removeUsersFromTeamInstance(10L, Set.of(20L, 21L));
+            verify(gameEventPublisher).pushGameChanged(1L);
         }
 
         @Test
@@ -1719,10 +1717,7 @@ class GameParticipantServiceImplTest {
             assertThat(participant.getVacatedAt()).isNotNull();
             verify(individualParticipantRepository).save(participant);
             verify(individualParticipantRepository, never()).delete(any());
-            verify(gameEventPublisher)
-                    .publishAfterCommit(argThat(event -> event instanceof GameParticipantRemovedEvent removed
-                            && removed.gameId().equals(GAME_ID)
-                            && removed.participantId().equals(100L)));
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
             InOrder order = inOrder(recordedGamePlayers, individualParticipantRepository);
             order.verify(recordedGamePlayers).accountsOn(GAME_ID);
             order.verify(individualParticipantRepository).save(participant);
@@ -1855,15 +1850,6 @@ class GameParticipantServiceImplTest {
 
             verify(recordedGamePlayers).selfRemovedVisibleTo(Set.of(4L), null);
         }
-    }
-
-    private void verifyOneRemovalEventEach(Long... participantIds) {
-        for (Long participantId : participantIds) {
-            verify(gameEventPublisher)
-                    .publishAfterCommit(argThat(event -> event instanceof GameParticipantRemovedEvent removed
-                            && removed.participantId().equals(participantId)));
-        }
-        verifyNoMoreInteractions(gameEventPublisher);
     }
 
     private Game createGame(Long id, Long createdBy) {

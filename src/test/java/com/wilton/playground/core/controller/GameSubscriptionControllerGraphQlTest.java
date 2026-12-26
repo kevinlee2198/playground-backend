@@ -6,28 +6,34 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.controller.converter.GameSubscriptionEventToGameSubscriptionEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.dto.event.GameEndedEvent;
-import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameChangedEvent;
+import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
-import com.wilton.playground.statistic.service.BasketballStatsService;
 import graphql.GraphQLError;
 import java.time.Duration;
-import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
-import org.springframework.core.convert.ConversionService;
+import org.springframework.data.domain.ScrollPosition;
+import org.springframework.data.domain.Window;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.execution.SubscriptionPublisherException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -47,33 +53,25 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     private GameService gameService;
 
     @MockitoBean
-    private GameParticipantService gameParticipantService;
-
-    @MockitoBean
-    private BasketballStatsService basketballStatsService;
-
-    @MockitoBean
-    private ConversionService conversionService;
-
-    @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
+    private final Game game = new Game(1L);
 
     @BeforeEach
     void setUp() {
         setAuthentication(TestConstants.principal(1L));
-        when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(new Game(1L)));
-        var converter = new GameSubscriptionEventToGameSubscriptionEventGraphQLDto();
-        when(conversionService.convert(any(GameSubscriptionEvent.class), eq(GameSubscriptionEventGraphQLDto.class)))
-                .thenAnswer(invocation -> converter.convert(invocation.getArgument(0)));
+        when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(game));
+        whenTheGameOfAnEventIsRead().thenReturn(windowOf(game));
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(new GameGraphQLDto());
     }
 
     @Test
     void gameEvents_startedEventFirst_evenWhenEventsAreAlreadyWaiting() {
         when(gameEventPublisher.subscribe(1L))
-                .thenReturn(Flux.just(new GameStartedEvent(1L, Instant.now()), new GameEndedEvent(1L, Instant.now())));
+                .thenReturn(Flux.just(new GameChangedEvent(1L), new GameChangedEvent(1L)));
 
         StepVerifier.create(gameEventTypes())
-                .expectNext("GameSubscriptionStartedEvent", "GameStartedEvent", "GameEndedEvent")
+                .expectNext("GameSubscriptionStartedEvent", "GameChangedEvent", "GameChangedEvent")
                 .expectComplete()
                 .verify(TIMEOUT);
     }
@@ -85,12 +83,66 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
         StepVerifier.create(gameEventTypes().doOnNext(_ -> events.assertSubscribers(1)))
                 .expectNext("GameSubscriptionStartedEvent")
-                .then(() -> events.next(new GameStartedEvent(1L, Instant.now())))
-                .expectNext("GameStartedEvent")
+                .then(() -> events.next(new GameChangedEvent(1L)))
+                .expectNext("GameChangedEvent")
                 .thenCancel()
                 .verify(TIMEOUT);
 
         events.assertCancelled();
+    }
+
+    @Test
+    void gameEvents_eachGameIsReadWithTheRolesAndBlocksOfThatMoment() {
+        AtomicReference<String> role = new AtomicReference<>("admin");
+        PlaygroundPrincipal subscriber = TestConstants.principal(1L);
+        setAuthentication(subscriber);
+        stubNoBlockedUsers(1L);
+        List<Object> seen = new CopyOnWriteArrayList<>();
+        whenTheGameOfAnEventIsRead().thenAnswer(invocation -> {
+            PlaygroundPrincipal viewer = invocation.getArgument(2);
+            BlockedUserContext blocked = invocation.getArgument(3);
+            seen.add(viewer.<String>getAttribute("role", role::get));
+            seen.add(blocked.getBlockedUserIds());
+            return windowOf(game);
+        });
+        TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
+        when(gameEventPublisher.subscribe(1L)).thenReturn(events.flux());
+
+        StepVerifier.create(gameEventTypes())
+                .expectNext("GameSubscriptionStartedEvent")
+                .then(() -> {
+                    subscriber.getAttribute("role", role::get);
+                    role.set("none");
+                    stubBlockedUser(1L, 2L);
+                    events.next(new GameChangedEvent(1L));
+                })
+                .expectNext("GameChangedEvent")
+                .thenCancel()
+                .verify(TIMEOUT);
+
+        assertThat(seen).containsExactly("admin", Set.of(), "none", Set.of(2L));
+    }
+
+    @Test
+    void gameEvents_gameNoLongerReadable_endsForbidden_andReadsNoRowsAfterIt() {
+        AtomicBoolean rowsRead = new AtomicBoolean();
+        TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
+        when(gameEventPublisher.subscribe(1L)).thenReturn(events.flux().onBackpressureBuffer());
+
+        StepVerifier.create(gameEventTypes())
+                .expectNext("GameSubscriptionStartedEvent")
+                .then(() -> {
+                    whenTheGameOfAnEventIsRead().thenReturn(windowOf());
+                    events.next(new GameChangedEvent(1L), new GameStatsChangedEvent(1L, StatCategory.BASKETBALL, () -> {
+                        rowsRead.set(true);
+                        return List.of();
+                    }));
+                })
+                .expectErrorSatisfies(GameSubscriptionControllerGraphQlTest::assertForbidden)
+                .verify(TIMEOUT);
+
+        events.assertCancelled();
+        assertThat(rowsRead).isFalse();
     }
 
     @Test
@@ -110,20 +162,33 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameService.getGame(eq(1L), any(PlaygroundPrincipal.class))).thenReturn(Optional.empty());
 
         StepVerifier.create(gameEventTypes())
-                .expectErrorSatisfies(error -> assertThat(error)
-                        .isInstanceOfSatisfying(
-                                SubscriptionPublisherException.class,
-                                refusal -> assertThat(refusal.getErrors())
-                                        .extracting(GraphQLError::getErrorType)
-                                        .containsExactly(ErrorType.FORBIDDEN)))
+                .expectErrorSatisfies(GameSubscriptionControllerGraphQlTest::assertForbidden)
                 .verify(TIMEOUT);
 
         verifyNoInteractions(gameEventPublisher);
     }
 
+    private OngoingStubbing<Window<Game>> whenTheGameOfAnEventIsRead() {
+        return when(gameService.getGames(
+                eq(Set.of(1L)), any(Scrollable.class), any(PlaygroundPrincipal.class), any(BlockedUserContext.class)));
+    }
+
+    private static void assertForbidden(Throwable error) {
+        assertThat(error)
+                .isInstanceOfSatisfying(
+                        SubscriptionPublisherException.class,
+                        refusal -> assertThat(refusal.getErrors())
+                                .extracting(GraphQLError::getErrorType)
+                                .containsExactly(ErrorType.FORBIDDEN));
+    }
+
+    private static Window<Game> windowOf(Game... games) {
+        return Window.from(List.of(games), ScrollPosition::offset, false);
+    }
+
     private Flux<String> gameEventTypes() {
         return graphQlTester
-                .document("subscription { gameEvents(gameId: \"1\") { __typename occurredAt } }")
+                .document("subscription { gameEvents(gameId: \"1\") { __typename } }")
                 .executeSubscription()
                 .toFlux("gameEvents.__typename", String.class);
     }

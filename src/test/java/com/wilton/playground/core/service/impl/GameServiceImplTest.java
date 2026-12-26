@@ -1107,7 +1107,7 @@ class GameServiceImplTest {
 
                 gameService.updateGame(request, TestConstants.principal(1L));
 
-                verify(gameEventPublisher, description(field)).pushGameUpdated(1L);
+                verify(gameEventPublisher, description(field)).pushGameChanged(1L);
                 verifyNoMoreInteractions(gameEventPublisher);
             });
         }

@@ -181,6 +181,33 @@ class GameActionsImplTest {
     }
 
     @Test
+    void aSecondCall_loadsAGameAgainOnlyWhenItsRevisionWentUp() {
+        game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null));
+        answers(Action.UPDATE);
+
+        assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer)).containsEntry(joinTeam(TEAM_ID), true);
+        verify(teamInstanceRepository, times(1)).findRosterRowsByGameId(GAME_ID);
+        verify(gameOwnershipResolver, times(1)).resolve(GAME_ID);
+
+        game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
+        gamesById.get(GAME_ID).setRevision(1);
+        assertThat(gameActions.can(Set.of(joinTeam(OTHER_TEAM_ID)), viewer))
+                .containsEntry(joinTeam(OTHER_TEAM_ID), true);
+        verify(gameOwnershipResolver, times(2)).resolve(GAME_ID);
+    }
+
+    @Test
+    void anotherRequest_loadsAgain() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+        GameQuestion update = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
+
+        gameActions.can(Set.of(update), viewer);
+        gameActions.can(Set.of(update), viewer.withEmptyAttributes());
+
+        verify(teamInstanceRepository, times(2)).findRosterRowsByGameId(GAME_ID);
+    }
+
+    @Test
     void everyRequestOfOneCall_hasItsOwnResourceId() {
         game(GAME_ID, GameStatus.IN_PROGRESS, row(TEAM_ID, VIEWER_ID));
         game(OTHER_GAME_ID, GameStatus.IN_PROGRESS, row(OTHER_TEAM_ID, null), row(12L, null));

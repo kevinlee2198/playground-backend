@@ -712,17 +712,17 @@ type Subscription {
   """
   notificationEvents: NotificationEvent!
   """
-  Subscribe to real-time events for a specific game.
-  Receives every change that raises Game.revision, and saved basketball stats. A GameUpdatedEvent stands for a change that
-  no other event describes: the game's details, a team's name or description, a team refreshed from its league team, its
-  editors or owner, its media, its invitations, or its season being deleted.
-  Events of changes saved at nearly the same time can arrive in any order; compare Game.revision to tell which is newer.
-  Nothing is sent when the game is deleted, when its league or group is archived without cancelling the game, when
-  basketball stats are deleted, or when another sport's stats change.
-  Does not require the subscriber to be a participant — anyone viewing the game can subscribe.
+  The state of one game, as you may see it: first the game with its statistics, then whatever changed, each time it
+  changes. An event says what is true now, not what happened. Replace what you hold, and never combine old and new
+  parts.
+  Do not replace a game with one of a lower Game.revision. Of two versions of the same statistics row, keep the higher.
+  No change after the first event is left out. A subscriber that falls too far behind is ended with an error; subscribe
+  again. Someone who may no longer see the game is ended with FORBIDDEN.
+  Nothing is sent when the game is deleted, when its league or group is archived without cancelling the game, when a
+  block, a league or group role, a person's name or picture, or the name of a league or season changes, or for an RSVP
+  of sourceOccurrence that does not change who plays in the game.
+  Does not require the subscriber to be a participant: anyone viewing the game can subscribe.
   Someone not in a LOGGED game cannot subscribe to it, even with its token.
-  The first event is always a GameSubscriptionStartedEvent, and no event published after it is left out. A subscriber
-  that falls too far behind is ended with an error; subscribe again and fetch what you missed.
   """
   gameEvents(gameId: ID!): GameEvent!
 }

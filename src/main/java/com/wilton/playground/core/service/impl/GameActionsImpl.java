@@ -39,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class GameActionsImpl implements GameActions {
 
+    private static final String GAME_STATES_ATTRIBUTE = "core.gameStates";
+    private static final String POLICY_FACTS_ATTRIBUTE = "core.gamePolicyFacts";
+
     private final GameRepository gameRepository;
     private final TeamInstanceRepository teamInstanceRepository;
     private final IndividualParticipantRepository individualParticipantRepository;
@@ -82,8 +85,8 @@ class GameActionsImpl implements GameActions {
     public Map<GameQuestion, Boolean> can(Set<GameQuestion> questions, PlaygroundPrincipal principal) {
         Map<Long, Game> games = gameRepository.findAllById(gameIdsOf(questions)).stream()
                 .collect(Collectors.toMap(Game::getId, Function.identity()));
-        Map<Long, GameState> states = new HashMap<>();
-        games.forEach((gameId, game) -> states.put(gameId, stateOf(game, principal.id())));
+        FactsByGame<GameState> knownStates = principal.getAttribute(GAME_STATES_ATTRIBUTE, FactsByGame::new);
+        Map<Long, GameState> states = knownStates.of(games.values(), missing -> statesOf(missing, principal.id()));
 
         Set<GameQuestion> possible = possibleNow(questions, states);
         Set<Long> archivedGameIds = gameWriteGate.readOnlyGameIds(
@@ -92,7 +95,9 @@ class GameActionsImpl implements GameActions {
         if (writable.isEmpty()) {
             return answers(questions, Set.of());
         }
-        Map<Long, PolicyFacts> facts = policyFactsOf(gameIdsOf(writable), games);
+        FactsByGame<PolicyFacts> knownFacts = principal.getAttribute(POLICY_FACTS_ATTRIBUTE, FactsByGame::new);
+        Map<Long, PolicyFacts> facts =
+                knownFacts.of(gameIdsOf(writable).stream().map(games::get).toList(), this::policyFactsOf);
         Set<GameQuestion> permitted = permitted(writable, facts, states, principal);
         return answers(questions, withoutJoinsAcrossABlock(permitted, facts, principal.id()));
     }
@@ -117,7 +122,7 @@ class GameActionsImpl implements GameActions {
             Set<GameQuestion> anyOf, Game game, Set<Long> archivedGameIds, PlaygroundPrincipal principal) {
         Long gameId = game.getId();
         Map<Long, GameState> states = Map.of(gameId, stateOf(game, principal.id()));
-        Map<Long, PolicyFacts> facts = policyFactsOf(Set.of(gameId), Map.of(gameId, game));
+        Map<Long, PolicyFacts> facts = policyFactsOf(List.of(game));
 
         Set<GameQuestion> permitted = permitted(anyOf, facts, states, principal);
         if (permitted.isEmpty()) {
@@ -135,6 +140,10 @@ class GameActionsImpl implements GameActions {
 
     private static Map<GameQuestion, Boolean> answers(Set<GameQuestion> questions, Set<GameQuestion> allowed) {
         return questions.stream().collect(Collectors.toMap(Function.identity(), allowed::contains));
+    }
+
+    private Map<Long, GameState> statesOf(List<Game> games, Long viewerId) {
+        return games.stream().collect(Collectors.toMap(Game::getId, game -> stateOf(game, viewerId)));
     }
 
     private GameState stateOf(Game game, Long viewerId) {
@@ -204,11 +213,12 @@ class GameActionsImpl implements GameActions {
                 .collect(Collectors.toSet());
     }
 
-    private Map<Long, PolicyFacts> policyFactsOf(Set<Long> gameIds, Map<Long, Game> games) {
-        Set<Long> gameIdsWithResult = gameResultPresence.gameIdsWithResult(gameIds);
+    private Map<Long, PolicyFacts> policyFactsOf(List<Game> games) {
+        Set<Long> gameIdsWithResult = gameResultPresence.gameIdsWithResult(
+                games.stream().map(Game::getId).collect(Collectors.toSet()));
         Map<Long, PolicyFacts> facts = new HashMap<>();
-        for (Long gameId : gameIds) {
-            Game game = games.get(gameId);
+        for (Game game : games) {
+            Long gameId = game.getId();
             facts.put(
                     gameId,
                     new PolicyFacts(
@@ -235,5 +245,26 @@ class GameActionsImpl implements GameActions {
 
     private static Set<Long> gameIdsOf(Collection<GameQuestion> questions) {
         return questions.stream().map(GameQuestion::gameId).collect(Collectors.toSet());
+    }
+
+    private record GameVersion(Long gameId, long revision) {
+        static GameVersion of(Game game) {
+            return new GameVersion(game.getId(), game.getRevision());
+        }
+    }
+
+    private static class FactsByGame<T> {
+        private final Map<GameVersion, T> loaded = new HashMap<>();
+
+        synchronized Map<Long, T> of(Collection<Game> games, Function<List<Game>, Map<Long, T>> load) {
+            List<Game> missing = games.stream()
+                    .filter(game -> !loaded.containsKey(GameVersion.of(game)))
+                    .toList();
+            if (!missing.isEmpty()) {
+                Map<Long, T> facts = load.apply(missing);
+                missing.forEach(game -> loaded.put(GameVersion.of(game), facts.get(game.getId())));
+            }
+            return games.stream().collect(Collectors.toMap(Game::getId, game -> loaded.get(GameVersion.of(game))));
+        }
     }
 }

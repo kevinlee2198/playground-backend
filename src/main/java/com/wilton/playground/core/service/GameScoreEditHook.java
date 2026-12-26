@@ -7,9 +7,8 @@ import java.util.Map;
  * league game without core depending on that module.
  *
  * <p>Implementations run synchronously, inside the edit's transaction, after the new scores are written. A
- * thrown exception rolls the edit back. A typed hook is used instead of the {@code GameScoreUpdatedEvent}
- * listener because the event carries neither the actor nor the before/after scores, and an audit row must
- * commit or roll back together with the edit (same rationale as {@link GameFinalizationHook}).
+ * thrown exception rolls the edit back. A typed hook is used rather than an application event because an audit row
+ * must commit or roll back together with the edit (same rationale as {@link GameFinalizationHook}).
  *
  * <p>Called with the game row lock held (taken before any score is written).
  */

@@ -342,7 +342,7 @@ class LeagueScheduleServiceImplTest {
             assertThat(event.oldStartDate()).isEqualTo(START_DATE);
             assertThat(event.newStartDate()).isEqualTo(NEW_START_DATE);
             assertThat(event.rescheduledById()).isEqualTo(CREATOR_ID);
-            verify(gameEventPublisher).pushGameUpdated(GAME_ID);
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
         @Test
@@ -509,7 +509,7 @@ class LeagueScheduleServiceImplTest {
             verify(gameResultRepository, never()).save(any());
             verify(gameRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
-            verify(gameEventPublisher, never()).publishResultChanged(any());
+            verify(gameEventPublisher, never()).pushGameChanged(any());
         }
 
         @Test
@@ -570,7 +570,7 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
-        void forfeitGame_publishesResultChangedOnce() {
+        void forfeitGame_pushesTheGameChangeOnce() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
@@ -581,7 +581,7 @@ class LeagueScheduleServiceImplTest {
 
             service.forfeitGame(GAME_ID, HOME_TI_ID, principal());
 
-            verify(gameEventPublisher, times(1)).publishResultChanged(GAME_ID);
+            verify(gameEventPublisher, times(1)).pushGameChanged(GAME_ID);
         }
 
         @Test
@@ -795,19 +795,19 @@ class LeagueScheduleServiceImplTest {
 
             service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal());
             service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal());
-            verify(gameEventPublisher, times(1)).pushGameUpdated(GAME_ID);
+            verify(gameEventPublisher, times(1)).pushGameChanged(GAME_ID);
 
             ti.setName("Renamed in the game");
             service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal());
-            verify(gameEventPublisher, times(2)).pushGameUpdated(GAME_ID);
+            verify(gameEventPublisher, times(2)).pushGameChanged(GAME_ID);
 
             ti.setColor("red");
             service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal());
-            verify(gameEventPublisher, times(3)).pushGameUpdated(GAME_ID);
+            verify(gameEventPublisher, times(3)).pushGameChanged(GAME_ID);
 
             ti.setRoster(Set.of(user(1L)));
             service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal());
-            verify(gameEventPublisher, times(4)).pushGameUpdated(GAME_ID);
+            verify(gameEventPublisher, times(4)).pushGameChanged(GAME_ID);
             assertThat(ti.getRoster()).extracting(PlaygroundUser::getId).containsExactlyInAnyOrder(1L, 2L);
         }
 

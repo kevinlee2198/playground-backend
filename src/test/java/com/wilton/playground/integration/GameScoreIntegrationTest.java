@@ -293,7 +293,7 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static void assertScorePush(Map<String, Object> event, long revision, int first, int second) {
-        assertThat(event).containsEntry("__typename", "GameScoreUpdatedEvent");
+        assertThat(event).containsEntry("__typename", "GameChangedEvent");
         Map<String, Object> game = map(event.get("game"));
         assertThat(((Number) game.get("revision")).longValue()).isEqualTo(revision);
         assertThat(scoresIn(game)).containsExactly(points(first), points(second));
@@ -301,8 +301,9 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private Disposable subscribe(Sides sides, BlockingQueue<Map<String, Object>> pushes) throws InterruptedException {
         Disposable subscription = authenticatedWsTester(OWNER_SUB)
-                .document("subscription { gameEvents(gameId: %s) { __typename game { %s } } }"
-                        .formatted(sides.gameId(), SCORES))
+                .document(
+                        "subscription { gameEvents(gameId: %s) { __typename ... on GameChangedEvent { game { %s } } } }"
+                                .formatted(sides.gameId(), SCORES))
                 .executeSubscription()
                 .toFlux()
                 .map(response -> response.path("gameEvents").entity(MAP).get())
