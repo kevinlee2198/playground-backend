@@ -181,6 +181,8 @@ Nothing connects an action to its mutation: when step 3 is forgotten, only the a
 
 **PRIVATE game filtering:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `followingActivityFeed`, `Season.games`) and from a league's calendar feed when the viewer is not involved. A calendar feed read without a valid token is read as an anonymous user; the URL of a PUBLIC league's feed carries no token, so it never answers with a PRIVATE game. `Group.games` and a group's calendar feed are for the group's members only, who are involved in all of its games. `game(id)` returns `null` for uninvolved users. The `gameEvents` subscription rejects uninvolved users with `AccessDeniedException`.
 
+**One exception, by decision:** `Season.standings` counts every game of the season, PRIVATE ones included, for everyone who may read the season, because a league has one table. From the totals a viewer can work out that a PRIVATE game took place, between which teams and who won, but not its score, date or place.
+
 **Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Visibility controls discovery and future access, not retroactive removal.
 
 ### Filtering Games by Management Role
