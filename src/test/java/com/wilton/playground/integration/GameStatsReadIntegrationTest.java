@@ -19,6 +19,7 @@ import com.wilton.playground.statistic.service.GameStatsService;
 import java.sql.SQLTransientConnectionException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
@@ -160,6 +161,37 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
             assertThat(classificationOf(ofTheViewer.failureAfterEvents())).isEqualTo("INTERNAL_ERROR");
         }
+    }
+
+    @Test
+    void viewerThatLeavesDuringTheRead_doesNotInterruptIt() throws Exception {
+        CompletableFuture<Boolean> readToItsEnd = new CompletableFuture<>();
+        WebSocketGraphQlTester viewers = authenticatedWsTester(VIEWER_SUB);
+        try (Hold hold = new Hold();
+                GameEventFeed feed = GameEventFeed.listening(viewers, gameId, ROWS)) {
+            doAnswer(call -> {
+                        try {
+                            hold.waitForRelease();
+                            readToItsEnd.complete(true);
+                        } catch (IllegalStateException e) {
+                            readToItsEnd.complete(false);
+                            throw e;
+                        }
+                        return call.callRealMethod();
+                    })
+                    .when(gameStatsService)
+                    .rowsOf(any(), anySet());
+
+            saveAssists();
+            hold.awaitWaiter();
+            feed.close();
+            viewers.document("query { __typename }")
+                    .execute()
+                    .path("__typename")
+                    .hasValue();
+        }
+
+        assertThat(readToItsEnd.get(Hold.SECONDS, TimeUnit.SECONDS)).isTrue();
     }
 
     static Stream<Arguments> failures() {

@@ -45,10 +45,15 @@ import reactor.core.publisher.BaseSubscriber;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.FluxSink;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
 
 @RestController
 class GameSubscriptionController {
+    // A cancelled boundedElastic task is interrupted, and on a virtual thread that closes the database connection it
+    // reads from. An executor's task runs to its end.
+    private static final Scheduler UNINTERRUPTED = Schedulers.fromExecutor(Thread::startVirtualThread);
+
     private final GameEventPublisher gameEventPublisher;
     private final GameService gameService;
     private final GameParticipantService gameParticipantService;
@@ -78,8 +83,7 @@ class GameSubscriptionController {
                 .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));
         return startedEventThen(gameId, gameEventPublisher.subscribe(gameId))
                 .concatMap(
-                        event -> Mono.fromCallable(() -> forSubscriber(event)).subscribeOn(Schedulers.boundedElastic()),
-                        0);
+                        event -> Mono.fromCallable(() -> forSubscriber(event)).subscribeOn(UNINTERRUPTED), 0);
     }
 
     private GameSubscriptionEventGraphQLDto forSubscriber(GameSubscriptionEvent event) {
