@@ -94,8 +94,8 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
             }
             """.formatted(USER, GUEST);
     private static final String GAME_PAGE = "... on GameChangedEvent { game " + GAME_FIELDS + " }";
-    private static final int MOST_STATEMENTS_OF_A_GAME_PAGE = 30;
-    private static final int MOST_POLICY_CALLS_OF_A_GAME_PAGE = 4;
+    private static final int STATEMENTS_OF_A_GAME_PAGE = 28;
+    private static final int POLICY_CALLS_OF_A_GAME_PAGE = 3;
     private static final String MARKER = GameEventFeed.GAME_CHANGED;
     private static final String SECRET = "987654321987";
     private static final int VIEWERS = 12;
@@ -157,8 +157,8 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         Cost cost = costOfListening(signedInViewers(viewers), GAME_PAGE, this::sendMarker, MARKER);
 
-        assertThat(cost.statements()).as("%s", cost).isLessThanOrEqualTo(MOST_STATEMENTS_OF_A_GAME_PAGE * viewers);
-        assertThat(cost.policyCalls()).isLessThanOrEqualTo(MOST_POLICY_CALLS_OF_A_GAME_PAGE * viewers);
+        assertThat(cost.statements()).as("%s", cost).isEqualTo(STATEMENTS_OF_A_GAME_PAGE * viewers);
+        assertThat(cost.policyCalls()).isEqualTo(POLICY_CALLS_OF_A_GAME_PAGE * viewers);
     }
 
     @Test
