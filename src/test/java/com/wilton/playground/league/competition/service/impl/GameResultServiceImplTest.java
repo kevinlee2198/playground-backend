@@ -514,6 +514,7 @@ class GameResultServiceImplTest {
             GameResult result = service.report(GAME_ID, null, principal());
 
             assertThat(result.getReportedById()).isEqualTo(USER_ID);
+            assertThat(result.getReportedAt()).isAfter(Instant.parse("2026-06-01T19:00:00Z"));
             assertThat(result.getConfirmedById()).isNull();
             assertThat(result.getConfirmedAt()).isNull();
             verify(gameResultRepository).save(existing);
