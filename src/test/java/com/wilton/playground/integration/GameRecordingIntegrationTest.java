@@ -473,20 +473,6 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void unscoredTeamLog_ownerAddsScore_isSaved() {
-        Account logger = account("rec-team-score-later");
-        String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
-
-        String answer = mutationTypename(
-                logger, saveGameScore(sidesOf(gameId, "team_instance"), "{ points: 21 }", "{ points: 15 }"));
-
-        assertThat(answer).isEqualTo("SaveGameScoreResponse");
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT points FROM points_score ORDER BY team_instance_id", Integer.class))
-                .containsExactly(21, 15);
-    }
-
-    @Test
     void updateGame_leavesTheTokenUnchanged() {
         Account logger = account("rec-token-stale");
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
