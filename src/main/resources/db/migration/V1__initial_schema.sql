@@ -4,7 +4,7 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 
 CREATE FUNCTION search_text(value TEXT) RETURNS TEXT
     LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
-    RETURN trim(regexp_replace(lower(unaccent('unaccent'::regdictionary, value)), '[^[:alnum:]]+', ' ', 'g'));
+    RETURN trim(regexp_replace(replace(lower(unaccent('unaccent'::regdictionary, value)), '''', ''), '[^[:alnum:]]+', ' ', 'g'));
 
 CREATE SEQUENCE playground_user_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE guest_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
