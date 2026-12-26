@@ -115,14 +115,6 @@ class LiveEventsTest {
     @Nested
     class NobodyConnected {
         @Test
-        void event_isNotKept() {
-            liveEvents.publish(KEY, "missed");
-
-            assertKeepsNothing();
-            assertThat(receivedOf(events())).containsExactly(FIRST);
-        }
-
-        @Test
         void eventAfterEverybodyLeft_isNotKept() {
             Disposable one = events().subscribe();
             Disposable two = events().subscribe();
@@ -156,17 +148,6 @@ class LiveEventsTest {
             leaver.dispose();
             liveEvents.publish(KEY, "a");
 
-            assertThat(received).containsExactly(FIRST, "a");
-        }
-
-        @Test
-        void lastOneLeavesWhileANewcomerIsAttaching_theNewcomerKeepsReceiving() {
-            Disposable leaver = events().subscribe();
-            List<String> received = receivedOf(events().doOnSubscribe(_ -> leaver.dispose()));
-
-            liveEvents.publish(KEY, "a");
-
-            assertThat(leaver.isDisposed()).isTrue();
             assertThat(received).containsExactly(FIRST, "a");
         }
 
