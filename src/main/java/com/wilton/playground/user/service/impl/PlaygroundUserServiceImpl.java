@@ -196,6 +196,9 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     public PlaygroundUser syncWithToken(PlaygroundUser user, Jwt jwt) {
+        if (jwt.getIssuedAt().isBefore(user.getLastModifiedDate())) {
+            return user;
+        }
         String username = claimOrStored(SecurityUtil.getPrincipalUsername(jwt), user.getUsername());
         String email = SecurityUtil.isEmailVerified(jwt)
                 ? claimOrStored(SecurityUtil.getPrincipalEmail(jwt), user.getEmail())

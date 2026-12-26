@@ -52,8 +52,9 @@ class ProfileFollowsTokenIntegrationTest extends AbstractIntegrationTest {
         assertThat(me(changed)).isEqualTo(profile("pft-old", "pft-new@example.com", "NewFirst", "NewLast"));
 
         provisionUser(authenticatedTester("pft-holder", "pft-moved-on"));
+        HttpGraphQlTester renewed = withToken("pft-held", "pft-new@example.com", true, "NewFirst", "NewLast");
 
-        assertThat(me(changed)).isEqualTo(profile("pft-held", "pft-new@example.com", "NewFirst", "NewLast"));
+        assertThat(me(renewed)).isEqualTo(profile("pft-held", "pft-new@example.com", "NewFirst", "NewLast"));
     }
 
     @Test

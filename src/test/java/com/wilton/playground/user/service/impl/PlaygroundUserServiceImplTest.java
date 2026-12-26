@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -31,6 +32,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 class PlaygroundUserServiceImplTest {
 
     private static final Long USER_ID = 7L;
+    private static final Instant LAST_CHANGE = Instant.parse("2026-01-01T12:00:00Z");
 
     @Mock
     private PlaygroundUserRepository playgroundUserRepository;
@@ -55,6 +57,7 @@ class PlaygroundUserServiceImplTest {
 
         private final PlaygroundUser user = new PlaygroundUser();
         private final Map<String, Object> claims = new HashMap<>();
+        private Instant issuedAt = LAST_CHANGE.plusSeconds(1);
 
         @BeforeEach
         void setUp() {
@@ -64,6 +67,7 @@ class PlaygroundUserServiceImplTest {
             user.setEmail("old@example.com");
             user.setFirstName("OldFirst");
             user.setLastName("OldLast");
+            user.setLastModifiedDate(LAST_CHANGE);
 
             claims.put("preferred_username", "old-username");
             claims.put("email", "old@example.com");
@@ -118,6 +122,16 @@ class PlaygroundUserServiceImplTest {
         }
 
         @Test
+        void tokenIssuedBeforeTheLastChange_changesNothing() {
+            issuedAt = LAST_CHANGE.minusSeconds(1);
+            claims.put("preferred_username", "older-username");
+            claims.put("email", "older@example.com");
+
+            assertProfile(sync(), "old-username", "old@example.com", "OldFirst", "OldLast");
+            verifyNoInteractions(playgroundUserRepository);
+        }
+
+        @Test
         void missingClaims_changeNothing() {
             claims.clear();
             claims.put("email_verified", true);
@@ -165,6 +179,7 @@ class PlaygroundUserServiceImplTest {
             Jwt jwt = Jwt.withTokenValue("token")
                     .header("alg", "none")
                     .subject("sub")
+                    .issuedAt(issuedAt)
                     .claims(all -> all.putAll(claims))
                     .build();
             return service.syncWithToken(user, jwt);
