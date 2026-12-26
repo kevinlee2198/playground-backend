@@ -22,8 +22,8 @@ public interface BlockedUserContext {
 
     interface Factory {
         /**
-         * The blocks of {@code principal}: always the same instance for the same {@link PlaygroundPrincipal#attributes},
-         * so that a request loads them once, on first use. An anonymous principal has none.
+         * The blocks of {@code principal}, loaded on first use. Every call gives the same instance, also in a transaction
+         * that can write, until {@link PlaygroundPrincipal#attributes} is cleared. An anonymous principal has none.
          */
         BlockedUserContext forPrincipal(PlaygroundPrincipal principal);
     }
