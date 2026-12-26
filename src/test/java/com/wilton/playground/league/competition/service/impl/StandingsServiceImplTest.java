@@ -224,6 +224,19 @@ class StandingsServiceImplTest {
         }
 
         @Test
+        void gameDeletedBeforeItsScoreIsRead_excluded() {
+            seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
+            StandingsRawRow rowA = row(GAME_1, "FINALIZED", TI_A, TEAM_A, null);
+            StandingsRawRow rowB = row(GAME_1, "FINALIZED", TI_B, TEAM_B, null);
+            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
+            when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of());
+
+            List<StandingRow> result = service.standingsForSeason(SEASON_ID);
+
+            assertThat(result).extracting(StandingRow::gamesPlayed).containsExactly(0, 0);
+        }
+
+        @Test
         void forfeitWithoutResultRow_excluded_notDraw() {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FORFEITED", TI_A, TEAM_A, null);
