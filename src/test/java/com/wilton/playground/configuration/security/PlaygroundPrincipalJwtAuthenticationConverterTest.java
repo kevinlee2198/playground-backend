@@ -1,6 +1,8 @@
 package com.wilton.playground.configuration.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -38,12 +40,18 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
         MockitoAnnotations.openMocks(this);
         converter = new PlaygroundPrincipalJwtAuthenticationConverter(playgroundUserService);
 
+        PlaygroundUser user = userWithEmail(STORED_EMAIL);
+        when(playgroundUserService.getByKeycloakSub(SUB)).thenReturn(Optional.of(user));
+        when(playgroundUserService.syncWithToken(eq(user), any())).thenReturn(user);
+    }
+
+    private PlaygroundUser userWithEmail(String email) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(1L);
         user.setKeycloakSub(SUB);
         user.setUsername("alice");
-        user.setEmail(STORED_EMAIL);
-        when(playgroundUserService.getByKeycloakSub(SUB)).thenReturn(Optional.of(user));
+        user.setEmail(email);
+        return user;
     }
 
     private Jwt jwt(String email, boolean emailVerified) {
@@ -84,6 +92,17 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
         AbstractAuthenticationToken token = converter.convert(jwt("someone-else@example.com", true));
 
         assertThat(authorityNames(token)).doesNotContain(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);
+    }
+
+    @Test
+    void newVerifiedEmail_isOnThePrincipalOfTheSameRequest_withTheStanding() {
+        PlaygroundUser synced = userWithEmail("new@example.com");
+        when(playgroundUserService.syncWithToken(any(), any())).thenReturn(synced);
+
+        AbstractAuthenticationToken token = converter.convert(jwt("new@example.com", true));
+
+        assertThat(((PlaygroundPrincipal) token.getPrincipal()).email()).isEqualTo("new@example.com");
+        assertThat(authorityNames(token)).contains(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);
     }
 
     @Test

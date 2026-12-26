@@ -31,6 +31,14 @@ public interface PlaygroundUserService {
 
     PlaygroundUser createUser(Jwt jwt);
 
+    /**
+     * Stores the username, verified email, first name and last name of the token where they differ from {@code user},
+     * and answers the user as it is stored. Never throws when the database refuses the change: the user then keeps the
+     * old values, and the next call tries again. A token issued before the user's last change stores nothing, so an
+     * older one still in use cannot bring old values back.
+     */
+    PlaygroundUser syncWithToken(PlaygroundUser user, Jwt jwt);
+
     PlaygroundUser updateUser(UpdateUserRequest request, PlaygroundPrincipal principal);
 
     PlaygroundUser updateAthleticProfile(UpdateAthleticProfileRequest request, PlaygroundPrincipal principal);
