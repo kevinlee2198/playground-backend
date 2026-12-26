@@ -908,10 +908,10 @@ A user can be re-invited after:
 
 The `gameEvents` subscription performs a Cerbos READ check on the game at subscription time and again before every event about the game. This means:
 
-- **PUBLIC/PROTECTED games:** Any user (including anonymous) can subscribe
-- **PRIVATE games:** Only managers, participants, and invitees can subscribe — uninvolved users receive `AccessDeniedException`
+- **Planned PUBLIC/PROTECTED games:** Any user (including anonymous) can subscribe
+- **PRIVATE games and all LOGGED games:** Only managers, participants, invitees, members of the game's group and admins of its league can subscribe, and a share token does not help. Everybody else is refused with `FORBIDDEN`, as for a game that does not exist
 
-Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. The read is made with those blocks too, as `games` is, so that a rule about blocks would reach both. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, and rows of someone they are in a block with are left out.
+Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. The read is made with those blocks too, as `games` is, so that a rule about blocks would reach both. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, and rows of someone they are in a block with are left out. Losing a group or league role changes no game, so a subscriber who lost one still gets statistics events until the next change of the game ends the subscription.
 
 ### Chat Events
 
