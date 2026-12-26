@@ -20,11 +20,7 @@ class BaseballFieldingStatsServiceImpl extends AbstractStatisticService<Baseball
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                new StatisticCategory<>(
-                        "baseball-fielding-stats",
-                        StatCategory.BASEBALL_FIELDING,
-                        BaseballFieldingStats.SHEET,
-                        repository),
+                new StatisticCategory<>(StatCategory.BASEBALL_FIELDING, BaseballFieldingStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

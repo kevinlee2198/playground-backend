@@ -91,7 +91,7 @@ class StatisticSaverTest {
     private final GameParentLock parentLock = parentLock(Set.of(), game);
 
     private final StatisticCategory<BasketballStats> category =
-            new StatisticCategory<>("basketball-stats", StatCategory.BASKETBALL, BasketballStats.SHEET, repository);
+            new StatisticCategory<>(StatCategory.BASKETBALL, BasketballStats.SHEET, repository);
 
     private final StatisticSaver saver = new StatisticSaver(
             gameService,

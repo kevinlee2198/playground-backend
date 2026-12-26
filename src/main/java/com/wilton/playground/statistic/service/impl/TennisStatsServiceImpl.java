@@ -19,7 +19,7 @@ class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats> imple
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                new StatisticCategory<>("tennis-stats", StatCategory.TENNIS, TennisStats.SHEET, repository),
+                new StatisticCategory<>(StatCategory.TENNIS, TennisStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

@@ -19,7 +19,7 @@ class VolleyballStatsServiceImpl extends AbstractStatisticService<VolleyballStat
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                new StatisticCategory<>("volleyball-stats", StatCategory.VOLLEYBALL, VolleyballStats.SHEET, repository),
+                new StatisticCategory<>(StatCategory.VOLLEYBALL, VolleyballStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

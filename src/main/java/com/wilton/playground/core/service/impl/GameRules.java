@@ -23,7 +23,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteKind;
 import java.util.List;
@@ -38,14 +37,7 @@ final class GameRules {
     private static final String TEAM_INSTANCE = "team-instance";
     private static final String INDIVIDUAL_PARTICIPANT = "individual-participant";
     private static final String GAME_MEDIA = "game_media";
-
-    static final Map<SportType, String> STAT_RESOURCE_BY_SPORT = Map.of(
-            SportType.BASKETBALL, "basketball-stats",
-            SportType.FOOTBALL, "football-offensive-stats",
-            SportType.BASEBALL, "baseball-batting-stats",
-            SportType.TENNIS, "tennis-stats",
-            SportType.VOLLEYBALL, "volleyball-stats",
-            SportType.PICKLEBALL, "pickleball-stats");
+    private static final String PLAYER_STATS = "player_stats";
 
     static final Map<Action, GameRule> GAME_RULES = Map.ofEntries(
             rule(Action.UPDATE, game(PlaygroundResourceAction.UPDATE), EDIT, notCalledOff()),
@@ -203,7 +195,7 @@ final class GameRules {
             GameQuestion question, PolicyFacts facts, GameState state, Long targetUserId) {
         return ask(
                 question,
-                STAT_RESOURCE_BY_SPORT.get(facts.sportType()),
+                PLAYER_STATS,
                 PlaygroundResourceAction.CREATE,
                 scoped(
                         facts,

@@ -28,6 +28,8 @@ import org.springframework.util.CollectionUtils;
 
 abstract class AbstractStatisticService<T extends AbstractStatistic> implements StatisticService<T> {
 
+    private static final String PLAYER_STATS = "player_stats";
+
     private final StatisticCategory<T> category;
     private final StatisticSaver statisticSaver;
     private final PermissionService permissionService;
@@ -71,7 +73,7 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
-        PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, category.resourceName(), "read");
+        PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, PLAYER_STATS, "read");
         QueryPlanResult<T> statResult = JpaQueryPlanAdapter.toSpecification(statPlan, Map.of());
 
         return switch (statResult) {
@@ -80,8 +82,8 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
             case QueryPlanResult.AlwaysAllowed<?> _ ->
                 executeWithGameVisibility(requested, scrollable, permPrincipal, blockedUserIds, linkGrantedGameIds);
             case QueryPlanResult.Conditional<?> _ ->
-                throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + category.resourceName()
-                        + " READ. Statistic policies should produce ALWAYS_ALLOWED for read.");
+                throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + PLAYER_STATS
+                        + " READ. The policy should produce ALWAYS_ALLOWED for read.");
         };
     }
 

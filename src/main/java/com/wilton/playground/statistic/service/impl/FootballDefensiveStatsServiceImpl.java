@@ -20,11 +20,7 @@ class FootballDefensiveStatsServiceImpl extends AbstractStatisticService<Footbal
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                new StatisticCategory<>(
-                        "football-defensive-stats",
-                        StatCategory.FOOTBALL_DEFENSIVE,
-                        FootballDefensiveStats.SHEET,
-                        repository),
+                new StatisticCategory<>(StatCategory.FOOTBALL_DEFENSIVE, FootballDefensiveStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

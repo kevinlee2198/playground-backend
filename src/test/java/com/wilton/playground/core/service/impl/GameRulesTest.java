@@ -10,23 +10,16 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -91,28 +84,6 @@ class GameRulesTest {
             } else {
                 assertThatIllegalArgumentException().isThrownBy(() -> GameQuestion.ofTeam(GAME_ID, TEAM_ID, action));
             }
-        }
-
-        @Test
-        void everySportWithStatistics_hasAPolicy() {
-            assertThat(GameRules.STAT_RESOURCE_BY_SPORT).containsOnlyKeys(SportType.values());
-        }
-
-        @Test
-        void theStatisticsPolicies_exist() throws IOException {
-            Pattern resource = Pattern.compile("^\\s*resource:\\s*\"([^\"]+)\"", Pattern.MULTILINE);
-            Set<String> policyResources = new HashSet<>();
-            try (Stream<Path> files = Files.list(Path.of("cerbos/policies"))) {
-                for (Path file :
-                        files.filter(p -> p.toString().endsWith(".yaml")).toList()) {
-                    Matcher matcher = resource.matcher(Files.readString(file));
-                    while (matcher.find()) {
-                        policyResources.add(matcher.group(1));
-                    }
-                }
-            }
-
-            assertThat(policyResources).containsAll(GameRules.STAT_RESOURCE_BY_SPORT.values());
         }
     }
 
@@ -255,8 +226,8 @@ class GameRulesTest {
                     Arguments.of(Action.MANAGE_EDITORS, "game", PlaygroundResourceAction.MANAGE_EDITORS),
                     Arguments.of(Action.INVITE, "game", PlaygroundResourceAction.SEND_INVITATION),
                     Arguments.of(Action.ADD_PARTICIPANTS, "team-instance", PlaygroundResourceAction.CREATE),
-                    Arguments.of(Action.ENTER_STATS, "basketball-stats", PlaygroundResourceAction.CREATE),
-                    Arguments.of(Action.ENTER_OWN_STATS, "basketball-stats", PlaygroundResourceAction.CREATE),
+                    Arguments.of(Action.ENTER_STATS, "player_stats", PlaygroundResourceAction.CREATE),
+                    Arguments.of(Action.ENTER_OWN_STATS, "player_stats", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.ADD_MEDIA, "game_media", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.MODERATE_MEDIA, "game_media", PlaygroundResourceAction.DELETE),
                     Arguments.of(Action.LEAVE, "team-instance", PlaygroundResourceAction.REMOVE_USER));
@@ -356,7 +327,6 @@ class GameRulesTest {
                     new GameOwnership(OWNER_ID, List.of()),
                     new GameInvitees(List.of(), List.of()),
                     true,
-                    SportType.BASKETBALL,
                     StatEntryMode.SELF_REPORT);
             return GameRules.ruleFor(question).policy().of(question, facts, state);
         }

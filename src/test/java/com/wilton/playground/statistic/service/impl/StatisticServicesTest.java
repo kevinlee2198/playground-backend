@@ -62,50 +62,31 @@ class StatisticServicesTest {
 
     static Stream<Category<?, ?>> categories() {
         return Stream.of(
+                new Category<>(BasketballStats::new, BasketballStatsRepository.class, BasketballStatsServiceImpl::new),
+                new Category<>(VolleyballStats::new, VolleyballStatsRepository.class, VolleyballStatsServiceImpl::new),
+                new Category<>(TennisStats::new, TennisStatsRepository.class, TennisStatsServiceImpl::new),
+                new Category<>(PickleballStats::new, PickleballStatsRepository.class, PickleballStatsServiceImpl::new),
                 new Category<>(
-                        "basketball-stats",
-                        BasketballStats::new,
-                        BasketballStatsRepository.class,
-                        BasketballStatsServiceImpl::new),
-                new Category<>(
-                        "volleyball-stats",
-                        VolleyballStats::new,
-                        VolleyballStatsRepository.class,
-                        VolleyballStatsServiceImpl::new),
-                new Category<>(
-                        "tennis-stats", TennisStats::new, TennisStatsRepository.class, TennisStatsServiceImpl::new),
-                new Category<>(
-                        "pickleball-stats",
-                        PickleballStats::new,
-                        PickleballStatsRepository.class,
-                        PickleballStatsServiceImpl::new),
-                new Category<>(
-                        "baseball-batting-stats",
                         BaseballBattingStats::new,
                         BaseballBattingStatsRepository.class,
                         BaseballBattingStatsServiceImpl::new),
                 new Category<>(
-                        "baseball-pitching-stats",
                         BaseballPitchingStats::new,
                         BaseballPitchingStatsRepository.class,
                         BaseballPitchingStatsServiceImpl::new),
                 new Category<>(
-                        "baseball-fielding-stats",
                         BaseballFieldingStats::new,
                         BaseballFieldingStatsRepository.class,
                         BaseballFieldingStatsServiceImpl::new),
                 new Category<>(
-                        "football-offensive-stats",
                         FootballOffensiveStats::new,
                         FootballOffensiveStatsRepository.class,
                         FootballOffensiveStatsServiceImpl::new),
                 new Category<>(
-                        "football-defensive-stats",
                         FootballDefensiveStats::new,
                         FootballDefensiveStatsRepository.class,
                         FootballDefensiveStatsServiceImpl::new),
                 new Category<>(
-                        "football-special-teams-stats",
                         FootballSpecialTeamsStats::new,
                         FootballSpecialTeamsStatsRepository.class,
                         FootballSpecialTeamsStatsServiceImpl::new));
@@ -116,7 +97,7 @@ class StatisticServicesTest {
     <T extends AbstractStatistic, R extends StatisticRepository<T>> void readsWhatThePlansAllow(
             Category<T, R> category) {
         Fixture<T, R> fixture = category.fixture();
-        fixture.plans(category.resource(), allowed());
+        fixture.plans("player_stats", allowed());
         fixture.plans("game", allowed());
         T row = category.row();
         when(fixture.repository().findBy(any(Specification.class), any())).thenReturn(window(row));
@@ -129,7 +110,7 @@ class StatisticServicesTest {
     <T extends AbstractStatistic, R extends StatisticRepository<T>> void readsNothing_whenThePlanDenies(
             Category<T, R> category) {
         Fixture<T, R> fixture = category.fixture();
-        fixture.plans(category.resource(), denied());
+        fixture.plans("player_stats", denied());
 
         assertThat(fixture.read(Set.of(1L), Set.of()).getContent()).isEmpty();
         verifyNoInteractions(fixture.repository());
@@ -140,7 +121,7 @@ class StatisticServicesTest {
     <T extends AbstractStatistic, R extends StatisticRepository<T>> void readsNothing_whenNoGameMayBeSeen(
             Category<T, R> category) {
         Fixture<T, R> fixture = category.fixture();
-        fixture.plans(category.resource(), allowed());
+        fixture.plans("player_stats", allowed());
         fixture.plans("game", denied());
 
         assertThat(fixture.read(Set.of(1L), Set.of()).getContent()).isEmpty();
@@ -154,7 +135,7 @@ class StatisticServicesTest {
         Fixture<T, R> fixture = category.fixture();
         PlanResourcesResult conditional = mock(PlanResourcesResult.class);
         when(conditional.getCondition()).thenReturn(Optional.empty());
-        fixture.plans(category.resource(), conditional);
+        fixture.plans("player_stats", conditional);
 
         assertThatThrownBy(() -> fixture.read(Set.of(1L), Set.of())).isInstanceOf(IllegalStateException.class);
     }
@@ -187,7 +168,7 @@ class StatisticServicesTest {
     }
 
     record Category<T extends AbstractStatistic, R extends StatisticRepository<T>>(
-            String resource, Supplier<T> newRow, Class<R> repositoryType, ServiceConstructor<T, R> newService) {
+            Supplier<T> newRow, Class<R> repositoryType, ServiceConstructor<T, R> newService) {
 
         Fixture<T, R> fixture() {
             return new Fixture<>(this);
@@ -210,7 +191,7 @@ class StatisticServicesTest {
 
         @Override
         public String toString() {
-            return resource;
+            return repositoryType.getSimpleName();
         }
     }
 

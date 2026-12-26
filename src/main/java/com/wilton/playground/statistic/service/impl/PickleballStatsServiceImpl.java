@@ -19,7 +19,7 @@ class PickleballStatsServiceImpl extends AbstractStatisticService<PickleballStat
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                new StatisticCategory<>("pickleball-stats", StatCategory.PICKLEBALL, PickleballStats.SHEET, repository),
+                new StatisticCategory<>(StatCategory.PICKLEBALL, PickleballStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

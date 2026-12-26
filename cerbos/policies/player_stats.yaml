@@ -7,7 +7,7 @@ resourcePolicy:
   variables:
     import:
       - stat_entry
-  resource: "football-offensive-stats"
+  resource: "player_stats"
   rules:
     - actions:
         - read

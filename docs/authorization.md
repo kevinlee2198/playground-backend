@@ -279,7 +279,7 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 
 ### Sport-Specific Statistics
 
-Every sport type has its own statistics queries and save mutations. **All sport-specific statistics follow the identical authorization pattern**, governed by the same Cerbos conditions (`gameStatus`, whether a result is reported, `statEntryMode`, role checks).
+Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/player_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, whether a result is reported and the `statEntryMode`.
 
 | Operation | Who Can Do It         | Condition                           |
 | --------- | --------------------- | ----------------------------------- |
@@ -294,27 +294,24 @@ Who may create or update statistics, and when:
 | Game participant, `SELF_REPORT`, own row only     | No                     | Yes                          | Yes           | Yes        | No          | No          | No          |
 | Anyone else                                       | No                     | No                           | No            | No         | No          | No          | No          |
 
-A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are defined once, in `cerbos/policies/stat_entry_variables.yaml`, and every `*_stats.yaml` policy imports them. `Game.can` with `ENTER_STATS` or `ENTER_OWN_STATS` answers from the same policies. Nobody can enter statistics when the game's league or group is archived.
+A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are in `cerbos/policies/stat_entry_variables.yaml`, which the policy imports. `Game.can` with `ENTER_STATS` or `ENTER_OWN_STATS` answers from the same policy. Nobody can enter statistics when the game's league or group is archived.
 
 Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same answer as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses the whole save.
 
 #### Statistics by Sport
 
-| Sport                    | Query                            | Save                            | Cerbos Resource                |
-| ------------------------ | -------------------------------- | ------------------------------- | ------------------------------ |
-| Basketball               | `basketballStats(...)`           | `saveBasketballStats`           | `basketball-stats`             |
-| Football (Offense)       | `footballOffensiveStats(...)`    | `saveFootballOffensiveStats`    | `football-offensive-stats`     |
-| Football (Defense)       | `footballDefensiveStats(...)`    | `saveFootballDefensiveStats`    | `football-defensive-stats`     |
-| Football (Special Teams) | `footballSpecialTeamsStats(...)` | `saveFootballSpecialTeamsStats` | `football-special-teams-stats` |
-| Baseball (Batting)       | `baseballBattingStats(...)`      | `saveBaseballBattingStats`      | `baseball-batting-stats`       |
-| Baseball (Pitching)      | `baseballPitchingStats(...)`     | `saveBaseballPitchingStats`     | `baseball-pitching-stats`      |
-| Baseball (Fielding)      | `baseballFieldingStats(...)`     | `saveBaseballFieldingStats`     | `baseball-fielding-stats`      |
-| Baseball (Game Metadata) | via `Game.metadata`              | via `createGame` / `updateGame` | `baseball-game-metadata`       |
-| Pickleball               | `pickleballStats(...)`           | `savePickleballStats`           | `pickleball-stats`             |
-| Tennis                   | `tennisStats(...)`               | `saveTennisStats`               | `tennis-stats`                 |
-| Volleyball               | `volleyballStats(...)`           | `saveVolleyballStats`           | `volleyball-stats`             |
-
-The Cerbos resource in this table is the one a query asks. A save asks one resource per sport: `football-offensive-stats` for every football save, `baseball-batting-stats` for every baseball save, and the resource in the table for the other sports.
+| Sport                    | Query                            | Save                            |
+| ------------------------ | -------------------------------- | ------------------------------- |
+| Basketball               | `basketballStats(...)`           | `saveBasketballStats`           |
+| Football (Offense)       | `footballOffensiveStats(...)`    | `saveFootballOffensiveStats`    |
+| Football (Defense)       | `footballDefensiveStats(...)`    | `saveFootballDefensiveStats`    |
+| Football (Special Teams) | `footballSpecialTeamsStats(...)` | `saveFootballSpecialTeamsStats` |
+| Baseball (Batting)       | `baseballBattingStats(...)`      | `saveBaseballBattingStats`      |
+| Baseball (Pitching)      | `baseballPitchingStats(...)`     | `saveBaseballPitchingStats`     |
+| Baseball (Fielding)      | `baseballFieldingStats(...)`     | `saveBaseballFieldingStats`     |
+| Pickleball               | `pickleballStats(...)`           | `savePickleballStats`           |
+| Tennis                   | `tennisStats(...)`               | `saveTennisStats`               |
+| Volleyball               | `volleyballStats(...)`           | `saveVolleyballStats`           |
 
 All statistics queries support filtering by `gameIds` and/or `playerIds`, with cursor-based pagination. Statistics queries also enforce **game visibility** — statistics for PRIVATE games are excluded for uninvolved viewers, using the same Cerbos-based filtering as game queries.
 

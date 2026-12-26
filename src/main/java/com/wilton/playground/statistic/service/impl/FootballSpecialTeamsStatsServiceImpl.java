@@ -21,10 +21,7 @@ class FootballSpecialTeamsStatsServiceImpl extends AbstractStatisticService<Foot
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
                 new StatisticCategory<>(
-                        "football-special-teams-stats",
-                        StatCategory.FOOTBALL_SPECIAL_TEAMS,
-                        FootballSpecialTeamsStats.SHEET,
-                        repository),
+                        StatCategory.FOOTBALL_SPECIAL_TEAMS, FootballSpecialTeamsStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);

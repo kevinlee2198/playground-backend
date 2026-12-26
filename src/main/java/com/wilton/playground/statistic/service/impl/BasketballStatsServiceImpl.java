@@ -19,7 +19,7 @@ class BasketballStatsServiceImpl extends AbstractStatisticService<BasketballStat
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                new StatisticCategory<>("basketball-stats", StatCategory.BASKETBALL, BasketballStats.SHEET, repository),
+                new StatisticCategory<>(StatCategory.BASKETBALL, BasketballStats.SHEET, repository),
                 statisticSaver,
                 permissionService,
                 gamePermissionPrincipals);
