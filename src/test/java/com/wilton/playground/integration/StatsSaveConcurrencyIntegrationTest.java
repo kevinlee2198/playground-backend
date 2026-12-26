@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
+import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static com.wilton.playground.integration.StatsTestClient.SAVED;
 import static com.wilton.playground.integration.StatsTestClient.change;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
@@ -13,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
+import com.wilton.playground.statistic.service.BaseballBattingStatsService;
 import com.wilton.playground.statistic.service.BasketballStatsService;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
@@ -40,6 +42,9 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
     @Autowired
     private BasketballStatsService basketballStatsService;
+
+    @Autowired
+    private BaseballBattingStatsService battingStatsService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -133,6 +138,42 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
                 assertThat(rows("assists")).hasSize(PLAYERS).containsOnly(Map.of("assists", 4, "version", 1L));
             }
         }
+    }
+
+    @Test
+    void savesOfTwoCategoriesForOnePlayer_doNotWaitOnEachOther_andBothAreKept() throws Exception {
+        String baseball =
+                loggedPublic(owner, "{ baseball: { innings: 9 } }", named("Reds", me()), named("Blues", guest("Ann")));
+        StatsSaveRequest batting =
+                new StatsSaveRequest(Long.valueOf(baseball), UUID.randomUUID(), List.of(change(owner.id(), "hits", 2)));
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "batting save",
+                        () -> battingStatsService.saveStats(batting, ownerPrincipal, null))) {
+            gate.hold();
+
+            String pitching = withoutWaiting(
+                    pool.submit(() -> save(
+                                    owner.tester(),
+                                    StatsMutation.BASEBALL_PITCHING,
+                                    baseball,
+                                    "id",
+                                    row(owner.id(), "strikeouts: 3"))
+                            .path("saveBaseballPitchingStats.__typename")
+                            .entity(String.class)
+                            .get()),
+                    "the pitching save");
+
+            assertThat(pitching).isEqualTo(StatsMutation.BASEBALL_PITCHING.responseType());
+        }
+
+        assertThat(jdbcTemplate.queryForList("select hits from baseball_batting_stats", Integer.class))
+                .containsExactly(2);
+        assertThat(jdbcTemplate.queryForList("select strikeouts from baseball_pitching_stats", Integer.class))
+                .containsExactly(3);
     }
 
     private Void saveTogether(CyclicBarrier together, List<StatsChange> changes) throws Exception {

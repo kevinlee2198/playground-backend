@@ -102,7 +102,7 @@ class StatisticSaver {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(Set.of(gameId));
         gameWriteGate.shareLockGames(Set.of(gameId));
         advisoryLock.lock(userIds.stream()
-                .map(userId -> "stats:%s:%d:%d".formatted(category.resourceName(), gameId, userId))
+                .map(userId -> "stats:%s:%d:%d".formatted(category.statCategory(), gameId, userId))
                 .toList());
 
         Game game = visibleGame(gameId, principal);
@@ -118,7 +118,7 @@ class StatisticSaver {
         List<T> edited = editRows(category, game, request.changes(), storedRows, principal, blocked);
         List<T> saved = category.repository().saveAll(edited);
         boolean firstToUseTheId = appliedStatsSaves.flushAndWaitToAdd(
-                request.requestId(), new AppliedStatsSave(gameId, principal.id(), category.resourceName()));
+                request.requestId(), new AppliedStatsSave(gameId, principal.id(), category.statCategory()));
         if (!firstToUseTheId) {
             return Optional.empty();
         }
@@ -168,7 +168,7 @@ class StatisticSaver {
             BlockedUserContext blocked) {
         if (!applied.gameId().equals(gameId)
                 || !applied.saverId().equals(principal.id())
-                || !applied.category().equals(category.resourceName())) {
+                || applied.category() != category.statCategory()) {
             throw new InvalidRequestException();
         }
         List<Long> visibleUserIds =

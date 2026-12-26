@@ -214,12 +214,12 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     void everySave_forgetsUpToAHundredRequestsOlderThanSevenDays_theOldestFirst() {
         jdbcTemplate.update("""
                 insert into stats_save_request (id, game_id, saver_id, category, created_at)
-                select gen_random_uuid(), ?, ?, 'basketball-stats', now() - interval '8 days' - n * interval '1 minute'
+                select gen_random_uuid(), ?, ?, 'BASKETBALL', now() - interval '8 days' - n * interval '1 minute'
                 from generate_series(1, 101) n
                 """, Long.valueOf(gameId), owner.id());
         jdbcTemplate.update("""
                 insert into stats_save_request (id, game_id, saver_id, category, created_at)
-                values (gen_random_uuid(), ?, ?, 'basketball-stats', now() - interval '6 days')
+                values (gen_random_uuid(), ?, ?, 'BASKETBALL', now() - interval '6 days')
                 """, Long.valueOf(gameId), owner.id());
 
         save(owner, UUID.randomUUID(), row(owner.id(), "assists: 1"));
@@ -252,7 +252,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         for (UUID old : List.of(locked, UUID.randomUUID())) {
             jdbcTemplate.update("""
                     insert into stats_save_request (id, game_id, saver_id, category, created_at)
-                    values (?, ?, ?, 'basketball-stats', now() - interval '8 days')
+                    values (?, ?, ?, 'BASKETBALL', now() - interval '8 days')
                     """, old, Long.valueOf(gameId), owner.id());
         }
 
