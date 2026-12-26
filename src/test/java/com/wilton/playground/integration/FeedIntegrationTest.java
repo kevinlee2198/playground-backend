@@ -310,6 +310,23 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
+        void viewerIsInvitedButDoesNotPlayInABlockedOwnersGame_gameAbsent() {
+            Account viewer = account("feed-viewer");
+            Account followed = account("feed-followed");
+            Account owner = account("feed-owner");
+            followUser(viewer.tester(), followed.id());
+            String pendingGameId = tennisGameAt(owner, START, followed);
+            invite(owner, pendingGameId, viewer);
+            String acceptedGameId = tennisGameAt(owner, START, followed);
+            accept(viewer, invite(owner, acceptedGameId, viewer));
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(pendingGameId, acceptedGameId);
+
+            block(viewer, owner);
+
+            assertThat(feedIds(viewer)).isEmpty();
+        }
+
+        @Test
         void viewerBlocksThePersonTheyFollow_onlyTheGamesTheyPlayedTogetherStay() {
             Account viewer = account("feed-viewer");
             Account followed = account("feed-followed");
