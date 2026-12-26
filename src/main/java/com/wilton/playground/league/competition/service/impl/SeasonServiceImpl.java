@@ -9,6 +9,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.Season;
@@ -64,6 +65,7 @@ class SeasonServiceImpl implements SeasonService {
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
     private final GameRepository gameRepository;
+    private final GameService gameService;
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
     private final OwnerArchiveGate ownerArchiveGate;
@@ -75,6 +77,7 @@ class SeasonServiceImpl implements SeasonService {
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
             GameRepository gameRepository,
+            GameService gameService,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher,
             OwnerArchiveGate ownerArchiveGate,
@@ -83,6 +86,7 @@ class SeasonServiceImpl implements SeasonService {
                 seasonRepository,
                 leagueRepository,
                 gameRepository,
+                gameService,
                 permissionContext,
                 eventPublisher,
                 ownerArchiveGate,
@@ -94,6 +98,7 @@ class SeasonServiceImpl implements SeasonService {
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
             GameRepository gameRepository,
+            GameService gameService,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher,
             OwnerArchiveGate ownerArchiveGate,
@@ -102,6 +107,7 @@ class SeasonServiceImpl implements SeasonService {
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
         this.gameRepository = gameRepository;
+        this.gameService = gameService;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
         this.ownerArchiveGate = ownerArchiveGate;
@@ -303,10 +309,7 @@ class SeasonServiceImpl implements SeasonService {
                 principal, resource(seasonId, leagueAttrs(league)), PlaygroundResourceAction.READ)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        return status == null
-                ? gameRepository.findBySeasonId(seasonId, scrollable.position(), scrollable.limit(), scrollable.sort())
-                : gameRepository.findBySeasonIdAndGameStatus(
-                        seasonId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
+        return gameService.getGamesOfSeason(seasonId, status, scrollable, principal);
     }
 
     private League requireLeague(Long leagueId) {

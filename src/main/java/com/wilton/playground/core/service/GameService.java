@@ -4,12 +4,14 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +50,21 @@ public interface GameService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds);
+
+    /**
+     * The season's games that {@code principal} may read, filtered before the page is cut. Says nothing about the right
+     * to read the season itself.
+     *
+     * @param status only games with this status; null for all
+     */
+    Window<Game> getGamesOfSeason(
+            Long seasonId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
+
+    /**
+     * The league's games starting from {@code from} to {@code to}, both included, that {@code principal} may read, in
+     * order of start, each with its location. Says nothing about the right to read the league itself.
+     */
+    List<Game> getGamesOfLeague(Long leagueId, Instant from, Instant to, PlaygroundPrincipal principal);
 
     Set<Long> findLinkedGameIds(Collection<String> tokens);
 

@@ -6,6 +6,8 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.competition.controller.dto.CreateSeasonInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateSeasonResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.DeleteSeasonResponseGraphQLDto;
@@ -71,6 +73,7 @@ class SeasonController {
     private final StandingsService standingsService;
     private final LeagueTeamRepository leagueTeamRepository;
     private final ConversionService conversionService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
     SeasonController(
@@ -78,12 +81,14 @@ class SeasonController {
             LeagueService leagueService,
             StandingsService standingsService,
             LeagueTeamRepository leagueTeamRepository,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.seasonService = seasonService;
         this.leagueService = leagueService;
         this.standingsService = standingsService;
         this.leagueTeamRepository = leagueTeamRepository;
         this.conversionService = conversionService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -237,9 +242,10 @@ class SeasonController {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Scrollable scrollable = new Scrollable(position, limit, GameSort.toSort(sort));
-        return seasonService
-                .findGamesForSeason(source.getId(), source.getLeagueId(), status, scrollable, effective)
-                .map(game -> conversionService.convert(game, GameGraphQLDto.class));
+        Window<Game> games =
+                seasonService.findGamesForSeason(source.getId(), source.getLeagueId(), status, scrollable, effective);
+        Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(games.getContent());
+        return games.map(game -> dtosById.get(game.getId()));
     }
 
     @SchemaMapping(typeName = "Season", field = "standings")

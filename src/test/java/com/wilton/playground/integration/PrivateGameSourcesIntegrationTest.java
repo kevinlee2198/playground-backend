@@ -1,0 +1,131 @@
+package com.wilton.playground.integration;
+
+import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+
+class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegrationTest {
+
+    private Account admin;
+    private Account player;
+    private Account member;
+    private LeagueTestFixtures leagues;
+    private String leagueId;
+    private String publicGame;
+    private String privateGame;
+
+    @BeforeEach
+    void scheduleAPublicAndAPrivateGame() {
+        admin = account("game-sources-admin");
+        player = account("game-sources-player");
+        member = account("game-sources-member");
+        leagues = new LeagueTestFixtures(admin.tester());
+        leagueId = leagues.createLeague(leagues.createOrganization("Game Sources"), "Open", "PUBLIC");
+        String seasonId = leagues.createSeason(leagueId);
+        String homeId = leagues.createTeam(seasonId, "Home");
+        String awayId = leagues.createTeam(seasonId, "Away");
+        leagues.addMember(leagueId, player.tester(), player.id());
+        leagues.addMember(leagueId, member.tester(), member.id());
+        leagues.addPlayerToTeam(homeId, leagues.leaguePlayerId(leagueId, player.id()));
+        publicGame = leagues.scheduleGame(leagueId, seasonId, homeId, awayId, "PUBLIC");
+        privateGame = leagues.scheduleGame(leagueId, seasonId, homeId, awayId, "PRIVATE");
+    }
+
+    @Test
+    void discoverAndAPersonsGames_leaveThePrivateGameOut() {
+        for (String filter : List.of("sportType: BASKETBALL", "userId: " + player.id())) {
+            for (HttpGraphQlTester reader : List.of(graphQlTester, member.tester())) {
+                assertThat(listedGames(reader, filter).equals(List.of(publicGame)))
+                        .isTrue();
+            }
+            assertThat(listedGames(player.tester(), filter).equals(List.of(publicGame, privateGame)))
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void theLeaguesCalendar_holdsThePrivateGameOnlyForThoseWhoMayOpenIt() {
+        assertCalendar(leagueFeedPath(graphQlTester, leagueId), false);
+
+        assertThat(mutationTypename(
+                        admin, "updateLeague(input: { leagueId: %s, visibility: UNLISTED })".formatted(leagueId)))
+                .isEqualTo("UpdateLeagueResponse");
+
+        assertCalendar(leagueFeedPath(member.tester(), leagueId), false);
+        assertCalendar(leagueFeedPath(player.tester(), leagueId), true);
+        assertCalendar(leagueFeedPath(admin.tester(), leagueId), true);
+    }
+
+    @Test
+    void aLeagueNotification_losesThePrivateGameOnceItsReaderIsOffTheTeam() {
+        awaitNotificationCount(player.tester(), 4);
+        assertThat(scheduledGames().containsAll(List.of(publicGame, privateGame)))
+                .isTrue();
+
+        assertThat(mutationTypename(
+                        admin,
+                        "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %d })"
+                                .formatted(leagues.teamInstanceId(privateGame, "Home"), player.id())))
+                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+
+        List<String> shown = scheduledGames();
+        assertThat(shown.contains(publicGame)).isTrue();
+        assertThat(shown.contains(privateGame)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "updateGame(input: { id: %s, description: \"x\" })",
+                "startGame(input: { id: %s })",
+                "endGame(input: { id: %s })",
+                "finalizeGameResults(input: { id: %s })",
+                "unfinalizeGameResults(input: { id: %s })",
+                "cancelGame(input: { gameId: %s })",
+                "rescheduleGame(input: { gameId: %s, newStartDate: \"2030-01-01T18:00:00Z\" })",
+                "confirmGameResult(input: { gameId: %s })",
+                "disputeGameResult(input: { gameId: %s })",
+                "voidGameResult(input: { gameId: %s, reason: \"x\" })"
+            })
+    void aMutationByAMemberWhoIsNotInTheGame_doesNotAnswerWithIt(String mutation) {
+        assertThat(mutationTypename(member, mutation.formatted(privateGame))).endsWith("Error");
+    }
+
+    private static List<String> listedGames(HttpGraphQlTester reader, String filter) {
+        return reader.document("query { games(input: { %s }, first: 10) { edges { node { id } } } }".formatted(filter))
+                .execute()
+                .path("games.edges[*].node.id")
+                .entityList(String.class)
+                .get();
+    }
+
+    private void assertCalendar(String path, boolean holdsThePrivateGame) {
+        String calendar = http("GET", path).body();
+        assertThat(calendar.contains("/game/" + publicGame + "\r\n")).isTrue();
+        assertThat(calendar.contains("/game/" + privateGame + "\r\n")).isEqualTo(holdsThePrivateGame);
+    }
+
+    private List<String> scheduledGames() {
+        List<Map<String, Object>> notifications = player.tester()
+                .document("""
+                        query { notifications(first: 10) { edges { node {
+                          __typename ... on GameScheduledNotification { game { id } }
+                        } } } }
+                        """)
+                .execute()
+                .path("notifications.edges[*].node")
+                .entityList(MAP)
+                .get();
+        return notifications.stream()
+                .filter(notification -> notification.get("game") != null)
+                .map(notification -> (String) map(notification.get("game")).get("id"))
+                .toList();
+    }
+}

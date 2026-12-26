@@ -14,11 +14,11 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
@@ -81,6 +81,9 @@ class SeasonServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
+    private GameService gameService;
+
+    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -106,6 +109,7 @@ class SeasonServiceImplTest {
                 seasonRepository,
                 leagueRepository,
                 gameRepository,
+                gameService,
                 permissionContext,
                 eventPublisher,
                 ownerArchiveGate,
@@ -568,7 +572,7 @@ class SeasonServiceImplTest {
     class FindGamesForSeason {
 
         @Test
-        void readDenied_returnsEmptyWindowAndSkipsGameRepository() {
+        void readDenied_returnsEmptyWindowAndAsksForNoGames() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LeagueVisibility.UNLISTED)));
             when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
                     .thenReturn(false);
@@ -576,42 +580,7 @@ class SeasonServiceImplTest {
             Window<Game> result = service.findGamesForSeason(SEASON_ID, LEAGUE_ID, null, scrollable(), principal());
 
             assertThat(result.isEmpty()).isTrue();
-            verifyNoInteractions(gameRepository);
-        }
-
-        @Test
-        void readAllowed_noStatusFilter_delegatesToFindBySeasonId() {
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LeagueVisibility.PUBLIC)));
-            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
-                    .thenReturn(true);
-            Window<Game> games = Window.from(List.of(game(1L)), _ -> ScrollPosition.keyset(), false);
-            when(gameRepository.findBySeasonId(eq(SEASON_ID), any(), any(), any()))
-                    .thenReturn(games);
-
-            Window<Game> result = service.findGamesForSeason(SEASON_ID, LEAGUE_ID, null, scrollable(), principal());
-
-            assertThat(result.getContent()).hasSize(1);
-            verify(gameRepository).findBySeasonId(eq(SEASON_ID), any(), any(), any());
-            verify(gameRepository, never()).findBySeasonIdAndGameStatus(any(), any(), any(), any(), any());
-        }
-
-        @Test
-        void readAllowed_withStatusFilter_delegatesToFindBySeasonIdAndStatus() {
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LeagueVisibility.PUBLIC)));
-            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
-                    .thenReturn(true);
-            Window<Game> games = Window.from(List.of(game(1L)), _ -> ScrollPosition.keyset(), false);
-            when(gameRepository.findBySeasonIdAndGameStatus(
-                            eq(SEASON_ID), eq(GameStatus.SCHEDULED), any(), any(), any()))
-                    .thenReturn(games);
-
-            Window<Game> result =
-                    service.findGamesForSeason(SEASON_ID, LEAGUE_ID, GameStatus.SCHEDULED, scrollable(), principal());
-
-            assertThat(result.getContent()).hasSize(1);
-            verify(gameRepository)
-                    .findBySeasonIdAndGameStatus(eq(SEASON_ID), eq(GameStatus.SCHEDULED), any(), any(), any());
-            verify(gameRepository, never()).findBySeasonId(any(), any(), any(), any());
+            verifyNoInteractions(gameService);
         }
 
         @Test
@@ -620,7 +589,7 @@ class SeasonServiceImplTest {
 
             assertThatThrownBy(() -> service.findGamesForSeason(SEASON_ID, LEAGUE_ID, null, scrollable(), principal()))
                     .isInstanceOf(LeagueNotFoundException.class);
-            verifyNoInteractions(gameRepository);
+            verifyNoInteractions(gameService);
         }
     }
 

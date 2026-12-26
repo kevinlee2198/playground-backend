@@ -161,23 +161,6 @@ class GameRepositoryTest extends AbstractDataJpaTest {
         private final Instant to = NOW.plus(Duration.ofDays(90));
 
         @Test
-        void league_boundsInclusive_orderedByStartThenId_allStatuses_otherLeagueExcluded() {
-            Long nowFirstId = insertLeagueGame(NOW, "CANCELLED");
-            Long atTo = insertLeagueGame(to, "SCHEDULED");
-            Long atFrom = insertLeagueGame(from, "FINALIZED");
-            Long nowSecondId = insertLeagueGame(NOW, "SCHEDULED");
-            insertLeagueGame(from.minusSeconds(1), "SCHEDULED");
-            insertLeagueGame(to.plusSeconds(1), "SCHEDULED");
-            Long otherLeague = insertLeague("game-repo-other");
-            insertGame("league_id", otherLeague, NOW, "SCHEDULED");
-
-            assertThat(gameRepository.findWithLocationByLeagueIdAndStartDateBetweenOrderByStartDateAscIdAsc(
-                            leagueId, from, to))
-                    .extracting(Game::getId)
-                    .containsExactly(atFrom, nowFirstId, nowSecondId, atTo);
-        }
-
-        @Test
         void group_boundsInclusive_otherGroupExcluded() {
             Long atFrom = insertGame("group_id", groupId, from, "SCHEDULED");
             Long atTo = insertGame("group_id", groupId, to, "CANCELLED");

@@ -32,6 +32,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
@@ -316,35 +317,56 @@ class GameServiceImpl implements GameService {
             return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
-        if (principal == null) {
-            principal = SecurityUtil.getAnonymousUser();
-        }
+        Specification<Game> games = (root, query, cb) -> root.get("id").in(ids);
+        return findPage(games.and(readableBy(principal, blockedUserContext, linkGrantedGameIds)), scrollable);
+    }
 
-        Specification<Game> baseSpec = (root, query, cb) -> root.get("id").in(ids);
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Game> getGamesOfSeason(
+            Long seasonId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
+        Specification<Game> ofSeason = (root, query, cb) -> cb.equal(root.get("seasonId"), seasonId);
+        Specification<Game> games =
+                status == null ? ofSeason : ofSeason.and((root, query, cb) -> cb.equal(root.get("gameStatus"), status));
+        return findPage(games.and(readableBy(principal, null, Set.of())), scrollable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Game> getGamesOfLeague(Long leagueId, Instant from, Instant to, PlaygroundPrincipal principal) {
+        Specification<Game> games = (root, query, cb) ->
+                cb.and(cb.equal(root.get("leagueId"), leagueId), cb.between(root.get("startDate"), from, to));
+        return gameRepository.findBy(
+                games.and(readableBy(principal, null, Set.of())),
+                query -> query.project("location")
+                        .sortBy(Sort.by("startDate", "id"))
+                        .all());
+    }
+
+    private Window<Game> findPage(Specification<Game> games, Scrollable scrollable) {
+        return gameRepository.findBy(
+                games,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
+    }
+
+    private Specification<Game> readableBy(
+            PlaygroundPrincipal principal, BlockedUserContext blockedUserContext, Set<Long> linkGrantedGameIds) {
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
-                principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
+                principal == null ? SecurityUtil.getAnonymousUser() : principal,
+                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<Game>> attrMap = linkGrantedGameIds.isEmpty()
                 ? GAME_ATTR_MAP
                 : GameVisibilityAttributeMaps.forJpa(root -> root, linkGrantedGameIds);
         QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, attrMap);
 
-        Specification<Game> finalSpec =
-                switch (result) {
-                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
-                    case QueryPlanResult.Conditional<Game> c -> baseSpec.and(c.specification());
-                };
-
-        if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
-        }
-
-        return gameRepository.findBy(
-                finalSpec,
-                query -> query.sortBy(scrollable.sort())
-                        .limit(scrollable.limit().max())
-                        .scroll(scrollable.position()));
+        return switch (result) {
+            case QueryPlanResult.AlwaysDenied<?> _ -> (_, _, cb) -> cb.disjunction();
+            case QueryPlanResult.AlwaysAllowed<?> _ -> (_, _, cb) -> cb.conjunction();
+            case QueryPlanResult.Conditional<Game> c -> c.specification();
+        };
     }
 
     @Override
