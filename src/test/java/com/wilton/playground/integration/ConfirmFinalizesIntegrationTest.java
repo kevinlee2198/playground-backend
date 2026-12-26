@@ -178,27 +178,15 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reportWithScore_onOwnerFinalizedGame_returnsGameNotReportable() {
+    void report_onOwnerFinalizedGame_isRefused() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         driveTo("COMPLETE", seeded.gameId());
         finalizeAsOwner(seeded.gameId());
 
-        owner.document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%s",
-                          scores: { basketball: { teamScores: [
-                            { teamInstanceId: "%s", value: 3 },
-                            { teamInstanceId: "%s", value: 1 }
-                          ] } }
-                        }) { __typename ... on GameNotReportableError { gameStatus } } }
-                        """.formatted(seeded.gameId(), seeded.homeTi(), seeded.awayTi()))
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotReportableError")
-                .path("reportGameResultWithScore.gameStatus")
-                .entity(String.class)
-                .isEqualTo("FINALIZED");
+        assertThat(reportAnswer(LeagueTestFixtures.report(seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1)))
+                .isEqualTo("RefusedError");
+
+        assertThat(outcome(seeded.gameId())).isEqualTo("NOT_REPORTED");
     }
 
     @Test
@@ -210,13 +198,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         assertThat(reportAnswer(LeagueTestFixtures.report(seeded.gameId(), seeded.homeTi(), 1000, seeded.awayTi(), 1)))
                 .isEqualTo("InputError");
 
-        owner.document("""
-                        query { game(id: "%s") { outcome } }
-                        """.formatted(seeded.gameId()))
-                .execute()
-                .path("game.outcome")
-                .entity(String.class)
-                .isEqualTo("NOT_REPORTED");
+        assertThat(outcome(seeded.gameId())).isEqualTo("NOT_REPORTED");
     }
 
     @Test
@@ -413,6 +395,16 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId))
                 .execute()
                 .path("game.gameStatus")
+                .entity(String.class)
+                .get();
+    }
+
+    private String outcome(String gameId) {
+        return owner.document("""
+                        query { game(id: "%s") { outcome } }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.outcome")
                 .entity(String.class)
                 .get();
     }

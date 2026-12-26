@@ -32,7 +32,6 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.GameResultStateRules;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
-import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotConfirmedException;
@@ -40,19 +39,14 @@ import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
-import com.wilton.playground.league.exception.ScoreErrorCode;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
-import com.wilton.playground.league.exception.ScoreValidationException;
 import com.wilton.playground.league.exception.SelfConfirmBlockedException;
-import com.wilton.playground.league.exception.TeamScoreException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -148,57 +142,6 @@ class GameResultServiceImpl implements GameResultService {
             }
             gameScoreService.saveTotals(locked, totalsByTeamInstanceId);
         }
-        return doReport(game, league, principal, existing);
-    }
-
-    @Override
-    @Transactional
-    public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
-        requireReporterBeforeTheLock(gameId, principal);
-        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
-        leagueLock.requireLockedFor(locked);
-        Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
-        League league = requireLeague(game.getLeagueId());
-        List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
-        assertGameResultAllowed(
-                principal,
-                gameResultResource(gameId, league, teamInstances),
-                league.getId(),
-                PlaygroundResourceAction.REPORT,
-                CAPTAIN_OR_ADMIN);
-        if (leagueLock.archived()) {
-            throw new LeagueArchivedException(league.getId());
-        }
-        GameResult existing = requireReportable(game);
-        if (scores.sport() != game.getSportType()) {
-            throw new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH);
-        }
-
-        List<ReportWithScoreInput.TeamScore> teamScores = scores.teamScores();
-        if (teamScores == null || teamScores.size() != 2) {
-            throw new ScoreValidationException(ScoreErrorCode.WRONG_TEAM_COUNT);
-        }
-
-        Set<Long> gameTeamInstanceIds = new HashSet<>();
-        for (TeamInstance ti : teamInstances) {
-            gameTeamInstanceIds.add(ti.getId());
-        }
-
-        Map<Long, Integer> totals = new HashMap<>();
-        for (ReportWithScoreInput.TeamScore entry : teamScores) {
-            if (!game.getSportType().scoreKind().allowsTotal(entry.value())) {
-                throw new TeamScoreException(ScoreErrorCode.OUT_OF_RANGE, entry.teamInstanceId());
-            }
-            if (totals.putIfAbsent(entry.teamInstanceId(), entry.value()) != null) {
-                throw new TeamScoreException(ScoreErrorCode.DUPLICATE_TEAM, entry.teamInstanceId());
-            }
-            if (!gameTeamInstanceIds.contains(entry.teamInstanceId())) {
-                throw new TeamScoreException(ScoreErrorCode.TEAM_NOT_ON_GAME, entry.teamInstanceId());
-            }
-        }
-        gameScoreService.saveTotals(locked, totals);
-
         return doReport(game, league, principal, existing);
     }
 

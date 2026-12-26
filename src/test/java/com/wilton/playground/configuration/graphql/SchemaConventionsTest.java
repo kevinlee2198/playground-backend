@@ -1336,7 +1336,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         void competitionWriteUnions_carryLeagueArchivedError() {
             GraphQLSchema schema = graphQlSource.schema();
             List<String> unions = List.of(
-                    "ReportGameResultWithScoreResult",
                     "ConfirmGameResultResult",
                     "DisputeGameResultResult",
                     "VoidGameResultResult",
