@@ -102,7 +102,7 @@ The `/graphql` endpoint is `permitAll()` because:
 
 ### Depth Limiting
 
-No depth limit is set, so a deeply nested query is resolved in full. Spring Boot has no property for one; graphql-java's `MaxQueryDepthInstrumentation`, registered as a bean, would add it.
+This project sets no limit of its own. graphql-java's defaults apply: it refuses a query nested deeper than 100 fields or with more than 100,000 fields (`QueryComplexityLimits`). Spring Boot has no property for a lower limit; graphql-java's `MaxQueryDepthInstrumentation`, registered as a bean, would set one.
 
 ### Introspection
 
