@@ -3,6 +3,8 @@ package com.wilton.playground.notification.service.impl;
 import static com.wilton.playground.common.test.TestConstants.USER_1_ID;
 import static com.wilton.playground.common.test.TestConstants.USER_2_ID;
 import static com.wilton.playground.common.test.TestConstants.principal;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.test.OverlappingPublishes;
@@ -13,12 +15,15 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 class ChatEventPublisherImplTest {
@@ -64,20 +69,55 @@ class ChatEventPublisherImplTest {
             ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
             ChatEvent message = chatMessageSentEvent(1L);
 
-            StepVerifier member = StepVerifier.create(publisher.events(principal(USER_1_ID)))
-                    .expectNext(message)
-                    .thenCancel()
-                    .verifyLater();
-            StepVerifier formerMember = StepVerifier.create(publisher.events(principal(USER_2_ID)))
-                    .expectSubscription()
-                    .expectNoEvent(Duration.ofMillis(200))
-                    .thenCancel()
-                    .verifyLater();
+            List<ChatEvent> toMember = new ArrayList<>();
+            List<ChatEvent> toFormerMember = new ArrayList<>();
+            publisher.events(principal(USER_1_ID)).subscribe(toMember::add);
+            publisher.events(principal(USER_2_ID)).subscribe(toFormerMember::add);
 
             publisher.publish(message);
 
-            member.verify(Duration.ofSeconds(1));
-            formerMember.verify(Duration.ofSeconds(1));
+            assertThat(toMember).containsExactly(message);
+            assertThat(toFormerMember).isEmpty();
+        }
+    }
+
+    @Nested
+    class LastSubscriberLeaves {
+        private final List<ChatEvent> received = new ArrayList<>();
+        private ChatEventPublisherImpl publisher;
+
+        @BeforeEach
+        void setUp() {
+            publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
+        }
+
+        @Test
+        void beforeANewcomerSubscribesToItsStream_theNewcomerReceivesTheNextEvent() {
+            Disposable leaver = publisher.events(principal(USER_1_ID)).subscribe();
+            Flux<ChatEvent> newcomersStream = publisher.events(principal(USER_1_ID));
+            leaver.dispose();
+
+            assertReceivesTheNextEventAndIsForgotten(newcomersStream.subscribe(received::add));
+        }
+
+        @Test
+        void whileANewcomerIsAttaching_theNewcomerReceivesTheNextEvent() {
+            Disposable leaver = publisher.events(principal(USER_1_ID)).subscribe();
+            Disposable newcomer = publisher
+                    .events(principal(USER_1_ID))
+                    .doOnSubscribe(_ -> leaver.dispose())
+                    .subscribe(received::add);
+
+            assertReceivesTheNextEventAndIsForgotten(newcomer);
+        }
+
+        private void assertReceivesTheNextEventAndIsForgotten(Disposable newcomer) {
+            ChatEvent next = chatMessageSentEvent(1L);
+            publisher.publish(next);
+            assertThat(received).containsExactly(next);
+
+            newcomer.dispose();
+            assertThat(publisher).extracting("sinks", MAP).isEmpty();
         }
     }
 
