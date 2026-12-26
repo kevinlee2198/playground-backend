@@ -51,6 +51,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private static final String MARKER = "GameUpdatedEvent";
     private static final String SECRET = "987654321987";
     private static final int VIEWERS = 12;
+    private static final int MARKERS = 10;
     private static final int MORE_THAN_THE_BUFFER = 300;
 
     @MockitoSpyBean
@@ -140,6 +141,31 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
             hold.release();
             assertThat(ofTheViewer.next()).containsEntry("__typename", STATS_CHANGED);
             assertThat(ofTheViewer.next()).containsEntry("__typename", MARKER);
+        }
+    }
+
+    @Test
+    void eventWhoseRowsAreReadSlowly_staysAheadOfTheOnesAfterIt() throws Exception {
+        try (Hold hold = new Hold();
+                GameEventFeed feed = listen(VIEWER_SUB)) {
+            doAnswer(call -> {
+                        hold.waitForRelease();
+                        return call.callRealMethod();
+                    })
+                    .when(gameStatsService)
+                    .rowsOf(any(), anySet());
+
+            saveAssists();
+            hold.awaitWaiter();
+            for (int event = 0; event < MARKERS; event++) {
+                sendMarker();
+            }
+            hold.release();
+
+            assertThat(feed.next()).containsEntry("__typename", STATS_CHANGED);
+            for (int event = 0; event < MARKERS; event++) {
+                assertThat(feed.next()).containsEntry("__typename", MARKER);
+            }
         }
     }
 
