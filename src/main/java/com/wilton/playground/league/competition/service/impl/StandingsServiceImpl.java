@@ -17,7 +17,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,10 +33,12 @@ class StandingsServiceImpl implements StandingsService {
     private static final String FORFEIT_WITHOUT_RESULT = "FORFEIT_WITHOUT_RESULT";
     private static final String NO_SCORE = "NO_SCORE";
 
-    private static final Comparator<StandingRow> DISPLAY_ORDER = Comparator.comparing(
+    private static final Comparator<StandingRow> RANK_ORDER = Comparator.comparing(
                     StandingRow::winPct, Comparator.nullsLast(Comparator.<Double>reverseOrder()))
             .thenComparing(StandingRow::wins, Comparator.reverseOrder())
-            .thenComparingInt(StandingRow::losses)
+            .thenComparingInt(StandingRow::losses);
+
+    private static final Comparator<StandingRow> DISPLAY_ORDER = RANK_ORDER
             .thenComparing(StandingRow::teamName, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(StandingRow::teamId);
 
@@ -140,7 +141,7 @@ class StandingsServiceImpl implements StandingsService {
         for (int i = 0; i < sorted.size(); i++) {
             StandingRow row = sorted.get(i);
             StandingRow previous = i == 0 ? null : ranked.get(i - 1);
-            int rank = previous != null && sharesRank(previous, row) ? previous.rank() : i + 1;
+            int rank = previous != null && RANK_ORDER.compare(previous, row) == 0 ? previous.rank() : i + 1;
             ranked.add(new StandingRow(
                     row.teamId(),
                     row.teamName(),
@@ -152,10 +153,6 @@ class StandingsServiceImpl implements StandingsService {
                     row.winPct()));
         }
         return ranked;
-    }
-
-    private static boolean sharesRank(StandingRow a, StandingRow b) {
-        return Objects.equals(a.winPct(), b.winPct()) && a.wins() == b.wins() && a.losses() == b.losses();
     }
 
     private static final class TeamStats {
