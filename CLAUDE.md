@@ -69,7 +69,7 @@ Profiles:
 
 `public` means "another package uses this". Leave it off otherwise. Packages stay organised by layer (`controller`, `service`, `service.impl`, `repository`, `domain`), not by feature.
 
-- **Never public:** classes in `service.impl`, controllers, exception advice, listeners, jobs, converters, `@Configuration` classes. Spring finds them. If another package needs something from one, move that thing up into `service`. A converter shared by several packages is the one exception.
+- **Never public:** classes in `service.impl`, controllers, exception advice, listeners, `@Configuration` classes, and converters and jobs that no configuration class names. Spring finds them. If another package needs something from one, move that thing up into `service`. A converter or job that a configuration class names is `public`.
 - **Public when another package names them:** service interfaces, repositories, entities, DTOs, events, enums, exceptions.
 - **Used by one class:** a `private` nested type.
 - **Constructors** have the visibility of their class. JPA entities have a `protected` no-argument constructor.
@@ -129,7 +129,7 @@ All schema changes go into `src/main/resources/db/migration/V1__initial_schema.s
 
 - **Unit tests**: JUnit 5, Mockito and AssertJ. Use `MockitoAnnotations.openMocks(this)` and call the constructor yourself, not `@ExtendWith(MockitoExtension.class)` or `@InjectMocks`. Group with `@Nested` classes.
 - **GraphQL controller tests**: `@GraphQlTest`, extending `AbstractGraphQlTest` (`src/test/java/.../common/graphql/`), with its `setAuthentication()` and `stubNoBlockedUsers()`.
-- **Integration tests** extend `AbstractIntegrationTest` (`src/test/java/.../integration/`): the whole server, with PostGIS and Cerbos in containers and the real policies. Sign in with `authenticatedTester(keycloakSub, username)`; the first argument is any unique string, not the person's id, which `getCurrentUserId(tester)` returns. Create data through GraphQL mutations.
+- **Integration tests** extend `AbstractIntegrationTest` (`src/test/java/.../integration/`): the whole server, with PostGIS and Cerbos in containers and the real policies. Sign in with `authenticatedTester(keycloakSub, username)`; the first argument is any unique string, not the person's id, which `getCurrentUserId(tester)` returns. Create data through GraphQL mutations; use a repository or SQL only for a state no mutation can create.
 - **Repository tests** extend `AbstractDataJpaTest` (`src/test/java/.../common/repository/`).
 
 # Behavioral
@@ -138,12 +138,10 @@ All schema changes go into `src/main/resources/db/migration/V1__initial_schema.s
 
 ## 1. Think Before Coding
 
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
 Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
+
+- State the assumptions you made, and say so when a simpler approach exists.
+- Ask when different readings would lead to materially different work and the code can't settle it. Otherwise take the conventional option, mention it, and keep going.
 
 ## 2. Simplicity First
 
@@ -168,9 +166,6 @@ When editing existing code:
 
 The test: Every changed line should trace directly to the user's request.
 
-## 4. Goal-Driven Execution
+## 4. Tests First
 
-**Define success criteria. Loop until verified.**
-
-- To fix a bug, write a test that reproduces it, then make it pass. For validation, the tests are the invalid inputs. For a refactor, tests pass before and after.
-- For multi-step tasks, state a brief plan with a check for each step.
+For a bug, write a test that reproduces it before fixing it. For a refactor, run the affected tests before and after.
