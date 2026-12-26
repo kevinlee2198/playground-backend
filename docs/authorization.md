@@ -275,6 +275,8 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 
 `saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` is about statistics only.
 
+`reportGameResult` with `totals` saves the score of a league game too. Any member or admin of the league who can see the game may do that until the game is finalized, while it is not cancelled or forfeited and the league is not archived.
+
 ### Sport-Specific Statistics
 
 Every sport type has its own statistics queries and save mutations. **All sport-specific statistics follow the identical authorization pattern**, governed by the same Cerbos conditions (`gameStatus`, whether a result is reported, `statEntryMode`, role checks).
