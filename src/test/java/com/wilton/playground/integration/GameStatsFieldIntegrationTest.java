@@ -1,6 +1,5 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.integration.StatsTestClient.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -59,8 +58,8 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
     @MethodSource("com.wilton.playground.integration.StatsHiddenPlayersIntegrationTest#everyStatistic")
     void everyCategory_equalsTheListQuery(StatsMutation statistic, String sport, String metadata, String values) {
         String gameId = startedGame(owner, sport, metadata, viewer, member);
-        saveRow(statistic, gameId, member, values);
-        saveRow(statistic, gameId, viewer, values);
+        saveOwnStats(member, statistic, gameId, values);
+        saveOwnStats(viewer, statistic, gameId, values);
         String selection = ROW + " game { id } " + values.substring(0, values.indexOf(':'));
         String category = StatCategory.valueOf(statistic.name()).fieldName();
 
@@ -148,7 +147,7 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
         for (int number = 0; number < 2; number++) {
             basketballGameWithRows();
             String baseball = startedGame(owner, "baseball", NINE_INNINGS, viewer);
-            saveRow(StatsMutation.BASEBALL_BATTING, baseball, viewer, "hits: 2");
+            saveOwnStats(viewer, StatsMutation.BASEBALL_BATTING, baseball, "hits: 2");
         }
 
         assertThat(readsPerCategory(statementsOfTheList(EVERY_CATEGORY, 4)))
@@ -190,16 +189,9 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     private String basketballGameWithRows() {
         String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
-        saveRow(StatsMutation.BASKETBALL, gameId, viewer, "assists: 2");
-        saveRow(StatsMutation.BASKETBALL, gameId, member, "assists: 3");
+        saveOwnStats(viewer, StatsMutation.BASKETBALL, gameId, "assists: 2");
+        saveOwnStats(member, StatsMutation.BASKETBALL, gameId, "assists: 3");
         return gameId;
-    }
-
-    private void saveRow(StatsMutation statistic, String gameId, Account player, String values) {
-        StatsTestClient.save(owner.tester(), statistic, gameId, "id", row(player.id(), values))
-                .path(statistic.field() + ".__typename")
-                .entity(String.class)
-                .isEqualTo(statistic.responseType());
     }
 
     private static Map<String, Object> game(HttpGraphQlTester reader, String gameId, String selection) {
