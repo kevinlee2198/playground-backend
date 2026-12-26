@@ -9,33 +9,38 @@ Data modeling, repositories, and performance tuning for this project.
 
 ## Entity Design
 
-All entities extend `AbstractAuditingEntity<T>` which provides `createdAt`, `updatedAt`, `createdBy`, `lastModifiedBy` audit fields via `@EntityListeners(AuditingEntityListener.class)`.
+Entities extend `AbstractAuditingEntity<T>` which provides `createdDate`, `lastModifiedDate`, `createdBy`, `lastModifiedBy` audit fields via `@EntityListeners(AuditingEntityListener.class)`, or `AbstractTimestampEntity<T>` with only the two dates where the row does not keep who wrote it.
 
 ```java
 @Entity
-@Table(name = "games")
-public class GameEntity extends AbstractAuditingEntity<Long> {
+@Table(name = "game")
+public class Game extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "game_seq_gen")
+    @SequenceGenerator(name = "game_seq_gen", sequenceName = "game_seq", allocationSize = 50)
+    @Column(name = "id")
     private Long id;
 
-    @Column(nullable = false)
-    private String title;
+    @NotNull
+    @Column(name = "start_date")
+    private Instant startDate;
 
-    @Enumerated(EnumType.STRING)
-    private GameStatus status = GameStatus.CREATED;
+    @NotNull
+    @Column(name = "game_status")
+    @Enumerated(value = EnumType.STRING)
+    private GameStatus gameStatus = GameStatus.SCHEDULED;
 }
 ```
 
-- Use `GenerationType.IDENTITY` for PostgreSQL BIGINT primary keys
+- Use `GenerationType.SEQUENCE` with a sequence of the table's own (`INCREMENT BY 50`) for PostgreSQL BIGINT primary keys
 - Use `@Enumerated(EnumType.STRING)` for enums
-- User IDs are `String` (JWT `sub` claim), all others are `Long`
+- IDs are `Long`, those of users too
 
 ## Relationships and N+1 Prevention
 
 ```java
-@OneToMany(mappedBy = "game", cascade = CascadeType.ALL, orphanRemoval = true)
-private List<ParticipantEntity> participants = new ArrayList<>();
+@OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
+private Set<TeamInstance> teamInstances = new HashSet<>();
 ```
 
 - Default to lazy loading; use `JOIN FETCH` in queries when needed
@@ -47,15 +52,19 @@ private List<ParticipantEntity> participants = new ArrayList<>();
 **Prefer derived query methods** over `@Query` annotations. Only use `@Query` when derived queries cannot express the logic (complex joins, aggregations, native SQL).
 
 ```java
-public interface GameRepository extends JpaRepository<GameEntity, Long> {
+public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long> {
     // ✅ Derived query — preferred
-    Optional<GameEntity> findByIdAndCreatedBy(Long id, String createdBy);
-    List<GameEntity> findByStatusOrderByCreatedAtDesc(GameStatus status);
-    Window<GameEntity> findByStatus(GameStatus status, ScrollPosition position, Limit limit, Sort sort);
+    Window<TeamInstance> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
+    Optional<TeamInstance> findByGame_IdAndRequestId(Long gameId, UUID requestId);
+
+    // ✅ Derived query that loads a relation with it
+    @EntityGraph(attributePaths = "guests")
+    List<TeamInstance> findWithGuestsByIdIn(Set<Long> ids);
 
     // ✅ @Query — only when derived cannot express it
-    @Query("SELECT g FROM GameEntity g JOIN FETCH g.participants WHERE g.id = :id")
-    Optional<GameEntity> findWithParticipants(@Param("id") Long id);
+    @Query("select ti.id as teamInstanceId, count(g) as guestCount"
+        + " from TeamInstance ti join ti.guests g where ti.game.id = :gameId group by ti.id")
+    List<TeamGuestCount> findGuestCountsByGameId(@Param("gameId") Long gameId);
 }
 ```
 
@@ -102,16 +111,17 @@ This project uses `Window<T>` with `ScrollPosition` for cursor-based Relay pagin
 
 ```java
 // Repository
-Window<GameEntity> findByStatus(GameStatus status, ScrollPosition position, Limit limit, Sort sort);
+Window<Notification> findByUser_Id(Long userId, ScrollPosition position, Limit limit, Sort sort);
 
 // Service
-public Window<Game> getGames(Scrollable scrollable) {
-    return gameRepository.findByStatus(
-        GameStatus.ACTIVE,
+@Transactional(readOnly = true)
+public Window<Notification> getNotifications(Scrollable scrollable, PlaygroundPrincipal principal) {
+    return notificationRepository.findByUser_Id(
+        principal.id(),
         scrollable.position(),
         scrollable.limit(),
         scrollable.sort()
-    ).map(Game::from);
+    );
 }
 ```
 
@@ -125,9 +135,13 @@ The `Scrollable` record bundles `ScrollPosition`, `Limit`, and `Sort` for conven
 
 ```java
 @Transactional
-public Game createGame(CreateGameRequest request) {
-    GameEntity entity = GameEntity.from(request);
-    return Game.from(gameRepository.save(entity));
+public List<Notification> readNotifications(Set<Long> ids, PlaygroundPrincipal principal) {
+    var s = Scrollable.ofSize(ids.size());
+    List<Notification> notifications = notificationRepository
+        .findByIdInAndUser_Id(ids, principal.id(), s.position(), s.limit(), s.sort())
+        .getContent();
+    notifications.forEach(Notification::read);
+    return notificationRepository.saveAll(notifications);
 }
 ```
 
@@ -140,24 +154,27 @@ public Game createGame(CreateGameRequest request) {
 
 ## Indexing and Performance
 
-- Add indexes for common filters (status, foreign keys, created_at)
-- Use composite indexes matching query patterns (`status, created_at`)
-- Batch writes with `saveAll` and `hibernate.jdbc.batch_size`
+- Add indexes for common filters (status, foreign keys, dates)
+- Use composite indexes matching query patterns (`game_status, start_date`)
+- Batch writes with `saveAll`; the project does not set `hibernate.jdbc.batch_size`, so the statements still go one by one
 - Use projections for lightweight queries
 
 ## Connection Pooling (HikariCP)
 
-```properties
-spring.datasource.hikari.maximum-pool-size=20
-spring.datasource.hikari.minimum-idle=5
-spring.datasource.hikari.connection-timeout=30000
+The pool has Hikari's default size and timeouts. Only the lock timeout of each connection is set, in `application.yaml`:
+
+```yaml
+spring:
+  datasource:
+    hikari:
+      connection-init-sql: "SET lock_timeout = '10s'"
 ```
 
 ## PostGIS / Spatial
 
-This project uses `hibernate-spatial` for geographic data. Use `org.geolatte` or `org.locationtech.jts` geometry types in entities.
+This project uses `hibernate-spatial` for geographic data. Use `org.locationtech.jts` geometry types in entities; the build excludes `org.geolatte`.
 
 ## Testing Data Access
 
-- Use `@DataJpaTest` with the project's Testcontainers configuration
+- Extend `AbstractDataJpaTest`, which is a `@DataJpaTest` with the project's Testcontainers configuration
 - Assert SQL efficiency with `logging.level.org.hibernate.SQL=DEBUG`
