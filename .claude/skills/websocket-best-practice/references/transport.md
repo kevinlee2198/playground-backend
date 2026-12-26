@@ -24,8 +24,8 @@ Client                          Server
   |   OR                          |
   |<-- complete (id) ------------|  (server ends stream)
   |                               |
-  |--- connection_init ---------->|  (ping/keepalive)
-  |<-- connection_ack ------------|
+  |<-- ping ----------------------|  (keepalive)
+  |--- pong --------------------->|
 ```
 
 ### Key Message Types
@@ -42,14 +42,13 @@ Client                          Server
 ## Spring GraphQL WebSocket Configuration
 
 ```yaml
-# application.yml
+# application.yaml
 spring:
   graphql:
     websocket:
-      path: /graphql              # WebSocket endpoint (same as HTTP)
+      path: '/graphql'            # WebSocket endpoint (same as HTTP)
+      keep-alive: 30s             # Server-to-client ping interval
       connection-init-timeout: 60s # Time to receive connection_init after connect
-      keep-alive:
-        interval: 30s             # Server-to-client ping interval
 ```
 
 The WebSocket endpoint shares the same `/graphql` path as HTTP — Spring differentiates by the `Upgrade: websocket` header.
@@ -63,16 +62,18 @@ The `AuthenticationGraphQlInterceptor` handles WebSocket authentication:
 public Mono<Object> handleConnectionInitialization(
         WebSocketSessionInfo sessionInfo,
         Map<String, Object> connectionInitPayload) {
-    // Extract JWT from connection_init payload
-    String authHeader = (String) connectionInitPayload.get("Authorization");
-    if (authHeader != null && authHeader.startsWith("Bearer ")) {
-        String token = authHeader.substring(7);
-        Jwt jwt = jwtDecoder.decode(token);
-        PlaygroundPrincipal principal = PlaygroundPrincipal.from(jwt);
-        // Store in session for subsequent operations
-        sessionInfo.getAttributes().put("principal", principal);
+    // Extract JWT from connection_init payload; without a valid one the session stays anonymous
+    if (connectionInitPayload.get("Authorization") instanceof String token) {
+        SecurityUtil.extractAuthenticationResult(token, jwtDecoder, converter).ifPresent(result -> {
+            // Store in session for subsequent operations
+            sessionInfo.getAttributes().put(PRINCIPAL_KEY, result.principal());
+            // Close the session when the token expires
+            if (result.tokenExpiry() != null) {
+                expiryScheduler.scheduleExpiry(sessionInfo.getId(), result.tokenExpiry());
+            }
+        });
     }
-    return Mono.just(Collections.emptyMap()); // connection_ack payload
+    return Mono.just(connectionInitPayload); // connection_ack payload
 }
 ```
 
@@ -98,7 +99,7 @@ const unsubscribe = client.subscribe(
         __typename
         chatRoom { id }
         ... on ChatMessageEvent {
-          message { id content }
+          chatMessage { id ... on TextChatMessage { content } }
         }
       }
     }`,
@@ -126,18 +127,15 @@ public Mono<Void> handleCancelledSubscription(
 @Override
 public void handleConnectionClosed(
         WebSocketSessionInfo sessionInfo, int statusCode, Map<String, Object> payload) {
-    // WebSocket connection closed — clean up per-user sinks if needed
-    String userId = getPrincipalId(sessionInfo);
-    if (userId != null) {
-        eventPublisher.removeSubscriber(userId);
-    }
+    // WebSocket connection closed — the sinks clean up themselves, in doFinally
+    expiryScheduler.cancelExpiry(sessionInfo.getId());
 }
 ```
 
 ## Debugging WebSocket Issues
 
 1. **Connection refused**: Check that `/graphql` endpoint is `permitAll()` in `SecurityFilterChain`
-2. **connection_init timeout**: Client must send `connection_init` within the configured timeout (default 60s)
+2. **connection_init timeout**: Client must send `connection_init` within the configured timeout (60s)
 3. **Auth failures**: Verify JWT is passed in `connectionParams.Authorization` (not HTTP headers — WebSocket doesn't support custom headers after handshake)
 4. **No events received**: Check that the `Sinks.Many<T>` for the user exists and `tryEmitNext` is being called
 5. **Enable debug logging**:

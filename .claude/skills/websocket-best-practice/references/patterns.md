@@ -5,28 +5,35 @@
 
 ## Per-User Sink Pattern
 
-The project uses `ConcurrentHashMap<String, Sinks.Many<T>>` to maintain one event stream per user:
+The project uses `ConcurrentHashMap<Long, Sinks.Many<T>>` to maintain one event stream per user:
 
 ```java
 @Service
-public class ChatEventPublisherImpl implements ChatEventPublisher {
-    private final ConcurrentHashMap<String, Sinks.Many<ChatEvent>> sinks = new ConcurrentHashMap<>();
+class ChatEventPublisherImpl implements ChatEventPublisher {
+    private final Map<Long, Sinks.Many<ChatEvent>> SINKS = new ConcurrentHashMap<>();
 
     @Override
-    public Flux<ChatEvent> subscribe(String userId) {
-        return sinks.computeIfAbsent(userId, k ->
-            Sinks.many().multicast().onBackpressureBuffer()
-        ).asFlux();
+    public Flux<ChatEvent> events(PlaygroundPrincipal principal) {
+        return sink(principal.id()).asFlux().doFinally(signal -> cleanupIfEmpty(principal.id()));
     }
 
     @Override
-    public void publish(ChatEvent event, Set<String> recipientUserIds) {
-        for (String userId : recipientUserIds) {
-            Sinks.Many<ChatEvent> sink = sinks.get(userId);
-            if (sink != null) {
-                sink.tryEmitNext(event);
-            }
+    @Transactional(readOnly = true)
+    public void publish(ChatEvent event) {
+        // The members of the room; the real method adds the person a ChatRoomMemberRemovedEvent is about
+        chatRoomMemberRepository
+            .findUserIdsByChatRoomId(event.getChatRoomId())
+            .forEach(userId -> emit(sink(userId), event));
+    }
+
+    private void emit(Sinks.Many<ChatEvent> sink, ChatEvent event) {
+        synchronized (sink) { // a sink refuses an emit while another thread emits
+            sink.tryEmitNext(event);
         }
+    }
+
+    private Sinks.Many<ChatEvent> sink(Long userId) {
+        return SINKS.computeIfAbsent(userId, id -> Sinks.many().multicast().onBackpressureBuffer());
     }
 }
 ```
@@ -34,7 +41,7 @@ public class ChatEventPublisherImpl implements ChatEventPublisher {
 ### Why `multicast().onBackpressureBuffer()`
 
 - **`multicast()`**: Multiple subscribers can listen (e.g., user has multiple browser tabs)
-- **`onBackpressureBuffer()`**: Buffers events if the client is slow to consume — prevents dropped events
+- **`onBackpressureBuffer()`**: Buffers up to 256 events if the client is slow to consume — beyond that `tryEmitNext` fails and the event is dropped
 
 ### Sink Cleanup
 
@@ -42,51 +49,36 @@ Clean up sinks when the subscriber count drops to zero to prevent memory leaks:
 
 ```java
 @Override
-public Flux<ChatEvent> subscribe(String userId) {
-    Sinks.Many<ChatEvent> sink = sinks.computeIfAbsent(userId, k ->
-        Sinks.many().multicast().onBackpressureBuffer()
-    );
-    return sink.asFlux()
-        .doOnCancel(() -> cleanupIfEmpty(userId))
-        .doOnTerminate(() -> cleanupIfEmpty(userId));
+public Flux<ChatEvent> events(PlaygroundPrincipal principal) {
+    return sink(principal.id()).asFlux().doFinally(signal -> cleanupIfEmpty(principal.id()));
 }
 
-private void cleanupIfEmpty(String userId) {
-    sinks.computeIfPresent(userId, (key, sink) ->
-        sink.currentSubscriberCount() == 0 ? null : sink
-    );
+private void cleanupIfEmpty(Long userId) {
+    Sinks.Many<ChatEvent> sink = SINKS.get(userId);
+    if (sink != null && sink.currentSubscriberCount() == 0) {
+        SINKS.remove(userId);
+    }
 }
 ```
 
 ## Event Publishing from Services
 
-Services trigger event publishing after mutations:
+Services trigger event publishing after mutations, once the transaction has committed:
 
 ```java
-@Service
-public class ChatMessageServiceImpl implements ChatMessageService {
-    private final ChatMessageRepository chatMessageRepository;
-    private final ChatEventPublisher chatEventPublisher;
+@Override
+@Transactional
+public ChatMessage sendChatMessage(SendChatMessageRequest request, PlaygroundPrincipal principal) {
+    // ... load the room, check permissions
+    ChatMessage savedMessage = chatMessageRepository.save(chatMessageToSave);
 
-    @Autowired
-    public ChatMessageServiceImpl(ChatMessageRepository chatMessageRepository,
-                                   ChatEventPublisher chatEventPublisher) {
-        this.chatMessageRepository = chatMessageRepository;
-        this.chatEventPublisher = chatEventPublisher;
-    }
+    ChatMessageSentEvent event = new ChatMessageSentEvent();
+    event.setChatRoomId(chatRoom.getId());
+    event.setChatMessageId(savedMessage.getId());
+    event.setCreatedDate(savedMessage.getCreatedDate());
+    chatEventPublisher.publishAfterCommit(event); // the publisher finds the room's members
 
-    @Transactional
-    public ChatMessage sendMessage(SendMessageRequest request, PlaygroundPrincipal principal) {
-        ChatMessageEntity entity = ChatMessageEntity.from(request, principal);
-        entity = chatMessageRepository.save(entity);
-        ChatMessage message = ChatMessage.from(entity);
-
-        // Publish to all room members
-        Set<String> memberIds = chatRoomService.getMemberIds(request.chatRoomId());
-        chatEventPublisher.publish(new ChatMessageEvent(message), memberIds);
-
-        return message;
-    }
+    return savedMessage;
 }
 ```
 
@@ -96,14 +88,17 @@ Subscription controllers often need `@BatchMapping` for resolving nested fields 
 
 ```java
 @RestController
-public class ChatSubscriptionController {
-    private final ChatEventPublisher chatEventPublisher;
+class ChatSubscriptionController {
+    private final ChatEventPublisher eventPublisher;
+    private final ChatRoomService chatRoomService;
     private final ConversionService conversionService;
 
     @Autowired
-    public ChatSubscriptionController(ChatEventPublisher chatEventPublisher,
-                                       ConversionService conversionService) {
-        this.chatEventPublisher = chatEventPublisher;
+    ChatSubscriptionController(ChatEventPublisher eventPublisher,
+                               ChatRoomService chatRoomService,
+                               ConversionService conversionService) {
+        this.eventPublisher = eventPublisher;
+        this.chatRoomService = chatRoomService;
         this.conversionService = conversionService;
     }
 
@@ -111,15 +106,15 @@ public class ChatSubscriptionController {
     @SubscriptionMapping
     public Flux<ChatEventGraphQLDto> chatEvents(
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return chatEventPublisher.subscribe(principal.getId())
+        return eventPublisher.events(principal)
             .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
     }
 
     // Batch-resolve chat rooms for a batch of events
-    @BatchMapping(typeName = "ChatMessageEvent", field = "chatRoom")
-    public Map<ChatMessageEventGraphQLDto, ChatRoomGraphQLDto> chatRooms(
-            List<ChatMessageEventGraphQLDto> events) {
-        // Batch load rooms for all events
+    @BatchMapping(typeName = "ChatEvent", field = "chatRoom")
+    public Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> chatRoom(
+            List<ChatEventGraphQLDto> chatEvents, @ContextValue PlaygroundPrincipal principal) {
+        // Batch load rooms for all events: chatRoomService.findRoomsWhereMember(chatRoomIds, principal.id())
         // ...
     }
 }
@@ -127,30 +122,35 @@ public class ChatSubscriptionController {
 
 ## Creating a New Subscription Type
 
-To add a new real-time feature (e.g., game score updates):
+To add a new real-time feature, follow `gameEvents`, which streams the events of one game (the code below is shortened from it):
 
 ### 1. Define the schema
 
 ```graphql
 # In schema.graphqls, add to Subscription type:
 type Subscription {
-  gameScoreEvents(gameId: ID!): GameScoreEvent!
+  gameEvents(gameId: ID!): GameEvent!
 }
 
 # In game.graphqls:
-type GameScoreEvent {
+interface GameEvent {
   game: Game!
-  score: GameScore!
-  timestamp: DateTime!
+  occurredAt: DateTime!
+}
+
+type GameScoreUpdatedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
+  participant: GameParticipant!
 }
 ```
 
 ### 2. Create the event publisher interface
 
 ```java
-public interface GameScoreEventPublisher {
-    Flux<GameScoreEvent> subscribe(Long gameId);
-    void publish(GameScoreEvent event);
+public interface GameEventPublisher {
+    Flux<GameSubscriptionEvent> subscribe(Long gameId);
+    void publishAfterCommit(GameSubscriptionEvent event);
 }
 ```
 
@@ -160,30 +160,43 @@ For game-scoped events, key sinks by game ID instead of user ID:
 
 ```java
 @Service
-public class GameScoreEventPublisherImpl implements GameScoreEventPublisher {
-    private final ConcurrentHashMap<Long, Sinks.Many<GameScoreEvent>> sinks = new ConcurrentHashMap<>();
+class GameEventPublisherImpl implements GameEventPublisher {
+    private static final int BUFFER_SIZE = 256;
+
+    private final ConcurrentMap<Long, SinkEntry> sinks = new ConcurrentHashMap<>();
 
     @Override
-    public Flux<GameScoreEvent> subscribe(Long gameId) {
-        return sinks.computeIfAbsent(gameId, k ->
-            Sinks.many().multicast().onBackpressureBuffer()
-        ).asFlux()
-            .doOnCancel(() -> cleanupIfEmpty(gameId));
+    public Flux<GameSubscriptionEvent> subscribe(Long gameId) {
+        return Flux.defer(() -> join(gameId)
+            .asFlux()
+            .doFinally(_ -> leave(gameId))
+            .onBackpressureBuffer(BUFFER_SIZE));
     }
 
-    @Override
-    public void publish(GameScoreEvent event) {
-        Sinks.Many<GameScoreEvent> sink = sinks.get(event.gameId());
-        if (sink != null) {
-            sink.tryEmitNext(event);
+    // Called for each published event after the transaction has committed
+    private void emit(GameSubscriptionEvent event) {
+        SinkEntry entry = sinks.get(event.gameId());
+        if (entry == null) {
+            return;
+        }
+        synchronized (entry.sink()) {
+            entry.sink().tryEmitNext(event);
         }
     }
 
-    private void cleanupIfEmpty(Long gameId) {
-        sinks.computeIfPresent(gameId, (key, sink) ->
-            sink.currentSubscriberCount() == 0 ? null : sink
-        );
+    private Sinks.Many<GameSubscriptionEvent> join(Long gameId) {
+        return sinks.compute(gameId, (_, entry) -> entry == null
+                ? new SinkEntry(Sinks.many().multicast().onBackpressureBuffer(BUFFER_SIZE, false), 1)
+                : new SinkEntry(entry.sink(), entry.subscribers() + 1))
+            .sink();
     }
+
+    private void leave(Long gameId) {
+        sinks.compute(gameId, (_, entry) ->
+            entry.subscribers() == 1 ? null : new SinkEntry(entry.sink(), entry.subscribers() - 1));
+    }
+
+    private record SinkEntry(Sinks.Many<GameSubscriptionEvent> sink, int subscribers) {}
 }
 ```
 
@@ -191,19 +204,30 @@ public class GameScoreEventPublisherImpl implements GameScoreEventPublisher {
 
 ```java
 @RestController
-public class GameScoreSubscriptionController {
-    private final GameScoreEventPublisher eventPublisher;
+class GameSubscriptionController {
+    private final GameEventPublisher gameEventPublisher;
+    private final GameService gameService;
+    private final ConversionService conversionService;
 
     @Autowired
-    public GameScoreSubscriptionController(GameScoreEventPublisher eventPublisher) {
-        this.eventPublisher = eventPublisher;
+    GameSubscriptionController(GameEventPublisher gameEventPublisher,
+                               GameService gameService,
+                               ConversionService conversionService) {
+        this.gameEventPublisher = gameEventPublisher;
+        this.gameService = gameService;
+        this.conversionService = conversionService;
     }
 
-    @PreAuthorize("isAuthenticated()")
+    // No @PreAuthorize: anyone who may see the game may subscribe
     @SubscriptionMapping
-    public Flux<GameScoreEventGraphQLDto> gameScoreEvents(@Argument Long gameId) {
-        return eventPublisher.subscribe(gameId)
-            .map(event -> /* convert to DTO */);
+    public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
+            @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
+        gameService
+            .getGame(gameId, principal) // throws AccessDeniedException if the caller may not see it
+            .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));
+        return gameEventPublisher.subscribe(gameId)
+            .map(event -> conversionService.convert(event, GameSubscriptionEventGraphQLDto.class));
     }
 }
 ```

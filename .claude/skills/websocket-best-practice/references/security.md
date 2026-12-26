@@ -32,22 +32,29 @@ This single class handles both HTTP and WebSocket authentication by implementing
 public class AuthenticationGraphQlInterceptor
         implements WebGraphQlInterceptor, WebSocketGraphQlInterceptor {
 
-    private final JwtDecoder jwtDecoder;
+    // Shortened: no logging, no MDC; putPrincipalInContext puts the principal and the
+    // BlockedUserContext into the GraphQL context, where @ContextValue reads them
 
-    @Autowired
-    public AuthenticationGraphQlInterceptor(JwtDecoder jwtDecoder) {
-        this.jwtDecoder = jwtDecoder;
-    }
-
-    // --- HTTP (queries/mutations) ---
     @Override
     public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
-        // Extract principal from SecurityContext (already set by Spring Security filter chain)
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof PlaygroundPrincipal principal) {
-            request.configureExecutionInput((input, builder) ->
-                builder.graphQLContext(ctx -> ctx.put("principal", principal)).build()
-            );
+        if (request instanceof WebSocketGraphQlRequest wsRequest) {
+            // --- WebSocket operations (each subscription/query over WS) ---
+            Object principal = wsRequest.getSessionInfo().getAttributes().get(PRINCIPAL_KEY);
+            if (principal instanceof PlaygroundPrincipal sessionPrincipal) {
+                PlaygroundPrincipal operationPrincipal = sessionPrincipal.withEmptyAttributes();
+                // A SecurityContext of its own for this operation, so that
+                // @PreAuthorize and @AuthenticationPrincipal work
+                SecurityContext operationContext = new SecurityContextImpl(new PreAuthenticatedAuthenticationToken(
+                    operationPrincipal, null, operationPrincipal.authorities()));
+                SecurityContextHolder.setContext(operationContext);
+                putPrincipalInContext(request, operationPrincipal);
+                return chain.next(request)
+                    .contextWrite(ctx -> ctx.put(SecurityContext.class.getName(), operationContext));
+            }
+            putPrincipalInContext(request, SecurityUtil.getAnonymousUser());
+        } else {
+            // --- HTTP (queries/mutations): the Spring Security filter chain has set the principal ---
+            SecurityUtil.getPrincipal().ifPresent(principal -> putPrincipalInContext(request, principal));
         }
         return chain.next(request);
     }
@@ -57,40 +64,16 @@ public class AuthenticationGraphQlInterceptor
     public Mono<Object> handleConnectionInitialization(
             WebSocketSessionInfo sessionInfo,
             Map<String, Object> connectionInitPayload) {
-        String authHeader = (String) connectionInitPayload.get("Authorization");
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
-            try {
-                Jwt jwt = jwtDecoder.decode(token);
-                PlaygroundPrincipal principal = PlaygroundPrincipal.from(jwt);
-                sessionInfo.getAttributes().put("principal", principal);
-            } catch (JwtException e) {
-                return Mono.error(new RuntimeException("Invalid token"));
-            }
+        // Without a valid token the connection is still accepted, as anonymous
+        if (connectionInitPayload.get("Authorization") instanceof String token) {
+            SecurityUtil.extractAuthenticationResult(token, jwtDecoder, converter).ifPresent(result -> {
+                sessionInfo.getAttributes().put(PRINCIPAL_KEY, result.principal());
+                if (result.tokenExpiry() != null) {
+                    expiryScheduler.scheduleExpiry(sessionInfo.getId(), result.tokenExpiry());
+                }
+            });
         }
-        return Mono.just(Collections.emptyMap());
-    }
-
-    // --- WebSocket operations (each subscription/query over WS) ---
-    @Override
-    public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
-        // Propagate session principal into SecurityContext and GraphQL context
-        // so @PreAuthorize and @AuthenticationPrincipal work
-        Map<String, Object> attributes = /* get session attributes */;
-        PlaygroundPrincipal principal = (PlaygroundPrincipal) attributes.get("principal");
-        if (principal != null) {
-            // Set SecurityContext for @PreAuthorize
-            SecurityContext context = SecurityContextHolder.createEmptyContext();
-            context.setAuthentication(new PreAuthenticatedAuthenticationToken(
-                principal, null, principal.getAuthorities()));
-            SecurityContextHolder.setContext(context);
-
-            // Set GraphQL context for @AuthenticationPrincipal
-            request.configureExecutionInput((input, builder) ->
-                builder.graphQLContext(ctx -> ctx.put("principal", principal)).build()
-            );
-        }
-        return chain.next(request);
+        return Mono.just(connectionInitPayload);
     }
 }
 ```
@@ -103,15 +86,16 @@ The `/graphql` endpoint must be `permitAll()` in the `SecurityFilterChain` becau
 - Queries that don't require auth (public data) need to work without a token
 
 ```java
-.authorizeHttpRequests(auth -> auth
-    .requestMatchers("/graphql").permitAll()
+.authorizeHttpRequests(authorize -> authorize
+    .requestMatchers(HttpMethod.GET, "/graphql").permitAll()
+    .requestMatchers(HttpMethod.POST, "/graphql").permitAll()
     // ...
 )
 ```
 
 ## Subscription Authorization
 
-Always require authentication on subscriptions:
+Require authentication on a subscription to the person's own events:
 
 ```java
 @PreAuthorize("isAuthenticated()")
@@ -119,41 +103,37 @@ Always require authentication on subscriptions:
 public Flux<ChatEventGraphQLDto> chatEvents(
         @AuthenticationPrincipal PlaygroundPrincipal principal) {
     // principal is guaranteed non-null due to @PreAuthorize
-    return chatEventPublisher.subscribe(principal.getId())
+    return eventPublisher.events(principal)
         .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
 }
 ```
 
-For resource-level authorization (e.g., only chat room members can subscribe):
+For resource-level authorization (e.g., only who may see a game can subscribe, signed in or not):
 
 ```java
-@PreAuthorize("isAuthenticated()")
 @SubscriptionMapping
-public Flux<GameScoreEventGraphQLDto> gameScoreEvents(
+public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
         @Argument Long gameId,
         @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
     // Verify the user has access to this game
-    gameService.verifyAccess(gameId, principal);
-    return gameScoreEventPublisher.subscribe(gameId)
-        .map(event -> /* convert */);
+    gameService.getGame(gameId, principal)
+        .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));
+    return gameEventPublisher.subscribe(gameId)
+        .map(event -> conversionService.convert(event, GameSubscriptionEventGraphQLDto.class));
 }
 ```
 
 ## Token Expiration
 
-JWT tokens can expire during a long-lived WebSocket connection. Options:
-
-1. **Accept it**: For short-lived sessions, the token validated at `connection_init` is sufficient
-2. **Periodic re-auth**: Client disconnects and reconnects with a fresh token
-3. **Token refresh over WS**: Client sends a new `connection_init` (not standard in graphql-ws)
-
-Currently this project validates the token once at connection_init and trusts the session for its lifetime.
+JWT tokens can expire during a long-lived WebSocket connection. This project validates the token once at `connection_init`, and `WebSocketExpiryScheduler` closes the session with code 4403 when that token expires. The client then reconnects with a fresh token.
 
 ## Common Auth Issues
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| `connection_init` rejected | JWT expired or invalid | Client should refresh token before connecting |
+| Connected, but treated as anonymous | JWT missing, expired or invalid at `connection_init` | Client should refresh token before connecting |
 | `@AuthenticationPrincipal` is null | Interceptor not propagating session principal | Check `WebSocketGraphQlInterceptor` implementation |
-| `@PreAuthorize` throws 403 | Principal not in SecurityContext | Ensure interceptor sets SecurityContext for each WS operation |
-| Connection drops silently | Server keep-alive timeout | Configure `spring.graphql.websocket.keep-alive.interval` |
+| Connection closed with 4403 | The JWT expired | Reconnect with a fresh token |
+| `@PreAuthorize` refuses the operation | Principal not in SecurityContext | Ensure interceptor sets SecurityContext for each WS operation |
+| Connection drops silently | Server keep-alive timeout | Configure `spring.graphql.websocket.keep-alive` |
