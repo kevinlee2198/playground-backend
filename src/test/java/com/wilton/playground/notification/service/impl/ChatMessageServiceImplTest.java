@@ -17,7 +17,6 @@ import static org.mockito.Mockito.when;
 import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -97,9 +96,6 @@ class ChatMessageServiceImplTest {
 
     @Mock
     private FollowService followService;
-
-    @Mock
-    private BlockedUserContext blockedUserContext;
 
     @Mock
     private PlanResourcesResult plan;
@@ -623,7 +619,6 @@ class ChatMessageServiceImplTest {
             when(plan.isAlwaysAllowed()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
@@ -633,8 +628,8 @@ class ChatMessageServiceImplTest {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
-            Window<ChatMessage> result = chatMessageService.getChatMessages(
-                    Set.of(100L), scrollable, TestConstants.principal(1L), blockedUserContext);
+            Window<ChatMessage> result =
+                    chatMessageService.getChatMessages(Set.of(100L), scrollable, TestConstants.principal(1L));
 
             assertNotNull(result);
             assertTrue(result.getContent().size() == 1);
@@ -648,13 +643,12 @@ class ChatMessageServiceImplTest {
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
-            Window<ChatMessage> result = chatMessageService.getChatMessages(
-                    Set.of(100L), scrollable, TestConstants.principal(1L), blockedUserContext);
+            Window<ChatMessage> result =
+                    chatMessageService.getChatMessages(Set.of(100L), scrollable, TestConstants.principal(1L));
 
             assertTrue(result.getContent().isEmpty());
             verify(chatMessageRepository, never()).findBy(any(Specification.class), any());
@@ -685,7 +679,6 @@ class ChatMessageServiceImplTest {
             when(plan.getCondition()).thenReturn(Optional.of(condition));
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
-            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
 
             Window<ChatMessage> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
             when(chatMessageRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
@@ -693,8 +686,7 @@ class ChatMessageServiceImplTest {
             Scrollable scrollable =
                     new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
 
-            chatMessageService.getChatMessages(
-                    Set.of(100L), scrollable, TestConstants.principal(1L), blockedUserContext);
+            chatMessageService.getChatMessages(Set.of(100L), scrollable, TestConstants.principal(1L));
 
             verify(chatMessageRepository).findBy(any(Specification.class), any());
         }

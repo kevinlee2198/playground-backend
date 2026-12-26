@@ -1,7 +1,6 @@
 package com.wilton.playground.notification.service;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.notification.domain.CasualGroupChatRoom;
@@ -32,8 +31,7 @@ public interface ChatRoomService {
 
     Map<Long, ChatRoomCapabilities> capabilitiesFor(Collection<Long> chatRoomIds, PlaygroundPrincipal principal);
 
-    Window<ChatRoom> getChatRooms(
-            Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
+    Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal);
 
     DirectMessageChatRoom createDirectMessage(CreateDirectMessageRequest request, PlaygroundPrincipal principal);
 

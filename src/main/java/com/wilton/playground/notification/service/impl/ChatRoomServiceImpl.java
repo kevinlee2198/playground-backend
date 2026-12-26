@@ -4,7 +4,6 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -281,9 +280,8 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<ChatRoom> getChatRooms(
-            Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+    public Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal) {
+        PermissionPrincipal permPrincipal = SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, CHAT_ROOM_RESOURCE_NAME, "read");
         QueryPlanResult<ChatRoom> result = JpaQueryPlanAdapter.toSpecification(plan, CHAT_ROOM_ATTR_MAP);
 

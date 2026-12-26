@@ -5,7 +5,6 @@ import com.wilton.playground.common.controller.dto.error.UserBlockedError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMemberInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMemberResponseGraphQLDto;
@@ -91,17 +90,14 @@ class ChatRoomController {
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public Window<ChatRoomGraphQLDto> chatRooms(
-            ScrollSubrange subrange,
-            @AuthenticationPrincipal PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+            ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
 
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         Sort sort = Sort.by("lastModifiedDate").descending().and(Sort.by("id").descending());
 
-        Window<ChatRoom> chatRooms =
-                chatRoomService.getChatRooms(new Scrollable(position, limit, sort), principal, blockedUserContext);
+        Window<ChatRoom> chatRooms = chatRoomService.getChatRooms(new Scrollable(position, limit, sort), principal);
         return chatRooms.map(chatRoom -> conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
     }
 

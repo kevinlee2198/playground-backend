@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.integration.StatementCounter.Statements;
 import java.time.Duration;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -9,6 +10,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -308,6 +310,42 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             assertMemberLeftMessage(adminEvents.next(), joinerId);
             assertRemovedEventForThePersonRemoved(joinerEvents.next(), roomId, joinerId);
             joinerEvents.assertSilent();
+        }
+    }
+
+    @Nested
+    class AcrossABlock {
+
+        @Test
+        void aMessageOfABlockedPerson_isDelivered_withoutReadingTheBlocks() throws InterruptedException {
+            HttpGraphQlTester sender = provisionedTester("ce-block-sender");
+            Long viewerId = getCurrentUserId(authenticatedTester("ce-block-viewer"));
+            Long senderId = getCurrentUserId(sender);
+            String roomId = createGroupChat(sender, viewerId);
+            Listener viewerEvents = listen("ce-block-viewer");
+            awaitListening(sender, new Long[] {viewerId}, viewerEvents);
+            authenticatedTester("ce-block-viewer")
+                    .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(senderId))
+                    .execute()
+                    .path("blockUser.__typename")
+                    .entity(String.class)
+                    .isEqualTo("BlockUserResponse");
+
+            Statements statements = StatementCounter.statementsOnEveryThread(() -> {
+                sendText(sender, roomId, "Hello");
+                Awaitility.await()
+                        .atMost(PUSH_TIMEOUT)
+                        .until(() -> !viewerEvents.pushes().isEmpty());
+            });
+
+            viewerEvents
+                    .next()
+                    .path("chatEvents.chatMessage.content")
+                    .entity(String.class)
+                    .isEqualTo("Hello");
+            assertThat(statements.statements())
+                    .isNotEmpty()
+                    .noneMatch(statement -> statement.sql().contains("user_block"));
         }
     }
 

@@ -136,7 +136,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<ChatRoom> chatRoomWindow = Window.from(List.of(room1, room2), ScrollPosition::offset, false);
 
-        when(chatRoomService.getChatRooms(any(com.wilton.playground.common.domain.Scrollable.class), any(), any()))
+        when(chatRoomService.getChatRooms(any(com.wilton.playground.common.domain.Scrollable.class), any()))
                 .thenReturn(chatRoomWindow);
         when(conversionService.convert(
                         eq(room1), eq(com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto.class)))
