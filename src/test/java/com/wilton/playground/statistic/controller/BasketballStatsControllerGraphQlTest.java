@@ -141,7 +141,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(linkedDto);
         when(conversionService.convert(ownStats, BasketballStatsGraphQLDto.class))
                 .thenReturn(ownDto);
-        when(gameService.getGames(eq(Set.of(7L, 8L)), any(), any(), any(), eq(Set.of(7L))))
+        when(gameService.getGames(eq(Set.of(7L, 8L)), any(), any(), eq(Set.of(7L))))
                 .thenReturn(Window.from(List.of(linkedGame, ownGame), ScrollPosition::offset, false));
         when(gameGraphQLDtoFactory.createMap(List.of(linkedGame, ownGame)))
                 .thenReturn(Map.of(7L, linkedGameDto, 8L, ownGameDto));

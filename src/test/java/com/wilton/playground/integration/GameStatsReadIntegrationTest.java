@@ -170,6 +170,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     private void assertActionsNeedOneLoad() {
+        int ofTheViewer = 1;
         int ofTheGame = 1;
         int ofTheActions = 1;
         clearInvocations(permissionService);
@@ -180,6 +181,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .entityList(Boolean.class)
                 .hasSize(2));
 
+        assertReadsOf("user_block", ofTheViewer + ofTheActions, page);
         assertReadsOf("game_result", ofTheActions, page);
         assertReadsOf("individual_participant", ofTheGame + ofTheActions, page);
         assertReadsOf("game_member", ofTheGame + ofTheActions, page);
@@ -475,7 +477,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                     return call.callRealMethod();
                 })
                 .when(blockedUserContextFactory)
-                .create(viewer.id());
+                .forPrincipal(argThat(principal -> principal.id().equals(viewer.id())));
     }
 
     private void holdTheGameReadOfTheViewer(Hold hold) {

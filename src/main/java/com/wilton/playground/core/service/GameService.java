@@ -38,18 +38,12 @@ public interface GameService {
      * @param ids game IDs
      * @param scrollable scrollable
      * @param principal the user making the request
-     * @param blockedUserContext blocked user context for the current request
      * @return games of interest (filtered by authorization)
      */
-    Window<Game> getGames(
-            Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
+    Window<Game> getGames(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
     Window<Game> getGames(
-            Set<Long> ids,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext,
-            Set<Long> linkGrantedGameIds);
+            Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal, Set<Long> linkGrantedGameIds);
 
     /**
      * The season's games that {@code principal} may read, filtered before the page is cut. Says nothing about the right

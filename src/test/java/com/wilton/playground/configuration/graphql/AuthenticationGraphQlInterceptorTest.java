@@ -3,16 +3,17 @@ package com.wilton.playground.configuration.graphql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
+import graphql.GraphQLContext;
 import java.net.URI;
 import java.time.Instant;
 import java.util.HashMap;
@@ -173,19 +174,18 @@ class AuthenticationGraphQlInterceptorTest {
             when(sessionInfo.getAttributes())
                     .thenReturn(
                             new HashMap<>(Map.of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, sessionPrincipal)));
-            when(blockedUserContextFactory.create(any())).thenReturn(mock(BlockedUserContext.class));
+            BlockedUserContext blockedUserContext = mock(BlockedUserContext.class);
+            when(blockedUserContextFactory.forPrincipal(any())).thenReturn(blockedUserContext);
 
             SecurityContext handshakeContext = new SecurityContextImpl(
                     new PreAuthenticatedAuthenticationToken(sessionPrincipal, null, sessionPrincipal.authorities()));
             SecurityContextHolder.setContext(handshakeContext);
 
             AtomicReference<SecurityContext> reactorContext = new AtomicReference<>();
-            AtomicReference<Object> graphQlContextPrincipal = new AtomicReference<>();
+            AtomicReference<GraphQLContext> graphQlContext = new AtomicReference<>();
             WebGraphQlInterceptor.Chain chain = request -> Mono.deferContextual(ctx -> {
                 reactorContext.set(ctx.get(SecurityContext.class.getName()));
-                graphQlContextPrincipal.set(request.toExecutionInput()
-                        .getGraphQLContext()
-                        .get(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY));
+                graphQlContext.set(request.toExecutionInput().getGraphQLContext());
                 return Mono.just(mock(WebGraphQlResponse.class));
             });
 
@@ -199,26 +199,11 @@ class AuthenticationGraphQlInterceptorTest {
             assertThat(operationPrincipal.attributes()).isEmpty();
             assertThat(sessionPrincipal.attributes()).containsKey("league.roles");
             assertThat(handshakeContext.getAuthentication().getPrincipal()).isSameAs(sessionPrincipal);
-            assertThat(graphQlContextPrincipal.get()).isSameAs(operationPrincipal);
-        }
-
-        @Test
-        void anonymousOperation_emptyBlockedContext_factoryNotCalled() {
-            WebSocketSessionInfo sessionInfo = mock(WebSocketSessionInfo.class);
-            when(sessionInfo.getAttributes()).thenReturn(new HashMap<>());
-            when(blockedUserContextFactory.create(any())).thenReturn(mock(BlockedUserContext.class));
-            AtomicReference<Object> blockedContext = new AtomicReference<>();
-            WebGraphQlInterceptor.Chain chain = request -> {
-                blockedContext.set(request.toExecutionInput()
-                        .getGraphQLContext()
-                        .get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY));
-                return Mono.just(mock(WebGraphQlResponse.class));
-            };
-
-            interceptor.intercept(webSocketRequest(sessionInfo), chain).block();
-
-            assertThat(blockedContext.get()).isSameAs(BlockedUserContext.empty());
-            verifyNoInteractions(blockedUserContextFactory);
+            assertThat((Object) graphQlContext.get().get(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY))
+                    .isSameAs(operationPrincipal);
+            assertThat((Object) graphQlContext.get().get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY))
+                    .isSameAs(blockedUserContext);
+            verify(blockedUserContextFactory).forPrincipal(same(operationPrincipal));
         }
 
         private WebSocketGraphQlRequest webSocketRequest(WebSocketSessionInfo sessionInfo) {

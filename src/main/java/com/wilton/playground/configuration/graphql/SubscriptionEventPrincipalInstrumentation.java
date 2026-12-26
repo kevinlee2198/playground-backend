@@ -33,7 +33,7 @@ public class SubscriptionEventPrincipalInstrumentation implements Instrumentatio
             if (context.hasKey(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY)) {
                 context.put(
                         AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY,
-                        AuthenticationGraphQlInterceptor.blockedUserContextFor(pp, blockedUserContextFactory));
+                        blockedUserContextFactory.forPrincipal(pp));
             }
         }
         execution.getDataLoaderRegistry().getDataLoaders().forEach(DataLoader::clearAll);

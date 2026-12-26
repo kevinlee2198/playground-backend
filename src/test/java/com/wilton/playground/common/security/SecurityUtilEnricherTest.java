@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
@@ -170,19 +171,21 @@ class SecurityUtilEnricherTest {
 
     @Test
     void buildPrincipalWithBlockedIds_emptySet_omitsAttribute() {
-        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, Set.of());
+        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, BlockedUserContext.empty());
         assertFalse(result.getAttributes().containsKey("blocked_user_ids"));
     }
 
     @Test
     void buildPrincipalWithBlockedIds_nonEmptySet_includesAttribute() {
-        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, Set.of(99L));
+        BlockedUserContext blockedUserContext = mock(BlockedUserContext.class);
+        when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of(99L));
+        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
         assertTrue(result.getAttributes().containsKey("blocked_user_ids"));
     }
 
     @Test
     void buildPrincipalWithBlockedIds_nullContext_omitsAttribute() {
-        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, (BlockedUserContext) null);
+        PermissionPrincipal result = SecurityUtil.buildPrincipalWithBlockedIds(principal, null);
         assertFalse(result.getAttributes().containsKey("blocked_user_ids"));
     }
 

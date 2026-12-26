@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.OngoingStubbing;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
@@ -45,6 +46,9 @@ import reactor.test.publisher.TestPublisher;
 class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
+
+    @Autowired
+    private BlockedUserContext.Factory blockedUserContextFactory;
 
     @MockitoBean
     private GameEventPublisher gameEventPublisher;
@@ -100,9 +104,8 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         List<Object> seen = new CopyOnWriteArrayList<>();
         whenTheGameOfAnEventIsRead().thenAnswer(invocation -> {
             PlaygroundPrincipal viewer = invocation.getArgument(2);
-            BlockedUserContext blocked = invocation.getArgument(3);
             seen.add(viewer.<String>getAttribute("role", role::get));
-            seen.add(blocked.getBlockedUserIds());
+            seen.add(blocksOf(viewer));
             return windowOf(game);
         });
         TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
@@ -112,6 +115,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .expectNext("GameSubscriptionStartedEvent")
                 .then(() -> {
                     subscriber.getAttribute("role", role::get);
+                    blocksOf(subscriber);
                     role.set("none");
                     stubBlockedUser(1L, 2L);
                     events.next(new GameChangedEvent(1L));
@@ -169,8 +173,11 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     private OngoingStubbing<Window<Game>> whenTheGameOfAnEventIsRead() {
-        return when(gameService.getGames(
-                eq(Set.of(1L)), any(Scrollable.class), any(PlaygroundPrincipal.class), any(BlockedUserContext.class)));
+        return when(gameService.getGames(eq(Set.of(1L)), any(Scrollable.class), any(PlaygroundPrincipal.class)));
+    }
+
+    private Set<Long> blocksOf(PlaygroundPrincipal viewer) {
+        return blockedUserContextFactory.forPrincipal(viewer).getBlockedUserIds();
     }
 
     private static void assertForbidden(Throwable error) {

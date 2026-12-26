@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
@@ -233,7 +234,10 @@ class StatisticServicesTest {
                             repository,
                             mock(StatisticSaver.class),
                             permissions,
-                            new GamePermissionPrincipals(_ -> new GroupAccess(Set.of(), Set.of()), _ -> Set.of()));
+                            new GamePermissionPrincipals(
+                                    _ -> new GroupAccess(Set.of(), Set.of()),
+                                    _ -> Set.of(),
+                                    _ -> BlockedUserContext.empty()));
         }
 
         R repository() {

@@ -1,5 +1,6 @@
 package com.wilton.playground.core.security;
 
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
@@ -20,8 +21,8 @@ import org.springframework.stereotype.Component;
  * {@code game_group_member} / {@code game_group_admin} derived roles match against the game's
  * {@code game_group_id} — giving members of a casual group read access to the group's PRIVATE
  * games and admins manager rights (PR 9 spec §2.4). It also attaches {@value #LEAGUE_ADMIN_IDS}
- * (leagues the user administers). Principal-side attributes keep query-plan filtering a plain
- * {@code group_id IN (...)} predicate.
+ * (leagues the user administers) and the people the user is in a block with. Principal-side
+ * attributes keep query-plan filtering a plain {@code group_id IN (...)} predicate.
  *
  * <p>Checks built with the plain {@link SecurityUtil} principal simply never match the group
  * roles (the policies guard on {@code has(...)}), so call sites opt in where group access matters.
@@ -39,20 +40,21 @@ public class GamePermissionPrincipals {
 
     private final GameGroupAccessLookup groupAccessLookup;
     private final GameLeagueAccessLookup leagueAccessLookup;
+    private final BlockedUserContext.Factory blockedUserContextFactory;
 
     @Autowired
     public GamePermissionPrincipals(
-            GameGroupAccessLookup groupAccessLookup, GameLeagueAccessLookup leagueAccessLookup) {
+            GameGroupAccessLookup groupAccessLookup,
+            GameLeagueAccessLookup leagueAccessLookup,
+            BlockedUserContext.Factory blockedUserContextFactory) {
         this.groupAccessLookup = groupAccessLookup;
         this.leagueAccessLookup = leagueAccessLookup;
+        this.blockedUserContextFactory = blockedUserContextFactory;
     }
 
     public PermissionPrincipal build(PlaygroundPrincipal principal) {
-        return build(principal, Set.of());
-    }
-
-    public PermissionPrincipal build(PlaygroundPrincipal principal, Set<Long> blockedUserIds) {
-        PermissionPrincipal base = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserIds);
+        PermissionPrincipal base =
+                SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContextFactory.forPrincipal(principal));
         if (SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
             return base;
         }
