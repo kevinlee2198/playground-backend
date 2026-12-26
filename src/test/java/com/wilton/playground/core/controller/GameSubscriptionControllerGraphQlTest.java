@@ -94,6 +94,8 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void gameEvents_eachGameIsReadWithTheRolesAndBlocksOfThatMoment() {
         AtomicReference<String> role = new AtomicReference<>("admin");
+        PlaygroundPrincipal subscriber = TestConstants.principal(1L);
+        setAuthentication(subscriber);
         stubNoBlockedUsers(1L);
         List<Object> seen = new CopyOnWriteArrayList<>();
         whenTheGameOfAnEventIsRead().thenAnswer(invocation -> {
@@ -109,6 +111,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         StepVerifier.create(gameEventTypes())
                 .expectNext("GameSubscriptionStartedEvent")
                 .then(() -> {
+                    subscriber.getAttribute("role", role::get);
                     role.set("none");
                     stubBlockedUser(1L, 2L);
                     events.next(new GameChangedEvent(1L));
