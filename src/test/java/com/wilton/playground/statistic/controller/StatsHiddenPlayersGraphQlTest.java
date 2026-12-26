@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -167,6 +168,7 @@ class StatsHiddenPlayersGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    @Tag("conventions")
     void everyRowType_coversEveryStatisticDto() {
         var scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AssignableTypeFilter(AbstractStatisticGraphQLDto.class));

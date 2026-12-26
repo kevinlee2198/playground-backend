@@ -29,6 +29,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -73,6 +74,7 @@ class GameRulesTest {
             EnumSet.of(Action.MANAGE_EDITORS, Action.ADD_MEDIA, Action.MODERATE_MEDIA);
 
     @Nested
+    @Tag("conventions")
     class Tables {
 
         @Test

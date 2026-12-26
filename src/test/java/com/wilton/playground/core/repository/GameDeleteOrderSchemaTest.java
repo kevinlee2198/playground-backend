@@ -3,10 +3,12 @@ package com.wilton.playground.core.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+@Tag("conventions")
 class GameDeleteOrderSchemaTest extends AbstractDataJpaTest {
 
     private static final String LAST_TABLE_A_GAME_DELETE_REACHES = """

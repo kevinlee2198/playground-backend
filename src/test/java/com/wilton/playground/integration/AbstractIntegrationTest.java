@@ -42,7 +42,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.reactive.socket.client.ReactorNettyWebSocketClient;
 import org.testcontainers.containers.BindMode;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import reactor.core.publisher.Mono;
@@ -67,7 +66,8 @@ public abstract class AbstractIntegrationTest {
 
     private static final CerbosContainer cerbos = new CerbosContainer("0.50.0")
             .withFileSystemBind(POLICIES_PATH, "/policies", BindMode.READ_ONLY)
-            .waitingFor(Wait.forHttp("/_cerbos/health").forPort(3592));
+            .waitingFor(new AnswersOnTheGrpcPort().withStartupTimeout(Duration.ofSeconds(20)))
+            .withStartupAttempts(3);
 
     static {
         postgres.start();

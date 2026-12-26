@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.MappingMetamodel;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+@Tag("conventions")
 class ChatRoomReadOnlyInvariantsTest extends AbstractDataJpaTest {
 
     private static final Set<String> NEVER_READ_ONLY_ROOM_TYPES = Set.of("DIRECT_MESSAGE", "GROUP");

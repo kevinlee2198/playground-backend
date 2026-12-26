@@ -60,6 +60,7 @@ dependencies {
 	runtimeOnly("org.springframework.modulith:spring-modulith-actuator")
 	runtimeOnly("org.springframework.modulith:spring-modulith-observability")
 	testImplementation("com.tngtech.archunit:archunit:1.4.1")
+	testImplementation("io.grpc:grpc-stub")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
@@ -92,6 +93,16 @@ tasks.named<Jar>("jar") {
 tasks.withType<Test> {
 	useJUnitPlatform()
 	maxHeapSize = "2g"
+}
+
+tasks.register<Test>("conventionsTest") {
+	description = "Runs the tests that hold conventions about the schema, the policies, the database and the code."
+	group = "verification"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	useJUnitPlatform {
+		includeTags("conventions")
+	}
 }
 
 spotless {

@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -114,6 +115,7 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
+    @Tag("conventions")
     void gameResult_hasNoDisputeColumns() {
         List<String> columns = jdbc.queryForList(
                 "SELECT column_name FROM information_schema.columns WHERE table_name = 'game_result'", String.class);

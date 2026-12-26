@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -29,6 +30,7 @@ import org.springframework.graphql.execution.GraphQlSource;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.ClassUtils;
 
+@Tag("conventions")
 class ConvertedMutationsTest extends AbstractIntegrationTest {
 
     private static final Set<String> REFUSALS = Set.of("RefusedError", "InputError", "RateLimitedError");

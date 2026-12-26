@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -72,6 +73,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
+    @Tag("conventions")
     void everyStatistic_coversEveryStatisticEntity() {
         List<String> entities = entityManagerFactory.getMetamodel().getEntities().stream()
                 .map(EntityType::getJavaType)

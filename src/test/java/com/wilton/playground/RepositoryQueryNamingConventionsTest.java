@@ -16,6 +16,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -39,6 +40,7 @@ import org.springframework.data.repository.query.parser.PartTree;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.StringUtils;
 
+@Tag("conventions")
 class RepositoryQueryNamingConventionsTest {
 
     private static final int MIN_REPOSITORIES = 60;
