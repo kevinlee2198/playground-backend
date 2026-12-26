@@ -94,6 +94,16 @@ tasks.withType<Test> {
 	maxHeapSize = "2g"
 }
 
+tasks.register<Test>("conventionsTest") {
+	description = "Runs the tests that hold conventions about the schema, the policies, the database and the code."
+	group = "verification"
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	useJUnitPlatform {
+		includeTags("conventions")
+	}
+}
+
 spotless {
     java {
         palantirJavaFormat("2.89.0")

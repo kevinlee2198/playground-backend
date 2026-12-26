@@ -19,11 +19,13 @@ import java.util.UUID;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+@Tag("conventions")
 class GameRecordingSchemaTest extends AbstractDataJpaTest {
 
     private static final OffsetDateTime START_DATE = OffsetDateTime.parse("2026-04-19T10:00:00Z");

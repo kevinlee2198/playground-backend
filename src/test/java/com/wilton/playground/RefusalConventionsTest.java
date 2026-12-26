@@ -31,9 +31,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 
+@Tag("conventions")
 class RefusalConventionsTest {
 
     private static final JavaClasses MAIN = new ClassFileImporter()
