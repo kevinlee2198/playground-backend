@@ -8,19 +8,11 @@ import static com.wilton.playground.integration.StatsTestClient.save;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.statistic.domain.StatField;
 import com.wilton.playground.statistic.domain.StatRule;
 import com.wilton.playground.statistic.domain.StatSheet;
-import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
-import com.wilton.playground.statistic.domain.baseball.BaseballFieldingStats;
-import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
-import com.wilton.playground.statistic.domain.basketball.BasketballStats;
-import com.wilton.playground.statistic.domain.football.FootballDefensiveStats;
-import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
-import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
-import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
-import com.wilton.playground.statistic.domain.tennis.TennisStats;
-import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
+import com.wilton.playground.statistic.domain.StatSheets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,20 +33,12 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static final String VOLLEYBALL = "{ volleyball: { format: INDOOR } }";
     private static final String BASEBALL = "{ baseball: { innings: 9 } }";
     private static final String FOOTBALL = "{ football: { format: FLAG_FOOTBALL } }";
-    private static final String PICKLEBALL_SINGLES = "{ pickleball: { format: SINGLES } }";
 
     static Stream<Arguments> everyMutation() {
-        return Stream.of(
-                arguments(StatsMutation.BASKETBALL, BASKETBALL, "assists: 2"),
-                arguments(StatsMutation.PICKLEBALL, PICKLEBALL_SINGLES, "aces: 2"),
-                arguments(StatsMutation.TENNIS, TENNIS_SINGLES, "aces: 2"),
-                arguments(StatsMutation.VOLLEYBALL, VOLLEYBALL, "kills: 2"),
-                arguments(StatsMutation.BASEBALL_BATTING, BASEBALL, "hits: 2"),
-                arguments(StatsMutation.BASEBALL_PITCHING, BASEBALL, "strikeouts: 2"),
-                arguments(StatsMutation.BASEBALL_FIELDING, BASEBALL, "putouts: 2"),
-                arguments(StatsMutation.FOOTBALL_OFFENSIVE, FOOTBALL, "completions: 2"),
-                arguments(StatsMutation.FOOTBALL_DEFENSIVE, FOOTBALL, "soloTackles: 2"),
-                arguments(StatsMutation.FOOTBALL_SPECIAL_TEAMS, FOOTBALL, "punts: 2"));
+        return StatsHiddenPlayersIntegrationTest.everyStatistic()
+                .map(Arguments::get)
+                .map(statistic ->
+                        arguments(statistic[0], "{ %s: { %s } }".formatted(statistic[1], statistic[2]), statistic[3]));
     }
 
     @ParameterizedTest
@@ -69,26 +53,12 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
     }
 
-    static Stream<Arguments> everySheet() {
-        return Stream.of(
-                arguments(StatsMutation.BASKETBALL, BASKETBALL, BasketballStats.SHEET),
-                arguments(StatsMutation.PICKLEBALL, PICKLEBALL_SINGLES, PickleballStats.SHEET),
-                arguments(StatsMutation.TENNIS, TENNIS_SINGLES, TennisStats.SHEET),
-                arguments(StatsMutation.VOLLEYBALL, VOLLEYBALL, VolleyballStats.SHEET),
-                arguments(StatsMutation.BASEBALL_BATTING, BASEBALL, BaseballBattingStats.SHEET),
-                arguments(StatsMutation.BASEBALL_PITCHING, BASEBALL, BaseballPitchingStats.SHEET),
-                arguments(StatsMutation.BASEBALL_FIELDING, BASEBALL, BaseballFieldingStats.SHEET),
-                arguments(StatsMutation.FOOTBALL_OFFENSIVE, FOOTBALL, FootballOffensiveStats.SHEET),
-                arguments(StatsMutation.FOOTBALL_DEFENSIVE, FOOTBALL, FootballDefensiveStats.SHEET),
-                arguments(StatsMutation.FOOTBALL_SPECIAL_TEAMS, FOOTBALL, FootballSpecialTeamsStats.SHEET));
-    }
-
     @ParameterizedTest(name = "{0}")
-    @MethodSource("everySheet")
-    void everyField_isStoredAndReadUnderItsOwnName(StatsMutation mutation, String sport, StatSheet<?> sheet) {
+    @MethodSource("everyMutation")
+    void everyField_isStoredAndReadUnderItsOwnName(StatsMutation mutation, String sport) {
         Account owner = account("ssi-fields-owner");
         String gameId = loggedGame(owner, sport);
-        Map<String, Object> values = differentValues(sheet);
+        Map<String, Object> values = differentValues(StatSheets.of(StatCategory.valueOf(mutation.name())));
         assertThat(values.values()).doesNotHaveDuplicates();
         String entered = values.entrySet().stream()
                 .map(value -> value.getKey() + ": " + value.getValue())
@@ -284,39 +254,22 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     class Rules {
 
         static Stream<Arguments> oneBrokenRulePerSheetRule() {
-            return Stream.of(
-                    arguments(StatsMutation.BASKETBALL, BASKETBALL, "twoPointersMade: 4, twoPointersAttempted: 3"),
-                    arguments(StatsMutation.BASKETBALL, BASKETBALL, "threePointersMade: 2, threePointersAttempted: 1"),
-                    arguments(StatsMutation.BASKETBALL, BASKETBALL, "freeThrowsMade: 2, freeThrowsAttempted: 1"),
-                    arguments(StatsMutation.TENNIS, TENNIS_SINGLES, "firstServesIn: 2, firstServeAttempts: 1"),
-                    arguments(
-                            StatsMutation.TENNIS, TENNIS_SINGLES, "firstServePointsWon: 2, firstServePointsPlayed: 1"),
-                    arguments(
-                            StatsMutation.TENNIS,
-                            TENNIS_SINGLES,
-                            "secondServePointsWon: 2, secondServePointsPlayed: 1"),
-                    arguments(
-                            StatsMutation.TENNIS,
-                            TENNIS_SINGLES,
-                            "breakPointsConverted: 5, breakPointOpportunities: 2"),
-                    arguments(StatsMutation.TENNIS, TENNIS_SINGLES, "breakPointsSaved: 2, breakPointsFaced: 1"),
-                    arguments(StatsMutation.TENNIS, TENNIS_SINGLES, "returnPointsWon: 2, returnPointsPlayed: 1"),
-                    arguments(StatsMutation.VOLLEYBALL, VOLLEYBALL, "kills: 3, attackErrors: 3, attackAttempts: 5"),
-                    arguments(StatsMutation.BASEBALL_BATTING, BASEBALL, "hits: 3, atBats: 2"),
-                    arguments(StatsMutation.BASEBALL_BATTING, BASEBALL, "homeRuns: 3, hits: 2"),
-                    arguments(StatsMutation.BASEBALL_PITCHING, BASEBALL, "earnedRuns: 3, runsAllowed: 2"),
-                    arguments(StatsMutation.BASEBALL_PITCHING, BASEBALL, "win: true, loss: true"),
-                    arguments(StatsMutation.FOOTBALL_OFFENSIVE, FOOTBALL, "completions: 2, passAttempts: 1"),
-                    arguments(StatsMutation.FOOTBALL_OFFENSIVE, FOOTBALL, "fumblesLost: 2, fumbles: 1"),
-                    arguments(StatsMutation.FOOTBALL_OFFENSIVE, FOOTBALL, "receptions: 2, targets: 1"),
-                    arguments(
-                            StatsMutation.FOOTBALL_SPECIAL_TEAMS,
-                            FOOTBALL,
-                            "fieldGoalsMade: 2, fieldGoalsAttempted: 1"),
-                    arguments(
-                            StatsMutation.FOOTBALL_SPECIAL_TEAMS,
-                            FOOTBALL,
-                            "extraPointsMade: 2, extraPointsAttempted: 1"));
+            return everyMutation().map(Arguments::get).flatMap(statistic -> {
+                StatCategory category = StatCategory.valueOf(((StatsMutation) statistic[0]).name());
+                return StatSheets.of(category).rules().stream()
+                        .map(rule -> arguments(statistic[0], statistic[1], breaking(rule)));
+            });
+        }
+
+        private static String breaking(StatRule rule) {
+            return switch (rule) {
+                case StatRule.NotMore notMore ->
+                    "%s: 2, %s: 1".formatted(notMore.parts().getFirst(), notMore.limit());
+                case StatRule.AtMostOne atMostOne ->
+                    "%s: true, %s: true"
+                            .formatted(
+                                    atMostOne.parts().get(0), atMostOne.parts().get(1));
+            };
         }
 
         static Stream<Arguments> valuesOfTheWrongFormOrOutOfAWiderRange() {

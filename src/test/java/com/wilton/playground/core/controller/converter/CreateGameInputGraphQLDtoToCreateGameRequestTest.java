@@ -23,7 +23,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
     private static final VolleyballGameMetadataRequest VOLLEYBALL =
             new VolleyballGameMetadataRequest(VolleyballFormat.INDOOR, 5, 25, 15, true);
     private static final GameSportInputGraphQLDto SPORT =
-            new GameSportInputGraphQLDto(null, null, null, null, null, VOLLEYBALL);
+            new GameSportInputGraphQLDto(null, null, null, null, null, VOLLEYBALL, null);
 
     private final CreateGameInputGraphQLDtoToCreateGameRequest converter =
             new CreateGameInputGraphQLDtoToCreateGameRequest();

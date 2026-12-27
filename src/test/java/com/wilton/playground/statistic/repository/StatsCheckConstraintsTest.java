@@ -3,20 +3,12 @@ package com.wilton.playground.statistic.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.statistic.domain.StatField;
 import com.wilton.playground.statistic.domain.StatFieldKind;
 import com.wilton.playground.statistic.domain.StatRule;
 import com.wilton.playground.statistic.domain.StatSheet;
-import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
-import com.wilton.playground.statistic.domain.baseball.BaseballFieldingStats;
-import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
-import com.wilton.playground.statistic.domain.basketball.BasketballStats;
-import com.wilton.playground.statistic.domain.football.FootballDefensiveStats;
-import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
-import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
-import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
-import com.wilton.playground.statistic.domain.tennis.TennisStats;
-import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
+import com.wilton.playground.statistic.domain.StatSheets;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Statement;
@@ -65,17 +57,8 @@ class StatsCheckConstraintsTest extends AbstractDataJpaTest {
     }
 
     static Stream<StatsTable> statsTables() {
-        return Stream.of(
-                new StatsTable("basketball_stats", BasketballStats.SHEET),
-                new StatsTable("pickleball_stats", PickleballStats.SHEET),
-                new StatsTable("tennis_stats", TennisStats.SHEET),
-                new StatsTable("volleyball_stats", VolleyballStats.SHEET),
-                new StatsTable("football_offensive_stats", FootballOffensiveStats.SHEET),
-                new StatsTable("football_defensive_stats", FootballDefensiveStats.SHEET),
-                new StatsTable("football_special_teams_stats", FootballSpecialTeamsStats.SHEET),
-                new StatsTable("baseball_batting_stats", BaseballBattingStats.SHEET),
-                new StatsTable("baseball_pitching_stats", BaseballPitchingStats.SHEET),
-                new StatsTable("baseball_fielding_stats", BaseballFieldingStats.SHEET));
+        return Arrays.stream(StatCategory.values())
+                .map(category -> new StatsTable(StatSheets.tableOf(category), StatSheets.of(category)));
     }
 
     static Stream<StatsTable> statsTablesWithRules() {

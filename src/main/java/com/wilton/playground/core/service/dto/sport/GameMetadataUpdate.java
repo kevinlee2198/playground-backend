@@ -27,4 +27,7 @@ public sealed interface GameMetadataUpdate {
             ArgumentValue<Integer> pointsPerFinalSet,
             ArgumentValue<Boolean> winByTwo)
             implements GameMetadataUpdate {}
+
+    record Soccer(ArgumentValue<Integer> periods, ArgumentValue<Integer> minutesPerPeriod)
+            implements GameMetadataUpdate {}
 }

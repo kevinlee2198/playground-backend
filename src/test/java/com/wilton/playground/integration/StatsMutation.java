@@ -7,6 +7,7 @@ enum StatsMutation {
     PICKLEBALL("savePickleballStats"),
     TENNIS("saveTennisStats"),
     VOLLEYBALL("saveVolleyballStats"),
+    SOCCER("saveSoccerStats"),
     BASEBALL_BATTING("saveBaseballBattingStats"),
     BASEBALL_PITCHING("saveBaseballPitchingStats"),
     BASEBALL_FIELDING("saveBaseballFieldingStats"),

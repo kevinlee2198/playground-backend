@@ -8,16 +8,7 @@ import com.wilton.playground.integration.AbstractIntegrationTest;
 import com.wilton.playground.statistic.domain.StatField;
 import com.wilton.playground.statistic.domain.StatFieldKind;
 import com.wilton.playground.statistic.domain.StatSheet;
-import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
-import com.wilton.playground.statistic.domain.baseball.BaseballFieldingStats;
-import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
-import com.wilton.playground.statistic.domain.basketball.BasketballStats;
-import com.wilton.playground.statistic.domain.football.FootballDefensiveStats;
-import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
-import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
-import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
-import com.wilton.playground.statistic.domain.tennis.TennisStats;
-import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
+import com.wilton.playground.statistic.domain.StatSheets;
 import graphql.schema.GraphQLEnumType;
 import graphql.schema.GraphQLEnumValueDefinition;
 import graphql.schema.GraphQLFieldDefinition;
@@ -53,22 +44,7 @@ class StatsSaveSchemaTest extends AbstractIntegrationTest {
 
     static Stream<Arguments> categories() {
         return Arrays.stream(StatCategory.values())
-                .map(category -> arguments(StringUtils.capitalize(category.fieldName()), sheetOf(category)));
-    }
-
-    private static StatSheet<?> sheetOf(StatCategory category) {
-        return switch (category) {
-            case BASKETBALL -> BasketballStats.SHEET;
-            case FOOTBALL_OFFENSIVE -> FootballOffensiveStats.SHEET;
-            case FOOTBALL_DEFENSIVE -> FootballDefensiveStats.SHEET;
-            case FOOTBALL_SPECIAL_TEAMS -> FootballSpecialTeamsStats.SHEET;
-            case PICKLEBALL -> PickleballStats.SHEET;
-            case TENNIS -> TennisStats.SHEET;
-            case BASEBALL_BATTING -> BaseballBattingStats.SHEET;
-            case BASEBALL_PITCHING -> BaseballPitchingStats.SHEET;
-            case BASEBALL_FIELDING -> BaseballFieldingStats.SHEET;
-            case VOLLEYBALL -> VolleyballStats.SHEET;
-        };
+                .map(category -> arguments(StringUtils.capitalize(category.fieldName()), StatSheets.of(category)));
     }
 
     @ParameterizedTest(name = "{0}")

@@ -53,6 +53,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
                 arguments(StatsMutation.PICKLEBALL, "pickleball", "format: SINGLES", "aces: 2"),
                 arguments(StatsMutation.TENNIS, "tennis", "format: SINGLES", "aces: 2"),
                 arguments(StatsMutation.VOLLEYBALL, "volleyball", "format: INDOOR", "kills: 2"),
+                arguments(StatsMutation.SOCCER, "soccer", "format: FIVE_ON_FIVE", "goals: 2"),
                 arguments(StatsMutation.BASEBALL_BATTING, "baseball", "innings: 9", "hits: 2"),
                 arguments(StatsMutation.BASEBALL_PITCHING, "baseball", "innings: 9", "strikeouts: 2"),
                 arguments(StatsMutation.BASEBALL_FIELDING, "baseball", "innings: 9", "putouts: 2"),

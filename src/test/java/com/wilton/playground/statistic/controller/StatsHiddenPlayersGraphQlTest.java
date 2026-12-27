@@ -45,6 +45,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     FootballDefensiveStatsController.class,
     FootballSpecialTeamsStatsController.class,
     PickleballStatsController.class,
+    SoccerStatsController.class,
     TennisStatsController.class,
     BaseballBattingStatsController.class,
     BaseballPitchingStatsController.class,

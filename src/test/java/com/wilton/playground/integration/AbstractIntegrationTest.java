@@ -142,7 +142,7 @@ public abstract class AbstractIntegrationTest {
                                 + " league_player, league_team, league_team_roster, location,"
                                 + " notification, organization, organization_admin,"
                                 + " pickleball_game_metadata, pickleball_stats, playground_user,"
-                                + " resource_metadata, team_instance, team_instance_guests,"
+                                + " resource_metadata, soccer_game_metadata, soccer_stats, team_instance, team_instance_guests,"
                                 + " team_instance_members, tennis_game_metadata,"
                                 + " tennis_stats, user_block, user_preferences,"
                                 + " volleyball_game_metadata, volleyball_stats"

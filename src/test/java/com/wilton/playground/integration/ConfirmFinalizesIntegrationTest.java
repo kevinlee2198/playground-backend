@@ -59,7 +59,12 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                                 "VOLLEYBALL",
                                 "volleyball: { format: INDOOR, bestOf: 3 }",
                                 "{ sets: [{ points: 25 }, { points: 25 }] }",
-                                "{ sets: [{ points: 20 }, { points: 18 }] }"))
+                                "{ sets: [{ points: 20 }, { points: 18 }] }"),
+                        new SportScenario(
+                                "SOCCER",
+                                "soccer: { format: ELEVEN_ON_ELEVEN, periods: 2 }",
+                                "{ points: 2 }",
+                                "{ points: 0 }"))
                 .map(Arguments::of);
     }
 

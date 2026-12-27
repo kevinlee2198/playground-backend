@@ -97,7 +97,7 @@ class UpdateGameInputGraphQLDtoToUpdateGameRequestTest {
         assertEquals(
                 ArgumentValue.ofNullable(update),
                 convertMetadata(ArgumentValue.ofNullable(
-                        new GameMetadataInputGraphQLDto(null, null, update, null, null, null))));
+                        new GameMetadataInputGraphQLDto(null, null, update, null, null, null, null))));
     }
 
     @Test

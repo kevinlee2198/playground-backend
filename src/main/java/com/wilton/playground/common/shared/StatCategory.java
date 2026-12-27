@@ -8,6 +8,7 @@ public enum StatCategory {
     PICKLEBALL(SportType.PICKLEBALL, "pickleball"),
     TENNIS(SportType.TENNIS, "tennis"),
     VOLLEYBALL(SportType.VOLLEYBALL, "volleyball"),
+    SOCCER(SportType.SOCCER, "soccer"),
     BASEBALL_BATTING(SportType.BASEBALL, "baseballBatting"),
     BASEBALL_PITCHING(SportType.BASEBALL, "baseballPitching"),
     BASEBALL_FIELDING(SportType.BASEBALL, "baseballFielding"),

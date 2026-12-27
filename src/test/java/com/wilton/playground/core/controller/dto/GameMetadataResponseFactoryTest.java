@@ -7,6 +7,7 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.FootballFormat;
 import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballScoringType;
+import com.wilton.playground.core.domain.sport.SoccerFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
 import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
@@ -14,6 +15,7 @@ import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataReques
 import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.SoccerGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,7 @@ class GameMetadataResponseFactoryTest {
                         new PickleballGameMetadataRequest(
                                 PickleballFormat.DOUBLES, 3, 11, true, PickleballScoringType.RALLY);
                     case VOLLEYBALL -> new VolleyballGameMetadataRequest(VolleyballFormat.BEACH, 3, 21, 15, true);
+                    case SOCCER -> new SoccerGameMetadataRequest(SoccerFormat.SEVEN_ON_SEVEN, 2, 25);
                 };
 
         assertThat(factory.create(settings)).usingRecursiveComparison().isEqualTo(settings);
