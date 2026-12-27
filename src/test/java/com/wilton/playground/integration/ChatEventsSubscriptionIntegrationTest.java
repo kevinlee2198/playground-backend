@@ -3,9 +3,9 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
+import com.wilton.playground.notification.service.ChatEventPublisher;
+import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
 import java.time.Duration;
-import java.util.IdentityHashMap;
-import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -27,17 +27,15 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration SILENCE = Duration.ofSeconds(2);
-    private static final String WARM_UP = "warm-up-";
-    private static final Duration WARM_UP_WAIT = Duration.ofSeconds(1);
-    private static final int MAX_WARM_UPS = 10;
 
     private static final String CHAT_EVENTS = """
             subscription {
               chatEvents {
                 __typename
-                chatRoomId
-                createdDate
-                chatRoom { id members(first: 10) { edges { node { user { id } } } } }
+                ... on ChatRoomEvent {
+                  chatRoomId
+                  chatRoom { id members(first: 10) { edges { node { user { id } } } } }
+                }
                 ... on ChatRoomMemberAddedEvent { member { id role joinedDate user { id username displayName viewerFollowsUser } } }
                 ... on ChatRoomMemberRemovedEvent { userId }
                 ... on ChatMessageEvent {
@@ -52,10 +50,6 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             }
             """;
 
-    private static final String CHAT_EVENT_ROOMS = """
-            subscription { chatEvents { __typename chatRoomId chatRoom { id } } }
-            """;
-
     private final Disposable.Composite subscriptions = Disposables.composite();
 
     @Autowired
@@ -66,6 +60,9 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ChatEventPublisher chatEventPublisher;
 
     @AfterEach
     void disposeSubscriptions() {
@@ -90,7 +87,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Listener ownerEvents = listen("ce-add-owner");
             Listener memberEvents = listen("ce-add-member");
             Listener newcomerEvents = listen("ce-add-newcomer");
-            awaitListening(owner, new Long[] {memberId, newcomerId}, ownerEvents, memberEvents, newcomerEvents);
+            awaitListening(ownerEvents, memberEvents, newcomerEvents);
 
             String newMemberId = addChatRoomMember(owner, roomId, newcomerId);
 
@@ -126,7 +123,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Listener ownerEvents = listen("ce-rm-owner");
             Listener bystanderEvents = listen("ce-rm-bystander");
             Listener removedEvents = listen("ce-rm-removed");
-            awaitListening(owner, new Long[] {bystanderId, removedId}, ownerEvents, bystanderEvents, removedEvents);
+            awaitListening(ownerEvents, bystanderEvents, removedEvents);
 
             removeChatRoomMember(owner, roomId, removedId);
 
@@ -160,7 +157,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Listener ownerEvents = listen("ce-leave-owner");
             Listener leaverPhone = listen("ce-leave-leaver");
             Listener leaverLaptop = listen("ce-leave-leaver");
-            awaitListening(owner, new Long[] {leaverId}, ownerEvents, leaverPhone, leaverLaptop);
+            awaitListening(ownerEvents, leaverPhone, leaverLaptop);
 
             leaver.document("""
                             mutation { leaveChatRoom(input: { chatRoomId: %s }) { __typename } }
@@ -179,44 +176,87 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void eventsWaitingForSomeoneRemovedSinceThen_carryNoRoom() throws InterruptedException {
-            HttpGraphQlTester owner = provisionedTester("ce-late-owner");
-            HttpGraphQlTester late = provisionedTester("ce-late-removed");
-            HttpGraphQlTester newcomer = provisionedTester("ce-late-newcomer");
+        void somebodyWhoHasJustJoined_getsTheWholeRoomAndTheNumber() throws InterruptedException {
+            HttpGraphQlTester owner = provisionedTester("ce-whole-owner");
+            HttpGraphQlTester member = provisionedTester("ce-whole-member");
+            HttpGraphQlTester newcomer = provisionedTester("ce-whole-newcomer");
             Long ownerId = getCurrentUserId(owner);
-            Long lateId = getCurrentUserId(late);
+            Long memberId = getCurrentUserId(member);
             Long newcomerId = getCurrentUserId(newcomer);
-            makeMutualFollows(owner, ownerId, newcomer, newcomerId);
-            makeMutualFollows(owner, late);
-            String roomId = createGroupChat(owner, lateId);
-
-            Listener ownerEvents = listen("ce-late-owner");
-            awaitListening(owner, new Long[] {newcomerId}, ownerEvents);
+            makeMutualFollows(owner, member);
+            makeMutualFollows(owner, newcomer);
+            String roomId = createGroupChat(owner, memberId);
+            sendText(owner, roomId, "Before you came");
+            sendText(owner, createGroupChat(owner, newcomerId), "In another chat");
+            Listener newcomerEvents = listen("ce-whole-newcomer", """
+                    subscription {
+                      chatEvents {
+                        __typename
+                        unreadChatRoomCount
+                        ... on ChatRoomMemberAddedEvent {
+                          chatRoom {
+                            id
+                            isRead
+                            members(first: 10) { edges { node { user { id } } } }
+                            chatMessages(last: 10) { edges { node { __typename ... on TextChatMessage { content } } } }
+                          }
+                        }
+                      }
+                    }
+                    """);
+            awaitListening(newcomerEvents);
 
             addChatRoomMember(owner, roomId, newcomerId);
-            ownerEvents.next();
-            ownerEvents.next();
-            removeChatRoomMember(owner, roomId, lateId);
-            ownerEvents.next();
-            ownerEvents.next();
 
-            Listener lateEvents = listen("ce-late-removed", CHAT_EVENT_ROOMS);
-            for (String typename :
-                    new String[] {"ChatRoomMemberAddedEvent", "ChatMessageSentEvent", "ChatRoomMemberRemovedEvent"}) {
-                lateEvents
-                        .next()
-                        .errors()
-                        .verify()
-                        .path("chatEvents.__typename")
-                        .entity(String.class)
-                        .isEqualTo(typename)
-                        .path("chatEvents.chatRoomId")
-                        .entity(String.class)
-                        .isEqualTo(roomId)
-                        .path("chatEvents.chatRoom")
-                        .valueIsNull();
-            }
-            lateEvents.assertAlive();
+            newcomerEvents
+                    .next()
+                    .errors()
+                    .verify()
+                    .path("chatEvents.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ChatRoomMemberAddedEvent")
+                    .path("chatEvents.unreadChatRoomCount")
+                    .entity(Integer.class)
+                    .isEqualTo(2)
+                    .path("chatEvents.chatRoom.id")
+                    .entity(String.class)
+                    .isEqualTo(roomId)
+                    .path("chatEvents.chatRoom.isRead")
+                    .entity(Boolean.class)
+                    .isEqualTo(false)
+                    .path("chatEvents.chatRoom.members.edges[*].node.user.id")
+                    .entityList(String.class)
+                    .containsExactly(ownerId.toString(), memberId.toString(), newcomerId.toString())
+                    .path("chatEvents.chatRoom.chatMessages.edges[0].node.content")
+                    .entity(String.class)
+                    .isEqualTo("Before you came")
+                    .path("chatEvents.chatRoom.chatMessages.edges[1].node.__typename")
+                    .entity(String.class)
+                    .isEqualTo("MemberJoinedChatMessage");
+        }
+    }
+
+    @Nested
+    class NobodyConnected {
+
+        @Test
+        void nothingIsKeptForSomebodyWhoIsNotConnected() throws InterruptedException {
+            HttpGraphQlTester owner = provisionedTester("ce-away-owner");
+            HttpGraphQlTester away = provisionedTester("ce-away");
+            Long awayId = getCurrentUserId(away);
+            makeMutualFollows(owner, away);
+            String roomId = createGroupChat(owner, awayId);
+            sendText(owner, roomId, "While away");
+
+            Listener backEvents = listen("ce-away");
+            awaitListening(backEvents);
+
+            sendText(owner, roomId, "Welcome back");
+            backEvents
+                    .next()
+                    .path("chatEvents.chatMessage.content")
+                    .entity(String.class)
+                    .isEqualTo("Welcome back");
         }
     }
 
@@ -293,8 +333,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                 throws InterruptedException {
             Listener adminEvents = listen(adminSub);
             Listener joinerEvents = listen(joinerSub);
-            makeMutualFollows(admin, authenticatedTester(joinerSub));
-            awaitListening(admin, new Long[] {joinerId}, adminEvents, joinerEvents);
+            awaitListening(adminEvents, joinerEvents);
 
             addJoiner.run();
 
@@ -330,7 +369,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             makeMutualFollows(sender, authenticatedTester("ce-block-viewer"));
             String roomId = createGroupChat(sender, viewerId);
             Listener viewerEvents = listen("ce-block-viewer");
-            awaitListening(sender, new Long[] {viewerId}, viewerEvents);
+            awaitListening(viewerEvents);
             authenticatedTester("ce-block-viewer")
                     .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(senderId))
                     .execute()
@@ -382,7 +421,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             makeMutualFollows(owner, member);
             String roomId = createGroupChat(owner, memberId);
             Listener memberEvents = listen("ce-edit-member", MESSAGE_EVENTS);
-            awaitListening(owner, new Long[] {memberId}, memberEvents);
+            awaitListening(memberEvents);
             String messageId =
                     sendMessage(owner, "textMessage: { chatRoomId: %s, content: \"At six\" }".formatted(roomId));
             memberEvents.next();
@@ -411,7 +450,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             makeMutualFollows(owner, member);
             String roomId = createGroupChat(owner, memberId);
             Listener memberEvents = listen("ce-del-member", MESSAGE_EVENTS);
-            awaitListening(owner, new Long[] {memberId}, memberEvents);
+            awaitListening(memberEvents);
             String messageId =
                     sendMessage(owner, "textMessage: { chatRoomId: %s, content: \"Take it back\" }".formatted(roomId));
             memberEvents.next();
@@ -438,7 +477,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             makeMutualFollows(owner, member);
             String roomId = createGroupChat(owner, memberId);
             Listener memberEvents = listen("ce-del-media-member", MESSAGE_EVENTS);
-            awaitListening(owner, new Long[] {memberId}, memberEvents);
+            awaitListening(memberEvents);
             String resourceId =
                     fixtures.requestUpload(owner, "chatMedia: { chatRoomId: %s }".formatted(roomId), "image/png");
             String messageId = sendMessage(
@@ -456,12 +495,65 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .valueIsNull();
         }
 
+        @Test
+        void aMissingFile_orAnUnseenMessage_leavesTheSubscriptionAlive() throws InterruptedException {
+            UploadTestFixtures fixtures = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
+            fixtures.stubPresign();
+            fixtures.stubObjectPresent();
+            HttpGraphQlTester owner = provisionedTester("ce-null-owner");
+            HttpGraphQlTester member = provisionedTester("ce-null-member");
+            Long memberId = getCurrentUserId(member);
+            makeMutualFollows(owner, member);
+            String roomId = createGroupChat(owner, memberId);
+            String formerRoomId = createGroupChat(owner, memberId);
+            String unseenId = sendMessage(
+                    owner, "textMessage: { chatRoomId: %s, content: \"Not for you\" }".formatted(formerRoomId));
+            removeChatRoomMember(owner, formerRoomId, memberId);
+            String resourceId =
+                    fixtures.requestUpload(owner, "chatMedia: { chatRoomId: %s }".formatted(roomId), "image/png");
+            String photoId = sendMessage(
+                    owner,
+                    "mediaMessage: { chatRoomId: %s, resourceId: %s, caption: \"The field\" }"
+                            .formatted(roomId, resourceId));
+            jdbcTemplate.update("DELETE FROM resource_metadata WHERE id = ?", Long.valueOf(resourceId));
+            Listener memberEvents = listen("ce-null-member", MESSAGE_EVENTS);
+            awaitListening(memberEvents);
+
+            chatEventPublisher.publish(new ChatMessageUpdatedEvent(Long.valueOf(roomId), Long.valueOf(photoId)));
+            chatEventPublisher.publish(new ChatMessageUpdatedEvent(Long.valueOf(roomId), Long.valueOf(unseenId)));
+            sendText(owner, roomId, "Still there?");
+
+            memberEvents
+                    .next()
+                    .errors()
+                    .verify()
+                    .path("chatEvents.chatMessage.caption")
+                    .entity(String.class)
+                    .isEqualTo("The field")
+                    .path("chatEvents.chatMessage.resource")
+                    .valueIsNull();
+            memberEvents
+                    .next()
+                    .errors()
+                    .verify()
+                    .path("chatEvents.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ChatMessageUpdatedEvent")
+                    .path("chatEvents.chatMessage")
+                    .valueIsNull();
+            memberEvents
+                    .next()
+                    .path("chatEvents.chatMessage.content")
+                    .entity(String.class)
+                    .isEqualTo("Still there?");
+        }
+
         private GraphQlTester.Path assertDeletedEvent(GraphQlTester.Response push, String messageId) {
             return push.errors()
                     .verify()
                     .path("chatEvents.__typename")
                     .entity(String.class)
-                    .isEqualTo("ChatMessageDeletedEvent")
+                    .isEqualTo("ChatMessageUpdatedEvent")
                     .path("chatEvents.chatMessage.id")
                     .entity(String.class)
                     .isEqualTo(messageId)
@@ -593,37 +685,15 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(userId.toString());
     }
 
-    private void awaitListening(HttpGraphQlTester sender, Long[] otherMemberIds, Listener... listeners)
-            throws InterruptedException {
-        String roomId = createGroupChat(sender, otherMemberIds);
-        Map<Listener, Integer> firstWarmUpSeen = new IdentityHashMap<>();
-        int sent = 0;
-        while (firstWarmUpSeen.size() < listeners.length) {
-            assertThat(sent).as("warm-ups sent before every listener had one").isLessThan(MAX_WARM_UPS);
-            sent++;
-            sendText(sender, roomId, WARM_UP + sent);
-            for (Listener listener : listeners) {
-                if (!firstWarmUpSeen.containsKey(listener)) {
-                    GraphQlTester.Response push =
-                            listener.pushes().poll(WARM_UP_WAIT.toMillis(), TimeUnit.MILLISECONDS);
-                    if (push != null) {
-                        firstWarmUpSeen.put(listener, warmUpNumber(push));
-                    }
-                }
-            }
-        }
+    private static void awaitListening(Listener... listeners) throws InterruptedException {
         for (Listener listener : listeners) {
-            for (int later = firstWarmUpSeen.get(listener) + 1; later <= sent; later++) {
-                assertThat(warmUpNumber(listener.next())).isEqualTo(later);
-            }
+            listener.next()
+                    .errors()
+                    .verify()
+                    .path("chatEvents.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ChatEventsStartedEvent");
         }
-    }
-
-    private static int warmUpNumber(GraphQlTester.Response push) {
-        String content =
-                push.path("chatEvents.chatMessage.content").entity(String.class).get();
-        assertThat(content).startsWith(WARM_UP);
-        return Integer.parseInt(content.substring(WARM_UP.length()));
     }
 
     private String createGroupChat(HttpGraphQlTester owner, Long... memberIds) {

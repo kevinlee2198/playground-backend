@@ -369,6 +369,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "SystemChatMessage",
             "GameEvent",
             "ChatEvent",
+            "ChatRoomEvent",
             "ChatMessageEvent",
             "Resource",
             "Notification",

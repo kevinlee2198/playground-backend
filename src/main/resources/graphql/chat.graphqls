@@ -181,7 +181,6 @@ type ChatRoomViewerCan {
 interface ChatRoom implements Node {
     id: ID!
     createdDate: DateTime!
-    lastModifiedDate: DateTime!
     """
     No message that you have not read. Only you can see this.
     """
@@ -223,7 +222,6 @@ interface ChatRoom implements Node {
 type DirectMessageChatRoom implements ChatRoom & Node {
     id: ID!
     createdDate: DateTime!
-    lastModifiedDate: DateTime!
     """
     No message that you have not read. Only you can see this.
     """
@@ -259,7 +257,6 @@ type GroupChatRoom implements ChatRoom & Node {
     id: ID!
     name: String!
     createdDate: DateTime!
-    lastModifiedDate: DateTime!
     """
     No message that you have not read. Only you can see this.
     """
@@ -414,15 +411,22 @@ interface ChatEvent {
     How many of your chats have a message you have not read, now.
     """
     unreadChatRoomCount: Int!
-    chatRoomId: ID!
-    """
-    Null when you are not in the room when the event reaches you.
-    """
-    chatRoom: ChatRoom
-    createdDate: DateTime!
 }
 
-interface ChatMessageEvent implements ChatEvent {
+"""
+You are subscribed: every event from now on reaches you.
+"""
+type ChatEventsStartedEvent implements ChatEvent {
+    """
+    How many of your chats have a message you have not read, now.
+    """
+    unreadChatRoomCount: Int!
+}
+
+"""
+Something changed in a room.
+"""
+interface ChatRoomEvent implements ChatEvent {
     """
     How many of your chats have a message you have not read, now.
     """
@@ -432,11 +436,9 @@ interface ChatMessageEvent implements ChatEvent {
     Null when you are not in the room when the event reaches you.
     """
     chatRoom: ChatRoom
-    createdDate: DateTime!
-    chatMessage: ChatMessage!
 }
 
-type ChatMessageSentEvent implements ChatMessageEvent & ChatEvent {
+interface ChatMessageEvent implements ChatRoomEvent & ChatEvent {
     """
     How many of your chats have a message you have not read, now.
     """
@@ -446,11 +448,13 @@ type ChatMessageSentEvent implements ChatMessageEvent & ChatEvent {
     Null when you are not in the room when the event reaches you.
     """
     chatRoom: ChatRoom
-    createdDate: DateTime!
-    chatMessage: ChatMessage!
+    """
+    Null when you can't see it any more.
+    """
+    chatMessage: ChatMessage
 }
 
-type ChatMessageUpdatedEvent implements ChatMessageEvent & ChatEvent {
+type ChatMessageSentEvent implements ChatMessageEvent & ChatRoomEvent & ChatEvent {
     """
     How many of your chats have a message you have not read, now.
     """
@@ -460,11 +464,16 @@ type ChatMessageUpdatedEvent implements ChatMessageEvent & ChatEvent {
     Null when you are not in the room when the event reaches you.
     """
     chatRoom: ChatRoom
-    createdDate: DateTime!
-    chatMessage: ChatMessage!
+    """
+    Null when you can't see it any more.
+    """
+    chatMessage: ChatMessage
 }
 
-type ChatMessageDeletedEvent implements ChatMessageEvent & ChatEvent {
+"""
+The message was edited, or deleted: then it has a deletedDate.
+"""
+type ChatMessageUpdatedEvent implements ChatMessageEvent & ChatRoomEvent & ChatEvent {
     """
     How many of your chats have a message you have not read, now.
     """
@@ -474,14 +483,16 @@ type ChatMessageDeletedEvent implements ChatMessageEvent & ChatEvent {
     Null when you are not in the room when the event reaches you.
     """
     chatRoom: ChatRoom
-    createdDate: DateTime!
-    chatMessage: ChatMessage!
+    """
+    Null when you can't see it any more.
+    """
+    chatMessage: ChatMessage
 }
 
 """
 You read the room, here or on another device. Sent only to you.
 """
-type ChatRoomReadEvent implements ChatEvent {
+type ChatRoomReadEvent implements ChatRoomEvent & ChatEvent {
     """
     How many of your chats have a message you have not read, now.
     """
@@ -491,13 +502,12 @@ type ChatRoomReadEvent implements ChatEvent {
     Null when you are not in the room when the event reaches you.
     """
     chatRoom: ChatRoom
-    createdDate: DateTime!
 }
 
 """
 Sent to every member of the room, the new member included.
 """
-type ChatRoomMemberAddedEvent implements ChatEvent {
+type ChatRoomMemberAddedEvent implements ChatRoomEvent & ChatEvent {
     """
     How many of your chats have a message you have not read, now.
     """
@@ -507,7 +517,6 @@ type ChatRoomMemberAddedEvent implements ChatEvent {
     Null when you are not in the room when the event reaches you.
     """
     chatRoom: ChatRoom
-    createdDate: DateTime!
     """
     The member as they were when added.
     """
@@ -517,7 +526,7 @@ type ChatRoomMemberAddedEvent implements ChatEvent {
 """
 Sent to every remaining member of the room and to the person removed, on all their devices.
 """
-type ChatRoomMemberRemovedEvent implements ChatEvent {
+type ChatRoomMemberRemovedEvent implements ChatRoomEvent & ChatEvent {
     """
     How many of your chats have a message you have not read, now.
     """
@@ -527,7 +536,6 @@ type ChatRoomMemberRemovedEvent implements ChatEvent {
     Null when you are not in the room when the event reaches you.
     """
     chatRoom: ChatRoom
-    createdDate: DateTime!
     """
     The user who was removed or who left.
     """

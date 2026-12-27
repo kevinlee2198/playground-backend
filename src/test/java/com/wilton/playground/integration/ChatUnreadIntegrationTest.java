@@ -15,7 +15,6 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
@@ -26,7 +25,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -58,7 +56,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
               chatEvents {
                 type: __typename
                 unreadChatRoomCount
-                chatRoom { id isRead }
+                ... on ChatRoomEvent { chatRoom { id isRead } }
                 ... on ChatMessageEvent { chatMessage { ... on TextChatMessage { content } } }
               }
             }
@@ -151,7 +149,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Device phone = connect(kim);
         Device laptop = connect(kim);
         Device samsPhone = connect(sam);
-        awaitListening(text, phone, laptop, samsPhone);
+        awaitListening(phone, laptop, samsPhone);
 
         readUpTo(kim, room, text);
         readUpTo(kim, otherRoom, textInOther);
@@ -165,13 +163,24 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void theFirstEvent_carriesTheNumber() {
+        sendText(sam, createRoom("One"));
+        Long secondRoom = createRoom("Two");
+        sendText(sam, secondRoom);
+        sendText(sam, secondRoom);
+
+        assertThat(connect(kim).next()).isEqualTo(new Event("ChatEventsStartedEvent", 2, null, null));
+        assertThat(connect(sam).next()).isEqualTo(new Event("ChatEventsStartedEvent", 0, null, null));
+    }
+
+    @Test
     void readingBackwards_andTwice_changeNothing_andSendNoEvent() {
         Long room = createRoom("Backwards");
         Message first = sendText(sam, room);
         Message second = sendText(sam, room);
         readUpTo(kim, room, second);
         Device phone = connect(kim);
-        awaitListening(first, phone);
+        awaitListening(phone);
 
         readUpTo(kim, room, first);
         readUpTo(kim, room, second);
@@ -262,7 +271,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Message text = sendText(sam, room);
         readUpTo(kim, room, text);
         Device phone = connect(kim);
-        awaitListening(text, phone);
+        awaitListening(phone);
 
         sendText(sam, room);
         sendText(sam, room);
@@ -284,7 +293,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Message text = sendText(sam, room);
         Message textInOther = sendText(sam, otherRoom);
         Device phone = connect(kim);
-        awaitListening(text, phone);
+        awaitListening(phone);
 
         new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
             chatRoomService.readChatRoom(room, Long.valueOf(text.id()), ArchiveRaceSupport.principal(kim));
@@ -303,7 +312,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Message text = sendText(sam, room);
         readUpTo(kim, room, text);
         Device phone = connect(kim);
-        awaitListening(text, phone);
+        awaitListening(phone);
         assertThat(ArchiveRaceSupport.typename(kim, "blockUser(input: { userId: %d })".formatted(sam.id())))
                 .isEqualTo("BlockUserResponse");
 
@@ -319,7 +328,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Message text = sendText(sam, room);
         readUpTo(kim, room, text);
         Device phone = connect(kim);
-        awaitListening(text, phone);
+        awaitListening(phone);
 
         edit(text, "At seven");
         assertThat(phone.next())
@@ -339,7 +348,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Message text = sendText(sam, room);
         Device phone = connect(kim);
         Device laptop = connect(kim);
-        awaitListening(text, phone, laptop);
+        awaitListening(phone, laptop);
 
         List<String> reading = statementsOnChats(() -> {
             readUpTo(kim, room, text);
@@ -378,6 +387,19 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(isRead(kim, room)).isTrue();
         assertThat(isRead(sam, room)).isFalse();
+    }
+
+    @Test
+    void sending_tellsTheSendersOtherDevice_thatTheChatIsRead() {
+        Long room = createRoom("Own");
+        Message text = sendText(sam, room);
+        readUpTo(kim, room, text);
+        Device laptop = connect(kim);
+        awaitListening(laptop);
+
+        sendText(kim, room);
+
+        assertThat(laptop.next()).isEqualTo(new Event("ChatMessageSentEvent", 0, new Room(room, true), new Text("Hi")));
     }
 
     @Test
@@ -846,13 +868,10 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         return device;
     }
 
-    private void awaitListening(Message text, Device... devices) {
-        AtomicInteger edits = new AtomicInteger();
-        Awaitility.await().atMost(Duration.ofSeconds(20)).pollInSameThread().until(() -> {
-            String content = "Edit " + edits.incrementAndGet();
-            edit(text, content);
-            return Arrays.stream(devices).allMatch(device -> device.hears(content));
-        });
+    private static void awaitListening(Device... devices) {
+        for (Device device : devices) {
+            assertThat(device.next().type()).isEqualTo("ChatEventsStartedEvent");
+        }
     }
 
     private static List<String> statementsOnChats(Runnable call) {
@@ -953,30 +972,18 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     private record Device(BlockingQueue<Event> events) {
 
         Event next() {
-            Event event = poll(Duration.ofSeconds(10));
-            assertThat(event).as("the next event").isNotNull();
-            return event;
-        }
-
-        List<Event> next(int count) {
-            return Stream.generate(this::next).limit(count).toList();
-        }
-
-        boolean hears(String content) {
-            Event event;
-            do {
-                event = poll(Duration.ofSeconds(1));
-            } while (event != null && !new Text(content).equals(event.chatMessage()));
-            return event != null;
-        }
-
-        private Event poll(Duration timeout) {
             try {
-                return events.poll(timeout.toMillis(), TimeUnit.MILLISECONDS);
+                Event event = events.poll(10, TimeUnit.SECONDS);
+                assertThat(event).as("the next event").isNotNull();
+                return event;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException(e);
             }
+        }
+
+        List<Event> next(int count) {
+            return Stream.generate(this::next).limit(count).toList();
         }
     }
 }

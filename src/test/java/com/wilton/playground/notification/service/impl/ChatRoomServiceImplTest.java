@@ -47,7 +47,7 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
-import com.wilton.playground.notification.service.dto.event.ChatEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -366,7 +366,6 @@ class ChatRoomServiceImplTest {
             assertEquals(40L, event.member().getUser().getId());
             assertEquals(ChatRoomRole.MEMBER, event.member().getRole());
             assertEquals(saved.getCreatedDate(), event.member().getCreatedDate());
-            assertEquals(saved.getCreatedDate(), event.createdDate());
         }
 
         @Test
@@ -1456,8 +1455,8 @@ class ChatRoomServiceImplTest {
         return msg;
     }
 
-    private <E extends ChatEvent> E publishedEvent(Class<E> type) {
-        ArgumentCaptor<ChatEvent> events = ArgumentCaptor.forClass(ChatEvent.class);
+    private <E extends ChatRoomEvent> E publishedEvent(Class<E> type) {
+        ArgumentCaptor<ChatRoomEvent> events = ArgumentCaptor.forClass(ChatRoomEvent.class);
         verify(chatEventPublisher, atLeastOnce()).publishAfterCommit(events.capture());
         return events.getAllValues().stream()
                 .filter(type::isInstance)

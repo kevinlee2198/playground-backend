@@ -935,7 +935,9 @@ Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game fi
 | --------- | ---------------------- | ------------ |
 | Subscribe | Any authenticated user | `chatEvents` |
 
-The `chatEvents` subscription delivers events for all chat rooms the user is a member of. Events from blocked users in shared chat rooms are still delivered (no blocking filter on the subscription). `ChatRoomReadEvent` goes only to the person who read the room, on all their devices.
+A subscriber first gets a `ChatEventsStartedEvent`, then the events of every chat room they are a member of when the event is sent. Nothing is kept for somebody who is not connected: what happened before the first event is not sent again. Someone who is removed or leaves also gets the `ChatRoomMemberRemovedEvent` that takes them out of the room. `ChatRoomReadEvent` goes only to the person who read the room, on all their devices.
+
+The room, the message and the number of unread chats are read for each subscriber when the event reaches them. Membership of that moment allows both, inside the statement that reads them and without a policy check: for somebody who is no longer in the room, `chatRoom` and `chatMessage` are null and the subscription goes on. Events from blocked users in shared chat rooms are still delivered (no blocking filter on the subscription).
 
 ---
 
