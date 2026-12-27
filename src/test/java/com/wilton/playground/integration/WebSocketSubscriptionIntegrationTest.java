@@ -1,10 +1,14 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import graphql.GraphQLContext;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocketHandshakeException;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -19,6 +23,7 @@ import org.dataloader.DataLoaderRegistry;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.execution.BatchLoaderRegistry;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -27,6 +32,7 @@ import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
+import tools.jackson.databind.ObjectMapper;
 
 class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
@@ -660,6 +666,42 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .skip(1);
 
             StepVerifier.create(flux).expectError().verify(VERIFY_TIMEOUT);
+        }
+    }
+
+    @Nested
+    class AddressOfThePage {
+
+        @LocalServerPort
+        private int serverPort;
+
+        @Autowired
+        private ObjectMapper json;
+
+        @Test
+        void pageOnTheAllowedAddress_getsALiveConnection() {
+            connectWith(Map.of("Origin", WEB_ORIGIN));
+        }
+
+        @Test
+        void pageOnAnotherAddress_isRefused() {
+            assertThatThrownBy(() -> connectWith(Map.of("Origin", "https://elsewhere.test")))
+                    .cause()
+                    .isInstanceOfSatisfying(
+                            WebSocketHandshakeException.class,
+                            refusal -> assertThat(refusal.getResponse().statusCode())
+                                    .isEqualTo(403));
+        }
+
+        @Test
+        void clientThatIsNotAPage_getsALiveConnection() {
+            connectWith(Map.of());
+        }
+
+        private void connectWith(Map<String, String> headers) {
+            URI address = URI.create("ws://localhost:" + serverPort + "/graphql");
+            try (HttpClient client = HttpClient.newHttpClient();
+                    GraphQlSocket _ = GraphQlSocket.connect(client, address, json, Map.of(), headers)) {}
         }
     }
 

@@ -22,16 +22,24 @@ final class GraphQlSocket implements AutoCloseable, WebSocket.Listener {
     private final WebSocket socket;
     private int nextId;
 
-    private GraphQlSocket(HttpClient client, URI address, ObjectMapper json) {
+    private GraphQlSocket(HttpClient client, URI address, ObjectMapper json, Map<String, String> headers) {
         this.json = json;
-        this.socket = client.newWebSocketBuilder()
-                .subprotocols("graphql-transport-ws")
-                .buildAsync(address, this)
-                .join();
+        WebSocket.Builder builder = client.newWebSocketBuilder().subprotocols("graphql-transport-ws");
+        headers.forEach(builder::header);
+        this.socket = builder.buildAsync(address, this).join();
     }
 
     static GraphQlSocket connect(HttpClient client, URI address, ObjectMapper json, Map<String, Object> payload) {
-        GraphQlSocket socket = new GraphQlSocket(client, address, json);
+        return connect(client, address, json, payload, Map.of());
+    }
+
+    static GraphQlSocket connect(
+            HttpClient client,
+            URI address,
+            ObjectMapper json,
+            Map<String, Object> payload,
+            Map<String, String> headers) {
+        GraphQlSocket socket = new GraphQlSocket(client, address, json, headers);
         socket.send(Map.of("type", "connection_init", "payload", payload));
         assertThat(socket.next().path("type").asString()).isEqualTo("connection_ack");
         return socket;
