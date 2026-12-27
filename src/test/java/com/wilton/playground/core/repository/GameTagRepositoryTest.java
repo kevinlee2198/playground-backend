@@ -132,8 +132,8 @@ class GameTagRepositoryTest extends AbstractDataJpaTest {
 
     private long insertGame() {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date) "
-                                + "VALUES ('TENNIS', 'SCHEDULED', NOW()) RETURNING id")
+                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone) "
+                                + "VALUES ('TENNIS', 'SCHEDULED', NOW(), 'UTC') RETURNING id")
                         .getSingleResult())
                 .longValue();
     }

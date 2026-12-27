@@ -51,7 +51,7 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
         casualGameId = admin.document("""
                         mutation { createGame(input: { basketball: {
-                          requestId: "%s", startDate: "2030-01-01T18:00:00Z", visibility: PRIVATE,
+                          requestId: "%s", localStart: "2030-01-01T18:00", timeZone: "UTC", visibility: PRIVATE,
                           metadata: { format: FIVE_ON_FIVE }
                         }}) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(UUID.randomUUID()))

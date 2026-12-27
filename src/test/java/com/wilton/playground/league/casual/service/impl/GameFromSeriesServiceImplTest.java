@@ -54,8 +54,10 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -180,8 +182,9 @@ class GameFromSeriesServiceImplTest {
             ArgumentCaptor<CreateGameRequest> request = ArgumentCaptor.forClass(CreateGameRequest.class);
             verify(gameService).createGame(request.capture(), eq(principal()));
             CreateGameRequest r = request.getValue();
-            assertThat(r.getStartDate()).isEqualTo(Instant.parse("2026-05-11T22:00:00Z"));
-            assertThat(r.getEndDate()).isEqualTo(Instant.parse("2026-05-11T23:30:00Z"));
+            assertThat(r.getLocalStart()).isEqualTo(LocalDateTime.parse("2026-05-11T18:00"));
+            assertThat(r.getTimeZone()).isEqualTo("America/New_York");
+            assertThat(r.getDuration()).isEqualTo(Duration.ofMinutes(90));
             assertThat(r.getSportType()).isEqualTo(SportType.TENNIS);
             assertThat(r.getGroupId()).isEqualTo(GROUP_ID);
             assertThat(r.getSourceSeriesId()).isEqualTo(SERIES_ID);
@@ -210,7 +213,7 @@ class GameFromSeriesServiceImplTest {
 
             ArgumentCaptor<CreateGameRequest> request = ArgumentCaptor.forClass(CreateGameRequest.class);
             verify(gameService).createGame(request.capture(), any());
-            assertThat(request.getValue().getStartDate()).isEqualTo(Instant.parse("2026-12-07T23:00:00Z"));
+            assertThat(request.getValue().getLocalStart()).isEqualTo(LocalDateTime.parse("2026-12-07T18:00"));
         }
 
         @Test

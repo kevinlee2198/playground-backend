@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
-import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.impl.GameStartResolver.ResolvedStart;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 class GameStartResolverTest {
 
+    private static final String DEVICE_ZONE = "UTC";
     private static final String CHICAGO = "America/Chicago";
     private static final Instant NOW = Instant.parse("2026-11-21T18:00:00Z");
     private static final Clock CLOCK = clockAt(NOW);
@@ -31,12 +32,16 @@ class GameStartResolverTest {
         return Clock.fixed(instant, ZoneOffset.UTC);
     }
 
-    private static void assertInvalid(ThrowingCallable call) {
-        assertThatThrownBy(call).isInstanceOf(InputNotAcceptedException.class);
+    private static ResolvedStart resolveDay(LocalDate date, String placeZone, Clock clock) {
+        return GameStartResolver.resolve(new GameStart(date, null, DEVICE_ZONE), placeZone, clock);
     }
 
-    private static void assertTimeZoneRefused(ThrowingCallable call) {
-        assertThatThrownBy(call).isInstanceOf(InvalidRequestException.class);
+    private static ResolvedStart resolveAt(LocalDateTime at, String placeZone, Clock clock) {
+        return GameStartResolver.resolve(new GameStart(at.toLocalDate(), at, DEVICE_ZONE), placeZone, clock);
+    }
+
+    private static void assertInvalid(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOf(InputNotAcceptedException.class);
     }
 
     @Nested
@@ -44,18 +49,17 @@ class GameStartResolverTest {
 
         @Test
         void dateOnly_today_inChicago_startsAtLocalMidnight() {
-            ResolvedStart resolved = GameStartResolver.resolve(new GameStart(NOV_21, null, CHICAGO), CLOCK);
+            ResolvedStart resolved = resolveDay(NOV_21, CHICAGO, CLOCK);
 
             assertThat(resolved.startDay()).isEqualTo(NOV_21);
             assertThat(resolved.startDate()).isEqualTo(Instant.parse("2026-11-21T06:00:00Z"));
         }
 
         @Test
-        void dateOnly_todayInKiritimati_justAfterLocalMidnight_isAccepted() {
+        void dateOnly_todayAtThePlace_isAccepted_evenIfTomorrowOnTheDevice() {
             Clock clock = clockAt(Instant.parse("2026-11-20T10:30:00Z"));
 
-            ResolvedStart resolved =
-                    GameStartResolver.resolve(new GameStart(NOV_21, null, "Pacific/Kiritimati"), clock);
+            ResolvedStart resolved = resolveDay(NOV_21, "Pacific/Kiritimati", clock);
 
             assertThat(resolved.startDay()).isEqualTo(NOV_21);
             assertThat(resolved.startDate()).isEqualTo(Instant.parse("2026-11-20T10:00:00Z"));
@@ -63,7 +67,7 @@ class GameStartResolverTest {
 
         @Test
         void dateOnly_inPagoPago_minus11_startDateIsWithinTheCheckWindow() {
-            ResolvedStart resolved = GameStartResolver.resolve(new GameStart(NOV_21, null, "Pacific/Pago_Pago"), CLOCK);
+            ResolvedStart resolved = resolveDay(NOV_21, "Pacific/Pago_Pago", CLOCK);
 
             assertThat(resolved.startDay()).isEqualTo(NOV_21);
             assertThat(resolved.startDate()).isEqualTo(Instant.parse("2026-11-21T11:00:00Z"));
@@ -74,33 +78,31 @@ class GameStartResolverTest {
         void dateOnly_dstGapAtMidnight_usesTheFirstValidInstant() {
             LocalDate springForward = LocalDate.of(2026, 9, 6);
 
-            ResolvedStart resolved =
-                    GameStartResolver.resolve(new GameStart(springForward, null, "America/Santiago"), CLOCK);
+            ResolvedStart resolved = resolveDay(springForward, "America/Santiago", CLOCK);
 
             assertThat(resolved.startDay()).isEqualTo(springForward);
             assertThat(resolved.startDate()).isEqualTo(Instant.parse("2026-09-06T04:00:00Z"));
         }
 
         @Test
-        void tomorrowInTheZone_isInput_evenIfTodayInUtc() {
+        void tomorrowAtThePlace_isInput_evenIfTodayOnTheDevice() {
             Clock clock = clockAt(Instant.parse("2026-11-22T02:00:00Z"));
 
-            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_22, null, CHICAGO), clock));
+            assertInvalid(() -> resolveDay(NOV_22, CHICAGO, clock));
         }
 
         @Test
         void exactlyTwoYearsAgo_isAccepted() {
             LocalDate twoYearsAgo = LocalDate.of(2024, 11, 21);
 
-            ResolvedStart resolved = GameStartResolver.resolve(new GameStart(twoYearsAgo, null, CHICAGO), CLOCK);
+            ResolvedStart resolved = resolveDay(twoYearsAgo, CHICAGO, CLOCK);
 
             assertThat(resolved.startDay()).isEqualTo(twoYearsAgo);
         }
 
         @Test
         void twoYearsAndOneDayAgo_isInput() {
-            assertInvalid(
-                    () -> GameStartResolver.resolve(new GameStart(LocalDate.of(2024, 11, 20), null, CHICAGO), CLOCK));
+            assertInvalid(() -> resolveDay(LocalDate.of(2024, 11, 20), CHICAGO, CLOCK));
         }
 
         @Test
@@ -109,8 +111,7 @@ class GameStartResolverTest {
             for (String id : ZoneId.getAvailableZoneIds()) {
                 LocalDate today = LocalDate.now(CLOCK.withZone(ZoneId.of(id)));
                 for (LocalDate date : List.of(today, today.minusYears(2))) {
-                    Instant startDate = GameStartResolver.resolve(new GameStart(date, null, id), CLOCK)
-                            .startDate();
+                    Instant startDate = resolveDay(date, id, CLOCK).startDate();
                     if (startDate.isBefore(windowStart(date)) || startDate.isAfter(windowEnd(date))) {
                         outside.add(id + " " + date + " " + startDate);
                     }
@@ -133,124 +134,57 @@ class GameStartResolverTest {
     class Timed {
 
         @Test
-        void timed_startDateIsAt_startDayNull() {
-            Instant at = Instant.parse("2026-11-21T15:00:00Z");
+        void timed_startDateIsTheClockTimeAtThePlace_startDayNull() {
+            ResolvedStart resolved = resolveAt(NOV_21.atTime(9, 0), CHICAGO, CLOCK);
 
-            ResolvedStart resolved = GameStartResolver.resolve(new GameStart(NOV_21, at, CHICAGO), CLOCK);
-
-            assertThat(resolved.startDate()).isEqualTo(at);
+            assertThat(resolved.startDate()).isEqualTo(Instant.parse("2026-11-21T15:00:00Z"));
             assertThat(resolved.startDay()).isNull();
         }
 
         @Test
-        void at_onTheNextDayInTheZone_isInput() {
-            Clock clock = clockAt(Instant.parse("2026-11-22T18:00:00Z"));
-            Instant nov22At0030Chicago = Instant.parse("2026-11-22T06:30:00Z");
+        void at_onAnotherDayThanTheDate_isInput() {
+            for (LocalDate otherDay : List.of(NOV_21.minusDays(2), NOV_21.minusDays(1))) {
+                GameStart start = new GameStart(otherDay, NOV_21.atTime(9, 0), DEVICE_ZONE);
 
-            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, nov22At0030Chicago, CHICAGO), clock));
-        }
-
-        @Test
-        void at_lateEveningInTheZone_isOnThatLocalDate_accepted() {
-            Clock clock = clockAt(Instant.parse("2026-11-22T18:00:00Z"));
-            Instant nov21At2330Chicago = Instant.parse("2026-11-22T05:30:00Z");
-
-            ResolvedStart resolved =
-                    GameStartResolver.resolve(new GameStart(NOV_21, nov21At2330Chicago, CHICAGO), clock);
-
-            assertThat(resolved.startDate()).isEqualTo(nov21At2330Chicago);
-            assertThat(resolved.startDay()).isNull();
-        }
-
-        @Test
-        void at_60sAheadOfServer_isAccepted() {
-            Instant at = NOW.plusSeconds(60);
-
-            ResolvedStart resolved = GameStartResolver.resolve(new GameStart(NOV_21, at, CHICAGO), CLOCK);
-
-            assertThat(resolved.startDate()).isEqualTo(at);
-        }
-
-        @Test
-        void at_61sAheadOfServer_isInput() {
-            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, NOW.plusSeconds(61), CHICAGO), CLOCK));
-        }
-
-        @Test
-        void at_maxParsableYear_inKiritimati_isInput() {
-            Instant at = Instant.parse("+999999999-12-31T23:59:59Z");
-
-            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Pacific/Kiritimati"), CLOCK));
-        }
-
-        @Test
-        void at_minParsableYear_inEtcGmtPlus12_isInput() {
-            Instant at = Instant.parse("-999999999-01-01T00:00:00Z");
-
-            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Etc/GMT+12"), CLOCK));
-        }
-
-        @Test
-        void at_instantMaxAndMin_isInput() {
-            for (Instant at : List.of(Instant.MAX, Instant.MIN)) {
-                assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, CHICAGO), CLOCK));
+                assertInvalid(() -> GameStartResolver.resolve(start, CHICAGO, CLOCK));
             }
         }
 
         @Test
-        void at_firstInstantOfTheUtcDayBefore_isInput() {
-            Instant at = Instant.parse("2026-11-20T00:00:00Z");
+        void at_60sAheadOfServer_isAccepted() {
+            ResolvedStart resolved = resolveAt(NOV_21.atTime(12, 1), CHICAGO, CLOCK);
 
-            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Pacific/Kiritimati"), CLOCK));
+            assertThat(resolved.startDate()).isEqualTo(NOW.plusSeconds(60));
         }
 
         @Test
-        void at_lastInstantOfTheUtcDayAfter_isInput() {
-            Instant at = Instant.parse("2026-11-22T23:59:59.999999999Z");
-
-            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Etc/GMT+12"), CLOCK));
+        void at_61sAheadOfServer_isInput() {
+            assertInvalid(() -> resolveAt(NOV_21.atTime(12, 1, 1), CHICAGO, CLOCK));
         }
 
         @Test
-        void at_localMidnightInKiritimati_onTheUtcDayBefore_isAccepted() {
-            Instant nov21At0000Kiritimati = Instant.parse("2026-11-20T10:00:00Z");
+        void at_inTheHourThatIsSkipped_movesForwardByIt() {
+            ResolvedStart resolved = resolveAt(LocalDateTime.parse("2026-03-08T02:30"), CHICAGO, CLOCK);
 
-            ResolvedStart resolved = GameStartResolver.resolve(
-                    new GameStart(NOV_21, nov21At0000Kiritimati, "Pacific/Kiritimati"), CLOCK);
-
-            assertThat(resolved.startDate()).isEqualTo(nov21At0000Kiritimati);
+            assertThat(resolved.startDate()).isEqualTo(Instant.parse("2026-03-08T08:30:00Z"));
         }
 
         @Test
-        void at_lastSecondOfTheDayInEtcGmtPlus12_onTheUtcDayAfter_isAccepted() {
+        void at_inTheHourThatComesTwice_isTheFirst() {
+            ResolvedStart resolved = resolveAt(LocalDateTime.parse("2026-11-01T01:30"), CHICAGO, CLOCK);
+
+            assertThat(resolved.startDate()).isEqualTo(Instant.parse("2026-11-01T06:30:00Z"));
+        }
+
+        @Test
+        void at_nearMidnightFarFromUtc_isAccepted() {
             Clock clock = clockAt(Instant.parse("2026-11-22T18:00:00Z"));
-            Instant nov21At2359Minus12 = Instant.parse("2026-11-22T11:59:59Z");
 
-            ResolvedStart resolved =
-                    GameStartResolver.resolve(new GameStart(NOV_21, nov21At2359Minus12, "Etc/GMT+12"), clock);
-
-            assertThat(resolved.startDate()).isEqualTo(nov21At2359Minus12);
-        }
-    }
-
-    @Nested
-    class TimeZone {
-
-        @Test
-        void unknownZone_isRefused_beforeAnyDateRule() {
-            assertTimeZoneRefused(
-                    () -> GameStartResolver.resolve(new GameStart(LocalDate.of(2027, 1, 1), null, "Mars/Base"), CLOCK));
-        }
-
-        @Test
-        void fixedOffsetPlus18_isRefused() {
-            assertTimeZoneRefused(() -> GameStartResolver.resolve(new GameStart(NOV_21, null, "+18:00"), CLOCK));
-        }
-
-        @Test
-        void utcMinus13_andGmtPlus15_areRefused() {
-            assertTimeZoneRefused(() -> GameStartResolver.resolve(new GameStart(NOV_21, null, "UTC-13"), CLOCK));
-            assertTimeZoneRefused(() -> GameStartResolver.resolve(new GameStart(NOV_21, null, "GMT+15"), CLOCK));
+            assertThat(resolveAt(NOV_21.atStartOfDay(), "Pacific/Kiritimati", clock)
+                            .startDate())
+                    .isEqualTo(Instant.parse("2026-11-20T10:00:00Z"));
+            assertThat(resolveAt(NOV_21.atTime(23, 59, 59), "Etc/GMT+12", clock).startDate())
+                    .isEqualTo(Instant.parse("2026-11-22T11:59:59Z"));
         }
     }
 }

@@ -3,9 +3,8 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -66,16 +65,13 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static String plannedBasketballGame(Account owner) {
-        String start = Instant.now()
-                .plus(Duration.ofDays(7))
-                .truncatedTo(ChronoUnit.SECONDS)
-                .toString();
+        LocalDateTime start = LocalDateTime.now(ZoneOffset.UTC).plusDays(7);
         return owner.tester()
                 .document("""
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s",
-                            startDate: "%s", metadata: { format: FIVE_ON_FIVE }, visibility: PRIVATE
+                            localStart: "%s", timeZone: "UTC", metadata: { format: FIVE_ON_FIVE }, visibility: PRIVATE
                           }}) { ... on CreateGameResponse { game { id } } }
                         }
                         """.formatted(UUID.randomUUID(), start))

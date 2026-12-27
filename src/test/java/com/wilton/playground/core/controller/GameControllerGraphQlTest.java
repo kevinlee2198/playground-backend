@@ -741,7 +741,8 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                           createGame(input: {
                             basketball: {
                               requestId: "%s"
-                              startDate: "2026-03-09T10:00:00Z"
+                              localStart: "2026-03-09T10:00"
+                              timeZone: "UTC"
                               metadata: { format: FIVE_ON_FIVE }
                             }
                           }) {

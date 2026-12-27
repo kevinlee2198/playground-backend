@@ -96,7 +96,7 @@ class CreateGameRequestIdIntegrationTest extends AbstractIntegrationTest {
                 .document("""
                                 mutation {
                                   createGame(input: { %s: {
-                                    requestId: "", startDate: "2026-04-01T18:00:00Z", metadata: { %s }
+                                    requestId: "", localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { %s }
                                   } }) { __typename }
                                 }
                                 """.formatted(sport, metadata))
@@ -166,7 +166,7 @@ class CreateGameRequestIdIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s"
-                            startDate: "2026-04-01T18:00:00Z"
+                            localStart: "2026-04-01T18:00", timeZone: "UTC"
                             description: "%s"
                             metadata: { format: FIVE_ON_FIVE }
                           } }) {

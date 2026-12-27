@@ -15,7 +15,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         mutation {
                           createGame(input: { volleyball: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             description: "Indoor volleyball game",
                             metadata: {
                               format: INDOOR,
@@ -42,7 +42,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         mutation {
                           createGame(input: { volleyball: {
                             requestId: "%s",
-                            startDate: "2026-05-01T10:00:00Z",
+                            localStart: "2026-05-01T10:00", timeZone: "UTC",
                             description: "Beach volleyball game",
                             metadata: {
                               format: BEACH,
@@ -133,7 +133,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             mutation {
                               createGame(input: { volleyball: {
                                 requestId: "%s",
-                                startDate: "2026-04-01T18:00:00Z",
+                                localStart: "2026-04-01T18:00", timeZone: "UTC",
                                 description: "Indoor volleyball game",
                                 metadata: {
                                   format: INDOOR,
@@ -194,7 +194,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             mutation {
                               createGame(input: { volleyball: {
                                 requestId: "%s",
-                                startDate: "2026-05-01T10:00:00Z",
+                                localStart: "2026-05-01T10:00", timeZone: "UTC",
                                 description: "Beach volleyball game",
                                 metadata: {
                                   format: BEACH,

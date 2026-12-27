@@ -35,6 +35,7 @@ import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
+import com.wilton.playground.common.repository.geo.LocationRepository;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
@@ -46,6 +47,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
+import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
@@ -96,7 +98,9 @@ import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -107,6 +111,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -131,6 +137,9 @@ class GameServiceImplTest {
 
     @Mock
     private LocationService locationService;
+
+    @Mock
+    private LocationRepository locationRepository;
 
     @Mock
     private GameMetadataService gameMetadataService;
@@ -190,6 +199,7 @@ class GameServiceImplTest {
                 gameRepository,
                 permissionService,
                 locationService,
+                new PlaceTimeZones(locationRepository),
                 gameMetadataService,
                 gameOwnershipResolver,
                 gameMemberRepository,
@@ -571,10 +581,10 @@ class GameServiceImplTest {
         }
 
         @Test
-        void copiesEndDate() {
+        void endsAfterItsDuration() {
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             CreateGameRequest request = createGameRequest();
-            request.setEndDate(Instant.parse("2025-06-01T13:30:00Z"));
+            request.setDuration(Duration.ofMinutes(90));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
             when(playgroundUserRepository.getReferenceById(1L)).thenReturn(new PlaygroundUser());
 
@@ -754,7 +764,7 @@ class GameServiceImplTest {
 
             UpdateGameRequest request = new UpdateGameRequest();
             request.setId(1L);
-            request.setStartDate(ArgumentValue.omitted());
+            request.setLocalStart(ArgumentValue.omitted());
             request.setLocation(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
             request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PROTECTED));
@@ -775,7 +785,7 @@ class GameServiceImplTest {
 
             UpdateGameRequest request = new UpdateGameRequest();
             request.setId(1L);
-            request.setStartDate(ArgumentValue.omitted());
+            request.setLocalStart(ArgumentValue.omitted());
             request.setLocation(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
             request.setVisibility(ArgumentValue.omitted());
@@ -809,7 +819,7 @@ class GameServiceImplTest {
 
             UpdateGameRequest request = new UpdateGameRequest();
             request.setId(1L);
-            request.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-06-01T00:00:00Z")));
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T00:00")));
             request.setLocation(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
             request.setVisibility(ArgumentValue.omitted());
@@ -843,7 +853,7 @@ class GameServiceImplTest {
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
-            request.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-06-02T00:00:00Z")));
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-02T00:00")));
 
             assertReadOnly(() -> gameService.updateGame(request, TestConstants.principal(1L)));
             verify(gameRepository, never()).save(any());
@@ -880,7 +890,7 @@ class GameServiceImplTest {
             Instant recordedStart = game.getStartDate();
             stubPermissionAllowed(PlaygroundResourceAction.READ);
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
-            request.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-05-01T12:00:00Z")));
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-05-01T12:00")));
             request.setLocation(ArgumentValue.ofNullable(new Location()));
             request.setDescription(ArgumentValue.ofNullable("Rematch"));
 
@@ -1054,16 +1064,15 @@ class GameServiceImplTest {
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-            Instant newStart = Instant.parse("2025-05-01T12:00:00Z");
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
-            request.setStartDate(ArgumentValue.ofNullable(newStart));
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-05-01T12:00")));
             request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.OPEN));
             request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PROTECTED));
             request.setDescription(ArgumentValue.ofNullable("d".repeat(5000)));
 
             Game result = gameService.updateGame(request, TestConstants.principal(1L));
 
-            assertThat(result.getStartDate()).isEqualTo(newStart);
+            assertThat(result.getStartDate()).isEqualTo(Instant.parse("2025-05-01T12:00:00Z"));
             assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.OPEN);
             assertThat(result.getVisibility()).isEqualTo(GameVisibility.PROTECTED);
             assertThat(result.getDescription()).hasSize(5000);
@@ -1075,7 +1084,7 @@ class GameServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.READ);
             doThrow(new AccessDeniedException("denied")).when(gameActions).require(any(), same(game), any(), any());
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
-            request.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-05-01T12:00:00Z")));
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-05-01T12:00")));
             request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.OPEN));
             request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PUBLIC));
             request.setDescription(ArgumentValue.ofNullable("d".repeat(1001)));
@@ -1091,7 +1100,8 @@ class GameServiceImplTest {
             stubSavedLocation(9L);
             var metadata = new GameMetadataUpdate.Basketball(ArgumentValue.ofNullable(2));
             Map<String, Consumer<UpdateGameRequest>> changes = Map.of(
-                    "startDate", r -> r.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-06-01T13:00:00Z"))),
+                    "localStart",
+                            r -> r.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T13:00"))),
                     "location", r -> r.setLocation(ArgumentValue.ofNullable(new Location())),
                     "metadata", r -> r.setMetadata(ArgumentValue.ofNullable(metadata)),
                     "visibility", r -> r.setVisibility(ArgumentValue.ofNullable(GameVisibility.PRIVATE)),
@@ -1119,7 +1129,7 @@ class GameServiceImplTest {
             game.setDescription("Bring water");
             stubSavedLocation(9L);
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
-            request.setStartDate(ArgumentValue.ofNullable(game.getStartDate()));
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T12:00")));
             request.setLocation(ArgumentValue.ofNullable(new Location()));
             request.setMetadata(
                     ArgumentValue.ofNullable(new GameMetadataUpdate.Basketball(ArgumentValue.ofNullable(4))));
@@ -1151,6 +1161,53 @@ class GameServiceImplTest {
             });
             verifyNoInteractions(gameMetadataService, gameEventPublisher);
             verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void aPlannedGameMovedToAnotherZone_startsAndEndsAtTheSameClockTimes() {
+            Game game = updatableGame();
+            game.setEndDate(Instant.parse("2025-06-01T14:00:00Z"));
+
+            moveToLosAngeles();
+
+            assertThat(game.getTimeZone()).isEqualTo("America/Los_Angeles");
+            assertThat(game.getStartDate()).isEqualTo(Instant.parse("2025-06-01T19:00:00Z"));
+            assertThat(game.getEndDate()).isEqualTo(Instant.parse("2025-06-01T21:00:00Z"));
+        }
+
+        @Test
+        void aPlannedGameMovedIntoTheHourThatIsSkipped_keepsItsLength() {
+            Game game = updatableGame();
+            game.setStartDate(Instant.parse("2027-03-14T02:45:00Z"));
+            game.setEndDate(Instant.parse("2027-03-14T03:15:00Z"));
+
+            moveToLosAngeles();
+
+            assertThat(game.getStartDate()).isEqualTo(Instant.parse("2027-03-14T10:45:00Z"));
+            assertThat(game.getEndDate()).isEqualTo(Instant.parse("2027-03-14T11:15:00Z"));
+        }
+
+        @Test
+        void aStartedGameMovedToAnotherZone_keepsItsMoments() {
+            Game game = updatableGame();
+            game.setGameStatus(GameStatus.COMPLETE);
+            game.setEndDate(Instant.parse("2025-06-01T14:00:00Z"));
+
+            moveToLosAngeles();
+
+            assertThat(game.getTimeZone()).isEqualTo("America/Los_Angeles");
+            assertThat(game.getStartDate()).isEqualTo(Instant.parse("2025-06-01T12:00:00Z"));
+            assertThat(game.getEndDate()).isEqualTo(Instant.parse("2025-06-01T14:00:00Z"));
+        }
+
+        private void moveToLosAngeles() {
+            Location saved = location(9L);
+            saved.setGeo(new GeometryFactory().createPoint(new Coordinate(-118.24, 34.05)));
+            when(locationService.saveLocation(any())).thenReturn(saved);
+            when(locationRepository.findTimeZoneAt(saved.getGeo())).thenReturn(Optional.of("America/Los_Angeles"));
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setLocation(ArgumentValue.ofNullable(new Location()));
+            gameService.updateGame(request, TestConstants.principal(1L));
         }
 
         private Game updatableGame() {
@@ -1285,6 +1342,7 @@ class GameServiceImplTest {
         game.setVisibility(GameVisibility.PUBLIC);
         game.setStatEntryMode(StatEntryMode.OPEN);
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
+        game.setTimeZone("UTC");
         game.setCreatedBy(createdBy);
         return game;
     }
@@ -1316,7 +1374,8 @@ class GameServiceImplTest {
     private CreateGameRequest createGameRequest() {
         CreateGameRequest request = new CreateGameRequest();
         request.setSportType(SportType.BASKETBALL);
-        request.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
+        request.setLocalStart(LocalDateTime.parse("2025-06-01T12:00"));
+        request.setTimeZone("UTC");
         request.setMetadata(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         request.setVisibility(GameVisibility.PUBLIC);
         request.setStatEntryMode(StatEntryMode.OPEN);
@@ -1326,7 +1385,7 @@ class GameServiceImplTest {
     private UpdateGameRequest createOmittedUpdateRequest(Long id) {
         UpdateGameRequest request = new UpdateGameRequest();
         request.setId(id);
-        request.setStartDate(ArgumentValue.omitted());
+        request.setLocalStart(ArgumentValue.omitted());
         request.setLocation(ArgumentValue.omitted());
         request.setMetadata(ArgumentValue.omitted());
         request.setVisibility(ArgumentValue.omitted());

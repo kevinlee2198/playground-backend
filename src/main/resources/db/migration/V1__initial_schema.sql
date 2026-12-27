@@ -112,6 +112,7 @@ CREATE TABLE game
     description        TEXT,
     start_date         TIMESTAMPTZ NOT NULL,
     end_date           TIMESTAMPTZ,
+    time_zone          TEXT        NOT NULL,
     location_id        BIGINT,
     visibility         TEXT        NOT NULL DEFAULT 'PUBLIC',
     stat_entry_mode    TEXT        NOT NULL DEFAULT 'OPEN',
@@ -1837,8 +1838,6 @@ CREATE INDEX team_instance_source_team_idx
     ON team_instance(source_team_id) WHERE source_team_id IS NOT NULL;
 CREATE UNIQUE INDEX team_instance_request_uidx ON team_instance (game_id, request_id)
     WHERE request_id IS NOT NULL;
-
-ALTER TABLE location ADD COLUMN timezone TEXT;
 
 CREATE TABLE user_ical_token (
     user_id    BIGINT PRIMARY KEY REFERENCES playground_user(id) ON DELETE CASCADE,

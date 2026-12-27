@@ -261,7 +261,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
         String before = gameRow(gameId);
 
-        assertThat(updateGame(gameId, "startDate: \"2026-01-01T00:00:00Z\", description: \"x\""))
+        assertThat(updateGame(gameId, "localStart: \"2026-01-01T00:00\", description: \"x\""))
                 .isEqualTo("RefusedError");
         assertThat(updateGame(gameId, "statEntryMode: OPEN")).isEqualTo("RefusedError");
         assertThat(updateGame(gameId, "visibility: PROTECTED")).isEqualTo("RefusedError");

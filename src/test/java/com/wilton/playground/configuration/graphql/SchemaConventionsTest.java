@@ -147,6 +147,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("InviteLink.tokenPreview", TextTreatment.SERVER_VALUE),
             text("CreateInviteLinkResponse.token", TextTreatment.SERVER_VALUE),
             text("SendInvitationsResponse.skippedDuplicates", TextTreatment.SERVER_VALUE),
+            text("Game.timeZone", TextTreatment.SERVER_VALUE),
             text("League.timezone", TextTreatment.SERVER_VALUE),
             text("Group.timezone", TextTreatment.SERVER_VALUE),
             shownText("LeaguePlayer.displayName"),

@@ -8,6 +8,11 @@ scalar Long
 An ISO-8601 calendar date (e.g. 2026-04-17).
 """
 scalar Date
+"""
+A day and a clock time without a zone, e.g. 2026-07-04T19:00, with seconds only if there are any.
+A value with an offset or "Z" is refused.
+"""
+scalar LocalDateTime
 
 """
 The direction to sort results

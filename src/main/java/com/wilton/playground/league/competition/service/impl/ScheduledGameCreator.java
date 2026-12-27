@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -106,7 +107,8 @@ class ScheduledGameCreator {
 
         Long seasonId = season == null ? null : season.getId();
         CreateGameRequest gameRequest = new CreateGameRequest();
-        gameRequest.setStartDate(request.startDate());
+        gameRequest.setLocalStart(TimeZones.clockTimeOf(request.startDate(), league.getTimezone()));
+        gameRequest.setTimeZone(league.getTimezone());
         gameRequest.setSportType(league.getSportType());
         gameRequest.setDescription(request.description());
         gameRequest.setLocation(request.location());

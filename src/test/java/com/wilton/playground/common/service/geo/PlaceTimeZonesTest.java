@@ -1,8 +1,10 @@
 package com.wilton.playground.common.service.geo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.util.TimeZones;
 import java.util.List;
@@ -76,6 +78,21 @@ class PlaceTimeZonesTest extends AbstractDataJpaTest {
     void zoneOf_withoutAPlaceOrItsCoordinates_isEmpty() {
         assertThat(placeTimeZones.zoneOf(null)).isEmpty();
         assertThat(placeTimeZones.zoneOf(new Location())).isEmpty();
+    }
+
+    @Test
+    void zoneOf_withAnotherZone_usesItOnlyWhereThePlaceHasNone() {
+        assertThat(placeTimeZones.zoneOf(placeAt(35.69, 139.69), "America/Chicago"))
+                .isEqualTo("Asia/Tokyo");
+        assertThat(placeTimeZones.zoneOf(null, "America/Chicago")).isEqualTo("America/Chicago");
+        assertThat(placeTimeZones.zoneOf(new Location(), "America/Chicago")).isEqualTo("America/Chicago");
+    }
+
+    @Test
+    void zoneOf_withAnotherZoneThatIsUnknown_isRefusedOnlyWhereItIsNeeded() {
+        assertThat(placeTimeZones.zoneOf(placeAt(35.69, 139.69), "Mars/Base")).isEqualTo("Asia/Tokyo");
+        assertThatThrownBy(() -> placeTimeZones.zoneOf(new Location(), "Mars/Base"))
+                .isInstanceOf(InvalidRequestException.class);
     }
 
     @Test

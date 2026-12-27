@@ -10,8 +10,8 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -209,11 +209,10 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     private String createPrivateTennisGame(HttpGraphQlTester creator) {
         return creator.document("""
                         mutation { createGame(input: { tennis: {
-                          requestId: "%s", startDate: "%s", metadata: { format: SINGLES }, visibility: PRIVATE
+                          requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: SINGLES }, visibility: PRIVATE
                         } }) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(
-                                UUID.randomUUID(),
-                                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
+                        UUID.randomUUID(), LocalDateTime.now(ZoneOffset.UTC).plusDays(3)))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

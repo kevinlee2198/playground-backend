@@ -98,9 +98,9 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO game (sport_type, game_status, start_date, visibility, stat_entry_mode, origin,"
                         + " result_recorded_at, result_recorded_by_id, record_request_id, location_id,"
-                        + " share_token)"
+                        + " share_token, time_zone)"
                         + " VALUES ('TENNIS', 'COMPLETE', now() - interval '1 day', 'PRIVATE', 'SELF_REPORT', 'LOGGED',"
-                        + " now(), ?, ?, ?, ?) RETURNING id",
+                        + " now(), ?, ?, ?, ?, 'UTC') RETURNING id",
                 Long.class,
                 recorderId,
                 requestId,

@@ -2,8 +2,8 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Duration;
-import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -129,8 +129,8 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
         change("endGame(input: { id: %s })", gameId, "EndGameResponse");
         Map<String, Object> before = savedGame(gameId);
 
-        String call = "updateGame(input: { id: %s, startDate: \"%s\", description: \"Later\", visibility: PRIVATE })"
-                .formatted(gameId, Instant.now().plus(Duration.ofDays(1)));
+        String call = "updateGame(input: { id: %s, localStart: \"%s\", description: \"Later\", visibility: PRIVATE })"
+                .formatted(gameId, LocalDateTime.now(ZoneOffset.UTC).plusDays(1));
 
         assertThat(mutationTypename(owner, call)).isEqualTo("InputError");
         assertThat(savedGame(gameId)).isEqualTo(before);
@@ -156,8 +156,8 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
 
         assertRefused(
                 owner,
-                "updateGame(input: { id: %s, startDate: \"%s\", metadata: { tennis: { bestOf: 3 } } })"
-                        .formatted(gameId, Instant.now()));
+                "updateGame(input: { id: %s, localStart: \"%s\", metadata: { tennis: { bestOf: 3 } } })"
+                        .formatted(gameId, LocalDateTime.now(ZoneOffset.UTC)));
 
         assertThat(savedGame(gameId)).isEqualTo(before);
     }

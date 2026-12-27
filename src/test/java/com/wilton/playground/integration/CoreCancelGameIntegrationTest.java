@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.repository.GameRepository;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -293,12 +293,10 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     private String createTennisGame(HttpGraphQlTester tester, String visibility) {
         return tester.document("""
                         mutation { createGame(input: { tennis: {
-                          requestId: "%s", startDate: "%s", metadata: { format: SINGLES }, visibility: %s
+                          requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: SINGLES }, visibility: %s
                         } }) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(
-                                UUID.randomUUID(),
-                                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS),
-                                visibility))
+                        UUID.randomUUID(), LocalDateTime.now(ZoneOffset.UTC).plusDays(3), visibility))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

@@ -437,6 +437,7 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         game.setSportType(SportType.BASKETBALL);
         game.setGameStatus(GameStatus.SCHEDULED);
         game.setStartDate(Instant.parse("2026-04-19T18:00:00Z"));
+        game.setTimeZone("UTC");
         Long id = gameRepository.saveAndFlush(game).getId();
 
         assertThat(jdbc.queryForObject("SELECT origin FROM game WHERE id = ?", String.class, id))
@@ -448,6 +449,7 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         row.put("sport_type", "TENNIS");
         row.put("game_status", "SCHEDULED");
         row.put("start_date", START_DATE);
+        row.put("time_zone", "UTC");
         row.put("origin", "PLANNED");
         return row;
     }
@@ -457,6 +459,7 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         row.put("sport_type", "TENNIS");
         row.put("game_status", "COMPLETE");
         row.put("start_date", START_DATE);
+        row.put("time_zone", "UTC");
         row.put("start_day", START_DAY);
         row.put("visibility", "PRIVATE");
         row.put("stat_entry_mode", "SELF_REPORT");

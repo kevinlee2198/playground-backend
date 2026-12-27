@@ -58,6 +58,10 @@ public class Game extends AbstractAuditingEntity<Long> {
     private Instant endDate;
 
     @NotNull
+    @Column(name = "time_zone")
+    private String timeZone;
+
+    @NotNull
     @Column(name = "sport_type", updatable = false)
     @Enumerated(value = EnumType.STRING)
     private SportType sportType;
@@ -168,6 +172,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setEndDate(Instant endDate) {
         this.endDate = endDate;
+    }
+
+    public String getTimeZone() {
+        return timeZone;
+    }
+
+    public void setTimeZone(String timeZone) {
+        this.timeZone = timeZone;
     }
 
     public Location getLocation() {

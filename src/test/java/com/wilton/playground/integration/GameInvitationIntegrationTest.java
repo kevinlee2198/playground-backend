@@ -153,7 +153,7 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
                         mutation {
                           createGame(input: { tennis: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             metadata: { format: SINGLES },
                             visibility: PRIVATE
                           }}) {

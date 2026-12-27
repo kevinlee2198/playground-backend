@@ -4,17 +4,20 @@ import com.wilton.playground.common.api.HasLocationGraphQLDto;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 public class GameGraphQLDto implements HasLocationGraphQLDto {
     private Long id;
     private String description;
     private Instant startDate;
     private Instant endDate;
+    private String timeZone;
     private SportType sportType;
     private ParticipationType participationType;
     private GameStatus gameStatus;
@@ -63,6 +66,18 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setEndDate(Instant endDate) {
         this.endDate = endDate;
+    }
+
+    public String getTimeZone() {
+        return timeZone;
+    }
+
+    public void setTimeZone(String timeZone) {
+        this.timeZone = timeZone;
+    }
+
+    public LocalDateTime getLocalStart() {
+        return TimeZones.clockTimeOf(startDate, timeZone);
     }
 
     public SportType getSportType() {

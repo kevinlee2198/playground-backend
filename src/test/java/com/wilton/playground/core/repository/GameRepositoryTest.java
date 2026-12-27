@@ -221,8 +221,8 @@ class GameRepositoryTest extends AbstractDataJpaTest {
             Long seriesGame = insertSeriesGame(NOW, "SCHEDULED");
             Long groupGame = insertGame("group_id", groupId, NOW, "SCHEDULED");
             Long parentlessGame = id(entityManager
-                    .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date)"
-                            + " VALUES ('BASKETBALL', 'SCHEDULED', :startDate) RETURNING id")
+                    .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone)"
+                            + " VALUES ('BASKETBALL', 'SCHEDULED', :startDate, 'UTC') RETURNING id")
                     .setParameter("startDate", Timestamp.from(NOW)));
 
             List<GameParentRow> rows = gameRepository.findParentsByIdIn(
@@ -387,8 +387,9 @@ class GameRepositoryTest extends AbstractDataJpaTest {
             return id(entityManager
                     .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, visibility,"
                             + " stat_entry_mode, origin, result_recorded_at, result_recorded_by_id,"
-                            + " record_request_id, share_token) VALUES ('TENNIS', 'COMPLETE', :startDate, 'PRIVATE',"
-                            + " 'SELF_REPORT', :origin, :recordedAt, :recorderId, :requestId, :shareToken)"
+                            + " record_request_id, share_token, time_zone) VALUES ('TENNIS', 'COMPLETE', :startDate,"
+                            + " 'PRIVATE', 'SELF_REPORT', :origin, :recordedAt, :recorderId, :requestId, :shareToken,"
+                            + " 'UTC')"
                             + " RETURNING id")
                     .setParameter("startDate", Timestamp.from(NOW.minus(Duration.ofDays(1))))
                     .setParameter("origin", origin)
@@ -444,8 +445,8 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
         private Long plainGame() {
             return id(entityManager
-                    .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date)"
-                            + " VALUES ('BASKETBALL', 'SCHEDULED', :startDate) RETURNING id")
+                    .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone)"
+                            + " VALUES ('BASKETBALL', 'SCHEDULED', :startDate, 'UTC') RETURNING id")
                     .setParameter("startDate", Timestamp.from(NOW)));
         }
 
@@ -492,8 +493,9 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
     private Long insertGame(Long id, String ownerColumn, Long ownerId, Instant startDate, String status) {
         return id(entityManager
-                .createNativeQuery("INSERT INTO game (id, sport_type, game_status, start_date, " + ownerColumn + ")"
-                        + " VALUES (:id, 'BASKETBALL', :status, :startDate, :ownerId) RETURNING id")
+                .createNativeQuery("INSERT INTO game (id, sport_type, game_status, start_date, time_zone, "
+                        + ownerColumn + ") VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :ownerId)"
+                        + " RETURNING id")
                 .setParameter("id", id)
                 .setParameter("status", status)
                 .setParameter("startDate", Timestamp.from(startDate))
@@ -524,8 +526,8 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
     private Long insertSeriesGame(Instant startDate, String status) {
         return id(entityManager
-                .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, source_series_id,"
-                        + " source_occurrence_date) VALUES ('BASKETBALL', :status, :startDate, :seriesId,"
+                .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone, source_series_id,"
+                        + " source_occurrence_date) VALUES ('BASKETBALL', :status, :startDate, 'UTC', :seriesId,"
                         + " DATE '2026-01-01' + " + occurrenceDay++ + ") RETURNING id")
                 .setParameter("status", status)
                 .setParameter("startDate", Timestamp.from(startDate))

@@ -86,7 +86,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     static String startedGame(Account owner, String sport, String metadata, Account... players) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { %s }, visibility: PUBLIC } })"
+                "createGame(input: { %s: { requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", metadata: { %s }, visibility: PUBLIC } })"
                         .formatted(sport, UUID.randomUUID(), metadata),
                 "... on CreateGameResponse { game { id } }");
         String gameId = (String) map(created.get("game")).get("id");
@@ -273,7 +273,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     private static String plannedGame(Account owner, String sport, String metadata, String visibility) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: %s, visibility: %s } })"
+                "createGame(input: { %s: { requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", metadata: %s, visibility: %s } })"
                         .formatted(sport, UUID.randomUUID(), metadata, visibility),
                 "... on CreateGameResponse { game { id } }");
         return (String) map(created.get("game")).get("id");

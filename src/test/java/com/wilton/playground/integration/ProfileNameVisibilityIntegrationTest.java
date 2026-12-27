@@ -415,7 +415,7 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
+                            localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
                           }}) { ... on CreateGameResponse { game { id } } }
                         }
                         """.formatted(UUID.randomUUID()))
