@@ -188,9 +188,6 @@ class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     @Transactional(readOnly = true)
     public Optional<ChatMessage> findSentMessage(SendChatMessageRequest request, PlaygroundPrincipal principal) {
-        if (request.getRequestId() == null) {
-            return Optional.empty();
-        }
         return chatMessageRepository.findByCreatedByAndRequestIdAndRoom_IdAndRoom_Members_User_Id(
                 principal.id(), request.getRequestId(), request.getChatRoomId(), principal.id());
     }

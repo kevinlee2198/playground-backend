@@ -364,11 +364,11 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
     private String createGroupChat(HttpGraphQlTester creator, Long memberId) {
         return creator.document("""
                         mutation {
-                          createGroupChat(input: { name: "Uploads", userIds: [%d] }) {
+                          createGroupChat(input: { requestId: "%s", name: "Uploads", userIds: [%d] }) {
                             ... on CreateGroupChatResponse { chatRoom { id } }
                           }
                         }
-                        """.formatted(memberId))
+                        """.formatted(UUID.randomUUID(), memberId))
                 .execute()
                 .path("createGroupChat.chatRoom.id")
                 .entity(String.class)

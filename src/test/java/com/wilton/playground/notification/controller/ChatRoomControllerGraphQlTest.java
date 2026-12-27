@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
@@ -17,10 +16,9 @@ import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
-import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -68,48 +66,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("chatRoom.id")
                 .entity(String.class)
                 .isEqualTo("1");
-    }
-
-    @Test
-    void chatRoom_viewerCan_mapsServiceCapabilities() {
-        setAuthentication(TestConstants.principal(1L));
-        GroupChatRoom chatRoom = new GroupChatRoom();
-        chatRoom.setId(3L);
-        GroupChatRoomGraphQLDto dto = new GroupChatRoomGraphQLDto();
-        dto.setId(3L);
-        when(chatRoomService.getChatRoomStrict(eq(3L), any())).thenReturn(chatRoom);
-        when(conversionService.convert(any(ChatRoom.class), eq(ChatRoomGraphQLDto.class)))
-                .thenReturn(dto);
-        when(chatRoomService.capabilitiesFor(any(), any()))
-                .thenReturn(Map.of(3L, new ChatRoomCapabilities(true, true, false, true, false, true)));
-
-        graphQlTester
-                .document("""
-                        query {
-                          chatRoom(id: 3) {
-                            viewerCan { sendMessage addMember removeMember rename leave updateMemberRole }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("chatRoom.viewerCan.sendMessage")
-                .entity(Boolean.class)
-                .isEqualTo(true)
-                .path("chatRoom.viewerCan.addMember")
-                .entity(Boolean.class)
-                .isEqualTo(true)
-                .path("chatRoom.viewerCan.removeMember")
-                .entity(Boolean.class)
-                .isEqualTo(false)
-                .path("chatRoom.viewerCan.rename")
-                .entity(Boolean.class)
-                .isEqualTo(true)
-                .path("chatRoom.viewerCan.leave")
-                .entity(Boolean.class)
-                .isEqualTo(false)
-                .path("chatRoom.viewerCan.updateMemberRole")
-                .entity(Boolean.class)
-                .isEqualTo(true);
     }
 
     @Test
@@ -240,7 +196,9 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          createGroupChat(input: { name: "Test Group", userIds: [2, 3] }) {
+                          createGroupChat(input: {
+                            requestId: "11111111-1111-1111-1111-111111111111", name: "Test Group", userIds: [2, 3]
+                          }) {
                             ... on CreateGroupChatResponse {
                               chatRoom {
                                 ... on GroupChatRoom {
@@ -262,7 +220,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void addChatRoomMember_returnsResponse() {
+    void addChatRoomMembers_returnsResponse() {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
@@ -271,16 +229,16 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
 
         ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(300L, 1L, 2L, null, null);
 
-        when(chatRoomService.addChatRoomMember(eq(1L), eq(2L), any())).thenReturn(member);
+        when(chatRoomService.addChatRoomMembers(eq(1L), eq(Set.of(2L)), any())).thenReturn(List.of(member));
         when(conversionService.convert(eq(member), eq(ChatRoomMemberGraphQLDto.class)))
                 .thenReturn(memberDto);
 
         graphQlTester
                 .document("""
                         mutation {
-                          addChatRoomMember(input: { chatRoomId: 1, userId: 2 }) {
-                            ... on AddChatRoomMemberResponse {
-                              member {
+                          addChatRoomMembers(input: { chatRoomId: 1, userIds: [2] }) {
+                            ... on AddChatRoomMembersResponse {
+                              members {
                                 id
                               }
                             }
@@ -288,7 +246,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                         }
                         """)
                 .execute()
-                .path("addChatRoomMember.member.id")
+                .path("addChatRoomMembers.members[0].id")
                 .entity(String.class)
                 .isEqualTo("300");
     }

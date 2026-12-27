@@ -14,6 +14,7 @@ import com.wilton.playground.notification.service.dto.event.ChatRoomEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,8 @@ class AddSeveralToAChatIntegrationTest extends AbstractFollowIntegrationTest {
         member = friendsOf(owner, 1).getFirst();
         Map<String, Object> created = mutation(
                 owner,
-                "createGroupChat(input: { name: \"Weekend\", userIds: [%d] })".formatted(member),
+                "createGroupChat(input: { requestId: \"%s\", name: \"Weekend\", userIds: [%d] })"
+                        .formatted(UUID.randomUUID(), member),
                 "... on CreateGroupChatResponse { chatRoom { id } }");
         chat = (String) ((Map<?, ?>) created.get("chatRoom")).get("id");
         clearInvocations(chatEventPublisher);

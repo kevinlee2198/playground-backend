@@ -159,7 +159,11 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          sendChatMessage(input: { textMessage: { chatRoomId: 1, content: "Hello!" } }) {
+                          sendChatMessage(input: {
+                            textMessage: {
+                              requestId: "11111111-1111-1111-1111-111111111111", chatRoomId: 1, content: "Hello!"
+                            }
+                          }) {
                             ... on SendChatMessageResponse {
                               chatMessage {
                                 ... on TextChatMessage {
@@ -199,7 +203,14 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          sendChatMessage(input: { mediaMessage: { chatRoomId: 1, resourceId: 99, caption: "A photo" } }) {
+                          sendChatMessage(input: {
+                            mediaMessage: {
+                              requestId: "11111111-1111-1111-1111-111111111111"
+                              chatRoomId: 1
+                              resourceId: 99
+                              caption: "A photo"
+                            }
+                          }) {
                             ... on SendChatMessageResponse {
                               chatMessage {
                                 ... on MediaChatMessage {

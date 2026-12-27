@@ -15,9 +15,7 @@ import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.ChatRoomRole;
@@ -38,7 +36,6 @@ import com.wilton.playground.notification.service.ChatActions.LockedMembers;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.notification.service.ChatRoomService;
-import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
@@ -54,11 +51,9 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -89,9 +84,6 @@ class ChatRoomServiceImpl implements ChatRoomService {
     private final ChatActions chatActions;
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
-
-    private static final ChatRoomCapabilities SEND_ONLY =
-            new ChatRoomCapabilities(true, false, false, false, false, false);
 
     private static final Map<String, AttributeMapping<ChatRoom>> CHAT_ROOM_ATTR_MAP = Map.of(
             "request.resource.attr.chat_room_member_ids",
@@ -188,117 +180,6 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, ChatRoomCapabilities> capabilitiesFor(
-            Collection<Long> chatRoomIds, PlaygroundPrincipal principal) {
-        Set<Long> ids = new LinkedHashSet<>(chatRoomIds);
-        Map<Long, ChatRoomCapabilities> result = new HashMap<>();
-        for (Long id : ids) {
-            result.put(id, ChatRoomCapabilities.NONE);
-        }
-        if (principal == null || ids.isEmpty()) {
-            return result;
-        }
-        Long viewerId = principal.id();
-
-        // Rooms load first so the concrete subtype is in the session before any member's lazy chatRoom
-        // reference could shadow it with a proxy (the instanceof checks below depend on the subtype).
-        Map<Long, ChatRoom> rooms = new HashMap<>();
-        for (ChatRoom room : chatRoomRepository.findAllById(ids)) {
-            rooms.put(room.getId(), room);
-        }
-        Map<Long, List<ChatRoomMember>> membersByRoom = new HashMap<>();
-        for (ChatRoomMember member : chatRoomMemberRepository.findByChatRoom_IdIn(ids)) {
-            membersByRoom
-                    .computeIfAbsent(member.getChatRoom().getId(), _ -> new ArrayList<>())
-                    .add(member);
-        }
-
-        Map<Long, Long> otherUserByDmRoom = new HashMap<>();
-        Map<Long, ChatRoomRole> viewerRoleByManageableRoom = new HashMap<>();
-        Map<Long, PermissionResource> resourceByManageableRoom = new HashMap<>();
-        List<PermissionActionsOnResource> requests = new ArrayList<>();
-        for (ChatRoom room : rooms.values()) {
-            List<ChatRoomMember> members = membersByRoom.getOrDefault(room.getId(), List.of());
-            ChatRoomRole viewerRole = null;
-            Long otherUserId = null;
-            for (ChatRoomMember member : members) {
-                Long memberUserId = member.getUser().getId();
-                if (memberUserId.equals(viewerId)) {
-                    viewerRole = member.getRole();
-                } else if (otherUserId == null) {
-                    otherUserId = memberUserId;
-                }
-            }
-            if (viewerRole == null) {
-                continue;
-            }
-            if (room instanceof DirectMessageChatRoom) {
-                if (otherUserId != null) {
-                    otherUserByDmRoom.put(room.getId(), otherUserId);
-                }
-            } else if (isAggregateChatRoom(room)) {
-                result.put(room.getId(), SEND_ONLY);
-            } else {
-                PermissionResource resource = PermissionResource.builder()
-                        .kind(CHAT_ROOM_RESOURCE_NAME)
-                        .id(room.getId().toString())
-                        .attributes(ResourceAttributeEnrichers.chatRoomMemberList(
-                                        members, m -> m.getUser().getId(), ChatRoomMember::getRole)
-                                .enrich())
-                        .build();
-                viewerRoleByManageableRoom.put(room.getId(), viewerRole);
-                resourceByManageableRoom.put(room.getId(), resource);
-                requests.add(new PermissionActionsOnResource(
-                        resource,
-                        PlaygroundResourceAction.ADD,
-                        PlaygroundResourceAction.REMOVE,
-                        PlaygroundResourceAction.UPDATE,
-                        PlaygroundResourceAction.LEAVE,
-                        PlaygroundResourceAction.PROMOTE));
-            }
-        }
-
-        if (!otherUserByDmRoom.isEmpty()) {
-            Set<Long> mayChatWith =
-                    ChatRules.mayChatWith(viewerId, new HashSet<>(otherUserByDmRoom.values()), followService);
-            for (Map.Entry<Long, Long> dm : otherUserByDmRoom.entrySet()) {
-                if (mayChatWith.contains(dm.getValue())) {
-                    result.put(dm.getKey(), SEND_ONLY);
-                }
-            }
-        }
-
-        if (!requests.isEmpty()) {
-            Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed = permissionService.hasPermission(
-                    SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal), requests);
-            for (Map.Entry<Long, PermissionResource> entry : resourceByManageableRoom.entrySet()) {
-                Map<PlaygroundResourceAction, Boolean> byAction = allowed.getOrDefault(entry.getValue(), Map.of());
-                boolean isOwner = viewerRoleByManageableRoom.get(entry.getKey()) == ChatRoomRole.OWNER;
-                result.put(
-                        entry.getKey(),
-                        new ChatRoomCapabilities(
-                                true,
-                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.ADD)),
-                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.REMOVE)),
-                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.UPDATE)),
-                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.LEAVE)) && !isOwner,
-                                Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.PROMOTE))));
-            }
-        }
-        for (ChatRoom room : rooms.values()) {
-            ChatRoomCapabilities c = result.get(room.getId());
-            if (room.getReadOnlyAt() != null && c.sendMessage()) {
-                result.put(
-                        room.getId(),
-                        new ChatRoomCapabilities(
-                                false, c.addMember(), c.removeMember(), c.rename(), c.leave(), c.updateMemberRole()));
-            }
-        }
-        return result;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal) {
         PermissionPrincipal permPrincipal = SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, CHAT_ROOM_RESOURCE_NAME, "read");
@@ -383,9 +264,6 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional(readOnly = true)
     public Optional<ChatRoom> findCreatedGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal) {
-        if (request.getRequestId() == null) {
-            return Optional.empty();
-        }
         return chatRoomRepository
                 .findByCreatedByAndRequestId(principal.id(), request.getRequestId())
                 .map(chatRoom -> getChatRoomStrict(chatRoom.getId(), principal));
@@ -518,12 +396,6 @@ class ChatRoomServiceImpl implements ChatRoomService {
         }
         return chatRoomMemberRepository.findByChatRoom_Id(
                 chatRoomId, scrollable.position(), scrollable.limit(), scrollable.sort());
-    }
-
-    @Override
-    @Transactional
-    public ChatRoomMember addChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal) {
-        return addChatRoomMembers(chatRoomId, Set.of(userId), principal).getFirst();
     }
 
     @Override

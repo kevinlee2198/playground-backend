@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 public record SendMediaChatMessageInputGraphQLDto(
-        UUID requestId,
+        @NotNull UUID requestId,
         @NotNull Long chatRoomId,
         @NotNull Long resourceId,
         @Size(max = 5000) String caption,

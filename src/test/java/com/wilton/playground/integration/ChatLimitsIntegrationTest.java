@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,14 +44,8 @@ class ChatLimitsIntegrationTest extends AbstractFollowIntegrationTest {
         owner = account("cli-owner");
         friend = account("cli-friend");
         makeMutualFollows(owner.tester(), owner.id(), friend.tester(), friend.id());
-        chat = idOf(
-                "createGroupChat(input: { name: \"Weekend\", userIds: [%d] })".formatted(friend.id()),
-                "CreateGroupChatResponse",
-                "chatRoom");
-        message = idOf(
-                "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"Hi\" } })".formatted(chat),
-                "SendChatMessageResponse",
-                "chatMessage");
+        chat = idOf(createGroupChat("Weekend", List.of(friend.id())), "CreateGroupChatResponse", "chatRoom");
+        message = idOf(send("Hi"), "SendChatMessageResponse", "chatMessage");
     }
 
     @ParameterizedTest
@@ -75,21 +70,28 @@ class ChatLimitsIntegrationTest extends AbstractFollowIntegrationTest {
         List<Long> people =
                 LongStream.range(NO_SUCH_ID, NO_SUCH_ID + size).boxed().toList();
         return switch (limit) {
-            case NAME_OF_A_NEW_CHAT ->
-                "createGroupChat(input: { name: \"%s\", userIds: [%d] })".formatted(text, friend.id());
+            case NAME_OF_A_NEW_CHAT -> createGroupChat(text, List.of(friend.id()));
             case NEW_NAME -> "renameChatRoom(input: { chatRoomId: %s, name: \"%s\" })".formatted(chat, text);
-            case MESSAGE ->
-                "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"%s\" } })".formatted(chat, text);
+            case MESSAGE -> send(text);
             case EDITED_MESSAGE ->
                 "updateChatMessage(input: { textMessage: { id: %s, content: \"%s\" } })".formatted(message, text);
             case CAPTION_OF_AN_UPLOAD_THAT_IS_NOT_THERE ->
-                "sendChatMessage(input: { mediaMessage: { chatRoomId: %s, resourceId: %d, caption: \"%s\" } })"
-                        .formatted(chat, NO_SUCH_ID, text);
-            case PEOPLE_FOR_A_NEW_CHAT_WHO_DO_NOT_EXIST ->
-                "createGroupChat(input: { name: \"Many\", userIds: %s })".formatted(people);
+                "sendChatMessage(input: { mediaMessage: { requestId: \"%s\", chatRoomId: %s, resourceId: %d, caption: \"%s\" } })"
+                        .formatted(UUID.randomUUID(), chat, NO_SUCH_ID, text);
+            case PEOPLE_FOR_A_NEW_CHAT_WHO_DO_NOT_EXIST -> createGroupChat("Many", people);
             case PEOPLE_TO_ADD_WHO_DO_NOT_EXIST ->
                 "addChatRoomMembers(input: { chatRoomId: %s, userIds: %s })".formatted(chat, people);
         };
+    }
+
+    private static String createGroupChat(String name, List<Long> people) {
+        return "createGroupChat(input: { requestId: \"%s\", name: \"%s\", userIds: %s })"
+                .formatted(UUID.randomUUID(), name, people);
+    }
+
+    private String send(String text) {
+        return "sendChatMessage(input: { textMessage: { requestId: \"%s\", chatRoomId: %s, content: \"%s\" } })"
+                .formatted(UUID.randomUUID(), chat, text);
     }
 
     private String idOf(String call, String response, String field) {

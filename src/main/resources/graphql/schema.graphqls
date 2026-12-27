@@ -546,10 +546,6 @@ type Mutation {
   """
   createGroupChat(input: CreateGroupChatInput!): CreateGroupChatResult!
   """
-  Add a user to the chat room
-  """
-  addChatRoomMember(input: AddChatRoomMemberInput!): AddChatRoomMemberResult!
-  """
   Add people to a group chat: all of them, or nobody. Each must follow you and you them; if one does not, nobody is
   added. Somebody who is in the chat already stays in it.
   """

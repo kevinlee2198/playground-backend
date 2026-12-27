@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -420,7 +421,9 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Long room = createRoom("Join");
 
         Message text = sendTextBehind(
-                sam, room, () -> chatRoomService.addChatRoomMember(room, lee.id(), ArchiveRaceSupport.principal(sam)));
+                sam,
+                room,
+                () -> chatRoomService.addChatRoomMembers(room, Set.of(lee.id()), ArchiveRaceSupport.principal(sam)));
 
         List<Message> messages = messages(kim, room);
         Message line = messages.getFirst();
@@ -466,11 +469,9 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void sendingAndBeingRemovedAtOnce_doNotDeadlock() throws Exception {
         Long room = createRoom("Both ways");
-        String sendText =
-                "sendChatMessage(input: { textMessage: { chatRoomId: %d, content: \"Hi\" } })".formatted(room);
 
         for (int round = 0; round < 5; round++) {
-            assertThat(inQueueOrder(room, kim, sendText, sam, removal(room, kim)))
+            assertThat(inQueueOrder(room, kim, sending(room), sam, removal(room, kim)))
                     .containsExactly("SendChatMessageResponse", "RemoveChatRoomMemberResponse");
             addMember(room, kim);
         }
@@ -483,7 +484,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Long room = createRoom("Twice");
 
         assertThat(inQueueOrder(room, sam, addition(room, lee), sam, addition(room, lee)))
-                .containsExactly("AddChatRoomMemberResponse", "AddChatRoomMemberResponse");
+                .containsExactly("AddChatRoomMembersResponse", "AddChatRoomMembersResponse");
 
         assertThat(messages(sam, room)).extracting(Message::type).containsExactly("MemberJoinedChatMessage");
     }
@@ -573,11 +574,9 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         String league = leagues.createLeague(leagues.createOrganization("Closed Org"), "Closed League", "PUBLIC");
         awaitEventPublicationsDrained();
         Long room = roomOfLeague(Long.valueOf(league));
-        String sendText =
-                "sendChatMessage(input: { textMessage: { chatRoomId: %d, content: \"Hi\" } })".formatted(room);
 
         String answer = answerBehind(
-                room, () -> ArchiveRaceSupport.typename(sam, sendText), () -> chatRoomService.markReadOnly(room));
+                room, () -> ArchiveRaceSupport.typename(sam, sending(room)), () -> chatRoomService.markReadOnly(room));
 
         assertThat(answer).isEqualTo("RefusedError");
         assertThat(messages(sam, room)).isEmpty();
@@ -711,10 +710,10 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     private Long createRoom(String name) {
         return sam.tester()
                 .document("""
-                        mutation { createGroupChat(input: { name: "%s", userIds: [%d] }) {
+                        mutation { createGroupChat(input: { requestId: "%s", name: "%s", userIds: [%d] }) {
                           ... on CreateGroupChatResponse { chatRoom { id } }
                         } }
-                        """.formatted(name, kim.id()))
+                        """.formatted(UUID.randomUUID(), name, kim.id()))
                 .execute()
                 .path("createGroupChat.chatRoom.id")
                 .entity(Long.class)
@@ -734,7 +733,15 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static Message sendText(Caller sender, Long room) {
-        return send(sender, "textMessage: { chatRoomId: %d, content: \"Hi\" }".formatted(room));
+        return send(sender, textMessage(room));
+    }
+
+    private static String sending(Long room) {
+        return "sendChatMessage(input: { %s })".formatted(textMessage(room));
+    }
+
+    private static String textMessage(Long room) {
+        return "textMessage: { requestId: \"%s\", chatRoomId: %d, content: \"Hi\" }".formatted(UUID.randomUUID(), room);
     }
 
     private Message sendTextBehind(Caller sender, Long room, Runnable changeWhileTheTextWaits) throws Exception {
@@ -772,7 +779,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static String addition(Long room, Caller member) {
-        return "addChatRoomMember(input: { chatRoomId: %d, userId: %d })".formatted(room, member.id());
+        return "addChatRoomMembers(input: { chatRoomId: %d, userIds: [%d] })".formatted(room, member.id());
     }
 
     private static String removal(Long room, Caller member) {
@@ -780,7 +787,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void addMember(Long room, Caller member) {
-        assertThat(ArchiveRaceSupport.typename(sam, addition(room, member))).isEqualTo("AddChatRoomMemberResponse");
+        assertThat(ArchiveRaceSupport.typename(sam, addition(room, member))).isEqualTo("AddChatRoomMembersResponse");
     }
 
     private void removeMember(Long room, Caller member) {
@@ -811,8 +818,10 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
                 .headObject(any(HeadObjectRequest.class));
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
-            Future<Message> sending = pool.submit(
-                    () -> send(sam, "mediaMessage: { chatRoomId: %d, resourceId: %s }".formatted(room, resourceId)));
+            Future<Message> sending = pool.submit(() -> send(
+                    sam,
+                    "mediaMessage: { requestId: \"%s\", chatRoomId: %d, resourceId: %s }"
+                            .formatted(UUID.randomUUID(), room, resourceId)));
             assertThat(checking.await(10, TimeUnit.SECONDS)).isTrue();
             meanwhile.run();
             checked.countDown();
@@ -822,6 +831,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
     private static SendTextChatMessageRequest textRequest(Long room) {
         SendTextChatMessageRequest request = new SendTextChatMessageRequest();
+        request.setRequestId(UUID.randomUUID());
         request.setChatRoomId(room);
         request.setMessage("Hi");
         return request;

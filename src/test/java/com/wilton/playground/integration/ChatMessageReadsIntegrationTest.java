@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.stream.Collectors;
@@ -73,7 +74,7 @@ class ChatMessageReadsIntegrationTest extends AbstractIntegrationTest {
         Long newest = sendText(kim, written, null);
         Long joined = createRoom(sam, kim);
         sendText(sam, joined, null);
-        chatRoomService.addChatRoomMember(joined, lee.id(), ArchiveRaceSupport.principal(sam));
+        chatRoomService.addChatRoomMembers(joined, Set.of(lee.id()), ArchiveRaceSupport.principal(sam));
         Long sameDate = createRoom(sam, kim);
         Long lower = sendText(sam, sameDate, null);
         Long higher = sendText(sam, sameDate, null);
@@ -318,10 +319,10 @@ class ChatMessageReadsIntegrationTest extends AbstractIntegrationTest {
                 Arrays.stream(others).map(other -> other.id().toString()).collect(Collectors.joining(", "));
         return owner.tester()
                 .document("""
-                        mutation { createGroupChat(input: { name: "Reads", userIds: [%s] }) {
+                        mutation { createGroupChat(input: { requestId: "%s", name: "Reads", userIds: [%s] }) {
                           ... on CreateGroupChatResponse { chatRoom { id } }
                         } }
-                        """.formatted(userIds))
+                        """.formatted(UUID.randomUUID(), userIds))
                 .execute()
                 .path("createGroupChat.chatRoom.id")
                 .entity(Long.class)
@@ -332,11 +333,13 @@ class ChatMessageReadsIntegrationTest extends AbstractIntegrationTest {
         return sender.tester()
                 .document("""
                         mutation {
-                          sendChatMessage(input: { textMessage: { chatRoomId: %d, content: "Hi", replyToId: %d } }) {
+                          sendChatMessage(input: {
+                            textMessage: { requestId: "%s", chatRoomId: %d, content: "Hi", replyToId: %d }
+                          }) {
                             ... on SendChatMessageResponse { chatMessage { id } }
                           }
                         }
-                        """.formatted(room, replyTo))
+                        """.formatted(UUID.randomUUID(), room, replyTo))
                 .execute()
                 .path("sendChatMessage.chatMessage.id")
                 .entity(Long.class)

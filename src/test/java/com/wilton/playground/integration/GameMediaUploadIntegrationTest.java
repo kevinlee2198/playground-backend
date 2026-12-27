@@ -191,11 +191,11 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         makeMutualFollows(player, owner);
         String roomId = player.document("""
                         mutation {
-                          createGroupChat(input: { name: "Cross", userIds: [%d] }) {
+                          createGroupChat(input: { requestId: "%s", name: "Cross", userIds: [%d] }) {
                             ... on CreateGroupChatResponse { chatRoom { id } }
                           }
                         }
-                        """.formatted(getCurrentUserId(owner)))
+                        """.formatted(UUID.randomUUID(), getCurrentUserId(owner)))
                 .execute()
                 .path("createGroupChat.chatRoom.id")
                 .entity(String.class)
