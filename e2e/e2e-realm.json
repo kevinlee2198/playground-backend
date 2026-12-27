@@ -1,0 +1,28 @@
+{
+  "realm": "e2e",
+  "enabled": true,
+  "sslRequired": "none",
+  "accessTokenLifespan": 90,
+  "ssoSessionIdleTimeout": 3600,
+  "loginWithEmailAllowed": true,
+  "clients": [
+    {
+      "clientId": "playground-web-client",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:13000/api/auth/callback/keycloak"],
+      "webOrigins": ["http://localhost:13000"],
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:13000",
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "e2e-setup",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true
+    }
+  ]
+}
