@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -14,10 +13,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -48,11 +47,8 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
-import dev.cerbos.api.v1.engine.Engine;
-import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +64,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 
 class ChatMessageServiceImplTest {
@@ -98,9 +93,6 @@ class ChatMessageServiceImplTest {
 
     @Mock
     private FollowService followService;
-
-    @Mock
-    private PlanResourcesResult plan;
 
     @Mock
     private EntityManager entityManager;
@@ -614,84 +606,17 @@ class ChatMessageServiceImplTest {
     }
 
     @Nested
-    class GetChatMessages {
+    class FindMessagesWhereMember {
 
         @Test
-        void alwaysAllowed_returnsChatMessagesFromRepository() {
+        void nobodySignedIn_orNoMessageAskedFor_findsNothing_withoutAQuery() {
+            assertThat(chatMessageService.findMessagesWhereMember(Set.of(100L), null))
+                    .isEmpty();
+            assertThat(chatMessageService.findMessagesWhereMember(Set.of(100L), SecurityConstants.ANONYMOUS_USER_ID))
+                    .isEmpty();
+            assertThat(chatMessageService.findMessagesWhereMember(Set.of(), 1L)).isEmpty();
 
-            when(plan.isAlwaysAllowed()).thenReturn(true);
-            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
-                    .thenReturn(plan);
-
-            GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
-            Window<ChatMessage> expectedWindow = Window.from(List.of(msg), i -> ScrollPosition.offset(), false);
-            when(chatMessageRepository.findBy(any(Specification.class), any())).thenReturn(expectedWindow);
-
-            Scrollable scrollable =
-                    new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
-
-            Window<ChatMessage> result =
-                    chatMessageService.getChatMessages(Set.of(100L), scrollable, TestConstants.principal(1L));
-
-            assertNotNull(result);
-            assertTrue(result.getContent().size() == 1);
-            verify(chatMessageRepository).findBy(any(Specification.class), any());
-        }
-
-        @Test
-        void alwaysDenied_returnsEmptyWindow() {
-
-            when(plan.isAlwaysAllowed()).thenReturn(false);
-            when(plan.isAlwaysDenied()).thenReturn(true);
-            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
-                    .thenReturn(plan);
-
-            Scrollable scrollable =
-                    new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
-
-            Window<ChatMessage> result =
-                    chatMessageService.getChatMessages(Set.of(100L), scrollable, TestConstants.principal(1L));
-
-            assertTrue(result.getContent().isEmpty());
-            verify(chatMessageRepository, never()).findBy(any(Specification.class), any());
-        }
-
-        @Test
-        void conditional_combinesSpecificationAndQueriesRepository() {
-            Engine.PlanResourcesFilter.Expression.Operand variableOp =
-                    Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
-                            .setVariable("request.resource.attr.chat_room_member_ids")
-                            .build();
-            Engine.PlanResourcesFilter.Expression.Operand valueOp =
-                    Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
-                            .setValue(Value.newBuilder().setStringValue("user1").build())
-                            .build();
-            Engine.PlanResourcesFilter.Expression eqExpr = Engine.PlanResourcesFilter.Expression.newBuilder()
-                    .setOperator("eq")
-                    .addOperands(variableOp)
-                    .addOperands(valueOp)
-                    .build();
-            Engine.PlanResourcesFilter.Expression.Operand condition =
-                    Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
-                            .setExpression(eqExpr)
-                            .build();
-
-            when(plan.isAlwaysAllowed()).thenReturn(false);
-            when(plan.isAlwaysDenied()).thenReturn(false);
-            when(plan.getCondition()).thenReturn(Optional.of(condition));
-            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
-                    .thenReturn(plan);
-
-            Window<ChatMessage> emptyWindow = Window.from(Collections.emptyList(), i -> ScrollPosition.offset(), false);
-            when(chatMessageRepository.findBy(any(Specification.class), any())).thenReturn(emptyWindow);
-
-            Scrollable scrollable =
-                    new Scrollable(ScrollPosition.offset(), Limit.of(20), Sort.by(Sort.Direction.ASC, "createdDate"));
-
-            chatMessageService.getChatMessages(Set.of(100L), scrollable, TestConstants.principal(1L));
-
-            verify(chatMessageRepository).findBy(any(Specification.class), any());
+            verifyNoInteractions(chatMessageRepository);
         }
     }
 

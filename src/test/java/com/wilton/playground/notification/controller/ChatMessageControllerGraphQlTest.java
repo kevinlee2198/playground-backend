@@ -25,10 +25,6 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
-import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
-import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
-import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.user.service.FollowService;
@@ -36,7 +32,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -463,57 +458,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void mediaResource_messageDeletedOrGoneSinceItWasRead_isNullWithoutAnError() {
-        stubRoomWithMediaMessages(202L, 205L);
-        when(resourceService.getResourcesByOwners(eq(UploadPurpose.CHAT_MEDIA), any(), any()))
-                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
-
-        graphQlTester
-                .document(MEDIA_RESOURCES_QUERY)
-                .execute()
-                .errors()
-                .verify()
-                .path("chatRoom.chatMessages.edges[0].node.resource")
-                .valueIsNull()
-                .path("chatRoom.chatMessages.edges[1].node.resource")
-                .valueIsNull();
-
-        verify(chatMessageService).getLiveMediaMessageIds(Set.of(202L, 205L));
-    }
-
-    @Test
-    void mediaResource_missingForAMessageThatIsStillLive_isAnErrorOnTheField_andOnlyTheMissesAreLookedUp() {
-        stubRoomWithMediaMessages(201L, 203L);
-        ResourceMetadata file = new ResourceMetadata();
-        file.setId(7L);
-        file.setOwnerEntityId(201L);
-        FileResourceGraphQLDto fileDto = new FileResourceGraphQLDto();
-        fileDto.setId(7L);
-        when(resourceService.getResourcesByOwners(eq(UploadPurpose.CHAT_MEDIA), any(), any()))
-                .thenReturn(Window.from(List.of(file), ScrollPosition::offset, false));
-        when(conversionService.convert(eq(file), eq(ResourceGraphQLDto.class))).thenReturn(fileDto);
-        when(chatMessageService.getLiveMediaMessageIds(Set.of(203L))).thenReturn(Set.of(203L));
-
-        graphQlTester
-                .document(MEDIA_RESOURCES_QUERY)
-                .execute()
-                .errors()
-                .expect(error -> "chatRoom.chatMessages.edges[1].node.resource".equals(error.getPath())
-                        && "INTERNAL_ERROR".equals(String.valueOf(error.getErrorType())))
-                .verify()
-                .path("chatRoom.chatMessages.edges[0].node.resource.id")
-                .entity(String.class)
-                .isEqualTo("7")
-                .path("chatRoom.chatMessages.edges[1].node.id")
-                .entity(String.class)
-                .isEqualTo("203")
-                .path("chatRoom.chatMessages.edges[1].node.resource")
-                .valueIsNull();
-
-        verify(chatMessageService).getLiveMediaMessageIds(Set.of(203L));
-    }
-
-    @Test
     void mediaResource_everyMessageDeleted_looksUpNoFile() {
         List<MediaChatMessageGraphQLDto> messageDtos = stubRoomWithMediaMessages(204L);
         messageDtos.getFirst().setDeletedDate(Instant.parse("2026-01-01T00:00:00Z"));
@@ -527,7 +471,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .valueIsNull();
 
         verify(resourceService, never()).getResourcesByOwners(any(), any(), any());
-        verify(chatMessageService, never()).getLiveMediaMessageIds(any());
     }
 
     private List<MediaChatMessageGraphQLDto> stubRoomWithMediaMessages(Long... messageIds) {

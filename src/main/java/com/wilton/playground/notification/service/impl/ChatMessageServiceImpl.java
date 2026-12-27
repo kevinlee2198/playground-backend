@@ -7,13 +7,9 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.security.queryplan.AttributeMapping;
-import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
-import com.wilton.playground.common.security.queryplan.QueryPlanResult;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
-import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
@@ -44,22 +40,18 @@ import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
-import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,20 +70,6 @@ class ChatMessageServiceImpl implements ChatMessageService {
     private final EntityManager entityManager;
 
     private static final String CHAT_MESSAGE_RESOURCE_NAME = "chat-message";
-
-    private static final Map<String, AttributeMapping<ChatMessage>> CHAT_MESSAGE_ATTR_MAP = Map.of(
-            "request.resource.attr.chat_room_member_ids",
-            new AttributeMapping.PredicateMapping<>((cb, root, operator, value) -> {
-                Subquery<Long> subquery = cb.createQuery().subquery(Long.class);
-                Root<ChatRoomMember> memberRoot = subquery.from(ChatRoomMember.class);
-                subquery.select(cb.literal(1L));
-                subquery.where(
-                        cb.equal(
-                                memberRoot.get("chatRoom").get("id"),
-                                root.get("room").get("id")),
-                        cb.equal(memberRoot.get("user").get("id"), value));
-                return cb.exists(subquery);
-            }));
 
     @Autowired
     ChatMessageServiceImpl(
@@ -157,36 +135,20 @@ class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     @Override
-    public Window<ChatMessage> getChatMessages(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
-        PermissionPrincipal permPrincipal = SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
-        PlanResourcesResult plan = permissionService.planResources(permPrincipal, CHAT_MESSAGE_RESOURCE_NAME, "read");
-        QueryPlanResult<ChatMessage> result = JpaQueryPlanAdapter.toSpecification(plan, CHAT_MESSAGE_ATTR_MAP);
-
-        Specification<ChatMessage> baseSpec =
-                (root, query, cb) -> root.get("id").in(ids);
-
-        Specification<ChatMessage> finalSpec =
-                switch (result) {
-                    case QueryPlanResult.AlwaysDenied<?> denied -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> allowed -> baseSpec;
-                    case QueryPlanResult.Conditional<ChatMessage> c -> baseSpec.and(c.specification());
-                };
-
-        if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
+    @Transactional(readOnly = true)
+    public Map<Long, ChatMessage> findMessagesWhereMember(Set<Long> ids, Long userId) {
+        if (userId == null || SecurityConstants.ANONYMOUS_USER_ID.equals(userId) || ids.isEmpty()) {
+            return Map.of();
         }
-
-        return chatMessageRepository.findBy(
-                finalSpec,
-                query -> query.sortBy(scrollable.sort())
-                        .limit(scrollable.limit().max())
-                        .scroll(scrollable.position()));
+        return chatMessageRepository.findByIdInAndRoom_Members_User_Id(ids, userId).stream()
+                .collect(Collectors.toMap(ChatMessage::getId, Function.identity()));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Set<Long> getLiveMediaMessageIds(Set<Long> ids) {
-        return chatMessageRepository.findLiveMediaMessageIds(ids);
+    public Map<Long, ChatMessage> findLastMessages(Set<Long> chatRoomIds) {
+        return chatMessageRepository.findLastMessages(chatRoomIds).stream()
+                .collect(Collectors.toMap(message -> message.getRoom().getId(), Function.identity()));
     }
 
     @Override

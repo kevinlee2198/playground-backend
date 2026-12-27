@@ -38,8 +38,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Window;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import reactor.core.publisher.Flux;
@@ -192,8 +190,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         when(eventPublisher.events(any())).thenReturn(Flux.just(sent, updated));
         when(conversionService.convert(sent, ChatEventGraphQLDto.class)).thenReturn(sentDto);
         when(conversionService.convert(updated, ChatEventGraphQLDto.class)).thenReturn(updatedDto);
-        when(chatMessageService.getChatMessages(eq(Set.of(500L)), any(), any()))
-                .thenReturn(Window.from(List.of(message), ScrollPosition::offset, false));
+        when(chatMessageService.findMessagesWhereMember(Set.of(500L), 1L)).thenReturn(Map.of(500L, message));
         when(conversionService.convert(message, ChatMessageGraphQLDto.class)).thenReturn(messageDto);
 
         StepVerifier.create(subscribe("... on ChatMessageEvent { chatMessage { id } }"))
@@ -219,8 +216,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         var message = new TextChatMessage();
         message.setId(500L);
         var messageDto = new TextChatMessageGraphQLDto();
-        when(chatMessageService.getChatMessages(eq(Set.of(500L)), any(), any()))
-                .thenReturn(Window.from(List.of(message), ScrollPosition::offset, false));
+        when(chatMessageService.findMessagesWhereMember(Set.of(500L), 1L)).thenReturn(Map.of(500L, message));
         when(conversionService.convert(message, ChatMessageGraphQLDto.class)).thenReturn(messageDto);
 
         assertThat(chatSubscriptionController.chatMessage(List.of(sent, updated), TestConstants.principal(1L)))

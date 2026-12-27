@@ -1,12 +1,10 @@
 package com.wilton.playground.notification.controller;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageEventGraphQLDto;
-import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
@@ -18,7 +16,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
@@ -73,33 +70,16 @@ class ChatSubscriptionController {
     @BatchMapping(typeName = "ChatMessageEvent", field = "chatMessage")
     public Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> chatMessage(
             List<ChatMessageEventGraphQLDto> events, @ContextValue PlaygroundPrincipal principal) {
-        Scrollable scrollable = Scrollable.unbounded();
-
         Map<Long, List<ChatMessageEventGraphQLDto>> eventsByMessageId = events.stream()
                 .filter(event -> event.getChatMessageId() != null)
                 .collect(Collectors.groupingBy(ChatMessageEventGraphQLDto::getChatMessageId));
         Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
-
-        boolean hasNext;
-        do {
-            Window<ChatMessage> window =
-                    chatMessageService.getChatMessages(eventsByMessageId.keySet(), scrollable, principal);
-
-            for (ChatMessage chatMessage : window) {
-                ChatMessageGraphQLDto chatMessageGraphQLDto =
-                        conversionService.convert(chatMessage, ChatMessageGraphQLDto.class);
-                List<ChatMessageEventGraphQLDto> sources = eventsByMessageId.get(chatMessage.getId());
-                if (sources != null) {
-                    sources.forEach(event -> response.put(event, chatMessageGraphQLDto));
-                }
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
-
+        chatMessageService
+                .findMessagesWhereMember(eventsByMessageId.keySet(), principal.id())
+                .forEach((id, message) -> {
+                    ChatMessageGraphQLDto chatMessage = conversionService.convert(message, ChatMessageGraphQLDto.class);
+                    eventsByMessageId.get(id).forEach(event -> response.put(event, chatMessage));
+                });
         return response;
     }
 }

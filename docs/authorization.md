@@ -408,6 +408,8 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 | Update (edit) | Message author only             | `updateChatMessage`         |
 | Delete        | Message author, Owner, or Admin | `deleteChatMessage`         |
 
+`replyTo` and the message of a chat event are read by a query that repeats the policy's `read` rule, membership of the message's room. `replyTo` is null for somebody who is not in that room.
+
 ### Direct Messages vs Group Chats
 
 | Feature        | Direct Message                                                         | Group Chat                                                             |

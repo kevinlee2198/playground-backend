@@ -38,13 +38,13 @@ import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.dataloader.Try;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -63,6 +63,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class ChatMessageController {
+    private static final Logger log = LoggerFactory.getLogger(ChatMessageController.class);
+
     private final ChatMessageService chatMessageService;
     private final ConversionService conversionService;
     private final ResourceService resourceService;
@@ -98,6 +100,19 @@ class ChatMessageController {
         return messages.map(message -> conversionService.convert(message, ChatMessageGraphQLDto.class));
     }
 
+    @BatchMapping(typeName = "ChatRoom", field = "lastMessage")
+    public Map<ChatRoomGraphQLDto, ChatMessageGraphQLDto> lastMessage(List<ChatRoomGraphQLDto> chatRooms) {
+        Set<Long> roomIds = chatRooms.stream().map(ChatRoomGraphQLDto::getId).collect(Collectors.toSet());
+        Map<Long, ChatMessage> messagesByRoomId = chatMessageService.findLastMessages(roomIds);
+        Map<ChatRoomGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
+        for (ChatRoomGraphQLDto chatRoom : chatRooms) {
+            response.put(
+                    chatRoom,
+                    conversionService.convert(messagesByRoomId.get(chatRoom.getId()), ChatMessageGraphQLDto.class));
+        }
+        return response;
+    }
+
     @BatchMapping(typeName = "TextChatMessage", field = "replyTo")
     public Map<TextChatMessageGraphQLDto, UserChatMessageGraphQLDto> textReplyTo(
             List<TextChatMessageGraphQLDto> chatMessages, @ContextValue PlaygroundPrincipal principal) {
@@ -117,38 +132,17 @@ class ChatMessageController {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Scrollable scrollable = Scrollable.unbounded();
+        Map<Long, ChatMessage> messagesById = chatMessageService.findMessagesWhereMember(replyToIds, principal.id());
 
         Map<T, UserChatMessageGraphQLDto> response = new HashMap<>();
-        Map<Long, List<T>> chatMessageByReplyToId = new HashMap<>();
-        for (T chatMessageGraphQLDto : chatMessages) {
-            if (chatMessageGraphQLDto.getReplyToId() != null) {
-                chatMessageByReplyToId
-                        .computeIfAbsent(chatMessageGraphQLDto.getReplyToId(), _ -> new ArrayList<>())
-                        .add(chatMessageGraphQLDto);
+        for (T chatMessage : chatMessages) {
+            if (chatMessage.getReplyToId() != null
+                    && conversionService.convert(
+                                    messagesById.get(chatMessage.getReplyToId()), ChatMessageGraphQLDto.class)
+                            instanceof UserChatMessageGraphQLDto replyTo) {
+                response.put(chatMessage, replyTo);
             }
         }
-
-        boolean hasNext;
-        do {
-            Window<ChatMessage> window = chatMessageService.getChatMessages(replyToIds, scrollable, principal);
-
-            for (ChatMessage replyChatMessage : window) {
-                ChatMessageGraphQLDto converted =
-                        conversionService.convert(replyChatMessage, ChatMessageGraphQLDto.class);
-                if (converted instanceof UserChatMessageGraphQLDto parentMessage) {
-                    List<T> children = chatMessageByReplyToId.get(replyChatMessage.getId());
-                    if (children != null) {
-                        children.forEach(child -> response.put(child, parentMessage));
-                    }
-                }
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
         return response;
     }
 
@@ -206,7 +200,7 @@ class ChatMessageController {
     }
 
     @BatchMapping(typeName = "MediaChatMessage", field = "resource")
-    public Map<MediaChatMessageGraphQLDto, Try<ResourceGraphQLDto>> mediaChatMessageResource(
+    public Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> mediaChatMessageResource(
             List<MediaChatMessageGraphQLDto> messages) {
         Set<Long> ownerIds = messages.stream()
                 .filter(message -> message.getDeletedDate() == null)
@@ -218,20 +212,17 @@ class ChatMessageController {
             fetchResourcesByOwners(UploadPurpose.CHAT_MEDIA, ownerIds, resourcesByOwner);
         }
 
-        Set<Long> withoutFile = new HashSet<>(ownerIds);
-        withoutFile.removeAll(resourcesByOwner.keySet());
-        Set<Long> liveWithoutFile =
-                withoutFile.isEmpty() ? Set.of() : chatMessageService.getLiveMediaMessageIds(withoutFile);
+        for (Long id : ownerIds) {
+            if (!resourcesByOwner.containsKey(id)) {
+                log.warn("The file of chat message {} is missing", id);
+            }
+        }
 
-        Map<MediaChatMessageGraphQLDto, Try<ResourceGraphQLDto>> result = new HashMap<>();
+        Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
         for (MediaChatMessageGraphQLDto message : messages) {
             List<ResourceGraphQLDto> resources = resourcesByOwner.get(message.getId());
             if (resources != null) {
-                result.put(message, Try.succeeded(resources.getFirst()));
-            } else if (liveWithoutFile.contains(message.getId())) {
-                result.put(message, Try.failed(new IllegalStateException("A media message has no stored file")));
-            } else {
-                result.put(message, Try.succeeded(null));
+                result.put(message, resources.getFirst());
             }
         }
         return result;

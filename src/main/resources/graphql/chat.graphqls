@@ -92,7 +92,7 @@ type MediaChatMessage implements UserChatMessage & ChatMessage & Node & HasUser 
     """
     replyTo: UserChatMessage
     """
-    The attached file or image resource. Null when the message has been deleted.
+    Null when the message has been deleted, or when its file is missing.
     """
     resource: Resource
     """
@@ -191,6 +191,10 @@ interface ChatRoom implements Node {
     """
     lastMessageDate: DateTime!
     """
+    The newest message, whoever or whatever wrote it. Null in an empty room.
+    """
+    lastMessage: ChatMessage
+    """
     What the authenticated viewer may do in this room.
     """
     viewerCan: ChatRoomViewerCan!
@@ -228,6 +232,10 @@ type DirectMessageChatRoom implements ChatRoom & Node {
     When somebody last wrote; before the first message, when the room was made. The order of your chats.
     """
     lastMessageDate: DateTime!
+    """
+    The newest message, whoever or whatever wrote it. Null in an empty room.
+    """
+    lastMessage: ChatMessage
     viewerCan: ChatRoomViewerCan!
     members(
         first: Int
@@ -260,6 +268,10 @@ type GroupChatRoom implements ChatRoom & Node {
     When somebody last wrote; before the first message, when the room was made. The order of your chats.
     """
     lastMessageDate: DateTime!
+    """
+    The newest message, whoever or whatever wrote it. Null in an empty room.
+    """
+    lastMessage: ChatMessage
     viewerCan: ChatRoomViewerCan!
     members(
         first: Int
