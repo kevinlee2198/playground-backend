@@ -20,11 +20,11 @@ public class LocationInputGraphQlDtoToLocation implements Converter<LocationInpu
 
         if (source.address() != null) {
             Address address = new Address();
-            address.setStreet(nullToEmpty(source.address().street()));
-            address.setCity(nullToEmpty(source.address().city()));
+            address.setStreet(Objects.requireNonNullElse(source.address().street(), ""));
+            address.setCity(Objects.requireNonNullElse(source.address().city(), ""));
             address.setState(source.address().state());
-            address.setCountry(nullToEmpty(source.address().country()));
-            address.setPostalCode(nullToEmpty(source.address().postalCode()));
+            address.setCountry(Objects.requireNonNullElse(source.address().country(), ""));
+            address.setPostalCode(Objects.requireNonNullElse(source.address().postalCode(), ""));
             location.setAddress(address);
         }
 
@@ -36,9 +36,5 @@ public class LocationInputGraphQlDtoToLocation implements Converter<LocationInpu
         }
 
         return location;
-    }
-
-    private static String nullToEmpty(String value) {
-        return Objects.requireNonNullElse(value, "");
     }
 }

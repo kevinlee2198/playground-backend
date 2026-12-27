@@ -154,13 +154,13 @@ public final class SecurityUtil {
     }
 
     public static void logDenied(
-            Logger caller,
+            Logger logger,
             PlaygroundPrincipal principal,
             String kind,
             Object id,
             PlaygroundResourceAction action,
             String outcome) {
-        caller.warn(
+        logger.warn(
                 "authz_denied principalId={} kind={} id={} action={} outcome={}",
                 principal.id(),
                 kind,
