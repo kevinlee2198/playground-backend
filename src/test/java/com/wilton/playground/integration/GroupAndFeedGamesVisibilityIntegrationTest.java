@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -145,13 +146,20 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
         }
 
         private List<String> listed(HttpGraphQlTester reader) {
-            Map<String, Object> group = map(field(
-                    reader.document("query { group(idOrSlug: \"%s\") { games(first: 10) { edges { node { id } } } } }"
+            GraphQlTester.Response response = reader.document(
+                            "query { group(idOrSlug: \"%s\") { games(first: 10) { edges { node { id } } } } }"
                                     .formatted(groupId))
-                            .execute()
-                            .returnResponse()
-                            .toMap(),
-                    "group"));
+                    .execute();
+            if (reader == graphQlTester) {
+                response.errors()
+                        .expect(error ->
+                                "UNAUTHORIZED".equals(error.getExtensions().get("classification")))
+                        .verify()
+                        .path("group")
+                        .valueIsNull();
+                return List.of();
+            }
+            Map<String, Object> group = map(field(response.returnResponse().toMap(), "group"));
             return group == null ? List.of() : idsIn(map(group.get("games")));
         }
 

@@ -136,6 +136,10 @@ public final class SecurityUtil {
                 new ConcurrentHashMap<>());
     }
 
+    public static PlaygroundPrincipal orAnonymous(PlaygroundPrincipal principal) {
+        return Objects.requireNonNullElse(principal, getAnonymousUser());
+    }
+
     public static PlaygroundPrincipal getSystemUser() {
         return new PlaygroundPrincipal(
                 SecurityConstants.SYSTEM_USER_ID,
@@ -147,6 +151,22 @@ public final class SecurityUtil {
                 Collections.singleton(new SimpleGrantedAuthority(ROLE_SYSTEM)),
                 Locale.US,
                 new ConcurrentHashMap<>());
+    }
+
+    public static void logDenied(
+            Logger logger,
+            PlaygroundPrincipal principal,
+            String kind,
+            Object id,
+            PlaygroundResourceAction action,
+            String outcome) {
+        logger.warn(
+                "authz_denied principalId={} kind={} id={} action={} outcome={}",
+                principal.id(),
+                kind,
+                id,
+                action,
+                outcome);
     }
 
     public static PermissionActionsOnResource buildPermissionActionsOnResource(

@@ -8,6 +8,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.KeysetScrollPosition;
 import org.springframework.data.domain.ScrollPosition;
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 public final class KeysetConditionBuilder {
 
@@ -30,7 +32,7 @@ public final class KeysetConditionBuilder {
         }
 
         public boolean isEmpty() {
-            return sql == null || sql.isBlank();
+            return !StringUtils.hasText(sql);
         }
     }
 
@@ -59,7 +61,7 @@ public final class KeysetConditionBuilder {
     public static <T> KeysetCondition build(Map<String, Object> cursorValues, KeysetConfig<T> config) {
         log.trace("Building keyset condition from cursor values: {}", cursorValues);
 
-        if (cursorValues == null || cursorValues.isEmpty()) {
+        if (CollectionUtils.isEmpty(cursorValues)) {
             log.trace("Cursor values are empty - returning empty condition");
             return KeysetCondition.empty();
         }

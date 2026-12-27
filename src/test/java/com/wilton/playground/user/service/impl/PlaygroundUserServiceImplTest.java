@@ -3,18 +3,22 @@ package com.wilton.playground.user.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.dto.event.UserCreatedApplicationEvent;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +50,9 @@ class PlaygroundUserServiceImplTest {
     private EntityManager entityManager;
 
     @Mock
+    private AdvisoryLock advisoryLock;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private PlaygroundUserServiceImpl service;
@@ -53,7 +60,37 @@ class PlaygroundUserServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new PlaygroundUserServiceImpl(playgroundUserRepository, entityManager, eventPublisher);
+        service = new PlaygroundUserServiceImpl(playgroundUserRepository, entityManager, advisoryLock, eventPublisher);
+    }
+
+    @Nested
+    class CreateUserIfMissing {
+
+        private final Jwt jwt = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject("sub")
+                .claim("preferred_username", "new-person")
+                .build();
+
+        @Test
+        void missing_createsThePerson_andPublishesOneEvent() {
+            PlaygroundUser saved = new PlaygroundUser();
+            saved.setId(USER_ID);
+            when(playgroundUserRepository.save(any())).thenReturn(saved);
+
+            assertThat(service.createUserIfMissing(jwt)).isSameAs(saved);
+            verify(eventPublisher).publishEvent(new UserCreatedApplicationEvent(USER_ID));
+        }
+
+        @Test
+        void createdByAnotherRequest_answersThatPerson_andPublishesNothing() {
+            PlaygroundUser existing = new PlaygroundUser();
+            when(playgroundUserRepository.findByKeycloakSub("sub")).thenReturn(Optional.of(existing));
+
+            assertThat(service.createUserIfMissing(jwt)).isSameAs(existing);
+            verify(playgroundUserRepository, never()).save(any());
+            verifyNoInteractions(eventPublisher);
+        }
     }
 
     @Nested

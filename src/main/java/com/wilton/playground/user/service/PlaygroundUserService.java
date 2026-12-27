@@ -29,7 +29,11 @@ public interface PlaygroundUserService {
     Window<PlaygroundUser> searchUsers(
             String query, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
-    PlaygroundUser createUser(Jwt jwt);
+    /**
+     * Creates the account of the token's person, or answers the one another request created in the meantime. Takes a
+     * lock, so look with {@link #getByKeycloakSub} first.
+     */
+    PlaygroundUser createUserIfMissing(Jwt jwt);
 
     /**
      * Stores the username, verified email, first name and last name of the token where they differ from {@code user},

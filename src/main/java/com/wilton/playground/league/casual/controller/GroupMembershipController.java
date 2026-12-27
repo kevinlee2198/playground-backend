@@ -31,6 +31,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -71,7 +72,7 @@ class GroupMembershipController {
             throw new UnsupportedOperationException("Email-based addGroupMember must go through sendInvitations");
         }
         try {
-            GroupRole role = input.role() == null ? GroupRole.MEMBER : input.role();
+            GroupRole role = Objects.requireNonNullElse(input.role(), GroupRole.MEMBER);
             GroupMembership membership = groupMembershipService.addMember(
                     input.groupId(), input.recipient().userId(), role, principal);
             return new AddGroupMemberResponseGraphQLDto(toMembershipDto(membership));
@@ -158,7 +159,7 @@ class GroupMembershipController {
                     .add(membership);
         }
         Map<GroupMembershipGraphQLDto, GroupGraphQLDto> result = new HashMap<>();
-        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
         for (Group group : groupService.findReadableByIds(groupIds, effective).values()) {
             GroupGraphQLDto dto = conversionService.convert(group, GroupGraphQLDto.class);
             List<GroupMembershipGraphQLDto> matching = sourcesByGroupId.get(group.getId());

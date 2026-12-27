@@ -351,6 +351,7 @@ extend type Query {
   Resolve a single Group by numeric id or globally-unique slug. Member-only:
   returns null for unknown ids/slugs AND for callers without an active
   membership (live Cerbos `read` check — no existence leak).
+  Requires authentication; without it every id or slug gets the same error.
   """
   group(idOrSlug: ID!): Group
   """
