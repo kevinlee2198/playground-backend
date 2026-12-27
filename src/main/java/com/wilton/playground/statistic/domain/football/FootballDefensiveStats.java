@@ -65,7 +65,8 @@ public class FootballDefensiveStats extends AbstractStatistic {
                             "fumbleReturnTouchdowns",
                             FootballDefensiveStats::getFumbleReturnTouchdowns,
                             FootballDefensiveStats::setFumbleReturnTouchdowns),
-                    count("safeties", FootballDefensiveStats::getSafeties, FootballDefensiveStats::setSafeties)));
+                    count("safeties", FootballDefensiveStats::getSafeties, FootballDefensiveStats::setSafeties)),
+            List.of());
 
     @Column(name = "solo_tackles")
     private Integer soloTackles;

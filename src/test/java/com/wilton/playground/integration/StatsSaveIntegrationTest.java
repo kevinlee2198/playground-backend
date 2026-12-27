@@ -523,13 +523,24 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static Map<String, Object> read(Account viewer, StatsMutation mutation, String gameId, String selection) {
-        return viewer.tester()
-                .document("query { %s(input: { gameIds: [%s] }, first: 10) { edges { node { %s } } } }"
-                        .formatted(mutation.queryField(), gameId, selection))
-                .execute()
-                .path(mutation.queryField() + ".edges[0].node")
-                .entity(MAP)
-                .get();
+        Map<String, Object> body = body(
+                viewer,
+                "query { %s(input: { gameIds: [%s] }, first: 10) { edges { node { %s } } } }"
+                        .formatted(mutation.queryField(), gameId, selection));
+        assertThat(body.get("errors"))
+                .as(
+                        "%s cannot be read. Give its type in the schema each of these values: %s."
+                                + " If it has them all, look at its converter in WebConfiguration",
+                        mutation, selection)
+                .isNull();
+        List<?> edges = (List<?>) field(body, mutation.queryField()).get("edges");
+        assertThat(edges)
+                .as(
+                        "%s has a stored row that its player does not see in %s."
+                                + " Give readStats the principal and the filter's gameIds in its controller",
+                        mutation, mutation.queryField())
+                .isNotEmpty();
+        return map(map(edges.getFirst()).get("node"));
     }
 
     private static String validValueOf(StatsMutation mutation) {

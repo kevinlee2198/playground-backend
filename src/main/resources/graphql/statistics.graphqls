@@ -135,10 +135,13 @@ input BasketballStatsValues {
     blocks: Int
     turnovers: Int
     personalFouls: Int
+    """At most threePointersAttempted; a save with more is refused."""
     threePointersMade: Int
     threePointersAttempted: Int
+    """At most twoPointersAttempted; a save with more is refused."""
     twoPointersMade: Int
     twoPointersAttempted: Int
+    """At most freeThrowsAttempted; a save with more is refused."""
     freeThrowsMade: Int
     freeThrowsAttempted: Int
 }
@@ -258,6 +261,7 @@ enum FootballOffensiveStatField {
 }
 
 input FootballOffensiveStatsValues {
+    """At most passAttempts; a save with more is refused."""
     completions: Int
     passAttempts: Int
     passingYards: Int
@@ -269,7 +273,9 @@ input FootballOffensiveStatsValues {
     rushingYards: Int
     rushingTouchdowns: Int
     fumbles: Int
+    """At most fumbles; a save with more is refused."""
     fumblesLost: Int
+    """At most targets; a save with more is refused."""
     receptions: Int
     targets: Int
     receivingYards: Int
@@ -508,9 +514,11 @@ enum FootballSpecialTeamsStatField {
 }
 
 input FootballSpecialTeamsStatsValues {
+    """At most fieldGoalsAttempted; a save with more is refused."""
     fieldGoalsMade: Int
     fieldGoalsAttempted: Int
     longestFieldGoal: Int
+    """At most extraPointsAttempted; a save with more is refused."""
     extraPointsMade: Int
     extraPointsAttempted: Int
     punts: Int
@@ -779,20 +787,24 @@ enum TennisStatField {
 input TennisStatsValues {
     aces: Int
     doubleFaults: Int
+    """At most firstServeAttempts; a save with more is refused."""
     firstServesIn: Int
     firstServeAttempts: Int
+    """At most firstServePointsPlayed; a save with more is refused."""
     firstServePointsWon: Int
     firstServePointsPlayed: Int
+    """At most secondServePointsPlayed; a save with more is refused."""
     secondServePointsWon: Int
     secondServePointsPlayed: Int
-    """Break points won on return"""
+    """Break points won on return. At most breakPointOpportunities; a save with more is refused."""
     breakPointsConverted: Int
     """Break point chances on return"""
     breakPointOpportunities: Int
-    """Break points saved on serve"""
+    """Break points saved on serve. At most breakPointsFaced; a save with more is refused."""
     breakPointsSaved: Int
     """Break points faced on serve"""
     breakPointsFaced: Int
+    """At most returnPointsPlayed; a save with more is refused."""
     returnPointsWon: Int
     returnPointsPlayed: Int
     winners: Int
@@ -909,9 +921,13 @@ enum BaseballBattingStatField {
 input BaseballBattingStatsValues {
     atBats: Int
     runs: Int
+    """At most atBats; a save with more is refused."""
     hits: Int
+    """Together with triples and homeRuns at most hits; a save with more is refused."""
     doubles: Int
+    """Together with doubles and homeRuns at most hits; a save with more is refused."""
     triples: Int
+    """Together with doubles and triples at most hits; a save with more is refused."""
     homeRuns: Int
     rbi: Int
     walks: Int
@@ -1031,6 +1047,7 @@ input BaseballPitchingStatsValues {
     inningsPitched: Float
     hitsAllowed: Int
     runsAllowed: Int
+    """At most runsAllowed; a save with more is refused."""
     earnedRuns: Int
     walks: Int
     strikeouts: Int
@@ -1038,8 +1055,11 @@ input BaseballPitchingStatsValues {
     hitBatsmen: Int
     wildPitches: Int
     pitchCount: Int
+    """At most one of win, loss and creditedSave is true; a save with more is refused."""
     win: Boolean
+    """At most one of win, loss and creditedSave is true; a save with more is refused."""
     loss: Boolean
+    """At most one of win, loss and creditedSave is true; a save with more is refused."""
     creditedSave: Boolean
 }
 
@@ -1237,7 +1257,9 @@ enum VolleyballStatField {
 }
 
 input VolleyballStatsValues {
+    """Together with attackErrors at most attackAttempts; a save with more is refused."""
     kills: Int
+    """Together with kills at most attackAttempts; a save with more is refused."""
     attackErrors: Int
     attackAttempts: Int
     aces: Int
@@ -1346,7 +1368,9 @@ enum SoccerStatField {
 input SoccerStatsValues {
     goals: Int
     assists: Int
+    """Every shot, those on target included."""
     shots: Int
+    """At most shots; a save with more is refused."""
     shotsOnTarget: Int
     saves: Int
     yellowCards: Int

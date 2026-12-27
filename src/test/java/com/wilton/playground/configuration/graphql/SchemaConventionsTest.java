@@ -2,6 +2,8 @@ package com.wilton.playground.configuration.graphql;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.core.importer.Location;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
@@ -863,7 +865,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                         }
                     };
             scanner.addIncludeFilter((reader, factory) ->
-                    Enum.class.getName().equals(reader.getClassMetadata().getSuperClassName()));
+                    Enum.class.getName().equals(reader.getClassMetadata().getSuperClassName())
+                            && ImportOption.Predefined.DO_NOT_INCLUDE_TESTS.includes(
+                                    Location.of(reader.getResource().getURL())));
             Map<String, Set<String>> valuesByName = new HashMap<>();
             for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
                 Class<?> javaEnum = ClassUtils.resolveClassName(candidate.getBeanClassName(), null);
