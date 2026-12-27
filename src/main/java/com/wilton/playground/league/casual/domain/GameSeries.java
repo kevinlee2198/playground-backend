@@ -44,7 +44,6 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
     private String rrule;
 
     @NotNull
-    @JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
     @Column(name = "dtstart")
     private LocalDateTime dtstart;
 
