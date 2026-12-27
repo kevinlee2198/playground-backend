@@ -85,14 +85,14 @@ class ChatActionsImplTest {
     }
 
     @Test
-    void whatTheKindOfChatNeverHas_isRefused_withoutThePolicyOrTheLock() {
+    void whatTheKindOfChatNeverHas_isRefused_withoutTheMembersThePolicyOrTheLock() {
         room(new DirectMessageChatRoom());
 
         assertThat(can(add)).isFalse();
         assertThatThrownBy(() -> chatActions.require(add, viewer)).isInstanceOf(WrongStateException.class);
         assertThatThrownBy(() -> chatActions.lockAndRequire(add, viewer)).isInstanceOf(WrongStateException.class);
 
-        verifyNoInteractions(permissionService);
+        verifyNoInteractions(chatRoomMemberRepository, permissionService);
         verify(chatRoomRepository, never()).lock(any());
     }
 
