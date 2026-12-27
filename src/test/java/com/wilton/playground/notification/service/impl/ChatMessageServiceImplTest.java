@@ -132,6 +132,18 @@ class ChatMessageServiceImplTest {
             assertNotNull(chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(30L)));
         }
 
+        @Test
+        void withoutARequestId_isAnError_andReadsNoOtherMessage() {
+            SendTextChatMessageRequest request = textRequest(1L);
+            request.setRequestId(null);
+
+            assertThatThrownBy(() -> chatMessageService.sendChatMessage(request, TestConstants.principal(30L)))
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessage("requestId");
+
+            verifyNoInteractions(chatMessageRepository);
+        }
+
         @Nested
         class SendMediaMessage {
 

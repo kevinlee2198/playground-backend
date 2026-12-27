@@ -56,6 +56,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -264,6 +265,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional(readOnly = true)
     public Optional<ChatRoom> findCreatedGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal) {
+        Objects.requireNonNull(request.getRequestId(), "requestId");
         return chatRoomRepository
                 .findByCreatedByAndRequestId(principal.id(), request.getRequestId())
                 .map(chatRoom -> getChatRoomStrict(chatRoom.getId(), principal));

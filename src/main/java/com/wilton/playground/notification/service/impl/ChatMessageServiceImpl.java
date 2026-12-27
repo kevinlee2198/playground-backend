@@ -43,6 +43,7 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -188,6 +189,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     @Transactional(readOnly = true)
     public Optional<ChatMessage> findSentMessage(SendChatMessageRequest request, PlaygroundPrincipal principal) {
+        Objects.requireNonNull(request.getRequestId(), "requestId");
         return chatMessageRepository.findByCreatedByAndRequestIdAndRoom_IdAndRoom_Members_User_Id(
                 principal.id(), request.getRequestId(), request.getChatRoomId(), principal.id());
     }

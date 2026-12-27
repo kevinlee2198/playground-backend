@@ -43,6 +43,7 @@ import com.wilton.playground.notification.service.ChatActions.LockedMembers;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
+import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.notification.service.dto.event.ChatRoomEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
@@ -167,6 +168,23 @@ class ChatRoomServiceImplTest {
             assertThrows(ResourceNotFoundException.class, () -> chatRoomService.markReadOnly(8L));
 
             verify(chatRoomRepository, never()).markReadOnly(any(), any());
+        }
+    }
+
+    @Nested
+    class CreateGroupChat {
+
+        @Test
+        void withoutARequestId_isAnError_andReadsNoOtherChat() {
+            CreateGroupChatRequest request = new CreateGroupChatRequest();
+            stubPermissionAlwaysAllowed();
+
+            NullPointerException error = assertThrows(
+                    NullPointerException.class,
+                    () -> chatRoomService.createGroupChat(request, TestConstants.principal(10L)));
+
+            assertEquals("requestId", error.getMessage());
+            verifyNoInteractions(chatRoomRepository);
         }
     }
 
