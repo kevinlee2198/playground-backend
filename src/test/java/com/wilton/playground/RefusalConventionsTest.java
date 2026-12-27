@@ -22,6 +22,7 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.statistic.domain.StatSheet;
@@ -135,7 +136,11 @@ class RefusalConventionsTest {
     @Test
     void theScopeIsThePackages_andTheClassesElsewhere_andHoldsTheBodiesOfTheStatuses() {
         assertThat(convertedClasses().map(JavaClass::getName))
-                .contains(GameWriteGate.class.getName(), ResourceService.class.getName(), StatSheet.class.getName())
+                .contains(
+                        GameWriteGate.class.getName(),
+                        ChatRoomService.class.getName(),
+                        ResourceService.class.getName(),
+                        StatSheet.class.getName())
                 .containsAll(CONVERTED_CLASSES_ELSEWHERE);
         assertThat(convertedClasses()
                         .filter(type ->

@@ -194,9 +194,10 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
     private static void assertRefused(Refusal... refusals) {
         assertSoftly(softly -> {
             for (Refusal refusal : refusals) {
-                softly.assertThat(typename(refusal.caller(), refusal.call()))
+                softly.assertThatCode(() -> assertThat(typename(refusal.caller(), refusal.call()))
+                                .isEqualTo("RefusedError"))
                         .as(refusal.why())
-                        .isEqualTo("RefusedError");
+                        .doesNotThrowAnyException();
             }
         });
     }

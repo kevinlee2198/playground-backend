@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.user.service.FollowService;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 
 class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
 
@@ -41,6 +43,9 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
         BLOCKED_BY_THE_CHOOSER,
         BLOCKED_THE_CHOOSER
     }
+
+    @Autowired
+    private FollowService followService;
 
     private Account chooser;
     private Account friend;
@@ -131,6 +136,17 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
 
         assertThat(chats.get(1)).isEqualTo(chats.get(0));
         assertThat(allRooms()).isEqualTo(1);
+    }
+
+    @Test
+    void aFirstDirectChat_thatWaitsForABlock_isRefused() throws Exception {
+        String answer = waiterBehind(
+                "block",
+                () -> followService.blockUser(chooser.id(), friend.principal()),
+                () -> typename(chooser, call(Way.DIRECT_CHAT, null, friend)));
+
+        assertThat(answer).isEqualTo(REFUSED);
+        assertThat(allRooms()).isZero();
     }
 
     @Test
