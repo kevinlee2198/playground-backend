@@ -8,18 +8,26 @@ import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.awaitility.Awaitility;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,6 +36,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.Disposable;
+import reactor.core.Disposables;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
@@ -40,6 +50,21 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     private static final int ROUNDS = 20;
 
     private static final String MESSAGE = "id type: __typename createdDate ... on UserChatMessage { updatedDate }";
+
+    private static final String CHAT_EVENTS = """
+            subscription {
+              chatEvents {
+                type: __typename
+                unreadChatRoomCount
+                chatRoom { id isRead }
+                ... on ChatMessageEvent { chatMessage { ... on TextChatMessage { content } } }
+              }
+            }
+            """;
+
+    private static final Long NOWHERE = 999_999_999L;
+
+    private final Disposable.Composite subscriptions = Disposables.composite();
 
     @Autowired
     private S3Client s3Client;
@@ -55,6 +80,9 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private ChatRoomService chatRoomService;
+
+    @Autowired
+    private ChatMessageService chatMessageService;
 
     @Autowired
     private ChatRoomRepository chatRoomRepository;
@@ -75,45 +103,254 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         makeMutualFollows(sam.tester(), sam.id(), lee.tester(), lee.id());
     }
 
+    @AfterEach
+    void disposeSubscriptions() {
+        subscriptions.dispose();
+    }
+
     @Test
     void photoCheckedWhileLaterTextsWereRead_isUnreadLastAndNotEdited() throws Exception {
         Long room = createRoom("Photo");
         Long otherRoom = createRoom("Other");
-        UploadTestFixtures uploads = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
-        uploads.stubPresign();
-        uploads.stubObjectPresent();
-        String resourceId =
-                uploads.requestUpload(sam.tester(), "chatMedia: { chatRoomId: %d }".formatted(room), "image/png");
-        CountDownLatch checking = new CountDownLatch(1);
-        CountDownLatch checked = new CountDownLatch(1);
-        doAnswer(_ -> {
-                    checking.countDown();
-                    checked.await(10, TimeUnit.SECONDS);
-                    return HeadObjectResponse.builder()
-                            .contentLength(1024L)
-                            .eTag("\"e1\"")
-                            .build();
-                })
-                .when(s3Client)
-                .headObject(any(HeadObjectRequest.class));
 
-        Message photo;
-        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
-            Future<Message> sending = pool.submit(
-                    () -> send(sam, "mediaMessage: { chatRoomId: %d, resourceId: %s }".formatted(room, resourceId)));
-            assertThat(checking.await(10, TimeUnit.SECONDS)).isTrue();
+        Message photo = sendPhotoCheckedWhile(room, () -> {
             sendText(kim, room);
             sendText(kim, otherRoom);
             assertThat(isRead(kim, room)).isTrue();
             assertThat(chatIds(kim)).containsExactly(otherRoom, room);
-            checked.countDown();
-            photo = sending.get(10, TimeUnit.SECONDS);
-        }
+        });
 
         assertThat(photo.updatedDate()).isNull();
         assertThat(messages(kim, room)).last().isEqualTo(photo);
         assertThat(chat(kim, room)).isEqualTo(new Chat(room, false, photo.createdDate()));
         assertThat(chatIds(kim)).containsExactly(room, otherRoom);
+    }
+
+    @Test
+    void readingAPhotoThatWasDatedLate_clearsItsDot() throws Exception {
+        Long room = createRoom("Late photo");
+        Message photo = sendPhotoCheckedWhile(room, () -> readUpTo(kim, room, sendText(sam, room)));
+        assertThat(isRead(kim, room)).isFalse();
+
+        readUpTo(kim, room, photo);
+
+        assertThat(isRead(kim, room)).isTrue();
+    }
+
+    @Test
+    void reading_tellsTheReadersOtherDevice_andNobodyElse() {
+        Long room = createRoom("Read");
+        Long otherRoom = createRoom("Other");
+        Message text = sendText(sam, room);
+        Message textInOther = sendText(sam, otherRoom);
+        Device phone = connect(kim);
+        Device laptop = connect(kim);
+        Device samsPhone = connect(sam);
+        awaitListening(text, phone, laptop, samsPhone);
+
+        readUpTo(kim, room, text);
+        readUpTo(kim, otherRoom, textInOther);
+        edit(text, "After the reading");
+
+        for (Device device : List.of(phone, laptop)) {
+            assertThat(device.next()).isEqualTo(new Event("ChatRoomReadEvent", 1, new Room(room, true), null));
+            assertThat(device.next()).isEqualTo(new Event("ChatRoomReadEvent", 0, new Room(otherRoom, true), null));
+        }
+        assertThat(samsPhone.next().chatMessage()).isEqualTo(new Text("After the reading"));
+    }
+
+    @Test
+    void readingBackwards_andTwice_changeNothing_andSendNoEvent() {
+        Long room = createRoom("Backwards");
+        Message first = sendText(sam, room);
+        Message second = sendText(sam, room);
+        readUpTo(kim, room, second);
+        Device phone = connect(kim);
+        awaitListening(first, phone);
+
+        readUpTo(kim, room, first);
+        readUpTo(kim, room, second);
+        edit(second, "After the reading");
+
+        assertThat(phone.next())
+                .isEqualTo(
+                        new Event("ChatMessageUpdatedEvent", 0, new Room(room, true), new Text("After the reading")));
+    }
+
+    @Test
+    void twoDevicesReadingAtOnce_theOneThatReadFurtherCounts() throws Exception {
+        Long room = createRoom("Two devices");
+        Message first = sendText(sam, room);
+        Message second = sendText(sam, room);
+
+        String answer = answerBehind(
+                () -> chatRoomService.readChatRoom(room, Long.valueOf(second.id()), ArchiveRaceSupport.principal(kim)),
+                () -> ArchiveRaceSupport.typename(kim, reading(room, first.id())),
+                () -> {});
+
+        assertThat(answer).isEqualTo("ReadChatRoomResponse");
+        assertThat(isRead(kim, room)).isTrue();
+    }
+
+    @Test
+    void aMessageThatArrivesAfterTheOneShown_staysUnread() {
+        Long room = createRoom("Shown");
+        Message shown = sendText(sam, room);
+        Message later = sendText(sam, room);
+
+        readUpTo(kim, room, shown);
+        assertThat(isRead(kim, room)).isFalse();
+
+        readUpTo(kim, room, later);
+        assertThat(isRead(kim, room)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aMessageThatArrivesDuringTheReading_staysUnread_andNeitherWaits(boolean theMessageBeginsFirst) {
+        Long room = createRoom("At once");
+        Message shown = sendText(sam, room);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+            if (theMessageBeginsFirst) {
+                chatMessageService.sendChatMessage(textRequest(room), ArchiveRaceSupport.principal(sam));
+                readUpTo(kim, room, shown);
+            } else {
+                chatRoomService.readChatRoom(room, Long.valueOf(shown.id()), ArchiveRaceSupport.principal(kim));
+                sendText(sam, room);
+            }
+        });
+
+        assertThat(isRead(kim, room)).isFalse();
+        readUpTo(kim, room, messages(kim, room).getLast());
+        assertThat(isRead(kim, room)).isTrue();
+    }
+
+    @Test
+    void notAMember_noSuchRoom_andAMessageOfAnotherRoom_answerAlike() {
+        Long room = createRoom("Refused");
+        Long otherRoom = createRoom("Other");
+        Long formerRoom = createRoom("Former");
+        Message text = sendText(sam, room);
+        Message textInOther = sendText(sam, otherRoom);
+        Message textInFormer = sendText(sam, formerRoom);
+        removeMember(formerRoom, kim);
+
+        Answer neverAMember = read(lee, room, text.id());
+
+        assertThat(neverAMember.type()).isEqualTo("RefusedError");
+        assertThat(List.of(
+                        read(kim, formerRoom, textInFormer.id()),
+                        read(kim, NOWHERE, text.id()),
+                        read(kim, room, textInOther.id()),
+                        read(kim, room, NOWHERE.toString())))
+                .containsOnly(neverAMember);
+        assertThat(isRead(kim, room)).isFalse();
+        assertThat(read(kim, room, text.id()).type()).isEqualTo("ReadChatRoomResponse");
+    }
+
+    @Test
+    void theNumber_countsChats_notMessages_andNotRoomsThePersonLeft() {
+        Long room = createRoom("One");
+        Long secondRoom = createRoom("Two");
+        Long leftRoom = createRoom("Left");
+        Message text = sendText(sam, room);
+        readUpTo(kim, room, text);
+        Device phone = connect(kim);
+        awaitListening(text, phone);
+
+        sendText(sam, room);
+        sendText(sam, room);
+        sendText(sam, secondRoom);
+        sendText(sam, leftRoom);
+        assertThat(ArchiveRaceSupport.typename(kim, "leaveChatRoom(input: { chatRoomId: %d })".formatted(leftRoom)))
+                .isEqualTo("LeaveChatRoomResponse");
+        edit(text, "After leaving");
+
+        assertThat(phone.next(5)).extracting(Event::type).endsWith("ChatRoomMemberRemovedEvent");
+        assertThat(phone.next())
+                .isEqualTo(new Event("ChatMessageUpdatedEvent", 2, new Room(room, false), new Text("After leaving")));
+    }
+
+    @Test
+    void twoChatsReadAtOnce_theLastEventHasTheNumberOfBoth() {
+        Long room = createRoom("First");
+        Long otherRoom = createRoom("Second");
+        Message text = sendText(sam, room);
+        Message textInOther = sendText(sam, otherRoom);
+        Device phone = connect(kim);
+        awaitListening(text, phone);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+            chatRoomService.readChatRoom(room, Long.valueOf(text.id()), ArchiveRaceSupport.principal(kim));
+            readUpTo(kim, otherRoom, textInOther);
+        });
+
+        assertThat(phone.next(2))
+                .containsExactly(
+                        new Event("ChatRoomReadEvent", 1, new Room(otherRoom, true), null),
+                        new Event("ChatRoomReadEvent", 0, new Room(room, true), null));
+    }
+
+    @Test
+    void aMessageOfSomebodyInABlock_counts() {
+        Long room = createRoom("Blocked");
+        Message text = sendText(sam, room);
+        readUpTo(kim, room, text);
+        Device phone = connect(kim);
+        awaitListening(text, phone);
+        assertThat(ArchiveRaceSupport.typename(kim, "blockUser(input: { userId: %d })".formatted(sam.id())))
+                .isEqualTo("BlockUserResponse");
+
+        sendText(sam, room);
+
+        assertThat(phone.next()).isEqualTo(new Event("ChatMessageSentEvent", 1, new Room(room, false), new Text("Hi")));
+    }
+
+    @Test
+    void textEditedTwice_eachEventCarriesTheNumberAndTheDotOfItsMoment() {
+        Long room = createRoom("Edited twice");
+        Long otherRoom = createRoom("Other");
+        Message text = sendText(sam, room);
+        readUpTo(kim, room, text);
+        Device phone = connect(kim);
+        awaitListening(text, phone);
+
+        edit(text, "At seven");
+        assertThat(phone.next())
+                .isEqualTo(new Event("ChatMessageUpdatedEvent", 0, new Room(room, true), new Text("At seven")));
+        sendText(sam, room);
+        sendText(sam, otherRoom);
+        phone.next(2);
+        edit(text, "At eight");
+
+        assertThat(phone.next())
+                .isEqualTo(new Event("ChatMessageUpdatedEvent", 2, new Room(room, false), new Text("At eight")));
+    }
+
+    @Test
+    void reading_isOneStatement_andOneCountForEachDevice() {
+        Long room = createRoom("Cost");
+        Message text = sendText(sam, room);
+        Device phone = connect(kim);
+        Device laptop = connect(kim);
+        awaitListening(text, phone, laptop);
+
+        List<String> reading = statementsOnChats(() -> {
+            readUpTo(kim, room, text);
+            phone.next();
+            laptop.next();
+        });
+        List<String> readingAgain = statementsOnChats(() -> readUpTo(kim, room, text));
+
+        assertThat(reading)
+                .filteredOn(sql -> sql.startsWith("UPDATE chat_room_member"))
+                .hasSize(1);
+        assertThat(reading).filteredOn(sql -> sql.startsWith("select count(")).hasSize(2);
+        assertThat(reading)
+                .as("the update, and for each device the number, the room and isRead")
+                .hasSize(1 + 2 * 3);
+        assertThat(readingAgain).as("the update and one look-up").hasSize(2);
     }
 
     @Test
@@ -341,11 +578,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         readUpTo(kim, room, text);
         sendText(sam, laterRoom);
 
-        assertThat(ArchiveRaceSupport.typename(
-                        sam,
-                        "updateChatMessage(input: { textMessage: { id: %s, content: \"Edited\" } })"
-                                .formatted(text.id())))
-                .isEqualTo("UpdateChatMessageResponse");
+        edit(text, "Edited");
         assertThat(chatIds(kim)).containsExactly(laterRoom, room);
         assertThat(isRead(kim, room)).isTrue();
 
@@ -434,9 +667,13 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private <T> T answerBehind(Long room, Callable<T> call, Runnable changeWhileItWaits) throws Exception {
+        return answerBehind(() -> lockRoom(room), call, changeWhileItWaits);
+    }
+
+    private <T> T answerBehind(Runnable hold, Callable<T> call, Runnable changeWhileItWaits) throws Exception {
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<T> waiting = new TransactionTemplate(transactionManager).execute(_ -> {
-                lockRoom(room);
+                hold.run();
                 Future<T> answer = pool.submit(call);
                 awaitSomebodyBehindThisTransaction();
                 changeWhileItWaits.run();
@@ -479,13 +716,93 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         chatRoomService.updateChatRoomMemberRole(room, member.id(), role, ArchiveRaceSupport.principal(sam));
     }
 
-    private void readUpTo(Caller reader, Long room, Message message) {
-        jdbcTemplate.update(
-                "UPDATE chat_room_member SET read_date = (SELECT created_date FROM chat_message WHERE id = ?)"
-                        + " WHERE chat_room_id = ? AND user_id = ?",
-                Long.valueOf(message.id()),
-                room,
-                reader.id());
+    private Message sendPhotoCheckedWhile(Long room, Runnable meanwhile) throws Exception {
+        UploadTestFixtures uploads = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
+        uploads.stubPresign();
+        uploads.stubObjectPresent();
+        String resourceId =
+                uploads.requestUpload(sam.tester(), "chatMedia: { chatRoomId: %d }".formatted(room), "image/png");
+        CountDownLatch checking = new CountDownLatch(1);
+        CountDownLatch checked = new CountDownLatch(1);
+        doAnswer(_ -> {
+                    checking.countDown();
+                    checked.await(10, TimeUnit.SECONDS);
+                    return HeadObjectResponse.builder()
+                            .contentLength(1024L)
+                            .eTag("\"e1\"")
+                            .build();
+                })
+                .when(s3Client)
+                .headObject(any(HeadObjectRequest.class));
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<Message> sending = pool.submit(
+                    () -> send(sam, "mediaMessage: { chatRoomId: %d, resourceId: %s }".formatted(room, resourceId)));
+            assertThat(checking.await(10, TimeUnit.SECONDS)).isTrue();
+            meanwhile.run();
+            checked.countDown();
+            return sending.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    private static SendTextChatMessageRequest textRequest(Long room) {
+        SendTextChatMessageRequest request = new SendTextChatMessageRequest();
+        request.setChatRoomId(room);
+        request.setMessage("Hi");
+        return request;
+    }
+
+    private void edit(Message text, String content) {
+        assertThat(ArchiveRaceSupport.typename(
+                        sam,
+                        "updateChatMessage(input: { textMessage: { id: %s, content: \"%s\" } })"
+                                .formatted(text.id(), content)))
+                .isEqualTo("UpdateChatMessageResponse");
+    }
+
+    private static String reading(Long room, String messageId) {
+        return "readChatRoom(input: { chatRoomId: %d, messageId: %s })".formatted(room, messageId);
+    }
+
+    private static Answer read(Caller reader, Long room, String messageId) {
+        return reader.tester()
+                .document("mutation { %s { type: __typename ... on RefusedError { message } } }"
+                        .formatted(reading(room, messageId)))
+                .execute()
+                .path("readChatRoom")
+                .entity(Answer.class)
+                .get();
+    }
+
+    private static void readUpTo(Caller reader, Long room, Message message) {
+        assertThat(read(reader, room, message.id()).type()).isEqualTo("ReadChatRoomResponse");
+    }
+
+    private Device connect(Caller person) {
+        Device device = new Device(new LinkedBlockingQueue<>());
+        subscriptions.add(authenticatedWsTester(person.sub())
+                .document(CHAT_EVENTS)
+                .executeSubscription()
+                .toFlux()
+                .map(response -> response.path("chatEvents").entity(Event.class).get())
+                .subscribe(device.events()::add));
+        return device;
+    }
+
+    private void awaitListening(Message text, Device... devices) {
+        AtomicInteger edits = new AtomicInteger();
+        Awaitility.await().atMost(Duration.ofSeconds(20)).pollInSameThread().until(() -> {
+            String content = "Edit " + edits.incrementAndGet();
+            edit(text, content);
+            return Arrays.stream(devices).allMatch(device -> device.hears(content));
+        });
+    }
+
+    private static List<String> statementsOnChats(Runnable call) {
+        return StatementCounter.statementsOnEveryThread(call).statements().stream()
+                .map(StatementCounter.Statement::sql)
+                .filter(sql -> sql.contains("chat_"))
+                .toList();
     }
 
     private static List<Chat> chats(Caller viewer) {
@@ -563,4 +880,46 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
     @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
     private record Message(String id, String type, Instant createdDate, Instant updatedDate) {}
+
+    @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
+    private record Answer(String type, String message) {}
+
+    @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
+    private record Event(String type, int unreadChatRoomCount, Room chatRoom, Text chatMessage) {}
+
+    @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
+    private record Room(Long id, boolean isRead) {}
+
+    @JsonNaming(PropertyNamingStrategies.LowerCamelCaseStrategy.class)
+    private record Text(String content) {}
+
+    private record Device(BlockingQueue<Event> events) {
+
+        Event next() {
+            Event event = poll(Duration.ofSeconds(10));
+            assertThat(event).as("the next event").isNotNull();
+            return event;
+        }
+
+        List<Event> next(int count) {
+            return Stream.generate(this::next).limit(count).toList();
+        }
+
+        boolean hears(String content) {
+            Event event;
+            do {
+                event = poll(Duration.ofSeconds(1));
+            } while (event != null && !new Text(content).equals(event.chatMessage()));
+            return event != null;
+        }
+
+        private Event poll(Duration timeout) {
+            try {
+                return events.poll(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
+    }
 }

@@ -35,6 +35,8 @@ public interface ChatRoomService {
      */
     Set<Long> findUnreadRoomIds(Set<Long> chatRoomIds, Long userId);
 
+    int countUnreadRooms(PlaygroundPrincipal principal);
+
     Map<Long, ChatRoomCapabilities> capabilitiesFor(Collection<Long> chatRoomIds, PlaygroundPrincipal principal);
 
     Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal);
@@ -93,4 +95,10 @@ public interface ChatRoomService {
             Long chatRoomId, Long userId, ChatRoomRole newRole, PlaygroundPrincipal principal);
 
     void leaveChatRoom(Long chatRoomId, PlaygroundPrincipal principal);
+
+    /**
+     * Moves the person's position forward to the message. No permission check: membership is the gate, and somebody who
+     * is not in the room is refused as if the room or the message did not exist.
+     */
+    void readChatRoom(Long chatRoomId, Long messageId, PlaygroundPrincipal principal);
 }

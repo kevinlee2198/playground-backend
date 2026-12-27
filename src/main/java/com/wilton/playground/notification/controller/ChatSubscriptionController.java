@@ -52,6 +52,11 @@ class ChatSubscriptionController {
         return eventPublisher.events(principal);
     }
 
+    @SchemaMapping(typeName = "ChatEvent", field = "unreadChatRoomCount")
+    public int unreadChatRoomCount(@ContextValue PlaygroundPrincipal principal) {
+        return chatRoomService.countUnreadRooms(principal);
+    }
+
     @SchemaMapping(typeName = "ChatRoomMemberAddedEvent", field = "member")
     public ChatRoomMemberGraphQLDto member(ChatRoomMemberAddedEvent event) {
         return conversionService.convert(event.member(), ChatRoomMemberGraphQLDto.class);

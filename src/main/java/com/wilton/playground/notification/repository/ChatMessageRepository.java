@@ -21,6 +21,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     List<ChatMessage> findByIdInAndRoom_Members_User_Id(Collection<Long> ids, Long userId);
 
+    boolean existsByIdAndRoom_IdAndRoom_Members_User_Id(Long id, Long roomId, Long userId);
+
     @Query(value = """
             SELECT newest.*
             FROM chat_room room

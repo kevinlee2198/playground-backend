@@ -50,6 +50,7 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent
 import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomReadEvent;
 import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import graphql.ExecutionInput;
@@ -239,6 +240,8 @@ class GraphQLConfig {
                                     env.getSchema().getObjectType("ChatRoomMemberAddedEvent");
                                 case ChatRoomMemberRemovedEvent ignored ->
                                     env.getSchema().getObjectType("ChatRoomMemberRemovedEvent");
+                                case ChatRoomReadEvent ignored ->
+                                    env.getSchema().getObjectType("ChatRoomReadEvent");
                             };
                         }))
                 .type(

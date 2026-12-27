@@ -18,6 +18,8 @@ import com.wilton.playground.notification.controller.dto.CreateGroupChatInputGra
 import com.wilton.playground.notification.controller.dto.CreateGroupChatResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeaveChatRoomInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeaveChatRoomResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.ReadChatRoomInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.ReadChatRoomResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RemoveChatRoomMemberInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RemoveChatRoomMemberResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RenameChatRoomInputGraphQLDto;
@@ -292,6 +294,14 @@ class ChatRoomController {
         } catch (AccessDeniedException e) {
             return new InsufficientRoleError(e.getMessage());
         }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object readChatRoom(
+            @Argument ReadChatRoomInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        chatRoomService.readChatRoom(input.chatRoomId(), input.messageId(), principal);
+        return new ReadChatRoomResponseGraphQLDto(input.chatRoomId());
     }
 
     @BatchMapping(typeName = "ChatRoom", field = "isRead")

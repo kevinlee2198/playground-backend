@@ -567,6 +567,11 @@ type Mutation {
   """
   deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResult!
   """
+  Marks a chat room as read, up to the newest message you show. Reading less than before changes nothing.
+  Refused when you are not in the room, or it has no such message.
+  """
+  readChatRoom(input: ReadChatRoomInput!): ReadChatRoomResult!
+  """
   Save stats for one or more players in a basketball game.
   StatEntryMode says who may save and when, and what is refused.
   """
@@ -706,7 +711,7 @@ The server validates that the authenticated user is authorized for the requested
 """
 type Subscription {
   """
-  Subscribe to chat events (messages sent/updated/deleted, members added/removed) for the current user.
+  Subscribe to chat events (messages sent/updated/deleted, members added/removed, rooms you read) for the current user.
   User must be authenticated and will only receive events for chat rooms they are a part of, plus the
   ChatRoomMemberRemovedEvent that takes them out of a room.
   """

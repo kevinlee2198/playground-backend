@@ -5,6 +5,7 @@ import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomReadEvent;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,11 +37,18 @@ class ChatEventPublisherImpl implements ChatEventPublisher {
     @Override
     @Transactional(readOnly = true)
     public void publish(ChatEvent event) {
+        recipientIds(event).forEach(userId -> emit(sink(userId), event));
+    }
+
+    private Set<Long> recipientIds(ChatEvent event) {
+        if (event instanceof ChatRoomReadEvent read) {
+            return Set.of(read.userId());
+        }
         Set<Long> recipientIds = new HashSet<>(chatRoomMemberRepository.findUserIdsByChatRoomId(event.chatRoomId()));
         if (event instanceof ChatRoomMemberRemovedEvent removed) {
             recipientIds.add(removed.userId());
         }
-        recipientIds.forEach(userId -> emit(sink(userId), event));
+        return recipientIds;
     }
 
     private void emit(Sinks.Many<ChatEvent> sink, ChatEvent event) {

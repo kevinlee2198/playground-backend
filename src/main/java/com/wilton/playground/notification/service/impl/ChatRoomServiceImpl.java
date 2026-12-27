@@ -43,6 +43,7 @@ import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleRe
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomReadEvent;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
@@ -174,6 +175,12 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional(readOnly = true)
     public Set<Long> findUnreadRoomIds(Set<Long> chatRoomIds, Long userId) {
         return chatRoomMemberRepository.findUnreadRoomIds(chatRoomIds, userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int countUnreadRooms(PlaygroundPrincipal principal) {
+        return chatRoomMemberRepository.countUnreadRooms(principal.id());
     }
 
     @Override
@@ -674,6 +681,17 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
         chatRoomMemberRepository.deleteById(member.getId());
         publishMemberRemoved(chatRoomId, principal.id());
+    }
+
+    @Override
+    @Transactional
+    public void readChatRoom(Long chatRoomId, Long messageId, PlaygroundPrincipal principal) {
+        if (chatRoomMemberRepository.readUpTo(chatRoomId, messageId, principal.id()) > 0) {
+            chatEventPublisher.publishAfterCommit(new ChatRoomReadEvent(chatRoomId, principal.id(), Instant.now()));
+        } else if (!chatMessageRepository.existsByIdAndRoom_IdAndRoom_Members_User_Id(
+                messageId, chatRoomId, principal.id())) {
+            throw new ResourceNotFoundException("chat-message", "id", messageId);
+        }
     }
 
     private Optional<DirectMessageChatRoom> findDirectMessageBetweenUsers(Long userId1, Long userId2) {

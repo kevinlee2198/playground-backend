@@ -397,7 +397,23 @@ type DeleteChatMessageResponse implements DeleteResponse {
     id: ID!
 }
 
+input ReadChatRoomInput {
+    chatRoomId: ID!
+    """
+    The newest message you show. What arrived after it stays unread.
+    """
+    messageId: ID!
+}
+
+type ReadChatRoomResponse {
+    chatRoomId: ID!
+}
+
 interface ChatEvent {
+    """
+    How many of your chats have a message you have not read, now.
+    """
+    unreadChatRoomCount: Int!
     chatRoomId: ID!
     """
     Null when you are not in the room when the event reaches you.
@@ -407,6 +423,10 @@ interface ChatEvent {
 }
 
 interface ChatMessageEvent implements ChatEvent {
+    """
+    How many of your chats have a message you have not read, now.
+    """
+    unreadChatRoomCount: Int!
     chatRoomId: ID!
     """
     Null when you are not in the room when the event reaches you.
@@ -417,6 +437,10 @@ interface ChatMessageEvent implements ChatEvent {
 }
 
 type ChatMessageSentEvent implements ChatMessageEvent & ChatEvent {
+    """
+    How many of your chats have a message you have not read, now.
+    """
+    unreadChatRoomCount: Int!
     chatRoomId: ID!
     """
     Null when you are not in the room when the event reaches you.
@@ -427,6 +451,10 @@ type ChatMessageSentEvent implements ChatMessageEvent & ChatEvent {
 }
 
 type ChatMessageUpdatedEvent implements ChatMessageEvent & ChatEvent {
+    """
+    How many of your chats have a message you have not read, now.
+    """
+    unreadChatRoomCount: Int!
     chatRoomId: ID!
     """
     Null when you are not in the room when the event reaches you.
@@ -437,6 +465,10 @@ type ChatMessageUpdatedEvent implements ChatMessageEvent & ChatEvent {
 }
 
 type ChatMessageDeletedEvent implements ChatMessageEvent & ChatEvent {
+    """
+    How many of your chats have a message you have not read, now.
+    """
+    unreadChatRoomCount: Int!
     chatRoomId: ID!
     """
     Null when you are not in the room when the event reaches you.
@@ -447,9 +479,29 @@ type ChatMessageDeletedEvent implements ChatMessageEvent & ChatEvent {
 }
 
 """
+You read the room, here or on another device. Sent only to you.
+"""
+type ChatRoomReadEvent implements ChatEvent {
+    """
+    How many of your chats have a message you have not read, now.
+    """
+    unreadChatRoomCount: Int!
+    chatRoomId: ID!
+    """
+    Null when you are not in the room when the event reaches you.
+    """
+    chatRoom: ChatRoom
+    createdDate: DateTime!
+}
+
+"""
 Sent to every member of the room, the new member included.
 """
 type ChatRoomMemberAddedEvent implements ChatEvent {
+    """
+    How many of your chats have a message you have not read, now.
+    """
+    unreadChatRoomCount: Int!
     chatRoomId: ID!
     """
     Null when you are not in the room when the event reaches you.
@@ -466,6 +518,10 @@ type ChatRoomMemberAddedEvent implements ChatEvent {
 Sent to every remaining member of the room and to the person removed, on all their devices.
 """
 type ChatRoomMemberRemovedEvent implements ChatEvent {
+    """
+    How many of your chats have a message you have not read, now.
+    """
+    unreadChatRoomCount: Int!
     chatRoomId: ID!
     """
     Null when you are not in the room when the event reaches you.
@@ -518,3 +574,4 @@ union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | User
 union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError | MutualFollowRequiredError | ChatRoomReadOnlyError | ResourceNotFoundError | UploadRejectedError
 union UpdateChatMessageResult = UpdateChatMessageResponse | ChatMessageNotFoundError | MessageNotEditableError
 union DeleteChatMessageResult = DeleteChatMessageResponse | ChatMessageNotFoundError
+union ReadChatRoomResult = ReadChatRoomResponse | RefusedError
