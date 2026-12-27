@@ -13,6 +13,10 @@ A day and a clock time without a zone, e.g. 2026-07-04T19:00, with seconds only 
 A value with an offset or "Z" is refused.
 """
 scalar LocalDateTime
+"""
+An Int above zero. Zero and negative numbers are refused.
+"""
+scalar PositiveInt
 
 """
 The direction to sort results

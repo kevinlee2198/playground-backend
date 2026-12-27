@@ -723,81 +723,81 @@ type RemoveUsersFromTeamInstanceResponse {
 }
 
 input CreateBaseballGameMetadataInput {
-  innings: Int
+  innings: PositiveInt
 }
 
 input BaseballGameMetadataInput {
-  innings: Int
+  innings: PositiveInt
 }
 
 input CreateBasketballGameMetadataInput {
   format: BasketballFormat!
-  periods: Int
+  periods: PositiveInt
 }
 
 input CreateTennisGameMetadataInput {
   format: TennisFormat!
-  bestOf: Int
+  bestOf: PositiveInt
   tiebreakFinalSet: Boolean
 }
 
 input CreateFootballGameMetadataInput {
   format: FootballFormat!
-  periods: Int
+  periods: PositiveInt
 }
 
 input CreatePickleballGameMetadataInput {
   format: PickleballFormat!
-  bestOf: Int
-  pointsPerGame: Int
+  bestOf: PositiveInt
+  pointsPerGame: PositiveInt
   winByTwo: Boolean
   scoringType: PickleballScoringType
 }
 
 input BasketballGameMetadataInput {
-  periods: Int
+  periods: PositiveInt
 }
 
 input TennisGameMetadataInput {
-  bestOf: Int
+  bestOf: PositiveInt
   tiebreakFinalSet: Boolean
 }
 
 input FootballGameMetadataInput {
-  periods: Int
+  periods: PositiveInt
 }
 
 input PickleballGameMetadataInput {
-  bestOf: Int
-  pointsPerGame: Int
+  bestOf: PositiveInt
+  pointsPerGame: PositiveInt
   winByTwo: Boolean
   scoringType: PickleballScoringType
 }
 
 input CreateVolleyballGameMetadataInput {
   format: VolleyballFormat!
-  bestOf: Int
-  pointsPerSet: Int
-  pointsPerFinalSet: Int
+  bestOf: PositiveInt
+  pointsPerSet: PositiveInt
+  pointsPerFinalSet: PositiveInt
   winByTwo: Boolean
 }
 
 input VolleyballGameMetadataInput {
-  bestOf: Int
-  pointsPerSet: Int
-  pointsPerFinalSet: Int
+  bestOf: PositiveInt
+  pointsPerSet: PositiveInt
+  pointsPerFinalSet: PositiveInt
   winByTwo: Boolean
 }
 
 input CreateSoccerGameMetadataInput {
   format: SoccerFormat!
-  periods: Int
-  minutesPerPeriod: Int
+  periods: PositiveInt
+  minutesPerPeriod: PositiveInt
 }
 
 input SoccerGameMetadataInput {
-  periods: Int
-  minutesPerPeriod: Int
+  periods: PositiveInt
+  minutesPerPeriod: PositiveInt
 }
 
 """A sport with its format and the rules it is played by. Exactly one sport."""

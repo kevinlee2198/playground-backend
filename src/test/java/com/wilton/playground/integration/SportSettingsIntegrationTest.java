@@ -8,6 +8,9 @@ import graphql.schema.GraphQLInputObjectField;
 import graphql.schema.GraphQLInputObjectType;
 import graphql.schema.GraphQLNamedType;
 import graphql.schema.GraphQLTypeUtil;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,6 +73,102 @@ class SportSettingsIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         assertThat(read(sport, "league", "idOrSlug: \"%s\"".formatted(leagueId), "gameDefaults"))
                 .isEqualTo(answer(sport, firstValues(sport)));
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void aRuleOfZeroOrLess_isRefusedWhereverARuleIsEntered_andNothingIsStored(SportType sport) {
+        Map<String, Object> settings = firstValues(sport);
+        String gameId = createGame(sport, settings);
+        String organizationId = new LeagueTestFixtures(owner.tester()).createOrganization("Settings Org");
+        GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
+        String groupId = groups.createGroup("Settings Group");
+        String seriesId =
+                groups.createSeries(groupId, "Settings Series", "%s: %s".formatted(fieldOf(sport), literal(settings)));
+        List<Entry> entries = entries(sport, gameId, organizationId, groupId, seriesId);
+        Map<String, Object> stored = stored(gameId, sport, seriesId);
+
+        for (Entry entry : entries) {
+            entry.settings().forEach((rule, value) -> {
+                if (value instanceof Integer) {
+                    assertRefused(sport, entry, rule, 0);
+                    assertRefused(sport, entry, rule, -1);
+                }
+            });
+        }
+        assertThat(stored(gameId, sport, seriesId)).isEqualTo(stored);
+
+        for (Entry entry : entries) {
+            assertThat(mutationTypename(owner, entry.call(sport, entry.settings())))
+                    .as("the same entry with rules above zero")
+                    .endsWith("Response");
+        }
+    }
+
+    private record Entry(String template, Map<String, Object> settings) {
+
+        String call(SportType sport, Map<String, Object> settings) {
+            return template.formatted(fieldOf(sport) + ": " + literal(settings));
+        }
+    }
+
+    private List<Entry> entries(
+            SportType sport, String gameId, String organizationId, String groupId, String seriesId) {
+        Map<String, Object> settings = firstValues(sport);
+        boolean singles = settings.containsValue("SINGLES");
+        String logged = input(
+                "{ %s }",
+                yesterdayInChicago(),
+                side(owner, singles ? me() : named("Reds", me()), null),
+                side(owner, singles ? guest("Ann") : named("Blues", guest("Ann")), null),
+                "");
+        return List.of(
+                new Entry(
+                        "createGame(input: { sport: { %%s }, requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\" })"
+                                .formatted(UUID.randomUUID()),
+                        settings),
+                new Entry("logGame(input: " + logged + ")", settings),
+                new Entry(
+                        "updateGame(input: { id: %s, metadata: { %%s } })".formatted(gameId),
+                        values(inputOf("GameMetadataInput", sport), 1)),
+                new Entry(
+                        "createLeague(input: { organizationId: %s, name: \"Settings League\", gameDefaults: { %%s }, visibility: PUBLIC, timezone: \"UTC\" })"
+                                .formatted(organizationId),
+                        settings),
+                new Entry(
+                        "createGameSeries(input: { groupId: %s, recurrence: {}, dtstart: \"%s\", durationMinutes: 90, gameDefaults: { %%s } })"
+                                .formatted(
+                                        groupId,
+                                        LocalDateTime.now(ZoneOffset.UTC)
+                                                .plusDays(2)
+                                                .truncatedTo(ChronoUnit.SECONDS)),
+                        settings),
+                new Entry(
+                        "updateGameSeries(input: { seriesId: %s, gameDefaults: { %%s } })".formatted(seriesId),
+                        settings));
+    }
+
+    private void assertRefused(SportType sport, Entry entry, String rule, int number) {
+        Map<String, Object> settings = new LinkedHashMap<>(entry.settings());
+        settings.put(rule, number);
+        String call = entry.call(sport, settings);
+        Map<String, Object> body = body(owner, "mutation { " + call + " { __typename } }");
+        assertThat(body.get("data"))
+                .as("%s: %d is accepted. Give it the type PositiveInt in the schema: %s", rule, number, call)
+                .isNull();
+        assertThat((List<?>) body.get("errors"))
+                .singleElement()
+                .satisfies(error ->
+                        assertThat(map(map(error).get("extensions"))).containsEntry("classification", "BAD_REQUEST"));
+    }
+
+    private Map<String, Object> stored(String gameId, SportType sport, String seriesId) {
+        Map<String, Object> stored = new HashMap<>(jdbcTemplate.queryForMap(
+                "select (select count(*) from game) games, (select count(*) from league) leagues,"
+                        + " (select count(*) from game_series) series, game_defaults::text from game_series where id = ?",
+                Long.valueOf(seriesId)));
+        stored.put("settings", settingsOf(gameId, sport));
+        return stored;
     }
 
     private String createGame(SportType sport, Map<String, Object> settings) {
@@ -167,7 +266,7 @@ class SportSettingsIntegrationTest extends AbstractGameRecordingIntegrationTest 
             return choice.getValues().get(round).getName();
         }
         return switch (type.getName()) {
-            case "Int" -> number;
+            case "Int", "PositiveInt" -> number;
             case "Boolean" -> round == 0;
             default -> throw new AssertionError("Give a setting of type %s a value here".formatted(type.getName()));
         };
