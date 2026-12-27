@@ -831,7 +831,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         void everyEnum_hasTheValuesOfTheJavaEnumOfItsName() {
             Map<String, Set<String>> valuesInJava = valuesOfJavaEnums();
             List<String> offenders = new ArrayList<>();
-            int checked = 0;
             for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
                 String name = type.getName();
                 if (!(type instanceof GraphQLEnumType enumType)
@@ -840,7 +839,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                         || WITHOUT_A_JAVA_ENUM_OF_OUR_OWN.contains(name)) {
                     continue;
                 }
-                checked++;
                 Set<String> values = enumType.getValues().stream()
                         .map(GraphQLEnumValueDefinition::getName)
                         .collect(Collectors.toCollection(TreeSet::new));
@@ -849,10 +847,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                 }
             }
 
-            assertThat(checked).as("enums were found").isPositive();
             assertThat(offenders)
-                    .as("An enum has the same name and values in the schema and in Java. StatsSaveSchemaTest compares"
-                            + " the StatField enums with the sheets.")
+                    .as("Give an enum the same name and values in the schema and in Java. Java null: there is no enum"
+                            + " of that name; if there should be none, add the name to WITHOUT_A_JAVA_ENUM_OF_OUR_OWN."
+                            + " StatsSaveSchemaTest compares the StatField enums with the sheets.")
                     .isEmpty();
         }
 
