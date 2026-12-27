@@ -26,12 +26,11 @@ class GameIntegrationTest extends AbstractIntegrationTest {
     private String createBasketballGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            description: "Pickup game",
-                            metadata: { format: FIVE_ON_FIVE }
-                          }}) {
+                            description: "Pickup game"
+                          }) {
                             ... on CreateGameResponse {
                               game {
                                 id
@@ -109,12 +108,11 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
             tester.document("""
                             mutation {
-                              createGame(input: { basketball: {
-                                requestId: "%s",
+                              createGame(input: {
+                                requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                                 localStart: "2026-04-01T18:00", timeZone: "UTC",
-                                description: "Pickup game",
-                                metadata: { format: FIVE_ON_FIVE }
-                              }}) {
+                                description: "Pickup game"
+                              }) {
                                 ... on CreateGameResponse {
                                   game {
                                     id
@@ -158,11 +156,10 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
             tester.document("""
                             mutation {
-                              createGame(input: { tennis: {
-                                requestId: "%s",
-                                localStart: "2026-04-01T18:00", timeZone: "UTC",
-                                metadata: { format: SINGLES, bestOf: 3 }
-                              }}) {
+                              createGame(input: {
+                                requestId: "%s", sport: { tennis: { format: SINGLES, bestOf: 3 } },
+                                localStart: "2026-04-01T18:00", timeZone: "UTC"
+                              }) {
                                 ... on CreateGameResponse {
                                   game {
                                     id
@@ -202,11 +199,10 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
             tester.document("""
                             mutation {
-                              createGame(input: { tennis: {
-                                requestId: "%s",
-                                localStart: "2026-04-01T18:00", timeZone: "UTC",
-                                metadata: { format: SINGLES }
-                              }}) {
+                              createGame(input: {
+                                requestId: "%s", sport: { tennis: { format: SINGLES } },
+                                localStart: "2026-04-01T18:00", timeZone: "UTC"
+                              }) {
                                 ... on CreateGameResponse {
                                   game {
                                     metadata {
@@ -233,11 +229,10 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
             tester.document("""
                             mutation {
-                              createGame(input: { football: {
-                                requestId: "%s",
-                                localStart: "2026-04-01T18:00", timeZone: "UTC",
-                                metadata: { format: FLAG_FOOTBALL }
-                              }}) {
+                              createGame(input: {
+                                requestId: "%s", sport: { football: { format: FLAG_FOOTBALL } },
+                                localStart: "2026-04-01T18:00", timeZone: "UTC"
+                              }) {
                                 ... on CreateGameResponse {
                                   game {
                                     id
@@ -505,10 +500,8 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             assertThat(storedBasketballSettings(gameId)).containsEntry("periods", 4);
             long revision = gameRevision(tester, gameId);
 
-            updateBasketballSettings(tester, gameId, "format: THREE_ON_THREE");
-            assertThat(storedBasketballSettings(gameId))
-                    .containsEntry("periods", 4)
-                    .containsEntry("format", "FIVE_ON_FIVE");
+            updateBasketballSettings(tester, gameId, "");
+            assertThat(storedBasketballSettings(gameId)).containsEntry("periods", 4);
             assertThat(gameRevision(tester, gameId)).isEqualTo(revision);
 
             updateBasketballSettings(tester, gameId, "periods: null");
@@ -823,12 +816,11 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         private String createBasketballGameWithManagerOnlyStatEntry(HttpGraphQlTester tester) {
             return tester.document("""
                             mutation {
-                              createGame(input: { basketball: {
-                                requestId: "%s",
+                              createGame(input: {
+                                requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                                 localStart: "2026-04-01T18:00", timeZone: "UTC",
-                                metadata: { format: FIVE_ON_FIVE },
                                 statEntryMode: MANAGER_ONLY
-                              }}) {
+                              }) {
                                 ... on CreateGameResponse {
                                   game { id }
                                 }

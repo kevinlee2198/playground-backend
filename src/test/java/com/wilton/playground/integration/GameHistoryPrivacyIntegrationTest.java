@@ -361,10 +361,10 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
         String gameId = player.tester()
                 .document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
-                            localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
-                          }}) {
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
+                            localStart: "2026-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
+                          }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }

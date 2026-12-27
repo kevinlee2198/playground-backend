@@ -15,11 +15,10 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
     private String createBasketball5v5GameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
-                            localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            metadata: { format: FIVE_ON_FIVE }
-                          }}) {
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
+                            localStart: "2026-04-01T18:00", timeZone: "UTC"
+                          }) {
                             ... on CreateGameResponse {
                               game {
                                 id
@@ -448,8 +447,8 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
     private static String createGameAndGetId(Account owner, String sport, String metadata) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", metadata: { %s }, visibility: PUBLIC } })"
-                        .formatted(sport, UUID.randomUUID(), metadata),
+                "createGame(input: { sport: { %s: { %s } }, requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", visibility: PUBLIC })"
+                        .formatted(sport, metadata, UUID.randomUUID()),
                 "... on CreateGameResponse { game { id } }");
         assertThat(created).containsEntry("__typename", "CreateGameResponse");
         return (String) map(created.get("game")).get("id");

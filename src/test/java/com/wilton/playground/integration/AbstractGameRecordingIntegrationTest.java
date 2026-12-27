@@ -84,8 +84,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     static String startedGame(Account owner, String sport, String metadata, Account... players) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", metadata: { %s }, visibility: PUBLIC } })"
-                        .formatted(sport, UUID.randomUUID(), metadata),
+                "createGame(input: { sport: { %s: { %s } }, requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", visibility: PUBLIC })"
+                        .formatted(sport, metadata, UUID.randomUUID()),
                 "... on CreateGameResponse { game { id } }");
         String gameId = (String) map(created.get("game")).get("id");
         if (metadata.contains("SINGLES")) {
@@ -271,8 +271,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     private static String plannedGame(Account owner, String sport, String metadata, String visibility) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", metadata: %s, visibility: %s } })"
-                        .formatted(sport, UUID.randomUUID(), metadata, visibility),
+                "createGame(input: { sport: { %s: %s }, requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", visibility: %s })"
+                        .formatted(sport, metadata, UUID.randomUUID(), visibility),
                 "... on CreateGameResponse { game { id } }");
         return (String) map(created.get("game")).get("id");
     }

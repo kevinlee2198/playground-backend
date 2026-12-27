@@ -13,18 +13,18 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private String createVolleyballIndoorGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { volleyball: {
+                          createGame(input: {
                             requestId: "%s",
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
                             description: "Indoor volleyball game",
-                            metadata: {
+                            sport: { volleyball: {
                               format: INDOOR,
                               bestOf: 5,
                               pointsPerSet: 25,
                               pointsPerFinalSet: 15,
                               winByTwo: true
-                            }
-                          }}) {
+                            } }
+                          }) {
                             ... on CreateGameResponse {
                               game { id }
                             }
@@ -40,18 +40,18 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private String createVolleyballBeachGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { volleyball: {
+                          createGame(input: {
                             requestId: "%s",
                             localStart: "2026-05-01T10:00", timeZone: "UTC",
                             description: "Beach volleyball game",
-                            metadata: {
+                            sport: { volleyball: {
                               format: BEACH,
                               bestOf: 3,
                               pointsPerSet: 21,
                               pointsPerFinalSet: 15,
                               winByTwo: true
-                            }
-                          }}) {
+                            } }
+                          }) {
                             ... on CreateGameResponse {
                               game { id }
                             }
@@ -131,18 +131,18 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
             tester.document("""
                             mutation {
-                              createGame(input: { volleyball: {
+                              createGame(input: {
                                 requestId: "%s",
                                 localStart: "2026-04-01T18:00", timeZone: "UTC",
                                 description: "Indoor volleyball game",
-                                metadata: {
+                                sport: { volleyball: {
                                   format: INDOOR,
                                   bestOf: 5,
                                   pointsPerSet: 25,
                                   pointsPerFinalSet: 15,
                                   winByTwo: true
-                                }
-                              }}) {
+                                } }
+                              }) {
                                 __typename
                                 ... on CreateGameResponse {
                                   game {
@@ -192,18 +192,18 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
             tester.document("""
                             mutation {
-                              createGame(input: { volleyball: {
+                              createGame(input: {
                                 requestId: "%s",
                                 localStart: "2026-05-01T10:00", timeZone: "UTC",
                                 description: "Beach volleyball game",
-                                metadata: {
+                                sport: { volleyball: {
                                   format: BEACH,
                                   bestOf: 3,
                                   pointsPerSet: 21,
                                   pointsPerFinalSet: 15,
                                   winByTwo: true
-                                }
-                              }}) {
+                                } }
+                              }) {
                                 __typename
                                 ... on CreateGameResponse {
                                   game {

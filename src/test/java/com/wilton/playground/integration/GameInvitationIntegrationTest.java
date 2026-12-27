@@ -151,12 +151,11 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
     private String createPrivateGame(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { tennis: {
-                            requestId: "%s",
+                          createGame(input: {
+                            requestId: "%s", sport: { tennis: { format: SINGLES } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            metadata: { format: SINGLES },
                             visibility: PRIVATE
-                          }}) {
+                          }) {
                             ... on CreateGameResponse {
                               game { id }
                             }

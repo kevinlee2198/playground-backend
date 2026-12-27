@@ -668,12 +668,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static String game(Account owner, String sport, String format, String visibility) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { requestId: \"%s\", localStart: \"%s\", timeZone: \"UTC\", metadata: { format: %s }, visibility: %s } })"
+                "createGame(input: { sport: { %s: { format: %s } }, requestId: \"%s\", localStart: \"%s\", timeZone: \"UTC\", visibility: %s })"
                         .formatted(
                                 sport,
+                                format,
                                 UUID.randomUUID(),
                                 LocalDateTime.ofInstant(yesterday(), ZoneOffset.UTC),
-                                format,
                                 visibility),
                 "... on CreateGameResponse { game { id } }");
         return (String) map(created.get("game")).get("id");

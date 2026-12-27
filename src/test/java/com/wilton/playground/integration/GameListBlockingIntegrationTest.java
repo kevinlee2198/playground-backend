@@ -128,10 +128,8 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
 
     private String basketballGameWithTeam(Account player) {
         String gameId = createGame("""
-                basketball: {
-                  requestId: "%s",
-                  localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
-                }
+                requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
+                localStart: "2026-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
                 """.formatted(UUID.randomUUID()));
         owner.tester()
                 .document("""
@@ -179,7 +177,7 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
         return gameId;
     }
 
-    private String createGame(String sportInput) {
+    private String createGame(String input) {
         return owner.tester()
                 .document("""
                         mutation {
@@ -187,7 +185,7 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(sportInput))
+                        """.formatted(input))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

@@ -739,12 +739,10 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .document("""
                         mutation {
                           createGame(input: {
-                            basketball: {
-                              requestId: "%s"
-                              localStart: "2026-03-09T10:00"
-                              timeZone: "UTC"
-                              metadata: { format: FIVE_ON_FIVE }
-                            }
+                            requestId: "%s"
+                            sport: { basketball: { format: FIVE_ON_FIVE } }
+                            localStart: "2026-03-09T10:00"
+                            timeZone: "UTC"
                           }) {
                             ... on CreateGameResponse {
                               game {

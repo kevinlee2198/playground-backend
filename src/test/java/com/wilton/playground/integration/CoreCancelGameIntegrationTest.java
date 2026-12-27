@@ -290,9 +290,9 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
 
     private String createTennisGame(HttpGraphQlTester tester, String visibility) {
         return tester.document("""
-                        mutation { createGame(input: { tennis: {
-                          requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: SINGLES }, visibility: %s
-                        } }) { ... on CreateGameResponse { game { id } } } }
+                        mutation { createGame(input: {
+                          requestId: "%s", localStart: "%s", timeZone: "UTC", sport: { tennis: { format: SINGLES } }, visibility: %s
+                        }) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(
                         UUID.randomUUID(), LocalDateTime.now(ZoneOffset.UTC).plusDays(3), visibility))
                 .execute()

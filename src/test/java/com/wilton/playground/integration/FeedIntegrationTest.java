@@ -639,7 +639,7 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String tennisGame(Account owner, String startIso, String visibility, Account... players) {
         String gameId = createGame(owner, """
-                tennis: { requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: SINGLES }, visibility: %s }
+                sport: { tennis: { format: SINGLES } }, requestId: "%s", localStart: "%s", timeZone: "UTC", visibility: %s
                 """.formatted(UUID.randomUUID(), startIso, visibility));
         for (Account player : players) {
             assertThat(mutationTypename(
@@ -657,7 +657,7 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String basketballGame(Account owner, String startIso, String visibility, Account... teamMembers) {
         String gameId = createGame(owner, """
-                basketball: { requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: FIVE_ON_FIVE }, visibility: %s }
+                sport: { basketball: { format: FIVE_ON_FIVE } }, requestId: "%s", localStart: "%s", timeZone: "UTC", visibility: %s
                 """.formatted(UUID.randomUUID(), startIso, visibility));
         addTeam(owner, gameId, "Team", teamMembers);
         return gameId;
@@ -680,7 +680,7 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .isEqualTo("AddGameParticipantResponse");
     }
 
-    private static String createGame(Account owner, String sportInput) {
+    private static String createGame(Account owner, String input) {
         return owner.tester()
                 .document("""
                         mutation {
@@ -688,7 +688,7 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(sportInput))
+                        """.formatted(input))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

@@ -20,11 +20,11 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
         String visibilityClause = visibility != null ? ", visibility: " + visibility : "";
         return tester.document("""
                         mutation {
-                          createGame(input: { basketball: {
+                          createGame(input: {
                             requestId: "%s",
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            metadata: { format: FIVE_ON_FIVE }%s
-                          }}) {
+                            sport: { basketball: { format: FIVE_ON_FIVE } }%s
+                          }) {
                             ... on CreateGameResponse {
                               game { id }
                             }
