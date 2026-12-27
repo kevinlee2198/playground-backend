@@ -12,7 +12,7 @@ public record LogGameInputGraphQLDto(
         @NotNull @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
         String requestId,
 
-        @NotNull @Valid LogGameSportInputGraphQLDto sport,
+        @NotNull GameSportInputGraphQLDto sport,
         @NotNull @Valid GameStartInputGraphQLDto start,
         @NotNull @Size(min = 2, max = 2) List<@Valid LogGameSideInputGraphQLDto> sides,
         String description,

@@ -142,8 +142,8 @@ input CreateGameSeriesInput {
   locationName: String
   locationCoordinates: CoordinatesInput
   sportType: SportType!
-  """Required; the chosen branch must match `sportType` and specify a format."""
-  gameDefaults: GameMetadataInput!
+  """Required; the chosen branch must match `sportType`."""
+  gameDefaults: GameSportInput!
   maxParticipants: Int
 }
 
@@ -170,9 +170,9 @@ input UpdateGameSeriesInput {
   locationCoordinates: CoordinatesInput
   """
   Omitted = unchanged. Supplied = replaces all of them: an omitted setting is
-  one nobody chose, and the format is required.
+  one nobody chose.
   """
-  gameDefaults: GameMetadataInput
+  gameDefaults: GameSportInput
   maxParticipants: Int
 }
 

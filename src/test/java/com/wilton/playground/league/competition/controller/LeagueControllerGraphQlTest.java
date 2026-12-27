@@ -100,6 +100,33 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    void createLeague_gameDefaultsWithoutAFormat_isValidationError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          createLeague(input: {
+                            organizationId: "42", name: "My League",
+                            sportType: TENNIS, timezone: "America/New_York",
+                            gameDefaults: { tennis: {} }
+                          }) {
+                            __typename
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .satisfy(errors -> assertThat(errors)
+                        .singleElement()
+                        .satisfies(error -> assertThat(error.getMessage()).contains("format")));
+
+        verifyNoInteractions(leagueService);
+    }
+
+    @Test
     void createLeague_mismatchedDefaultsBranch_returnsGameDefaultsSportMismatchError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
@@ -114,7 +141,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                           createLeague(input: {
                             organizationId: "42", name: "My League",
                             sportType: BASKETBALL, timezone: "America/New_York",
-                            gameDefaults: { tennis: {} }
+                            gameDefaults: { tennis: { format: SINGLES } }
                           }) {
                             __typename
                             ... on GameDefaultsSportMismatchError { message expectedSport providedSport }

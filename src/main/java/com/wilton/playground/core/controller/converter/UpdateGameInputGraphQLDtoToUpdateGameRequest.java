@@ -46,33 +46,7 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         } else if (source.isEmpty()) {
             return ArgumentValue.ofNullable(null);
         } else {
-            return ArgumentValue.ofNullable(convertMetadataInput(source.value()));
+            return ArgumentValue.ofNullable(source.value().metadata());
         }
-    }
-
-    private GameMetadataUpdate convertMetadataInput(GameMetadataInputGraphQLDto input) {
-        if (input.baseball() != null) {
-            return new GameMetadataUpdate.Baseball(input.baseball().innings());
-        } else if (input.basketball() != null) {
-            return new GameMetadataUpdate.Basketball(input.basketball().periods());
-        } else if (input.tennis() != null) {
-            return new GameMetadataUpdate.Tennis(
-                    input.tennis().bestOf(), input.tennis().tiebreakFinalSet());
-        } else if (input.football() != null) {
-            return new GameMetadataUpdate.Football(input.football().periods());
-        } else if (input.pickleball() != null) {
-            return new GameMetadataUpdate.Pickleball(
-                    input.pickleball().bestOf(),
-                    input.pickleball().pointsPerGame(),
-                    input.pickleball().winByTwo(),
-                    input.pickleball().scoringType());
-        } else if (input.volleyball() != null) {
-            return new GameMetadataUpdate.Volleyball(
-                    input.volleyball().bestOf(),
-                    input.volleyball().pointsPerSet(),
-                    input.volleyball().pointsPerFinalSet(),
-                    input.volleyball().winByTwo());
-        }
-        throw new IllegalArgumentException("GameMetadataInput must have exactly one sport field set");
     }
 }
