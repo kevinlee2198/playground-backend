@@ -89,7 +89,7 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
      * <ol>
      *   <li>this method: an unlocked scalar read of the game's league id, then the league share lock;
      *   <li>{@code GameRepository.findWithLockById}, then {@link GameLeagueLock#requireLockedFor} on the locked game;
-     *   <li>the read gate, the league load and the role check;
+     *   <li>the read gate, the league load and the role check, after the result lock where it depends on the result;
      *   <li>{@code if (lock.archived()) throw new LeagueArchivedException(league.getId())};
      *   <li>the state checks, the result lock and the writes.
      * </ol>
