@@ -286,6 +286,22 @@ public abstract class AbstractIntegrationTest {
         return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
     }
 
+    protected HttpGraphQlTester authenticatedTesterWithoutRoles(String userId) {
+        String token = TOKEN_PREFIX + userId;
+        when(jwtDecoder.decode(token))
+                .thenReturn(Jwt.withTokenValue(token)
+                        .header("alg", "none")
+                        .subject(userId)
+                        .claim("preferred_username", userId)
+                        .claim("email", userId + "@test.example.com")
+                        .claim("given_name", "Test")
+                        .claim("family_name", "User")
+                        .issuedAt(Instant.now())
+                        .expiresAt(Instant.now().plusSeconds(3600))
+                        .build());
+        return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
+    }
+
     protected void awaitNotificationCount(HttpGraphQlTester tester, int expectedCount) {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))
