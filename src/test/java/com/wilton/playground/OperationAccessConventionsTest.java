@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -47,9 +46,6 @@ class OperationAccessConventionsTest {
             entry("Query.tennisStats", "statistics of games the visitor may see"),
             entry("Query.volleyballStats", "statistics of games the visitor may see"));
 
-    private static final Map<String, String> TO_BE_DECIDED =
-            Map.of("Query.group", "to be decided: only members get an answer, a visitor always gets null");
-
     private static final Map<String, Method> OPERATIONS = operations();
 
     @Test
@@ -57,7 +53,6 @@ class OperationAccessConventionsTest {
         assertThat(OPERATIONS).containsKeys("Query.me", "Mutation.createGame", "Subscription.chatEvents");
         assertThat(OPERATIONS.keySet())
                 .filteredOn(name -> isOpen(name) && !OPEN_ON_PURPOSE.containsKey(name))
-                .filteredOn(name -> !TO_BE_DECIDED.containsKey(name))
                 .as(
                         "Visitors who are not signed in can call these. Put @PreAuthorize(\"%s\") on the method, exactly"
                                 + " so; a stricter rule belongs in the service. If visitors need it, add it with the reason"
@@ -68,8 +63,7 @@ class OperationAccessConventionsTest {
 
     @Test
     void everyListedOperation_isStillOpen() {
-        assertThat(Stream.of(OPEN_ON_PURPOSE, TO_BE_DECIDED).flatMap(list -> list.keySet().stream()))
-                .doesNotHaveDuplicates()
+        assertThat(OPEN_ON_PURPOSE.keySet())
                 .filteredOn(name -> !isOpen(name))
                 .as("These are gone, or ask for a signed-in person now: delete their entries")
                 .isEmpty();

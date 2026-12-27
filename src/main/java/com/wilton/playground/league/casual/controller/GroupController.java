@@ -93,6 +93,7 @@ class GroupController {
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
+    @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public GroupGraphQLDto group(@Argument String idOrSlug, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return groupService
