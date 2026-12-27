@@ -40,8 +40,13 @@ final class GraphQlSocket implements AutoCloseable, WebSocket.Listener {
             Map<String, Object> payload,
             Map<String, String> headers) {
         GraphQlSocket socket = new GraphQlSocket(client, address, json, headers);
-        socket.send(Map.of("type", "connection_init", "payload", payload));
-        assertThat(socket.next().path("type").asString()).isEqualTo("connection_ack");
+        try {
+            socket.send(Map.of("type", "connection_init", "payload", payload));
+            assertThat(socket.next().path("type").asString()).isEqualTo("connection_ack");
+        } catch (Throwable e) {
+            socket.close();
+            throw e;
+        }
         return socket;
     }
 
