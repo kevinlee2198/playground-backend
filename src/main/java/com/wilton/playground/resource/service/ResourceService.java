@@ -14,9 +14,6 @@ import org.springframework.data.domain.Window;
 
 public interface ResourceService {
 
-    /** Name used in {@code ResourceNotFoundException}s for resource metadata; also the Cerbos kind. */
-    String RESOURCE_NAME = "resource_metadata";
-
     PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal);
 
     ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal);

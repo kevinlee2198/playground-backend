@@ -51,6 +51,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 class ResourceServiceImpl implements ResourceService {
     private static final Logger log = LoggerFactory.getLogger(ResourceServiceImpl.class);
+    private static final String RESOURCE_NAME = "resource_metadata";
 
     private final ResourceMetadataRepository resourceMetadataRepository;
     private final AdvisoryLock advisoryLock;

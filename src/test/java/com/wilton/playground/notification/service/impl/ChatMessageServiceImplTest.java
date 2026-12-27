@@ -187,7 +187,7 @@ class ChatMessageServiceImplTest {
             void resourceNotFound_isRefused_andTellsNobody() {
                 when(chatMessageRepository.saveAndFlush(any())).thenReturn(new MediaChatMessage());
                 when(resourceService.lockPendingUpload(RESOURCE_ID, UploadPurpose.CHAT_MEDIA, ROOM_ID, principal))
-                        .thenThrow(new ResourceNotFoundException(ResourceService.RESOURCE_NAME, "id", RESOURCE_ID));
+                        .thenThrow(new ResourceNotFoundException("resource_metadata", "id", RESOURCE_ID));
 
                 assertThatThrownBy(() -> chatMessageService.sendChatMessage(mediaRequest(), principal))
                         .isInstanceOf(ResourceNotFoundException.class);

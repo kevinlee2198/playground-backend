@@ -465,7 +465,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoom chatRoom = chatRoomRepository
                 .findById(chatRoomId)
                 .orElseThrow(() -> new ResourceNotFoundException(CHAT_ROOM_RESOURCE_NAME, "id", chatRoomId));
-        if (!(chatRoom instanceof LeagueChatRoom) && !(chatRoom instanceof CasualGroupChatRoom)) {
+        if (!isAggregateChatRoom(chatRoom)) {
             throw new IllegalArgumentException(
                     "Chat room " + chatRoomId + " is not a league or casual-group room; membership sync not allowed");
         }

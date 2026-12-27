@@ -13,6 +13,6 @@ public sealed interface UploadTargetDecision {
     /** The target is readable, but the action was refused. */
     record Denied() implements UploadTargetDecision {}
 
-    /** The target is in a lifecycle state that does not accept uploads. */
+    /** The target is readable, but takes no uploads as things are now. */
     record Unavailable() implements UploadTargetDecision {}
 }
