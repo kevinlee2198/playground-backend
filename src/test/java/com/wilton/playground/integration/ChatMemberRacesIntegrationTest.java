@@ -7,6 +7,7 @@ import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.user.service.FollowService;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -29,6 +30,9 @@ class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
 
     @Autowired
     private ChatRoomRepository chatRoomRepository;
+
+    @Autowired
+    private FollowService followService;
 
     private Account owner;
     private Account admin;
@@ -82,6 +86,14 @@ class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
 
         assertThat(behind(changeSomebodyElse, admin, add(newcomer))).isEqualTo("AddChatRoomMemberResponse");
         assertThat(behind(changeSomebodyElse, admin, remove(member))).isEqualTo("RemoveChatRoomMemberResponse");
+    }
+
+    @Test
+    void somebodyWhoBlocksWhileTheirAddingWaits_isNotAdded() throws Exception {
+        String answer = behind(() -> followService.blockUser(admin.id(), principal(newcomer)), admin, add(newcomer));
+
+        assertThat(answer).isEqualTo(REFUSED);
+        assertThat(roles()).doesNotContainKey(newcomer.id());
     }
 
     @Test
