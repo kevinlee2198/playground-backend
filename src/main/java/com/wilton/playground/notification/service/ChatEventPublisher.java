@@ -14,8 +14,10 @@ public interface ChatEventPublisher {
     default void publishAfterCommit(ChatEvent event) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
-            public void afterCommit() {
-                publish(event);
+            public void afterCompletion(int status) {
+                if (status == STATUS_COMMITTED) {
+                    publish(event);
+                }
             }
         });
     }
