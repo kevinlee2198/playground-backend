@@ -20,7 +20,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     int countByUser_IdAndIsReadFalse(Long userId);
 
     @Modifying
-    @Query("UPDATE Notification n SET n.isRead = true "
+    @Query("UPDATE Notification n SET n.isRead = true, "
+            + "n.lastModifiedDate = instant, n.lastModifiedBy = :userId "
             + "WHERE n.user.id = :userId AND n.isRead = false AND n.createdDate <= :upTo")
     int readUpTo(@Param("userId") Long userId, @Param("upTo") Instant upTo);
 
