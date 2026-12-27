@@ -37,8 +37,7 @@ public class GameMetadataResponseFactory {
     }
 
     public Object tennisMetadata(TennisFormat format, Integer bestOf, Boolean tiebreakFinalSet) {
-        return new TennisGameMetadataGraphQLDto(
-                format, bestOf != null ? bestOf : 0, tiebreakFinalSet != null ? tiebreakFinalSet : false);
+        return new TennisGameMetadataGraphQLDto(format, bestOf, tiebreakFinalSet);
     }
 
     public Object volleyballMetadata(

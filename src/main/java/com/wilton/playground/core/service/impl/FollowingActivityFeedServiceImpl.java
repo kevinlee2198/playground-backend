@@ -1,21 +1,30 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
+
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
 import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.queryplan.SqlFragment;
+import com.wilton.playground.common.security.queryplan.SqlQueryPlanAdapter;
+import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
+import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.dto.FeedGameResult;
 import com.wilton.playground.core.service.dto.ViewerFollowingUsersResult;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +44,8 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
     private final EntityManager entityManager;
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
+    private final PermissionService permissionService;
+    private final GamePermissionPrincipals gamePermissionPrincipals;
 
     private static final String FOLLOWED_WITH_HISTORY_SHOWN = """
             SELECT f.following_id FROM follow f
@@ -51,22 +62,19 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
               OR g.id IN (SELECT ip.game_id FROM individual_participant ip
                           WHERE ip.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
             )
-            AND (
-              g.visibility != 'PRIVATE'
-              OR g.id IN (SELECT gm.game_id FROM game_member gm WHERE gm.user_id = :userId)
-              OR g.id IN (SELECT ti2.game_id FROM team_instance ti2
-                          JOIN team_instance_members tim2 ON tim2.team_instance_id = ti2.id WHERE tim2.user_id = :userId)
-              OR g.id IN (SELECT ip2.game_id FROM individual_participant ip2 WHERE ip2.user_id = :userId)
-              OR g.id IN (SELECT gi.game_id FROM game_invitation gi
-                          WHERE gi.invitee_id = :userId AND gi.status IN ('PENDING', 'ACCEPTED'))
-            )
             """.formatted(FOLLOWED_WITH_HISTORY_SHOWN);
 
-    private static final String OWNER_NOT_IN_A_BLOCK = """
-            AND NOT EXISTS (SELECT 1 FROM game_member gm
-                            WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds))
-            AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds))
-            """;
+    private static final String VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK =
+            """
+            AND (
+              g.id IN (SELECT ti.game_id FROM team_instance ti
+                       JOIN team_instance_members tim ON tim.team_instance_id = ti.id
+                       WHERE tim.user_id = :userId)
+              OR g.id IN (SELECT ip.game_id FROM individual_participant ip WHERE ip.user_id = :userId)
+              OR (%s
+                  AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds)))
+            )
+            """.formatted(GameQueryBuilder.OWNER_NOT_IN_A_BLOCK);
 
     private static final KeysetConfig<FeedGameResult> FEED_KEYSET = KeysetConfig.builder(FeedGameResult.class)
             .column("start_date", Instant.class)
@@ -117,10 +125,14 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
     FollowingActivityFeedServiceImpl(
             EntityManager entityManager,
             GameRepository gameRepository,
-            PlaygroundUserRepository playgroundUserRepository) {
+            PlaygroundUserRepository playgroundUserRepository,
+            PermissionService permissionService,
+            GamePermissionPrincipals gamePermissionPrincipals) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
+        this.permissionService = permissionService;
+        this.gamePermissionPrincipals = gamePermissionPrincipals;
     }
 
     @Override
@@ -129,10 +141,14 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
-        String sql = blockedUserIds.isEmpty() ? FEED_QUERY : FEED_QUERY + OWNER_NOT_IN_A_BLOCK;
-        Map<String, Object> parameters = blockedUserIds.isEmpty()
-                ? Map.of("userId", principal.id())
-                : Map.of("userId", principal.id(), "blockedUserIds", blockedUserIds);
+        SqlFragment readable = readableBy(principal);
+        String sql = FEED_QUERY + "AND " + readable.sql() + "\n"
+                + (blockedUserIds.isEmpty() ? "" : VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK);
+        Map<String, Object> parameters = new HashMap<>(readable.parameters());
+        parameters.put("userId", principal.id());
+        if (!blockedUserIds.isEmpty()) {
+            parameters.put("blockedUserIds", blockedUserIds);
+        }
 
         Window<FeedGameResult> feedWindow = KeysetWindows.execute(
                 scrollable,
@@ -164,6 +180,16 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
                     return ScrollPosition.forward(cursor);
                 },
                 hasNext);
+    }
+
+    private SqlFragment readableBy(PlaygroundPrincipal principal) {
+        PlanResourcesResult plan =
+                permissionService.planResources(gamePermissionPrincipals.build(principal), GAME_RESOURCE_NAME, "read");
+        return switch (SqlQueryPlanAdapter.toSql(plan, GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED)) {
+            case SqlQueryPlanResult.AlwaysDenied _ -> new SqlFragment("FALSE", Map.of());
+            case SqlQueryPlanResult.AlwaysAllowed _ -> new SqlFragment("TRUE", Map.of());
+            case SqlQueryPlanResult.Conditional c -> new SqlFragment(c.sql(), c.parameters());
+        };
     }
 
     @Override

@@ -86,12 +86,16 @@ Modules: a public class is not module API. A module may offer service interfaces
 
 New and changed code follows this section. Existing code is brought in line kind by kind, and each kind's rule is then added to `VisibilityConventionsTest`; an exception goes in the test with its reason. `ModularityTests` checks the module rules.
 
+## Shared tools
+
+Say a thing the way the code already says it. Two spellings of one check make a reader wonder whether they differ, and a helper nobody finds gets written twice. Before you write a helper or a check by hand, ask whether the project or its libraries already have a name for it: look at how the neighbouring code does it, and in `common`. When you build something others will need, make it hard to miss: put it where they will look, move the existing callers onto it, and let the compiler or a convention test refuse the hand-written form with a message that names it.
+
 ## App-wide rules
 
 The web client and this server share these rules. New and changed code follows them; existing code is being brought in line. A feature that has to break one says so in its design, with the reason.
 
 - **The person's next step.** Add a separate error, field or state only where the person's next step differs and the app cannot take that step for them. Otherwise use the general one.
-- **Explicit types.** Simplify by removing cases nobody reads, never by turning types into codes, strings to parse or field/value pairs. Each statistics category keeps its own row type, and each kind of score its own type. The one exception is what a person may do: one general shape with one enum of actions, not a new permission type for each kind of thing.
+- **Explicit or general.** A type should be as specific as the things it describes really are, and no more. Where the product gives a thing a meaning of its own, and people look for it, count it or compare it by that meaning, give it a type of its own: each statistics category has its own row type and each kind of score its own type, so the schema, the compiler and a query can say when it is wrong. Where many things are one idea whatever they are about, one general shape is the better design, and a type for each case would only be copies to keep in step: what a person may do is one shape with one enum of actions, and not allowed, gone, full and archived are one refusal. To choose, ask what the reader does next, whether a person, the client or our own code: keep cases apart where that differs, make them one where it does not. If you cannot tell, take the simpler shape; one type is easier to split when a reader needs the difference than copies are to merge. In both directions, never make a reader guess or parse: no codes, strings to split or field/value pairs where a type could say it.
 - **Nothing without a reader.** Add a mutation, field, setting, event or notification kind together with the screen that uses it, and remove what your change leaves unread. The league, group and organization modules were built before their screens and stay until those are designed.
 
 **Mutations**

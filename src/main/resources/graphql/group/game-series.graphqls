@@ -164,6 +164,10 @@ input UpdateGameSeriesInput {
   durationMinutes: Int
   locationName: String
   locationCoordinates: CoordinatesInput
+  """
+  Omitted = unchanged. Supplied = replaces all of them: an omitted setting is
+  one nobody chose, and the format is required.
+  """
   gameDefaults: GameMetadataInput
   maxParticipants: Int
 }

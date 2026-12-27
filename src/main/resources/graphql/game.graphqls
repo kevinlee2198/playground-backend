@@ -133,6 +133,7 @@ enum PickleballScoringType {
 """
 Sport-specific game configuration and rules.
 Clients branch on Game.sportType and use inline fragments for sport-specific fields.
+A setting is null when nobody chose it.
 """
 union GameMetadata = BaseballGameMetadata | BasketballGameMetadata | TennisGameMetadata | FootballGameMetadata | PickleballGameMetadata | VolleyballGameMetadata
 
@@ -154,13 +155,13 @@ type BasketballGameMetadata {
 type TennisGameMetadata {
   format: TennisFormat!
   """
-  Number of sets to win the match (3 or 5)
+  The most sets the match can have (3 or 5)
   """
-  bestOf: Int!
+  bestOf: Int
   """
   Whether a tiebreak is played in the final set
   """
-  tiebreakFinalSet: Boolean!
+  tiebreakFinalSet: Boolean
 }
 
 type FootballGameMetadata {
@@ -978,7 +979,7 @@ input UpdateGameInput {
 """
 Sport-specific game configuration for updates. Exactly one must be provided.
 Must match the game's sport type.
-In `updateGame` an omitted setting is unchanged and null clears it, except in tennis, where null is refused.
+In `updateGame` an omitted setting is unchanged and null clears it.
 `updateGame` never changes the format: one that is sent is ignored.
 """
 input GameMetadataInput @oneOf {

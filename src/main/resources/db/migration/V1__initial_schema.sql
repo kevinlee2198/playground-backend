@@ -1,5 +1,10 @@
 CREATE
 EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS unaccent;
+
+CREATE FUNCTION search_text(value TEXT) RETURNS TEXT
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    RETURN trim(regexp_replace(replace(lower(unaccent('unaccent'::regdictionary, value)), '''', ''), '[^[:alnum:]]+', ' ', 'g'));
 
 CREATE SEQUENCE playground_user_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE guest_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -43,13 +48,17 @@ CREATE TABLE playground_user
     athletic_profile_visibility   TEXT NOT NULL DEFAULT 'PRIVATE',
     created_date                  TIMESTAMPTZ,
     last_modified_date            TIMESTAMPTZ,
+    search_names                  TEXT GENERATED ALWAYS AS (
+        '| ' || search_text(COALESCE(username, '')) || ' | ' || search_text(COALESCE(display_name, '')) || ' |') STORED,
+    search_real_name              TEXT GENERATED ALWAYS AS (
+        ' ' || search_text(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) || ' |') STORED,
     CONSTRAINT playground_user_username_uq UNIQUE (username),
     CONSTRAINT playground_user_keycloak_sub_uq UNIQUE (keycloak_sub),
     CONSTRAINT playground_user_athletic_visibility_ck CHECK (athletic_profile_visibility IN ('PUBLIC','FOLLOWERS_ONLY','PRIVATE'))
 );
 
 CREATE INDEX playground_user_search_idx ON playground_user
-    USING gin ((COALESCE(first_name, '') || ' ' || COALESCE(last_name, '') || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(email, '')) gin_trgm_ops);
+    USING gin ((search_names || search_real_name) gin_trgm_ops);
 
 CREATE TABLE guest_participant (
     id                 BIGINT      PRIMARY KEY DEFAULT nextval('guest_participant_seq'),

@@ -113,6 +113,19 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
     }
 
     @Test
+    void tokenWithoutResourceAccess_addsNoRolesToTheUserRole() {
+        Jwt token = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(SUB)
+                .claim("preferred_username", "alice")
+                .claim("email", "alice@example.com")
+                .claim("email_verified", false)
+                .build();
+
+        assertThat(authorityNames(converter.convert(token))).containsExactly(SecurityConstants.ROLE_PREFIX + "USER");
+    }
+
+    @Test
     void emailVerifiedAuthority_isNotACerbosRole() {
         AbstractAuthenticationToken token = converter.convert(jwt("alice@example.com", true));
         PlaygroundPrincipal principal = (PlaygroundPrincipal) token.getPrincipal();
