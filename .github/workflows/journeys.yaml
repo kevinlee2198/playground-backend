@@ -1,0 +1,22 @@
+name: Journeys
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# No concurrency here: the called file has its own group, named after this workflow, and an equal one here would block or cancel the run
+jobs:
+  journeys:
+    name: Web Client
+    # At main, not a fixed commit: the two repositories change together and have no releases
+    uses: kevinlee2198/playground-web-client/.github/workflows/journeys.yaml@main
+    with:
+      branch: ${{ github.head_ref || github.ref_name }}
+      backend-commit: ${{ github.sha }}
+    secrets:
+      CLIENT_READ_TOKEN: ${{ secrets.CLIENT_READ_TOKEN }}
