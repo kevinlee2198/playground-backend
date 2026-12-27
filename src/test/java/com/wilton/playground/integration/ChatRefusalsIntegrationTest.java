@@ -162,6 +162,16 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
+    void replying() {
+        assertRefused(
+                new Refusal("to a message of another chat", member, reply(direct, sentText(member, group))),
+                new Refusal("to a line of the app", member, reply(group, systemLine())),
+                new Refusal("to no such message", member, reply(group, NO_SUCH_ID)));
+
+        assertThat(typename(member, reply(direct, sentText(owner, direct)))).isEqualTo("SendChatMessageResponse");
+    }
+
+    @Test
     void editing() {
         String text = sentText(member);
 
@@ -288,6 +298,11 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
 
     private static String send(String room) {
         return "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"Hi\" } })".formatted(room);
+    }
+
+    private static String reply(String room, String message) {
+        return "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"Hi\", replyToId: %s } })"
+                .formatted(room, message);
     }
 
     private static String edit(String message) {

@@ -1,6 +1,7 @@
 package com.wilton.playground.notification.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.DiscriminatorType;
 import jakarta.persistence.Entity;
@@ -15,6 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import java.util.UUID;
 
 @Entity
 @Table(name = "chat_message")
@@ -31,6 +33,9 @@ public abstract class ChatMessage extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "room_id")
     private ChatRoom room;
 
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
+
     public Long getId() {
         return id;
     }
@@ -45,5 +50,13 @@ public abstract class ChatMessage extends AbstractAuditingEntity<Long> {
 
     public void setRoom(ChatRoom room) {
         this.room = room;
+    }
+
+    public UUID getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 }

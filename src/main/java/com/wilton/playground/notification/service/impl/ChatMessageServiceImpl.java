@@ -43,6 +43,7 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -153,22 +154,25 @@ class ChatMessageServiceImpl implements ChatMessageService {
     @Transactional
     public ChatMessage sendChatMessage(SendChatMessageRequest request, PlaygroundPrincipal principal) {
         Long chatRoomId = request.getChatRoomId();
+        if (request.getRequestId() != null) {
+            Optional<ChatMessage> sent =
+                    chatMessageRepository.findByCreatedByAndRequestIdAndRoom_IdAndRoom_Members_User_Id(
+                            principal.id(), request.getRequestId(), chatRoomId, principal.id());
+            if (sent.isPresent()) {
+                return sent.get();
+            }
+        }
         chatActions.require(ChatQuestion.ofChat(chatRoomId, Action.SEND_MESSAGE), principal);
 
-        ResourceMetadata pendingResource = null;
+        ChatMessage savedMessage =
+                chatMessageRepository.saveAndFlush(convertSendMessageRequestToChatMessage(request, principal));
+
         if (request instanceof SendMediaChatMessageRequest mediaRequest) {
-            pendingResource = resourceService.lockPendingUpload(
+            ResourceMetadata pendingResource = resourceService.lockPendingUpload(
                     mediaRequest.getResourceId(), UploadPurpose.CHAT_MEDIA, chatRoomId, principal);
-        }
-
-        ChatMessage chatMessageToSave = convertSendMessageRequestToChatMessage(request, principal);
-        ChatMessage savedMessage = chatMessageRepository.save(chatMessageToSave);
-
-        if (pendingResource != null) {
             resourceService.verifyAndPromote(pendingResource, savedMessage.getId());
         }
 
-        chatMessageRepository.flush();
         chatRoomRepository.lock(chatRoomId);
         LastMessageDateRow lastMessageDate = chatRoomRepository
                 .raiseLastMessageDate(chatRoomId, savedMessage.getId())
@@ -294,8 +298,12 @@ class ChatMessageServiceImpl implements ChatMessageService {
             SendChatMessageRequest request, UserChatMessage chatMessage, PlaygroundPrincipal principal) {
         chatMessage.setRoom(chatRoomRepository.getReferenceById(request.getChatRoomId()));
         chatMessage.setSender(playgroundUserRepository.getReferenceById(principal.id()));
+        chatMessage.setRequestId(request.getRequestId());
         if (request.getReplyToId() != null) {
-            chatMessage.setReplyTo(chatMessageRepository.getReferenceById(request.getReplyToId()));
+            chatMessage.setReplyTo(chatMessageRepository
+                    .findByIdAndRoom_Id(request.getReplyToId(), request.getChatRoomId())
+                    .filter(UserChatMessage.class::isInstance)
+                    .orElseThrow(() -> new ResourceNotFoundException("chat-message", "id", request.getReplyToId())));
         }
     }
 }

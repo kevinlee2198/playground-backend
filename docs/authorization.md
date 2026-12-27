@@ -380,7 +380,7 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 | Create group              | Any authenticated user    | Groups      | `createGroupChat`                              |
 | Read room                 | Any room member           | Both        | `chatRoom(id)`, `chatRooms`                    |
 | Rename                    | Owner or Admin            | Groups only | `renameChatRoom`                               |
-| Add member                | Owner or Admin            | Groups only | `addChatRoomMember`                            |
+| Add members               | Owner or Admin            | Groups only | `addChatRoomMember`, `addChatRoomMembers`      |
 | Remove member (kick)      | Owner or Admin            | Groups only | `removeChatRoomMember`                         |
 | Leave                     | Any member (except Owner) | Groups only | `leaveChatRoom`                                |
 | Delete room               | Owner only                | Groups only | (not yet exposed)                              |
@@ -395,13 +395,15 @@ Every refusal of a chat mutation, by the policy or by one of these rules, is the
 - **Mutual follow required for DM creation**: `createDirectMessage` requires the two users to be mutual follows. A block is answered the same way, since blocking destroys the follow relationship. An existing DM is returned regardless of follows and blocks. Nobody can open a DM with themselves.
 - **Mutual follow required for sending messages in DMs**: `sendChatMessage` in a DirectMessageChatRoom is refused once the two are no longer mutual follows.
 - **Mutual follow required for creating a group**: `createGroupChat` requires mutual follow between the creator and everyone chosen, and creates nothing if one of them is not. A block is answered the same way. A group needs at least one person besides its creator.
-- **Mutual follow required for adding group members**: `addChatRoomMember` requires mutual follow between the adder and the target user. A block is answered the same way. Someone already in the room is returned regardless of current follow status.
+- **Mutual follow required for adding group members**: `addChatRoomMember` requires mutual follow between the adder and the target user. A block is answered the same way. Someone already in the room is returned regardless of current follow status. `addChatRoomMembers` asks this of everyone chosen, and adds all of them or nobody, without saying who was the reason.
+- **Sent again**: `createGroupChat` and `sendChatMessage` with a `requestId` this person used before return the chat or the message of the first time, as long as the person is a member of the chat. Follows and a closed room are not looked at again.
+- **Replies**: `replyToId` must be a message that a person sent in the same chat. Anything else is refused in the same way as a message that does not exist.
 - **League and group rooms**: their members come from the league or group membership, so no follow is required.
 - **Admin cannot remove another Admin**: Admins can only remove MEMBERs, not an Admin or the Owner.
 - **Owner must transfer before leaving**: The Owner cannot leave the group, be removed or be given another role. They must first transfer ownership to another member.
 - **Same role again**: `updateChatRoomMemberRole` by the Owner with the role the other person has already succeeds and changes nothing.
 - **Two people at once**: adding, removing, changing a role and leaving wait for each other, room by room, and go by the roles as they are then. Whoever no longer has the role they asked with is refused, except for leaving, which only the Owner cannot do. A change to somebody who has just left is refused too.
-- **Only for groups made in the chat**: `updateChatRoomMemberRole`, `renameChatRoom`, `leaveChatRoom`, `addChatRoomMember`, `removeChatRoomMember` are refused in a DM and in the room of a league or group.
+- **Only for groups made in the chat**: `updateChatRoomMemberRole`, `renameChatRoom`, `leaveChatRoom`, `addChatRoomMember`, `addChatRoomMembers`, `removeChatRoomMember` are refused in a DM and in the room of a league or group.
 - **Closed rooms**: `sendChatMessage` is refused in a read-only room.
 - **Files for a chat**: `requestUpload` is refused wherever `sendChatMessage` would be.
 - **Messages**: only a text message can be edited, and not once it is deleted. Deleting a deleted message succeeds; deleting one that does not exist, or a "joined" or "left" line, is refused.
@@ -451,7 +453,7 @@ Every refusal of a chat mutation, by the policy or by one of these rules, is the
 | --- | --- | --- | --- |
 | `SEND_MESSAGE` | the chat | Any member; the chat is not read-only, and in a DM the two follow each other | `sendChatMessage`, `requestUpload` |
 | `MODERATE_MESSAGES` | the chat | Owner or admin, for messages that other people sent. Always `false` in a DM | `deleteChatMessage` |
-| `ADD_MEMBER` | the chat | Owner or admin of a group made in the chat; each person chosen must follow them and be followed back | `addChatRoomMember` |
+| `ADD_MEMBER` | the chat | Owner or admin of a group made in the chat; each person chosen must follow them and be followed back | `addChatRoomMember`, `addChatRoomMembers` |
 | `LEAVE` | the chat | Any member of a group made in the chat, except its owner | `leaveChatRoom` |
 | `REMOVE` | a member | The owner for everybody else, an admin for a `MEMBER`; only in a group made in the chat | `removeChatRoomMember` |
 | `CHANGE_ROLE` | a member | The owner, for everybody else; only in a group made in the chat | `updateChatRoomMemberRole` |
@@ -733,6 +735,10 @@ This section documents the **exact behavior** for every query and nested field w
 
 - **Behavior:** **Mutual follow required.** Returns `RefusedError` if the adder and the target are not mutual follows. This implicitly prevents adding blocked users, since blocking destroys the follow relationship.
 
+**`addChatRoomMembers(chatRoomId, userIds)`** — Add several people to an existing group
+
+- **Behavior:** The same rule for everyone in `userIds`. Returns `RefusedError` and adds nobody if one of them does not qualify, without saying who or why.
+
 #### Follow Queries & Mutations
 
 **`followers(userId, ...)`** — Query a user's followers
@@ -834,6 +840,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `sendChatMessage` (in DMs)      | **Mutual follow required** — returns `RefusedError` if mutual follow is broken                                                                                                                                     |
 | `createGroupChat`               | **Mutual follow required** — returns `RefusedError`; blocked users are answered the same way                                                                                                                       |
 | `addChatRoomMember`             | **Mutual follow required** — returns `RefusedError`; implicitly prevents blocked users since blocking destroys follows                                                                                             |
+| `addChatRoomMembers`            | **Mutual follow required** with everyone chosen — returns `RefusedError` and adds nobody; blocked users are answered the same way                                                                                  |
 | `followers(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `following(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `sendGameInvitations`           | **Filtered** — someone blocked in either direction gets no new invitation and is in `notInvited`, without a reason                                                                                                 |

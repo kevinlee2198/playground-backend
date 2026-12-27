@@ -97,6 +97,19 @@ class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
+    void oneOfSeveralWhoBlocksWhileTheirAddingWaits_isNotAdded_andNeitherAreTheOthers() throws Exception {
+        Account another = account("cmr-another");
+        followEachOther(admin, another);
+        String addBoth = "addChatRoomMembers(input: { chatRoomId: %d, userIds: [%d, %d] })"
+                .formatted(room, another.id(), newcomer.id());
+
+        String answer = behind(() -> followService.blockUser(admin.id(), principal(newcomer)), admin, addBoth);
+
+        assertThat(answer).isEqualTo(REFUSED);
+        assertThat(roles()).doesNotContainKeys(newcomer.id(), another.id());
+    }
+
+    @Test
     void anAdminDemotedWhileLeaving_leaves() throws Exception {
         assertThat(behind(() -> lose(LosesTheRight.DEMOTED), admin, leave())).isEqualTo("LeaveChatRoomResponse");
 

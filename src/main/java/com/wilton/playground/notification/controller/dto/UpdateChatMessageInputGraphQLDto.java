@@ -1,3 +1,5 @@
 package com.wilton.playground.notification.controller.dto;
 
-public record UpdateChatMessageInputGraphQLDto(UpdateTextChatMessageInputGraphQLDto textMessage) {}
+import jakarta.validation.Valid;
+
+public record UpdateChatMessageInputGraphQLDto(@Valid UpdateTextChatMessageInputGraphQLDto textMessage) {}

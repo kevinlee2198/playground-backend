@@ -2,6 +2,7 @@ package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
@@ -22,6 +23,7 @@ import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
+import jakarta.validation.Valid;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +34,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -49,6 +52,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class ChatMessageController {
     private static final Logger log = LoggerFactory.getLogger(ChatMessageController.class);
+    private static final String MESSAGE_REQUEST_INDEX = "chat_message_request_uidx";
 
     private final ChatMessageService chatMessageService;
     private final ConversionService conversionService;
@@ -130,9 +134,20 @@ class ChatMessageController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object sendChatMessage(
-            @Argument SendChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ChatMessage chatMessage = chatMessageService.sendChatMessage(
-                conversionService.convert(input, SendChatMessageRequest.class), principal);
+            @Argument @Valid SendChatMessageInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        SendChatMessageRequest request = conversionService.convert(input, SendChatMessageRequest.class);
+        try {
+            return response(chatMessageService.sendChatMessage(request, principal));
+        } catch (DataIntegrityViolationException e) {
+            if (!UniqueIndexes.isViolated(MESSAGE_REQUEST_INDEX, e)) {
+                throw e;
+            }
+            return response(chatMessageService.sendChatMessage(request, principal));
+        }
+    }
+
+    private SendChatMessageResponseGraphQLDto response(ChatMessage chatMessage) {
         return new SendChatMessageResponseGraphQLDto(
                 conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
     }
@@ -140,7 +155,8 @@ class ChatMessageController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateChatMessage(
-            @Argument UpdateChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid UpdateChatMessageInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ChatMessage chatMessage = chatMessageService.updateChatMessage(
                 conversionService.convert(input, UpdateChatMessageRequest.class), principal);
         return new UpdateChatMessageResponseGraphQLDto(

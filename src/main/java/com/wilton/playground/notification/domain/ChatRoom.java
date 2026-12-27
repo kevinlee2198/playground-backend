@@ -18,6 +18,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 @Entity
 @Table(name = "chat_room")
@@ -38,6 +39,9 @@ public abstract class ChatRoom extends AbstractAuditingEntity<Long> {
 
     @Column(name = "last_message_date", updatable = false)
     private Instant lastMessageDate;
+
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
 
     @OneToMany(mappedBy = "chatRoom", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<ChatRoomMember> members = new HashSet<>();
@@ -76,6 +80,14 @@ public abstract class ChatRoom extends AbstractAuditingEntity<Long> {
 
     public Instant getLastMessageDate() {
         return lastMessageDate;
+    }
+
+    public UUID getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 
     public Set<ChatRoomMember> getMembers() {

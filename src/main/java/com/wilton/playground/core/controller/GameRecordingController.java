@@ -1,6 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameRecordingGraphQLDto;
@@ -20,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -62,7 +62,7 @@ class GameRecordingController {
         try {
             return response(gameRecordingService.logGame(request, principal));
         } catch (DataIntegrityViolationException e) {
-            if (!violatesTheRecordRequestIndex(e)) {
+            if (!UniqueIndexes.isViolated(RECORD_REQUEST_INDEX, e)) {
                 throw e;
             }
             return gameRecordingService
@@ -74,15 +74,6 @@ class GameRecordingController {
 
     private LogGameResponseGraphQLDto response(Game game) {
         return new LogGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-    }
-
-    private static boolean violatesTheRecordRequestIndex(DataIntegrityViolationException e) {
-        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-            if (cause instanceof ConstraintViolationException violation) {
-                return RECORD_REQUEST_INDEX.equals(violation.getConstraintName());
-            }
-        }
-        return false;
     }
 
     @BatchMapping(typeName = "GameRecording", field = "recordedBy")

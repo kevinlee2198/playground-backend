@@ -216,7 +216,6 @@ class ChatRoomServiceImplTest {
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(followService.filterMutualFollows(10L, Set.of(40L))).thenReturn(Set.of(40L));
-            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
             when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
@@ -240,7 +239,6 @@ class ChatRoomServiceImplTest {
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(followService.filterMutualFollows(10L, Set.of(40L))).thenReturn(Set.of(40L));
-            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
             when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);

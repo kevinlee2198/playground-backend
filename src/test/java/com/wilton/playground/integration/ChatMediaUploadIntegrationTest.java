@@ -11,6 +11,7 @@ import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -216,6 +218,43 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aPhotoSentAgain_answersTheFirstMessage_alsoWithANewUpload() {
+        UUID requestId = UUID.randomUUID();
+        String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
+        String newUpload = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
+
+        String first = messageId(send(sender, roomA, resourceId, requestId));
+        String again = messageId(send(sender, roomA, resourceId, requestId));
+        String withANewUpload = messageId(send(sender, roomA, newUpload, requestId));
+
+        assertThat(List.of(again, withANewUpload)).containsOnly(first);
+        assertThat(mediaMessageIds(roomA)).containsExactly(Long.valueOf(first));
+        assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(Long.valueOf(first));
+        assertThat(fixtures.status(newUpload)).isEqualTo("REQUESTED");
+    }
+
+    @Test
+    void aPhotoSentAgain_whileTheFirstIsStillBeingSaved_answersTheFirstMessage() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
+
+        List<String> messages;
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate gate = GameRowLockGate.forResourceMetadata(
+                        transactionManager, jdbcTemplate, Long.valueOf(resourceId))) {
+            gate.hold();
+            Future<String> first = pool.submit(() -> messageId(send(sender, roomA, resourceId, requestId)));
+            Future<String> again = pool.submit(() -> messageId(send(sender, roomA, resourceId, requestId)));
+            gate.awaitWaiters(2);
+            gate.release();
+            messages = List.of(first.get(10, TimeUnit.SECONDS), again.get(10, TimeUnit.SECONDS));
+        }
+
+        assertThat(messages).containsOnly(messages.getFirst());
+        assertThat(mediaMessageIds(roomA)).containsExactly(Long.valueOf(messages.getFirst()));
+    }
+
+    @Test
     void concurrentDoubleSend_exactlyOneMessageLinked() throws Exception {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
 
@@ -396,6 +435,23 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
                 t,
                 "sendChatMessage",
                 "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(chatRoomId, resourceId));
+    }
+
+    private static GraphQlTester.Response send(
+            HttpGraphQlTester t, String chatRoomId, String resourceId, UUID requestId) {
+        return t.document("""
+                        mutation {
+                          sendChatMessage(input: {
+                            mediaMessage: { requestId: "%s", chatRoomId: %s, resourceId: %s }
+                          }) {
+                            ... on SendChatMessageResponse { chatMessage { id } }
+                          }
+                        }
+                        """.formatted(requestId, chatRoomId, resourceId)).execute();
+    }
+
+    private static String messageId(GraphQlTester.Response sent) {
+        return sent.path("sendChatMessage.chatMessage.id").entity(String.class).get();
     }
 
     private String storedCaption(String messageId) {

@@ -124,7 +124,7 @@ class ChatMessageServiceImplTest {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             TextChatMessage savedMsg = createTextMessage(100L, 30L, chatRoom);
 
-            when(chatMessageRepository.save(any(TextChatMessage.class))).thenReturn(savedMsg);
+            when(chatMessageRepository.saveAndFlush(any(TextChatMessage.class))).thenReturn(savedMsg);
             when(playgroundUserRepository.getReferenceById(30L)).thenReturn(createUser(30L));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
 
@@ -150,22 +150,23 @@ class ChatMessageServiceImplTest {
             }
 
             @Test
-            void locksResourceForThisRoom_beforeSavingMessage_thenLinksToMessage() {
+            void savesTheMessage_beforeItLocksTheUpload_thenLinksTheTwo() {
                 ResourceMetadata pending = new ResourceMetadata();
                 when(resourceService.lockPendingUpload(RESOURCE_ID, UploadPurpose.CHAT_MEDIA, ROOM_ID, principal))
                         .thenReturn(pending);
                 MediaChatMessage savedMessage = new MediaChatMessage();
                 savedMessage.setId(MESSAGE_ID);
                 savedMessage.setRoom(chatRoom);
-                when(chatMessageRepository.save(any(MediaChatMessage.class))).thenReturn(savedMessage);
+                when(chatMessageRepository.saveAndFlush(any(MediaChatMessage.class)))
+                        .thenReturn(savedMessage);
 
                 ChatMessage result = chatMessageService.sendChatMessage(mediaRequest(), principal);
 
                 assertThat(result).isSameAs(savedMessage);
                 InOrder inOrder = inOrder(resourceService, chatMessageRepository);
+                inOrder.verify(chatMessageRepository).saveAndFlush(any(MediaChatMessage.class));
                 inOrder.verify(resourceService)
                         .lockPendingUpload(RESOURCE_ID, UploadPurpose.CHAT_MEDIA, ROOM_ID, principal);
-                inOrder.verify(chatMessageRepository).save(any(MediaChatMessage.class));
                 inOrder.verify(resourceService).verifyAndPromote(pending, MESSAGE_ID);
             }
 
@@ -179,19 +180,20 @@ class ChatMessageServiceImplTest {
                         .isInstanceOf(WrongStateException.class);
 
                 verifyNoInteractions(resourceService);
-                verify(chatMessageRepository, never()).save(any());
+                verify(chatMessageRepository, never()).saveAndFlush(any());
             }
 
             @Test
-            void resourceNotFound_neverSavesMessage() {
+            void resourceNotFound_isRefused_andTellsNobody() {
+                when(chatMessageRepository.saveAndFlush(any())).thenReturn(new MediaChatMessage());
                 when(resourceService.lockPendingUpload(RESOURCE_ID, UploadPurpose.CHAT_MEDIA, ROOM_ID, principal))
                         .thenThrow(new ResourceNotFoundException(ResourceService.RESOURCE_NAME, "id", RESOURCE_ID));
 
                 assertThatThrownBy(() -> chatMessageService.sendChatMessage(mediaRequest(), principal))
                         .isInstanceOf(ResourceNotFoundException.class);
 
-                verify(chatMessageRepository, never()).save(any());
                 verify(resourceService, never()).verifyAndPromote(any(), any());
+                verifyNoInteractions(chatEventPublisher);
             }
 
             private SendMediaChatMessageRequest mediaRequest() {

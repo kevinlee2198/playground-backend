@@ -2,9 +2,12 @@ package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMemberInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMemberResponseGraphQLDto;
+import com.wilton.playground.notification.controller.dto.AddChatRoomMembersInputGraphQLDto;
+import com.wilton.playground.notification.controller.dto.AddChatRoomMembersResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
@@ -30,6 +33,7 @@ import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
+import jakarta.validation.Valid;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +43,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -56,6 +61,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class ChatRoomController {
+    private static final String ROOM_REQUEST_INDEX = "chat_room_request_uidx";
+
     private final ChatRoomService chatRoomService;
     private final ConversionService conversionService;
 
@@ -138,10 +145,33 @@ class ChatRoomController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createGroupChat(
-            @Argument CreateGroupChatInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ChatRoom chatRoom = chatRoomService.createGroupChat(
-                conversionService.convert(input, CreateGroupChatRequest.class), principal);
+            @Argument @Valid CreateGroupChatInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        CreateGroupChatRequest request = conversionService.convert(input, CreateGroupChatRequest.class);
+        try {
+            return response(chatRoomService.createGroupChat(request, principal));
+        } catch (DataIntegrityViolationException e) {
+            if (!UniqueIndexes.isViolated(ROOM_REQUEST_INDEX, e)) {
+                throw e;
+            }
+            return response(chatRoomService.createGroupChat(request, principal));
+        }
+    }
+
+    private CreateGroupChatResponseGraphQLDto response(ChatRoom chatRoom) {
         return new CreateGroupChatResponseGraphQLDto(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object addChatRoomMembers(
+            @Argument @Valid AddChatRoomMembersInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        List<ChatRoomMember> members =
+                chatRoomService.addChatRoomMembers(input.chatRoomId(), input.userIds(), principal);
+        return new AddChatRoomMembersResponseGraphQLDto(members.stream()
+                .map(member -> conversionService.convert(member, ChatRoomMemberGraphQLDto.class))
+                .toList());
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -166,7 +196,8 @@ class ChatRoomController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object renameChatRoom(
-            @Argument RenameChatRoomInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid RenameChatRoomInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ChatRoom chatRoom = chatRoomService.renameChatRoom(input.chatRoomId(), input.name(), principal);
         return new RenameChatRoomResponseGraphQLDto(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
     }

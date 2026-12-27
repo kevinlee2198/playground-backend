@@ -269,6 +269,7 @@ CREATE TABLE chat_room
     room_type          TEXT    NOT NULL   DEFAULT 'GROUP',
     read_only_at       TIMESTAMPTZ,
     last_message_date  TIMESTAMPTZ NOT NULL,
+    request_id         UUID,
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
@@ -276,6 +277,7 @@ CREATE TABLE chat_room
     CONSTRAINT chk_group_chat_has_name CHECK (room_type = 'DIRECT_MESSAGE' OR name IS NOT NULL)
 );
 CREATE INDEX chat_room_type_idx ON chat_room (room_type) WHERE room_type = 'DIRECT_MESSAGE';
+CREATE UNIQUE INDEX chat_room_request_uidx ON chat_room (created_by, request_id) WHERE request_id IS NOT NULL;
 
 CREATE TABLE chat_message
 (
@@ -291,6 +293,7 @@ CREATE TABLE chat_message
     content            TEXT,
     caption            TEXT,
 
+    request_id         UUID,
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
@@ -311,6 +314,7 @@ CREATE TABLE chat_message
 
 CREATE INDEX chat_message_room_created_date_idx ON chat_message (room_id, created_date);
 CREATE INDEX chat_message_sender_id_idx ON chat_message (sender_id);
+CREATE UNIQUE INDEX chat_message_request_uidx ON chat_message (created_by, request_id) WHERE request_id IS NOT NULL;
 
 
 CREATE TABLE chat_room_member

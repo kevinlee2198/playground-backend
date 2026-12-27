@@ -550,6 +550,11 @@ type Mutation {
   """
   addChatRoomMember(input: AddChatRoomMemberInput!): AddChatRoomMemberResult!
   """
+  Add people to a group chat: all of them, or nobody. Each must follow you and you them; if one does not, nobody is
+  added. Somebody who is in the chat already stays in it.
+  """
+  addChatRoomMembers(input: AddChatRoomMembersInput!): AddChatRoomMembersResult!
+  """
   Remove a user from the chat room
   """
   removeChatRoomMember(input: RemoveChatRoomMemberInput!): RemoveChatRoomMemberResult!
@@ -570,7 +575,8 @@ type Mutation {
   leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResult!
   """
   Send a chat message. Refused when you are not in the room, it is closed, or, in a direct chat, you no longer follow
-  each other. A media message verifies its upload first, as confirmUpload does.
+  each other, or replyToId is not a message that a person sent in this chat. A media message verifies its upload first,
+  as confirmUpload does.
   """
   sendChatMessage(input: SendChatMessageInput!): SendChatMessageResult!
   """

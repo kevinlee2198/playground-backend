@@ -340,34 +340,45 @@ class ChatRoomServiceImpl implements ChatRoomService {
         if (existingDm.isPresent()) {
             return existingDm.get();
         }
+        requireMayChatWith(Set.of(otherUserId), principal);
 
         DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
         DirectMessageChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
 
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
-        addChosenPerson(savedChatRoom, otherUserId, principal);
+        createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, otherUserId);
         log.debug("DM room created with user {}", otherUserId);
         return savedChatRoom;
     }
 
     @Override
     @Transactional
-    public GroupChatRoom createGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal) {
+    public ChatRoom createGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
+
+        if (request.getRequestId() != null) {
+            Optional<ChatRoom> created =
+                    chatRoomRepository.findByCreatedByAndRequestId(principal.id(), request.getRequestId());
+            if (created.isPresent()) {
+                return getChatRoomStrict(created.get().getId(), principal);
+            }
+        }
 
         Set<Long> usersToAdd = new HashSet<>(request.getMembers());
         usersToAdd.remove(principal.id());
         if (usersToAdd.isEmpty()) {
             throw new InvalidRequestException();
         }
+        requireMayChatWith(usersToAdd, principal);
 
         GroupChatRoom chatRoom = new GroupChatRoom();
         chatRoom.setName(request.getName());
-        GroupChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
+        chatRoom.setRequestId(request.getRequestId());
+        GroupChatRoom savedChatRoom = chatRoomRepository.saveAndFlush(chatRoom);
 
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
-        usersToAdd.forEach(userId -> addChosenPerson(savedChatRoom, userId, principal));
+        usersToAdd.forEach(userId -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, userId));
         log.debug("Group chat room created");
         return savedChatRoom;
     }
@@ -475,11 +486,10 @@ class ChatRoomServiceImpl implements ChatRoomService {
         chatEventPublisher.publishAfterCommit(new ChatMessageSentEvent(chatRoomId, savedSystemMessage.getId()));
     }
 
-    private ChatRoomMember addChosenPerson(ChatRoom chatRoom, Long userId, PlaygroundPrincipal principal) {
-        if (ChatRules.mayChatWith(principal.id(), Set.of(userId), followService).isEmpty()) {
+    private void requireMayChatWith(Set<Long> userIds, PlaygroundPrincipal principal) {
+        if (!ChatRules.mayChatWith(principal.id(), userIds, followService).containsAll(userIds)) {
             throw new WrongStateException();
         }
-        return createChatRoomMember(chatRoom, ChatRoomRole.MEMBER, userId);
     }
 
     private ChatRoomMember createChatRoomMember(ChatRoom chatRoom, ChatRoomRole role, Long userId) {
@@ -505,20 +515,28 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional
     public ChatRoomMember addChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal) {
+        return addChatRoomMembers(chatRoomId, Set.of(userId), principal).getFirst();
+    }
+
+    @Override
+    @Transactional
+    public List<ChatRoomMember> addChatRoomMembers(Long chatRoomId, Set<Long> userIds, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
         chatActions.lockAndRequire(ChatQuestion.ofChat(chatRoomId, Action.ADD_MEMBER), principal);
 
-        Optional<ChatRoomMember> chatRoomMemberOpt =
-                chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
-        if (chatRoomMemberOpt.isPresent()) {
-            return chatRoomMemberOpt.get();
+        List<ChatRoomMember> members =
+                new ArrayList<>(chatRoomMemberRepository.findByChatRoom_IdAndUser_IdIn(chatRoomId, userIds));
+        Set<Long> newcomers = new HashSet<>(userIds);
+        members.forEach(member -> newcomers.remove(member.getUser().getId()));
+        requireMayChatWith(newcomers, principal);
+
+        for (Long userId : newcomers) {
+            ChatRoomMember member = createChatRoomMember(chatRoom, ChatRoomRole.MEMBER, userId);
+            publishMemberAdded(chatRoomId, member);
+            members.add(member);
+            log.debug("Member {} added to chat room {}", userId, chatRoomId);
         }
-
-        ChatRoomMember chatRoomMember = addChosenPerson(chatRoom, userId, principal);
-        publishMemberAdded(chatRoomId, chatRoomMember);
-
-        log.debug("Member {} added to chat room {}", userId, chatRoomId);
-        return chatRoomMember;
+        return members;
     }
 
     @Override

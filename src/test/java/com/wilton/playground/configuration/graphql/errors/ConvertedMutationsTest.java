@@ -35,9 +35,13 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
 
     private static final Set<String> REFUSALS = Set.of("RefusedError", "InputError", "RateLimitedError");
 
+    private static final String A_REPEAT_GETS_THE_FIRST_ANSWER =
+            "the database's unique constraint finds a repeat of the same request, which gets the first answer";
+
     private static final Map<String, String> MUTATIONS_THAT_CATCH = Map.of(
-            "logGame",
-            "the database's unique constraint finds a repeat of the same request, which gets the first answer");
+            "logGame", A_REPEAT_GETS_THE_FIRST_ANSWER,
+            "createGroupChat", A_REPEAT_GETS_THE_FIRST_ANSWER,
+            "sendChatMessage", A_REPEAT_GETS_THE_FIRST_ANSWER);
 
     private static final Map<String, String> UNIONS_WITH_AN_ERROR_NOBODY_RETURNS =
             Map.of("SendChatMessageResult", "UploadRejectedError");

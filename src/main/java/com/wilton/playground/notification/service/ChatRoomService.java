@@ -7,13 +7,13 @@ import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
-import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -42,7 +42,7 @@ public interface ChatRoomService {
 
     DirectMessageChatRoom createDirectMessage(CreateDirectMessageRequest request, PlaygroundPrincipal principal);
 
-    GroupChatRoom createGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal);
+    ChatRoom createGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal);
 
     /**
      * Provisions a LeagueChatRoom for a newly created League. Called from within
@@ -85,6 +85,13 @@ public interface ChatRoomService {
     Window<ChatRoomMember> getChatRoomMembers(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal);
 
     ChatRoomMember addChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
+
+    /**
+     * Adds all of them or nobody. Somebody who is in the room already is no reason to refuse.
+     *
+     * @return the members the people are now, also those who were before
+     */
+    List<ChatRoomMember> addChatRoomMembers(Long chatRoomId, Set<Long> userIds, PlaygroundPrincipal principal);
 
     void removeChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
 

@@ -9,6 +9,7 @@ public class SendTextChatMessageInputGraphQLDtoToSendTextChatMessageRequest
     @Override
     public SendTextChatMessageRequest convert(SendTextChatMessageInputGraphQLDto source) {
         SendTextChatMessageRequest destination = new SendTextChatMessageRequest();
+        destination.setRequestId(source.requestId());
         destination.setChatRoomId(source.chatRoomId());
         destination.setReplyToId(source.replyToId());
         destination.setMessage(source.content());
