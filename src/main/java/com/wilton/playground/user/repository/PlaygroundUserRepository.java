@@ -1,6 +1,7 @@
 package com.wilton.playground.user.repository;
 
 import com.wilton.playground.user.domain.PlaygroundUser;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -21,6 +22,16 @@ public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, 
     Optional<PlaygroundUser> findByKeycloakSub(String keycloakSub);
 
     boolean existsByUsernameAndIdNot(String username, Long id);
+
+    @Transactional
+    @Modifying
+    @Query("update PlaygroundUser u set u.username = :placeholder"
+            + " where u.username = :username and u.keycloakSub <> :keycloakSub and u.lastModifiedDate <= :issuedAt")
+    void releaseUsernameHeldByAnother(
+            @Param("username") String username,
+            @Param("keycloakSub") String keycloakSub,
+            @Param("issuedAt") Instant issuedAt,
+            @Param("placeholder") String placeholder);
 
     @Transactional
     @Modifying
