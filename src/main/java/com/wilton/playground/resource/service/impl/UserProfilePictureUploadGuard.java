@@ -1,6 +1,7 @@
 package com.wilton.playground.resource.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.UploadTargetDecision;
@@ -24,13 +25,7 @@ class UserProfilePictureUploadGuard implements UploadTargetGuard {
         if (targetId.equals(principal.id())) {
             return new UploadTargetDecision.Allowed();
         }
-        log.warn(
-                "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                principal.id(),
-                "user",
-                targetId,
-                PlaygroundResourceAction.UPDATE,
-                "DENIED");
+        SecurityUtil.logDenied(log, principal, "user", targetId, PlaygroundResourceAction.UPDATE, "DENIED");
         return new UploadTargetDecision.Denied();
     }
 }

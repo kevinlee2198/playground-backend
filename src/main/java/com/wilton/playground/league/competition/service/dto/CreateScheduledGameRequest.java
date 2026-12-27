@@ -3,6 +3,7 @@ package com.wilton.playground.league.competition.service.dto;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.shared.GameVisibility;
 import java.time.Instant;
+import java.util.Objects;
 
 public record CreateScheduledGameRequest(
         Long leagueId,
@@ -15,8 +16,6 @@ public record CreateScheduledGameRequest(
         GameVisibility visibility) {
 
     public CreateScheduledGameRequest {
-        if (visibility == null) {
-            visibility = GameVisibility.PUBLIC;
-        }
+        visibility = Objects.requireNonNullElse(visibility, GameVisibility.PUBLIC);
     }
 }

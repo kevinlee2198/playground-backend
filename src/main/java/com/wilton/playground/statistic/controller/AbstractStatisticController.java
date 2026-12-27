@@ -92,7 +92,7 @@ abstract class AbstractStatisticController<D extends AbstractStatisticGraphQLDto
     }
 
     private Set<Long> linkGrants(Collection<String> tokens) {
-        return tokens == null || tokens.isEmpty() ? Set.of() : gameService.findLinkedGameIds(tokens);
+        return CollectionUtils.isEmpty(tokens) ? Set.of() : gameService.findLinkedGameIds(tokens);
     }
 
     protected Object saveStats(

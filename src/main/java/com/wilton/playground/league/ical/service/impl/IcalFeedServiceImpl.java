@@ -57,6 +57,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 class IcalFeedServiceImpl implements IcalFeedService {
@@ -244,7 +245,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     }
 
     private Optional<Long> verifiedUserId(String token, OwnerType kind, Long ownerId) {
-        if (token == null || token.isBlank()) {
+        if (!StringUtils.hasText(token)) {
             return Optional.empty();
         }
         Optional<Long> userId = tokenCodec.userIdOf(token);
@@ -345,7 +346,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     }
 
     private static String seriesTitle(GameSeries series, Group group) {
-        return series.getName() != null ? series.getName() : group.getName();
+        return Objects.requireNonNullElse(series.getName(), group.getName());
     }
 
     private static String gameUid(Game game) {
@@ -382,7 +383,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     }
 
     private static String nonBlank(String value) {
-        return value == null || value.isBlank() ? null : value;
+        return StringUtils.hasText(value) ? value : null;
     }
 
     private static PermissionResource groupResource(Group group) {

@@ -30,6 +30,9 @@ Spring Boot 4.2 GraphQL backend for a sports app that organizes and manages game
 # Run a single test method
 ./gradlew test --tests "com.wilton.playground.SomeTest.testMethod"
 
+# Run the tests that hold conventions, after a change to the schema, the policies, the migration, or a class added, renamed or deleted (needs Docker)
+./gradlew conventionsTest
+
 # Format code (Palantir Java Format; every compile runs it too)
 ./gradlew spotlessApply
 ```
@@ -62,8 +65,9 @@ Profiles:
 - **Imports**: never `*`, and never a fully-qualified class name inline: import it and use the simple name.
 - **File editing**: change files only with the Edit and Write tools, never through the shell: no `cat`, `echo` or heredoc writes, no `python -c`, `sed -i`, `awk`, `perl -e` or similar. This applies to subagents too. Read files with the Read tool.
 - **`Collectors.toMap`** throws on a null value. Fill a `HashMap` in a loop when a value may be null, as in a batch mapping where authorization removes entities.
-- **Nullable values** are stored and returned as the raw type. `Optional<T>` is only the return type of finder methods in repositories and services, never a field, a getter's type, a parameter or a collection element.
-- **Repository queries**: prefer a query derived from the method name; use `@Query` only for what a name cannot express. In a derived name write `_` at every step into a nested object and nowhere else: `findByGame_IdAndUser_Id` through the relations `game` and `user`, but `findByLeagueIdAndUserId` where both are plain fields. `OrderBy` follows the same rule. `RepositoryQueryNamingConventionsTest` fails the build otherwise and names the right spelling; the `jpa-patterns` skill has more examples.
+- **Nullable values** are stored and returned as the raw type. `Optional<T>` is only the return type of finder methods in repositories and services, never a field, a getter's type, a parameter or a collection element. Keep a null-or-empty guard you find, even where the value looks as if it could never be null: the type does not say whether it can, and the code uses no nullness annotations (`@Nullable`, `@NonNull` and the like) to say so.
+- **Logs and error messages** are read by people who may not see the data itself. Keep out of them what lets someone in or says who or where a person is: tokens, keys, URLs, file names, names, email addresses, locations, Keycloak ids. The app's own ids may be logged, but do not go into a message sent to the client.
+- **Repository queries**: prefer a query derived from the method name; use `@Query` only for what a name cannot express. In a derived name write `_` at every step into a nested object and nowhere else: `findByGame_IdAndUser_Id` through the relations `game` and `user`, but `findByLeagueIdAndUserId` where both are plain fields. `OrderBy` follows the same rule. `RepositoryQueryNamingConventionsTest` fails the build otherwise and names the right spelling.
 
 ## Visibility
 
@@ -131,7 +135,7 @@ All schema changes go into `src/main/resources/db/migration/V1__initial_schema.s
 
 ## Testing
 
-- **Unit tests**: JUnit 5, Mockito and AssertJ. Use `MockitoAnnotations.openMocks(this)` and call the constructor yourself, not `@ExtendWith(MockitoExtension.class)` or `@InjectMocks`. Group with `@Nested` classes.
+- **Unit tests**: JUnit, Mockito and AssertJ. Use `MockitoAnnotations.openMocks(this)` and call the constructor yourself, not `@ExtendWith(MockitoExtension.class)` or `@InjectMocks`. Group with `@Nested` classes.
 - **GraphQL controller tests**: `@GraphQlTest`, extending `AbstractGraphQlTest` (`src/test/java/.../common/graphql/`), with its `setAuthentication()` and `stubNoBlockedUsers()`.
 - **Integration tests** extend `AbstractIntegrationTest` (`src/test/java/.../integration/`): the whole server, with PostGIS and Cerbos in containers and the real policies. Sign in with `authenticatedTester(keycloakSub, username)`; the first argument is any unique string, not the person's id, which `getCurrentUserId(tester)` returns. Create data through GraphQL mutations; use a repository or SQL only for a state no mutation can create.
 - **Repository tests** extend `AbstractDataJpaTest` (`src/test/java/.../common/repository/`).

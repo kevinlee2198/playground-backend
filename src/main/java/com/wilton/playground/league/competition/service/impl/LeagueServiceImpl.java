@@ -60,6 +60,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -74,6 +75,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
@@ -154,7 +156,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         league.setSportType(request.sportType());
         league.setSportSubtype(request.sportSubtype());
         league.setDescription(request.description());
-        league.setVisibility(request.visibility() != null ? request.visibility() : LeagueVisibility.PUBLIC);
+        league.setVisibility(Objects.requireNonNullElse(request.visibility(), LeagueVisibility.PUBLIC));
         league.setStatus(LeagueStatus.ACTIVE);
         league.setTimezone(request.timezone());
         league.setGameDefaults(request.gameDefaults());
@@ -255,7 +257,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Optional<League> resolveByIdOrSlug(String idOrSlug, PlaygroundPrincipal principal) {
-        if (idOrSlug == null || idOrSlug.isBlank()) {
+        if (!StringUtils.hasText(idOrSlug)) {
             return Optional.empty();
         }
         Optional<League> league = tryResolveById(idOrSlug).or(() -> tryResolveByOrgAndSlug(idOrSlug));
@@ -293,7 +295,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> readableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        PlaygroundPrincipal checked = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        PlaygroundPrincipal checked = SecurityUtil.orAnonymous(principal);
         ConcurrentMap<Long, Boolean> memo =
                 checked.getAttribute(LeaguePrincipalAttributes.ATTR_READABLE_LEAGUES, ConcurrentHashMap::new);
         Set<Long> misses = new HashSet<>();
@@ -394,7 +396,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable) {
-        if (nameContains != null && !nameContains.isBlank()) {
+        if (StringUtils.hasText(nameContains)) {
             return leagueRepository.findByVisibilityAndStatusAndNameContainingIgnoreCase(
                     LeagueVisibility.PUBLIC,
                     LeagueStatus.ACTIVE,
@@ -489,7 +491,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     }
 
     private static void validateTimezone(String tz) {
-        if (tz == null || tz.isBlank()) {
+        if (!StringUtils.hasText(tz)) {
             throw new InvalidTimezoneException(tz);
         }
         try {

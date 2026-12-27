@@ -20,7 +20,6 @@ import dev.cerbos.sdk.PlanResourcesResult;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
@@ -81,7 +80,7 @@ class StatisticServiceImpl implements StatisticService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds) {
-        principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
+        principal = SecurityUtil.orAnonymous(principal);
 
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();

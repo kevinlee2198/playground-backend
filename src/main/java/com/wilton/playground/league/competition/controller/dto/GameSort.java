@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.controller.dto;
 
+import java.util.Objects;
 import org.springframework.data.domain.Sort;
 
 public enum GameSort {
@@ -8,7 +9,7 @@ public enum GameSort {
     CREATED_AT_DESC;
 
     public static Sort toSort(GameSort sort) {
-        GameSort effective = sort == null ? SCHEDULED_AT_ASC : sort;
+        GameSort effective = Objects.requireNonNullElse(sort, SCHEDULED_AT_ASC);
         return switch (effective) {
             case SCHEDULED_AT_ASC ->
                 Sort.by("startDate").ascending().and(Sort.by("id").ascending());
