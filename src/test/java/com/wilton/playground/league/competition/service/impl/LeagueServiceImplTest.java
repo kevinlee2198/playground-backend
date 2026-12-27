@@ -286,7 +286,8 @@ class LeagueServiceImplTest {
                     ORG_ID, "My League", SportType.BASKETBALL, null, null, LeagueVisibility.PUBLIC, "Not/A/Zone", null);
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
-                    .isInstanceOf(InvalidTimezoneException.class);
+                    .isInstanceOf(InvalidTimezoneException.class)
+                    .hasMessageNotContaining("Not/A/Zone");
 
             verify(leagueRepository, never()).save(any());
             verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());

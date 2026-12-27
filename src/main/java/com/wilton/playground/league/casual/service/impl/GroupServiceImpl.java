@@ -304,7 +304,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
 
     private static void validateTimezone(String tz) {
         if (!TimeZones.isKnown(tz)) {
-            throw new InvalidTimezoneException(tz);
+            throw new InvalidTimezoneException();
         }
     }
 
