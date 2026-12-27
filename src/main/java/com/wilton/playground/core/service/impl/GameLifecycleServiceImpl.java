@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformAction;
+import static com.wilton.playground.common.security.SecurityUtil.logDenied;
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -193,7 +194,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         parentLock.requireCovers(game);
         if (!gameService.isReadable(game, principal)) {
-            logDenied(principal, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
+            logDenied(log, principal, GAME_RESOURCE_NAME, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
             throw new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId);
         }
         if (!canUserPerformAction(
@@ -203,7 +204,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
                 game,
                 PlaygroundResourceAction.CANCEL,
                 managerEnricher(game))) {
-            logDenied(principal, gameId, PlaygroundResourceAction.CANCEL, "DENIED");
+            logDenied(log, principal, GAME_RESOURCE_NAME, gameId, PlaygroundResourceAction.CANCEL, "DENIED");
             throw new AccessDeniedException(
                     "User cannot " + PlaygroundResourceAction.CANCEL + " on " + GAME_RESOURCE_NAME);
         }
@@ -248,16 +249,5 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
                 game.getGroupId(),
                 game.getLeagueId());
-    }
-
-    private static void logDenied(
-            PlaygroundPrincipal principal, Long gameId, PlaygroundResourceAction action, String outcome) {
-        log.warn(
-                "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                principal.id(),
-                GAME_RESOURCE_NAME,
-                gameId,
-                action,
-                outcome);
     }
 }

@@ -5,6 +5,7 @@ import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.service.GuestService;
 import graphql.relay.Edge;
 import graphql.schema.DataFetchingEnvironment;
+import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
@@ -43,7 +44,7 @@ class GuestController {
             @Argument Integer first,
             @Argument String after,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        int limit = first == null ? DEFAULT_FIRST : first;
+        int limit = Objects.requireNonNullElse(first, DEFAULT_FIRST);
         if (limit < 1 || limit > MAX_FIRST) {
             throw new IllegalArgumentException("first must be between 1 and 50.");
         }

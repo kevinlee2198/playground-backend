@@ -2,6 +2,8 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -62,11 +64,7 @@ class LeagueGameReadGate {
         try {
             return gameService.getGame(gameId, principal);
         } catch (AccessDeniedException e) {
-            log.warn(
-                    "authz_denied principalId={} kind={} id={} action=READ outcome=NOT_FOUND",
-                    principal.id(),
-                    GAME_KIND,
-                    gameId);
+            SecurityUtil.logDenied(log, principal, GAME_KIND, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
             return Optional.empty();
         }
     }

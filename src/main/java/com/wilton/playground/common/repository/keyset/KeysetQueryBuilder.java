@@ -5,8 +5,10 @@ import jakarta.persistence.Query;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.util.StringUtils;
 
 /**
  * Helper for building and executing keyset-paginated native queries.
@@ -97,7 +99,7 @@ public final class KeysetQueryBuilder {
 
     private final EntityManager entityManager;
     private String baseSql;
-    private KeysetConditionBuilder.KeysetCondition keysetCondition;
+    private KeysetConditionBuilder.KeysetCondition keysetCondition = KeysetConditionBuilder.KeysetCondition.empty();
     private String orderByClause;
     private int limit;
     private final Map<String, Object> parameters = new LinkedHashMap<>();
@@ -129,7 +131,7 @@ public final class KeysetQueryBuilder {
     }
 
     public KeysetQueryBuilder keysetCondition(KeysetConditionBuilder.KeysetCondition condition) {
-        this.keysetCondition = condition;
+        this.keysetCondition = Objects.requireNonNullElse(condition, KeysetConditionBuilder.KeysetCondition.empty());
         return this;
     }
 
@@ -178,7 +180,7 @@ public final class KeysetQueryBuilder {
 
         log.trace("Executing keyset query: {}", sql);
         log.trace("User parameters: {}", parameters);
-        if (keysetCondition != null && !keysetCondition.isEmpty()) {
+        if (!keysetCondition.isEmpty()) {
             log.trace("Keyset parameters: {}", keysetCondition.parameters());
         }
 
@@ -190,7 +192,7 @@ public final class KeysetQueryBuilder {
             query.setParameter(entry.getKey(), entry.getValue());
         }
 
-        if (keysetCondition != null && !keysetCondition.isEmpty()) {
+        if (!keysetCondition.isEmpty()) {
             for (Map.Entry<String, Object> entry : keysetCondition.parameters().entrySet()) {
                 query.setParameter(entry.getKey(), entry.getValue());
             }
@@ -202,7 +204,7 @@ public final class KeysetQueryBuilder {
     private String buildSql() {
         StringBuilder sql = new StringBuilder(baseSql);
 
-        if (keysetCondition != null && !keysetCondition.isEmpty()) {
+        if (!keysetCondition.isEmpty()) {
             String upperSql = baseSql.toUpperCase();
             if (upperSql.contains("WHERE")) {
                 sql.append(" AND ").append(keysetCondition.sql());
@@ -211,7 +213,7 @@ public final class KeysetQueryBuilder {
             }
         }
 
-        if (orderByClause != null && !orderByClause.isBlank()) {
+        if (StringUtils.hasText(orderByClause)) {
             sql.append(" ORDER BY ").append(orderByClause);
         }
 

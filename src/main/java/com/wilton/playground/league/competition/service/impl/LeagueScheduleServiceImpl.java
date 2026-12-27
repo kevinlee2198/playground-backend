@@ -47,6 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 @Service
 class LeagueScheduleServiceImpl implements LeagueScheduleService {
@@ -105,7 +106,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     public CreateScheduledGamesServiceResult createScheduledGames(
             List<CreateScheduledGameRequest> requests, PlaygroundPrincipal principal) {
-        if (requests == null || requests.isEmpty() || requests.size() > MAX_SCHEDULED_GAMES_BATCH) {
+        if (CollectionUtils.isEmpty(requests) || requests.size() > MAX_SCHEDULED_GAMES_BATCH) {
             int submitted = requests == null ? 0 : requests.size();
             throw new BatchCapExceededException(submitted, MAX_SCHEDULED_GAMES_BATCH);
         }

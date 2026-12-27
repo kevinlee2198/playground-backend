@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
@@ -49,25 +50,16 @@ class GameMediaUploadGuard implements UploadTargetGuard {
         Game game = found.get();
 
         if (!gameService.isReadable(game, principal)) {
-            logDenied(principal, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
+            SecurityUtil.logDenied(
+                    log, principal, GAME_ENTITY_NAME, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
             return new UploadTargetDecision.NotFound();
         }
         GameQuestion addMedia = GameQuestion.ofGame(targetId, Action.ADD_MEDIA);
         if (!gameActions.can(Set.of(addMedia), principal).get(addMedia)) {
-            logDenied(principal, targetId, PlaygroundResourceAction.CREATE, "DENIED");
+            SecurityUtil.logDenied(
+                    log, principal, GAME_ENTITY_NAME, targetId, PlaygroundResourceAction.CREATE, "DENIED");
             return new UploadTargetDecision.Denied();
         }
         return new UploadTargetDecision.Allowed();
-    }
-
-    private static void logDenied(
-            PlaygroundPrincipal principal, Long gameId, PlaygroundResourceAction action, String outcome) {
-        log.warn(
-                "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                principal.id(),
-                GAME_ENTITY_NAME,
-                gameId,
-                action,
-                outcome);
     }
 }

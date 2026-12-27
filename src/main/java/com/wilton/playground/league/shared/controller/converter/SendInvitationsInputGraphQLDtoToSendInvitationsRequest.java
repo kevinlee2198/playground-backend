@@ -7,6 +7,7 @@ import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.core.convert.converter.Converter;
 
 public class SendInvitationsInputGraphQLDtoToSendInvitationsRequest
@@ -18,7 +19,7 @@ public class SendInvitationsInputGraphQLDtoToSendInvitationsRequest
         List<InvitationRecipient> recipients = source.recipients().stream()
                 .map(SendInvitationsInputGraphQLDtoToSendInvitationsRequest::toRecipient)
                 .toList();
-        MembershipRole role = source.role() != null ? source.role() : MembershipRole.MEMBER;
+        MembershipRole role = Objects.requireNonNullElse(source.role(), MembershipRole.MEMBER);
         return new SendInvitationsRequest(owner.ownerType(), owner.ownerId(), recipients, role);
     }
 

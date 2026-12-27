@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -41,6 +42,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 @Service
@@ -160,7 +162,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 .defaultHeader(HttpHeaders.USER_AGENT, "PlaygroundBot/1.0")
                 .build();
         this.instagramAppToken = instagramAppToken;
-        if (instagramAppToken == null || instagramAppToken.isBlank()) {
+        if (!StringUtils.hasText(instagramAppToken)) {
             log.warn("Instagram App Token not configured. Instagram oEmbed will fall back to OpenGraph extraction. "
                     + "Set playground.media.instagram.app-token to enable rich embeds.");
         }
@@ -185,9 +187,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         if (oEmbed == null) {
             oEmbed = fetchOpenGraphData(finalUrl);
         }
-        if (oEmbed == null) {
-            oEmbed = OEmbedData.EMPTY;
-        }
+        oEmbed = Objects.requireNonNullElse(oEmbed, OEmbedData.EMPTY);
 
         return new UrlResolutionResult(
                 type, source, finalUrl, oEmbed.title, oEmbed.description, oEmbed.thumbnailUrl, oEmbed.embedUrl);
@@ -209,10 +209,10 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
     String normalizeUrl(String url) {
         URI uri = parseUri(url);
         String host = uri.getHost();
-        if (host == null || host.isEmpty()) {
+        if (!StringUtils.hasLength(host)) {
             throw new InputNotAcceptedException();
         }
-        String path = uri.getPath() != null ? uri.getPath() : "";
+        String path = Objects.requireNonNullElse(uri.getPath(), "");
 
         host = normalizeHost(host);
 
@@ -231,7 +231,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
             sb.append(':').append(uri.getPort());
         }
         sb.append(path);
-        if (query != null && !query.isEmpty()) {
+        if (StringUtils.hasLength(query)) {
             sb.append('?').append(query);
         }
 
@@ -263,7 +263,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
     }
 
     private String buildNormalizedQuery(String rawQuery) {
-        if (rawQuery == null || rawQuery.isEmpty()) {
+        if (!StringUtils.hasLength(rawQuery)) {
             return null;
         }
 
@@ -290,7 +290,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
     }
 
     private void resolveAndValidateIp(String hostname) {
-        if (hostname == null || hostname.isEmpty()) {
+        if (!StringUtils.hasLength(hostname)) {
             throw new InputNotAcceptedException();
         }
 
@@ -471,7 +471,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
     }
 
     private OEmbedData fetchInstagramOEmbed(String url) {
-        if (instagramAppToken == null || instagramAppToken.isBlank()) {
+        if (!StringUtils.hasText(instagramAppToken)) {
             return null;
         }
 
@@ -527,7 +527,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                         return readHeadSection(response);
                     });
 
-            if (htmlHead == null || htmlHead.isEmpty()) {
+            if (!StringUtils.hasLength(htmlHead)) {
                 return null;
             }
 

@@ -15,7 +15,6 @@ import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
-import java.util.Objects;
 import java.util.Set;
 import org.reactivestreams.Subscription;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,7 +53,7 @@ class GameSubscriptionController {
     @SubscriptionMapping
     public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
             @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        PlaygroundPrincipal subscriber = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
+        PlaygroundPrincipal subscriber = SecurityUtil.orAnonymous(principal);
         gameService.getGame(gameId, subscriber).orElseThrow(GameSubscriptionController::notAccessible);
         return startedEventThen(gameId, gameEventPublisher.subscribe(gameId))
                 .concatMap(
