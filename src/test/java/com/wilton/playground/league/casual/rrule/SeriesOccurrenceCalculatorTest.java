@@ -56,6 +56,15 @@ class SeriesOccurrenceCalculatorTest {
         }
 
         @Test
+        void startInTheHourThatComesTwice_isTheFirst() {
+            GameSeries series = tuesdaysAtSeven();
+            series.setDtstart(LocalDateTime.parse("2026-10-25T01:30"));
+
+            assertThat(calculator.startInstant(series, NEW_YORK, LocalDate.of(2026, 11, 1)))
+                    .isEqualTo(Instant.parse("2026-11-01T05:30:00Z"));
+        }
+
+        @Test
         void localStart_isTheOccurrenceDateAtTheClockTimeOfTheSeries() {
             assertThat(calculator.localStart(tuesdaysAtSeven(), LocalDate.of(2026, 11, 3)))
                     .isEqualTo(LocalDateTime.parse("2026-11-03T19:00"));
