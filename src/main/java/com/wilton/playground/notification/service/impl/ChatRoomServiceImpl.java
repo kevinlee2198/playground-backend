@@ -168,7 +168,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> findUnreadRoomIds(Set<Long> chatRoomIds, Long userId) {
-        return chatRoomMemberRepository.findUnreadChatRoomIds(chatRoomIds, userId);
+        return chatRoomMemberRepository.findUnreadRoomIds(chatRoomIds, userId);
     }
 
     @Override
@@ -384,7 +384,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional
     public ChatRoomMember syncMember(Long chatRoomId, Long userId, ChatRoomRole role) {
-        ChatRoom chatRoom = requireAggregateChatRoom(chatRoomId);
+        ChatRoom chatRoom = lockAggregateChatRoom(chatRoomId);
 
         Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
         if (existing.isPresent()) {
@@ -406,7 +406,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional
     public void removeSyncedMember(Long chatRoomId, Long userId) {
-        requireAggregateChatRoom(chatRoomId);
+        lockAggregateChatRoom(chatRoomId);
 
         Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
         if (existing.isEmpty()) {
@@ -421,12 +421,12 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional
     public void markReadOnly(Long chatRoomId) {
-        requireAggregateChatRoom(chatRoomId);
+        lockAggregateChatRoom(chatRoomId);
         chatRoomRepository.markReadOnly(chatRoomId, Instant.now());
         log.debug("Chat room {} marked read-only", chatRoomId);
     }
 
-    private ChatRoom requireAggregateChatRoom(Long chatRoomId) {
+    private ChatRoom lockAggregateChatRoom(Long chatRoomId) {
         chatRoomRepository.lock(chatRoomId);
         ChatRoom chatRoom = chatRoomRepository
                 .findById(chatRoomId)
@@ -698,9 +698,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         SystemChatMessage systemMessage = new SystemChatMessage();
         systemMessage.setRoom(chatRoomRepository.getReferenceById(chatRoomId));
         systemMessage.setSystemMessageType(type);
-        Map<String, Long> metadata = new HashMap<>();
-        metadata.put("memberId", userId);
-        systemMessage.setMetadata(metadata);
+        systemMessage.setMetadata(Map.of("memberId", userId));
         return systemMessage;
     }
 }

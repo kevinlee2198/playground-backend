@@ -34,7 +34,7 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     @Query(
             "select m.chatRoom.id from ChatRoomMember m"
                     + " where m.chatRoom.id in :chatRoomIds and m.user.id = :userId and m.readDate < m.chatRoom.lastMessageDate")
-    Set<Long> findUnreadChatRoomIds(@Param("chatRoomIds") Set<Long> chatRoomIds, @Param("userId") Long userId);
+    Set<Long> findUnreadRoomIds(@Param("chatRoomIds") Set<Long> chatRoomIds, @Param("userId") Long userId);
 
     /** Moves the sender's position to their own message, if they had read everything before it. */
     @Modifying

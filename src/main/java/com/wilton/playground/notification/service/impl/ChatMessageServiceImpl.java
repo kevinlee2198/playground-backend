@@ -240,10 +240,11 @@ class ChatMessageServiceImpl implements ChatMessageService {
 
         chatMessageRepository.flush();
         chatRoomRepository.lock(chatRoom.getId());
-        LastMessageDateRow date = chatRoomRepository.raiseLastMessageDate(chatRoom.getId(), savedMessage.getId());
-        chatMessageRepository.setDates(savedMessage.getId(), date.getCurrent());
+        LastMessageDateRow lastMessageDate =
+                chatRoomRepository.raiseLastMessageDate(chatRoom.getId(), savedMessage.getId());
+        chatMessageRepository.setDates(savedMessage.getId(), lastMessageDate.getCurrent());
         chatRoomMemberRepository.readOwnMessage(
-                chatRoom.getId(), principal.id(), date.getPrevious(), date.getCurrent());
+                chatRoom.getId(), principal.id(), lastMessageDate.getPrevious(), lastMessageDate.getCurrent());
         entityManager.refresh(savedMessage);
 
         ChatMessageSentEvent event = new ChatMessageSentEvent();
