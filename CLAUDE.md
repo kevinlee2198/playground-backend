@@ -56,7 +56,7 @@ Profiles:
 
 ## Key Patterns
 
-- **Adding a sport**: use the `add-sport-type` skill (`.claude/skills/add-sport-type/`); it lists every file.
+- **Adding a sport**: use the `add-sport-type` skill (`.claude/skills/add-sport-type/`).
 - **Authorization**: Cerbos policies in `cerbos/policies/`. Who may do what is described in `docs/authorization.md`, which does not yet cover managing leagues, groups and organizations.
 - **No `@RequestScope`**: GraphQL data fetchers run on other threads than the request, so its ThreadLocal is empty there. Pass parameters, or cache with `computeIfAbsent`.
 - **Base entity**: JPA entities extend `AbstractAuditingEntity<ID>`, or `AbstractTimestampEntity<ID>` where the row does not keep who wrote it
