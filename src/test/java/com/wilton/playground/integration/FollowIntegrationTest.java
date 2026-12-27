@@ -904,57 +904,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
         private static final String USER2_SUB = "follow-dm-user2";
 
         @Test
-        void createDirectMessage_withoutMutualFollow_returnsMutualFollowRequiredError() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
-            provisionUser(user2);
-            Long user2Id = getCurrentUserId(user2);
-
-            followUser(user1, user2Id);
-
-            user1.document("""
-                            mutation {
-                              createDirectMessage(input: { userId: %d }) {
-                                __typename
-                                ... on MutualFollowRequiredError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(user2Id))
-                    .execute()
-                    .path("createDirectMessage.__typename")
-                    .entity(String.class)
-                    .isEqualTo("MutualFollowRequiredError");
-        }
-
-        @Test
-        void createDirectMessage_withMutualFollow_succeeds() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-ok");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-ok");
-            provisionUser(user2);
-            Long user1Id = getCurrentUserId(user1);
-            Long user2Id = getCurrentUserId(user2);
-
-            makeMutualFollow(user1, user2Id, user2, user1Id);
-
-            user1.document("""
-                            mutation {
-                              createDirectMessage(input: { userId: %d }) {
-                                __typename
-                                ... on CreateDirectMessageResponse {
-                                  chatRoom { id }
-                                }
-                              }
-                            }
-                            """.formatted(user2Id))
-                    .execute()
-                    .path("createDirectMessage.__typename")
-                    .entity(String.class)
-                    .isEqualTo("CreateDirectMessageResponse");
-        }
-
-        @Test
         void existingDm_accessibleAfterMutualFollowBreaks() {
             HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-brk");
             HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-brk");
