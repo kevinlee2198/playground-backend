@@ -57,6 +57,7 @@ class SportInputSchemaTest extends AbstractIntegrationTest {
     @MethodSource("sportInputs")
     void everySetting_hasTheTypeOfTheRecordOfItsSport_andOnlyTheFormatIsRequired(String typeName, Class<?> record) {
         assertThat(settingsBySportInTheSchema(typeName))
+                .as("Give a number the type PositiveInt, or a game can be stored with a rule of zero or less")
                 .containsExactlyInAnyOrderEntriesOf(settingsBySportInJava(record));
     }
 
@@ -90,7 +91,7 @@ class SportInputSchemaTest extends AbstractIntegrationTest {
     private static String typeInTheSchema(RecordComponent setting) {
         ResolvableType declared = ResolvableType.forType(setting.getGenericType());
         Class<?> type = declared.hasGenerics() ? declared.resolveGeneric() : declared.resolve();
-        String name = type == Integer.class ? "Int" : type.getSimpleName();
+        String name = Number.class.isAssignableFrom(type) ? "PositiveInt" : type.getSimpleName();
         return setting.getName().equals("format") ? name + "!" : name;
     }
 }

@@ -31,7 +31,8 @@ public class PickleballStats extends AbstractStatistic {
                     count("drops", PickleballStats::getDrops, PickleballStats::setDrops),
                     count("lobs", PickleballStats::getLobs, PickleballStats::setLobs),
                     count("volleys", PickleballStats::getVolleys, PickleballStats::setVolleys),
-                    count("overheads", PickleballStats::getOverheads, PickleballStats::setOverheads)));
+                    count("overheads", PickleballStats::getOverheads, PickleballStats::setOverheads)),
+            List.of());
 
     @Column(name = "points_won")
     private Integer pointsWon;

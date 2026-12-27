@@ -126,6 +126,11 @@ class GraphQLConfig {
                         .description("Custom LocalDateTime scalar type (ISO-8601, without a zone)")
                         .coercing(new LocalDateTimeScalar())
                         .build())
+                .scalar(GraphQLScalarType.newScalar()
+                        .name("PositiveInt")
+                        .description("Custom Int scalar type for whole numbers above zero")
+                        .coercing(new PositiveIntScalar())
+                        .build())
                 .type(
                         "GameParticipant",
                         typeWiring -> typeWiring.typeResolver(env -> {

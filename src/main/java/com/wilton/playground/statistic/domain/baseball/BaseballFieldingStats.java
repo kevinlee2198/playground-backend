@@ -21,7 +21,8 @@ public class BaseballFieldingStats extends AbstractStatistic {
             List.of(
                     count("putouts", BaseballFieldingStats::getPutouts, BaseballFieldingStats::setPutouts),
                     count("assists", BaseballFieldingStats::getAssists, BaseballFieldingStats::setAssists),
-                    count("errors", BaseballFieldingStats::getErrors, BaseballFieldingStats::setErrors)));
+                    count("errors", BaseballFieldingStats::getErrors, BaseballFieldingStats::setErrors)),
+            List.of());
 
     @Column(name = "putouts")
     private Integer putouts;

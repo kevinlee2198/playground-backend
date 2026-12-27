@@ -10,10 +10,6 @@ public record StatSheet<T>(Supplier<T> newRow, List<StatField<T>> fields, List<S
         rules = List.copyOf(rules);
     }
 
-    public StatSheet(Supplier<T> newRow, List<StatField<T>> fields) {
-        this(newRow, fields, List.of());
-    }
-
     public StatField<T> field(String name) {
         return fields.stream()
                 .filter(field -> field.name().equals(name))
