@@ -99,6 +99,11 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
 
     List<TeamInstance> findByGame_IdIn(Collection<Long> gameIds);
 
+    List<TeamInstance> findByGame_IdInOrderBySideNumberAsc(Collection<Long> gameIds);
+
+    @Query("select coalesce(max(ti.sideNumber), 0) + 1 from TeamInstance ti where ti.game.id = :gameId")
+    int nextSideNumber(@Param("gameId") Long gameId);
+
     @Query("""
             SELECT DISTINCT ti.game.id FROM TeamInstance ti
             JOIN ti.roster u

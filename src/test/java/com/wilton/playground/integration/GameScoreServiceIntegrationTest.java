@@ -341,12 +341,14 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     private Long saveTeam(Game game) {
         TeamInstance team = new TeamInstance();
         team.setGame(game);
+        team.setSideNumber(teamInstanceRepository.nextSideNumber(game.getId()));
         return teamInstanceRepository.save(team).getId();
     }
 
     private Long savePlayer(Game game, String username) {
         IndividualParticipant player = new IndividualParticipant();
         player.setGame(game);
+        player.setSideNumber(individualParticipantRepository.nextSideNumber(game.getId()));
         player.setUserId(getCurrentUserId(authenticatedTester(username)));
         return individualParticipantRepository.save(player).getId();
     }

@@ -383,6 +383,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         if (type == ParticipationType.TEAM) {
             TeamInstance team = new TeamInstance();
             team.setGame(game);
+            team.setSideNumber(teamInstanceRepository.nextSideNumber(game.getId()));
             team.setName(side.name());
             for (GamePlayerRequest player : side.players()) {
                 if (player.userId() != null) {
@@ -398,6 +399,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         GamePlayerRequest player = side.players().getFirst();
         IndividualParticipant participant = new IndividualParticipant();
         participant.setGame(game);
+        participant.setSideNumber(individualParticipantRepository.nextSideNumber(game.getId()));
         if (player.userId() != null) {
             participant.setUserId(player.userId());
         } else if (player.guestId() != null) {

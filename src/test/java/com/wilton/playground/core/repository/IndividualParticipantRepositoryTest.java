@@ -97,8 +97,9 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
 
     private long insertRow(long gameId, String column, long id) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO individual_participant (game_id, " + column
-                                + ") VALUES (:gameId, :id) RETURNING id")
+                        .createNativeQuery("INSERT INTO individual_participant (game_id, side_number, " + column
+                                + ") VALUES (:gameId, 1 + (SELECT count(*) FROM individual_participant"
+                                + " WHERE game_id = :gameId), :id) RETURNING id")
                         .setParameter("gameId", gameId)
                         .setParameter("id", id)
                         .getSingleResult())
@@ -107,7 +108,9 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
 
     private void insertVacatedRow(long gameId) {
         entityManager
-                .createNativeQuery("INSERT INTO individual_participant (game_id, vacated_at) VALUES (:gameId, NOW())")
+                .createNativeQuery("INSERT INTO individual_participant (game_id, side_number, vacated_at)"
+                        + " VALUES (:gameId, 1 + (SELECT count(*) FROM individual_participant"
+                        + " WHERE game_id = :gameId), NOW())")
                 .setParameter("gameId", gameId)
                 .executeUpdate();
     }

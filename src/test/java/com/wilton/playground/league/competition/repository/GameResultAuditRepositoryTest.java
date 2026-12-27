@@ -95,7 +95,8 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
     @Test
     void deletingTeamInstance_nullsAuditWinner() {
         Long teamInstanceId = ((Number) entityManager
-                        .createNativeQuery("INSERT INTO team_instance (game_id) VALUES (:gameId) RETURNING id")
+                        .createNativeQuery(
+                                "INSERT INTO team_instance (game_id, side_number) VALUES (:gameId, 1) RETURNING id")
                         .setParameter("gameId", gameId)
                         .getSingleResult())
                 .longValue();

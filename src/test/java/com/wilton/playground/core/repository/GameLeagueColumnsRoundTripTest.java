@@ -142,6 +142,7 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
 
             TeamInstance team = new TeamInstance();
             team.setGame(game);
+            team.setSideNumber(1);
             team.setName("Home");
             team.setColor("#FF0000");
             team.setSourceTeamId(99L);

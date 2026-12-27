@@ -1,6 +1,7 @@
 extend type Mutation {
   """
-  Schedules a new Game between two LeagueTeams. The teams must belong to the
+  Schedules a new Game between two LeagueTeams; the home team is the first of
+  `Game.participants`, the away team the second. The teams must belong to the
   same League and (when `seasonId` is supplied) the same Season. Roster is
   snapshotted from each team's currently-active LeagueTeamRoster (real users
   only — placeholders are excluded). The caller must be a league admin.

@@ -36,6 +36,10 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "game_id")
     private Game game;
 
+    @NotNull
+    @Column(name = "side_number", updatable = false)
+    private Integer sideNumber;
+
     @Column(name = "name")
     private String name;
 
@@ -79,6 +83,14 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
 
     public void setGame(Game game) {
         this.game = game;
+    }
+
+    public Integer getSideNumber() {
+        return sideNumber;
+    }
+
+    public void setSideNumber(Integer sideNumber) {
+        this.sideNumber = sideNumber;
     }
 
     public String getName() {

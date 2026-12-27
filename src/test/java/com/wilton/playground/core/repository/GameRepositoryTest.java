@@ -462,8 +462,9 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
         private void addTeamMember(Long gameId, Long userId) {
             Long teamId = id(entityManager
-                    .createNativeQuery(
-                            "INSERT INTO team_instance (game_id, name) VALUES (:gameId, 'Team') RETURNING id")
+                    .createNativeQuery("INSERT INTO team_instance (game_id, side_number, name)"
+                            + " VALUES (:gameId, 1 + (SELECT count(*) FROM team_instance"
+                            + " WHERE game_id = :gameId), 'Team') RETURNING id")
                     .setParameter("gameId", gameId));
             entityManager
                     .createNativeQuery("INSERT INTO team_instance_members (team_instance_id, user_id)"
@@ -475,8 +476,9 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
         private void addSinglesPlayer(Long gameId, Long userId) {
             entityManager
-                    .createNativeQuery(
-                            "INSERT INTO individual_participant (game_id, user_id) VALUES (:gameId, :userId)")
+                    .createNativeQuery("INSERT INTO individual_participant (game_id, side_number, user_id)"
+                            + " VALUES (:gameId, 1 + (SELECT count(*) FROM individual_participant"
+                            + " WHERE game_id = :gameId), :userId)")
                     .setParameter("gameId", gameId)
                     .setParameter("userId", userId)
                     .executeUpdate();

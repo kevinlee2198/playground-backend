@@ -483,7 +483,8 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
     private Long insertTeamInstance(Long aGameId) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO team_instance (game_id) VALUES (:gameId) RETURNING id")
+                        .createNativeQuery("INSERT INTO team_instance (game_id, side_number) VALUES (:gameId, 1 + "
+                                + "(SELECT count(*) FROM team_instance WHERE game_id = :gameId)) RETURNING id")
                         .setParameter("gameId", aGameId)
                         .getSingleResult())
                 .longValue();

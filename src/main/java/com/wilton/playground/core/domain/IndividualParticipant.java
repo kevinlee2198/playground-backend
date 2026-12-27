@@ -31,6 +31,10 @@ public class IndividualParticipant extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "game_id")
     private Game game;
 
+    @NotNull
+    @Column(name = "side_number", updatable = false)
+    private Integer sideNumber;
+
     @Column(name = "user_id")
     private Long userId;
 
@@ -54,6 +58,14 @@ public class IndividualParticipant extends AbstractAuditingEntity<Long> {
 
     public void setGame(Game game) {
         this.game = game;
+    }
+
+    public Integer getSideNumber() {
+        return sideNumber;
+    }
+
+    public void setSideNumber(Integer sideNumber) {
+        this.sideNumber = sideNumber;
     }
 
     public Long getUserId() {

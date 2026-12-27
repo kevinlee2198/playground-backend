@@ -95,7 +95,7 @@ class GameParticipantController {
             GameGraphQLDto game, ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id").ascending();
+        Sort sort = Sort.by("sideNumber").ascending();
 
         Scrollable scrollable = new Scrollable(position, limit, sort);
 
