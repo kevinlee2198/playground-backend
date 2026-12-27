@@ -146,6 +146,21 @@ class ChatRequestIdIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
+    void aGroupChatCreatedAgain_byItsCreatorWhoHasLeft_isRefused() {
+        String chat = roomOf(sender, createGroup());
+        assertThat(typename(
+                        sender,
+                        "updateChatRoomMemberRole(input: { chatRoomId: %s, userId: %d, role: OWNER })"
+                                .formatted(chat, friend.id())))
+                .isEqualTo("UpdateChatRoomMemberRoleResponse");
+        assertThat(typename(sender, "leaveChatRoom(input: { chatRoomId: %s })".formatted(chat)))
+                .isEqualTo("LeaveChatRoomResponse");
+
+        assertThat(typename(sender, createGroup())).isEqualTo(REFUSED);
+        assertThat(chats()).containsExactly(chat);
+    }
+
+    @Test
     void theSameIdOfTwoPeople_areTwoGroupChats() {
         String mine = roomOf(sender, createGroup());
         String theirs = roomOf(
