@@ -1086,7 +1086,7 @@ Saving statistics also depends on the game's status, on whether a result is repo
 | Send message            | Yes                 | Yes                | Yes    |            |
 | Edit own message        | Yes                 | Yes                | Yes    |            |
 | Delete own message      | Yes                 | Yes                | Yes    |            |
-| Delete others' messages | Yes                 | Yes                |        |            |
+| Delete others' messages | Yes, except in a DM | Yes                |        |            |
 | Rename group            | Yes                 | Yes                |        |            |
 | Add member              | Yes                 | Yes                |        |            |
 | Remove member           | Yes                 | Yes (members only) |        |            |
