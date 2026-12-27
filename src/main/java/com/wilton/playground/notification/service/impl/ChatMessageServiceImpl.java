@@ -240,8 +240,9 @@ class ChatMessageServiceImpl implements ChatMessageService {
 
         chatMessageRepository.flush();
         chatRoomRepository.lock(chatRoom.getId());
-        LastMessageDateRow lastMessageDate =
-                chatRoomRepository.raiseLastMessageDate(chatRoom.getId(), savedMessage.getId());
+        LastMessageDateRow lastMessageDate = chatRoomRepository
+                .raiseLastMessageDate(chatRoom.getId(), savedMessage.getId())
+                .orElseThrow(() -> new ChatRoomReadOnlyException(chatRoom.getId()));
         chatMessageRepository.setDates(savedMessage.getId(), lastMessageDate.getCurrent());
         chatRoomMemberRepository.readOwnMessage(
                 chatRoom.getId(), principal.id(), lastMessageDate.getPrevious(), lastMessageDate.getCurrent());

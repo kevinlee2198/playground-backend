@@ -2,6 +2,7 @@ package com.wilton.playground.notification.repository;
 
 import com.wilton.playground.notification.domain.ChatRoom;
 import java.time.Instant;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -30,14 +31,14 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long>, JpaSp
     @Query(value = "SELECT id FROM chat_room WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Long lock(@Param("id") Long id);
 
-    /** Call {@link #lock} first. */
+    /** Empty when the room is read-only. Call {@link #lock} first. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(
             value = "UPDATE chat_room SET last_message_date = " + NEXT_MESSAGE_DATE
-                    + ", last_modified_date = clock_timestamp() WHERE id = :id"
+                    + ", last_modified_date = clock_timestamp() WHERE id = :id AND read_only_at IS NULL"
                     + " RETURNING old.last_message_date AS \"previous\", new.last_message_date AS \"current\"",
             nativeQuery = true)
-    LastMessageDateRow raiseLastMessageDate(@Param("id") Long id, @Param("messageId") Long messageId);
+    Optional<LastMessageDateRow> raiseLastMessageDate(@Param("id") Long id, @Param("messageId") Long messageId);
 
     /** The date for a line that nobody wrote, which leaves {@code last_message_date} alone. Call {@link #lock} first. */
     @Query(value = "SELECT " + NEXT_MESSAGE_DATE + " FROM chat_room WHERE id = :id", nativeQuery = true)

@@ -111,7 +111,7 @@ class ChatMessageServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        when(chatRoomRepository.raiseLastMessageDate(any(), any())).thenReturn(lastMessageDate);
+        when(chatRoomRepository.raiseLastMessageDate(any(), any())).thenReturn(Optional.of(lastMessageDate));
         chatMessageService = new ChatMessageServiceImpl(
                 chatMessageRepository,
                 chatRoomRepository,

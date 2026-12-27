@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -266,6 +267,23 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void textWaitingWhileTheRoomIsClosed_isRefused() throws Exception {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(sam.tester());
+        String league = leagues.createLeague(leagues.createOrganization("Closed Org"), "Closed League", "PUBLIC");
+        awaitEventPublicationsDrained();
+        Long room = jdbcTemplate.queryForObject(
+                "SELECT chat_room_id FROM league WHERE id = ?", Long.class, Long.valueOf(league));
+        String sendText =
+                "sendChatMessage(input: { textMessage: { chatRoomId: %d, content: \"Hi\" } })".formatted(room);
+
+        String answer = answerBehind(
+                room, () -> ArchiveRaceSupport.typename(sam, sendText), () -> chatRoomService.markReadOnly(room));
+
+        assertThat(answer).isEqualTo("ChatRoomReadOnlyError");
+        assertThat(messages(sam, room)).isEmpty();
+    }
+
+    @Test
     void renameAndRoleChange_keepBothDates() {
         Long room = createRoom("Before");
         Long laterRoom = createRoom("Later");
@@ -383,13 +401,17 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Message sendTextBehind(Caller sender, Long room, Runnable changeWhileTheTextWaits) throws Exception {
+        return answerBehind(room, () -> sendText(sender, room), changeWhileTheTextWaits);
+    }
+
+    private <T> T answerBehind(Long room, Callable<T> call, Runnable changeWhileItWaits) throws Exception {
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
-            Future<Message> waiting = new TransactionTemplate(transactionManager).execute(_ -> {
+            Future<T> waiting = new TransactionTemplate(transactionManager).execute(_ -> {
                 lockRoom(room);
-                Future<Message> sending = pool.submit(() -> sendText(sender, room));
+                Future<T> answer = pool.submit(call);
                 awaitSomebodyBehindThisTransaction();
-                changeWhileTheTextWaits.run();
-                return sending;
+                changeWhileItWaits.run();
+                return answer;
             });
             return waiting.get(10, TimeUnit.SECONDS);
         }
