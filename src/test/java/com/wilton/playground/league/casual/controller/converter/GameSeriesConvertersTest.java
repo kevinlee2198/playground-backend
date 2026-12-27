@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.controller.dto.GameSportInputGraphQLDto;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.RecurrenceEndInputGraphQLDto;
@@ -15,8 +17,6 @@ import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
-import com.wilton.playground.league.shared.controller.dto.GameDefaultsInputGraphQLDto;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -27,8 +27,11 @@ import org.springframework.graphql.data.ArgumentValue;
 
 class GameSeriesConvertersTest {
 
-    private static final GameDefaultsInputGraphQLDto BASKETBALL_INPUT = new GameDefaultsInputGraphQLDto(
-            new GameDefaultsInputGraphQLDto.Basketball(BasketballFormat.FIVE_ON_FIVE, 4), null, null, null, null, null);
+    private static final BasketballGameMetadataRequest BASKETBALL =
+            new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4);
+
+    private static final GameSportInputGraphQLDto BASKETBALL_INPUT =
+            new GameSportInputGraphQLDto(null, BASKETBALL, null, null, null, null);
 
     @Nested
     class CreateInput {
@@ -47,14 +50,13 @@ class GameSeriesConvertersTest {
                             90,
                             "Rec Center",
                             new CoordinatesInputGraphQLDto(40.7, -74.0),
-                            SportType.BASKETBALL,
                             BASKETBALL_INPUT,
                             12));
 
             assertThat(request.groupId()).isEqualTo(99L);
             assertThat(request.recurrence())
                     .isEqualTo(new WeeklyRecurrence(2, Set.of(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), null, 10));
-            assertThat(request.gameDefaults()).isEqualTo(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+            assertThat(request.gameDefaults()).isEqualTo(BASKETBALL);
             assertThat(request.locationGeo().getX()).isEqualTo(-74.0);
             assertThat(request.locationGeo().getY()).isEqualTo(40.7);
             assertThat(request.locationGeo().getSRID()).isEqualTo(4326);
@@ -71,7 +73,6 @@ class GameSeriesConvertersTest {
                             90,
                             null,
                             null,
-                            SportType.BASKETBALL,
                             BASKETBALL_INPUT,
                             null));
 
@@ -102,6 +103,15 @@ class GameSeriesConvertersTest {
         }
 
         @Test
+        void suppliedDefaults_areTheirSettings() {
+            UpdateGameSeriesRequest request = new UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest()
+                    .convert(new UpdateGameSeriesInputGraphQLDto(
+                            300L, null, null, ArgumentValue.omitted(), null, null, null, null, BASKETBALL_INPUT, null));
+
+            assertThat(request.gameDefaults()).isEqualTo(BASKETBALL);
+        }
+
+        @Test
         void explicitNullRecurrence_staysExplicitNull() {
             assertThat(convert(ArgumentValue.ofNullable(null)).recurrence().isEmpty())
                     .isTrue();
@@ -129,7 +139,7 @@ class GameSeriesConvertersTest {
             series.setDtstart(LocalDateTime.parse("2026-04-21T19:00"));
             series.setDurationMinutes(90);
             series.setSportType(SportType.BASKETBALL);
-            series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+            series.setGameDefaults(BASKETBALL);
             series.setSkipDates(new LocalDate[] {LocalDate.of(2026, 5, 5)});
             series.setStatus(GameSeriesStatus.ACTIVE);
             series.setLocationGeo(GameSeriesCoordinates.toPoint(new CoordinatesInputGraphQLDto(40.7, -74.0)));

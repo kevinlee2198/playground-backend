@@ -113,7 +113,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
 
         Game game = gameService.createGame(toCreateGameRequest(series, group, occurrenceDate), principal);
         occurrenceRsvpRepository.deleteAnswersOfDepartedMembers(seriesId, occurrenceDate, group.getId());
-        if (series.getGameDefaults().participationType() == ParticipationType.INDIVIDUAL) {
+        if (series.getGameDefaults().getParticipationType() == ParticipationType.INDIVIDUAL) {
             promoteYesRsvps(seriesId, occurrenceDate, game, principal);
         }
         occurrenceRsvpRepository.markResolvedToGame(seriesId, occurrenceDate, game.getId());
@@ -145,7 +145,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
         request.setGroupId(group.getId());
         request.setSourceSeriesId(series.getId());
         request.setSourceOccurrenceDate(occurrenceDate);
-        request.setMetadata(series.getGameDefaults().toGameMetadataRequest());
+        request.setMetadata(series.getGameDefaults());
         return request;
     }
 

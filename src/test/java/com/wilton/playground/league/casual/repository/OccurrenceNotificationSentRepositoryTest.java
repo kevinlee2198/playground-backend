@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
@@ -62,7 +62,7 @@ class OccurrenceNotificationSentRepositoryTest extends AbstractDataJpaTest {
         series.setDtstart(LocalDateTime.parse("2026-04-20T18:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
-        series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+        series.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         seriesId = gameSeriesRepository.save(series).getId();
         entityManager.flush();
         entityManager.clear();

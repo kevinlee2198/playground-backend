@@ -20,11 +20,11 @@ import static com.wilton.playground.integration.LeagueTestFixtures.newYorkClockT
 import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.GameFromSeriesService;
@@ -37,7 +37,6 @@ import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.SeasonService;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -475,7 +474,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, """
                         createGameSeries(input: {
                           groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "2030-01-08T19:00",
-                          durationMinutes: 90, sportType: BASKETBALL,
+                          durationMinutes: 90,
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         })""".formatted(groupId)));
 
@@ -1082,8 +1081,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 90,
                 null,
                 null,
-                SportType.BASKETBALL,
-                new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4),
+                new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
                 null);
     }
 

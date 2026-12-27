@@ -1,8 +1,7 @@
 package com.wilton.playground.league.casual.service.dto;
 
-import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.LocalDateTime;
 import org.locationtech.jts.geom.Point;
 
@@ -14,6 +13,5 @@ public record CreateGameSeriesRequest(
         Integer durationMinutes,
         String locationName,
         Point locationGeo,
-        SportType sportType,
-        GameDefaults gameDefaults,
+        GameMetadataRequest gameDefaults,
         Integer maxParticipants) {}

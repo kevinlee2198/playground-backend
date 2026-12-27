@@ -28,6 +28,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
@@ -52,7 +53,6 @@ import com.wilton.playground.league.exception.OccurrenceSkippedException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -131,7 +131,7 @@ class GameFromSeriesServiceImplTest {
         series.setDtstart(LocalDateTime.parse("2026-04-20T18:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.TENNIS);
-        series.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
+        series.setGameDefaults(new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true));
         series.setStatus(GameSeriesStatus.ACTIVE);
         when(gameSeriesRepository.findGroupIdById(SERIES_ID)).thenReturn(Optional.of(GROUP_ID));
         when(gameSeriesRepository.findByIdForUpdate(SERIES_ID)).thenReturn(Optional.of(series));
@@ -259,7 +259,7 @@ class GameFromSeriesServiceImplTest {
         @Test
         void teamSeries_writesNoParticipantsButStillFreezesRsvps() {
             series.setSportType(SportType.BASKETBALL);
-            series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+            series.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
             when(occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
                             SERIES_ID, TODAY_NY, RsvpStatus.YES))
                     .thenReturn(List.of(yes(20L, "Dave")));

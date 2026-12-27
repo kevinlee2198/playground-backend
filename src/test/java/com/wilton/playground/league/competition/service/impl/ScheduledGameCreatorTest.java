@@ -24,6 +24,8 @@ import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
@@ -44,7 +46,6 @@ import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -128,7 +129,7 @@ class ScheduledGameCreatorTest {
         l.setVisibility(LeagueVisibility.PUBLIC);
         l.setStatus(status);
         l.setTimezone("America/New_York");
-        l.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+        l.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         return l;
     }
 
@@ -412,7 +413,7 @@ class ScheduledGameCreatorTest {
         @Test
         void singlesFormatLeague_throwsInvalidScheduleInput_afterAuthAndArchiveGate_noGameCreated() {
             League singlesLeague = league(LEAGUE_ID, LeagueStatus.ACTIVE);
-            singlesLeague.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, null));
+            singlesLeague.setGameDefaults(new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, null));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(singlesLeague));
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
 

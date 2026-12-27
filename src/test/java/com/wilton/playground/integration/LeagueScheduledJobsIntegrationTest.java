@@ -417,7 +417,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               createGameSeries(input: {
                                 groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
-                                sportType: TENNIS, gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
+                                gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
                               }) {
                                 ... on CreateGameSeriesResponse { series { id } }
                               }
@@ -518,7 +518,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
         return Long.parseLong(admin.document("""
                         mutation { createLeague(input: {
                           organizationId: %s, name: "%s",
-                          sportType: BASKETBALL, visibility: PUBLIC, timezone: "America/New_York",
+                          visibility: PUBLIC, timezone: "America/New_York",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) {
                           ... on CreateLeagueResponse { league { id } }

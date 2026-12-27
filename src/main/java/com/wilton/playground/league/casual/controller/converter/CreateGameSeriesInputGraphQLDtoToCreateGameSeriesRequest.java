@@ -2,7 +2,6 @@ package com.wilton.playground.league.casual.controller.converter;
 
 import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesInputGraphQLDto;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
-import com.wilton.playground.league.shared.controller.converter.GameDefaultsInputGraphQLDtoToGameDefaults;
 import org.springframework.core.convert.converter.Converter;
 
 public class CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest
@@ -18,8 +17,7 @@ public class CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest
                 source.durationMinutes(),
                 source.locationName(),
                 GameSeriesCoordinates.toPoint(source.locationCoordinates()),
-                source.sportType(),
-                GameDefaultsInputGraphQLDtoToGameDefaults.toGameDefaults(source.gameDefaults()),
+                source.gameDefaults().metadata(),
                 source.maxParticipants());
     }
 }

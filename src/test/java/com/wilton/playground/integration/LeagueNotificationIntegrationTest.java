@@ -543,7 +543,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGameSeries(input: {
                             groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
-                            sportType: TENNIS, gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } },
+                            gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } },
                             maxParticipants: 1
                           }) {
                             ... on CreateGameSeriesResponse { series { id } }
@@ -757,7 +757,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         return Long.parseLong(admin.document("""
                         mutation { createLeague(input: {
                           organizationId: %s, name: "%s",
-                          sportType: BASKETBALL, visibility: %s, timezone: "America/New_York",
+                          visibility: %s, timezone: "America/New_York",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) {
                           ... on CreateLeagueResponse { league { id } }

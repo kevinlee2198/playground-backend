@@ -1,9 +1,9 @@
 package com.wilton.playground.league.competition.controller.dto;
 
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 
 public class LeagueGraphQLDto {
     private Long id;
@@ -19,7 +19,7 @@ public class LeagueGraphQLDto {
     private Long chatRoomId;
     private Long createdByUserId;
     private Long version;
-    private GameDefaults gameDefaults;
+    private GameMetadataRequest gameDefaults;
 
     public Long getId() {
         return id;
@@ -125,11 +125,11 @@ public class LeagueGraphQLDto {
         this.version = version;
     }
 
-    public GameDefaults getGameDefaults() {
+    public GameMetadataRequest getGameDefaults() {
         return gameDefaults;
     }
 
-    public void setGameDefaults(GameDefaults gameDefaults) {
+    public void setGameDefaults(GameMetadataRequest gameDefaults) {
         this.gameDefaults = gameDefaults;
     }
 }

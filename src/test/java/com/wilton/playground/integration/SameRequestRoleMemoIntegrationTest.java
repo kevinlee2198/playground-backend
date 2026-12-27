@@ -3,8 +3,8 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
@@ -17,7 +17,6 @@ import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -73,12 +72,11 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
                 new CreateLeagueRequest(
                         orgId,
                         "Memo League",
-                        SportType.BASKETBALL,
                         null,
                         null,
                         LeagueVisibility.UNLISTED,
                         "America/New_York",
-                        new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4)),
+                        new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4)),
                 p);
 
         assertThat(leaguePermissionContext.leagueRoles(p)).containsEntry(created.getId(), LeagueRole.ADMIN);

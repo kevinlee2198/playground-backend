@@ -1,7 +1,10 @@
 package com.wilton.playground.league.casual.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -38,11 +41,7 @@ import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
-import com.wilton.playground.league.competition.controller.dto.error.GameDefaultsRequiredError;
-import com.wilton.playground.league.competition.controller.dto.error.GameDefaultsSportMismatchError;
 import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
-import com.wilton.playground.league.exception.GameDefaultsRequiredException;
-import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
@@ -51,7 +50,6 @@ import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
-import com.wilton.playground.league.shared.controller.converter.GameDefaultsToGameMetadataResponse;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -59,6 +57,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Sort;
@@ -75,6 +75,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class GameSeriesController {
+
+    private static final Logger log = LoggerFactory.getLogger(GameSeriesController.class);
 
     private final GameSeriesService gameSeriesService;
     private final GroupService groupService;
@@ -115,13 +117,6 @@ class GameSeriesController {
             return new GroupArchivedError(e.getMessage(), e.getGroupId());
         } catch (RecurrenceInvalidException e) {
             return recurrenceInvalidError(e);
-        } catch (GameDefaultsRequiredException e) {
-            return new GameDefaultsRequiredError(
-                    e.getMessage(),
-                    e.getSportType(),
-                    e.getSupportedSports().stream().sorted().toList());
-        } catch (GameDefaultsSportMismatchException e) {
-            return new GameDefaultsSportMismatchError(e.getMessage(), e.getExpectedSport(), e.getProvidedSport());
         }
     }
 
@@ -143,8 +138,10 @@ class GameSeriesController {
             return new GameSeriesEndedError(e.getMessage(), e.getSeriesId());
         } catch (RecurrenceInvalidException e) {
             return recurrenceInvalidError(e);
-        } catch (GameDefaultsSportMismatchException e) {
-            return new GameDefaultsSportMismatchError(e.getMessage(), e.getExpectedSport(), e.getProvidedSport());
+        } catch (InvalidRequestException e) {
+            String reference = RequestReference.current();
+            log.info("Refused Mutation.updateGameSeries: defaults of another sport, reference {}", reference);
+            return new RefusedError(reference);
         } catch (StaleWriteException e) {
             return new StaleWriteError(e.getMessage(), "GameSeries", input.seriesId());
         }
@@ -211,7 +208,7 @@ class GameSeriesController {
 
     @SchemaMapping(typeName = "GameSeries", field = "gameDefaults")
     public Object gameDefaults(GameSeriesGraphQLDto source) {
-        return GameDefaultsToGameMetadataResponse.toResponse(gameMetadataResponseFactory, source.getGameDefaults());
+        return gameMetadataResponseFactory.create(source.getGameDefaults());
     }
 
     @BatchMapping(typeName = "GameSeries", field = "group")

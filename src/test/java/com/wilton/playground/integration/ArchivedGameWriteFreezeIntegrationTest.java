@@ -481,7 +481,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(typename(admin, """
                         createGameSeries(input: {
                           groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "2030-01-08T19:00",
-                          durationMinutes: 90, sportType: BASKETBALL,
+                          durationMinutes: 90,
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         })""".formatted(groupId), "createGameSeries")).isEqualTo("GroupArchivedError");
         assertThat(jdbcTemplate.queryForObject(

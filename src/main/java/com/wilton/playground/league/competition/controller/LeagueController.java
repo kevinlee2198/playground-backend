@@ -7,6 +7,7 @@ import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.competition.controller.dto.AddLeagueMemberInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.AddLeagueMemberResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ArchiveLeagueResponseGraphQLDto;
@@ -24,8 +25,6 @@ import com.wilton.playground.league.competition.controller.dto.PromoteToLeagueAd
 import com.wilton.playground.league.competition.controller.dto.RemoveLeagueMemberResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateLeagueInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateLeagueResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.error.GameDefaultsRequiredError;
-import com.wilton.playground.league.competition.controller.dto.error.GameDefaultsSportMismatchError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientOrganizationRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidTimezoneError;
@@ -47,8 +46,6 @@ import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
-import com.wilton.playground.league.exception.GameDefaultsRequiredException;
-import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
@@ -57,9 +54,7 @@ import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.SlugUnavailableException;
 import com.wilton.playground.league.exception.StaleWriteException;
-import com.wilton.playground.league.shared.controller.converter.GameDefaultsToGameMetadataResponse;
 import com.wilton.playground.league.shared.domain.DepartureReason;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -136,7 +131,7 @@ class LeagueController {
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").descending();
         String nameContains = filter == null ? null : filter.nameContains();
-        com.wilton.playground.common.shared.SportType sportType = filter == null ? null : filter.sportType();
+        SportType sportType = filter == null ? null : filter.sportType();
         return leagueService
                 .searchPublicLeagues(nameContains, sportType, new Scrollable(position, limit, sort))
                 .map(this::toLeagueDto);
@@ -170,11 +165,6 @@ class LeagueController {
             return new OrganizationArchivedError(e.getMessage(), input.organizationId());
         } catch (InvalidTimezoneException e) {
             return new InvalidTimezoneError(e.getMessage(), input.timezone());
-        } catch (GameDefaultsRequiredException e) {
-            return new GameDefaultsRequiredError(
-                    e.getMessage(), e.getSportType(), sortedSports(e.getSupportedSports()));
-        } catch (GameDefaultsSportMismatchException e) {
-            return new GameDefaultsSportMismatchError(e.getMessage(), e.getExpectedSport(), e.getProvidedSport());
         } catch (SlugUnavailableException e) {
             return new SlugUnavailableError(e.getMessage(), e.getSlug());
         } catch (AccessDeniedException e) {
@@ -301,11 +291,8 @@ class LeagueController {
 
     @SchemaMapping(typeName = "League", field = "gameDefaults")
     public Object gameDefaults(LeagueGraphQLDto source) {
-        GameDefaults defaults = source.getGameDefaults();
-        if (defaults == null) {
-            return null;
-        }
-        return GameDefaultsToGameMetadataResponse.toResponse(gameMetadataResponseFactory, defaults);
+        GameMetadataRequest defaults = source.getGameDefaults();
+        return defaults == null ? null : gameMetadataResponseFactory.create(defaults);
     }
 
     @SchemaMapping(typeName = "League", field = "members")
@@ -542,10 +529,6 @@ class LeagueController {
 
     private LeagueGraphQLDto toLeagueDto(League league) {
         return conversionService.convert(league, LeagueGraphQLDto.class);
-    }
-
-    private static List<SportType> sortedSports(Set<SportType> sports) {
-        return sports.stream().sorted().toList();
     }
 
     private Set<Long> departedVisibleLeagueIds(

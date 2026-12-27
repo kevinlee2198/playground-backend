@@ -14,6 +14,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -29,7 +30,6 @@ import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
 import com.wilton.playground.league.casual.service.dto.OccurrenceNotificationUnit.Materialized;
 import com.wilton.playground.league.casual.service.dto.OccurrenceNotificationUnit.Unmaterialized;
 import com.wilton.playground.league.shared.service.NotificationRecipients;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
@@ -355,7 +355,7 @@ class OccurrenceNotificationServiceImplTest {
         s.setDtstart(DTSTART);
         s.setDurationMinutes(90);
         s.setSportType(SportType.BASKETBALL);
-        s.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+        s.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         s.setStatus(GameSeriesStatus.ACTIVE);
         return s;
     }

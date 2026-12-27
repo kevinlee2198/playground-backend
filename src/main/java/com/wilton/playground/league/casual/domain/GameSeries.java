@@ -2,7 +2,7 @@ package com.wilton.playground.league.casual.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -65,7 +65,7 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
     @NotNull
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults", columnDefinition = "jsonb")
-    private GameDefaults gameDefaults;
+    private GameMetadataRequest gameDefaults;
 
     @NotNull
     @JdbcTypeCode(Types.ARRAY)
@@ -156,11 +156,11 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
         this.sportType = sportType;
     }
 
-    public GameDefaults getGameDefaults() {
+    public GameMetadataRequest getGameDefaults() {
         return gameDefaults;
     }
 
-    public void setGameDefaults(GameDefaults gameDefaults) {
+    public void setGameDefaults(GameMetadataRequest gameDefaults) {
         this.gameDefaults = gameDefaults;
     }
 

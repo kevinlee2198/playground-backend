@@ -78,7 +78,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGameSeries(input: {
                             groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
-                            durationMinutes: 90, sportType: BASKETBALL, locationName: "Rec Center",
+                            durationMinutes: 90, locationName: "Rec Center",
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                           }) {
                             __typename
@@ -330,7 +330,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGameSeries(input: {
                             groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
-                            sportType: TENNIS, gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
+                            gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
                           }) { ... on CreateGameSeriesResponse { series { id } } }
                         }
                         """.formatted(groupId, dtstart))
@@ -491,7 +491,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         return admin.document("""
                         mutation {
                           createGameSeries(input: {
-                            groupId: %s, recurrence: %s, dtstart: "%s", durationMinutes: 60, sportType: BASKETBALL,
+                            groupId: %s, recurrence: %s, dtstart: "%s", durationMinutes: 60,
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                           }) {
                             __typename
@@ -516,6 +516,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                           updateGameSeries(input: { seriesId: %s, %s }) {
                             __typename
                             ... on UpdateGameSeriesResponse { series { %s } }
+                            ... on RefusedError { reference }
                             ... on RecurrenceInvalidError { message field code }
                           }
                         }
@@ -664,6 +665,38 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("A recurrence is required.");
         assertThat(storedRrule(seriesId)).isEqualTo("FREQ=WEEKLY;INTERVAL=1");
+    }
+
+    @Test
+    void update_defaultsOfTheSeriesSport_replaceTheOldOnes_andThoseOfAnotherSportAreRefused() {
+        String seriesId = createSeriesId("{}", today);
+
+        updateSeries(seriesId, "gameDefaults: { basketball: { format: THREE_ON_THREE } }")
+                .path("updateGameSeries.__typename")
+                .entity(String.class)
+                .isEqualTo("UpdateGameSeriesResponse");
+        updateSeries(seriesId, "gameDefaults: { tennis: { format: SINGLES } }")
+                .path("updateGameSeries.__typename")
+                .entity(String.class)
+                .isEqualTo("RefusedError")
+                .path("updateGameSeries.reference")
+                .entity(String.class)
+                .satisfies(reference -> assertThat(reference).isNotBlank());
+
+        admin.document("""
+                        query { group(idOrSlug: "%s") { series(id: %s) {
+                          sportType gameDefaults { ... on BasketballGameMetadata { format periods } }
+                        } } }
+                        """.formatted(groupId, seriesId))
+                .execute()
+                .path("group.series.sportType")
+                .entity(String.class)
+                .isEqualTo("BASKETBALL")
+                .path("group.series.gameDefaults.format")
+                .entity(String.class)
+                .isEqualTo("THREE_ON_THREE")
+                .path("group.series.gameDefaults.periods")
+                .valueIsNull();
     }
 
     @Test

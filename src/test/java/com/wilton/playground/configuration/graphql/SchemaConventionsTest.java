@@ -6,7 +6,6 @@ import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.integration.AbstractIntegrationTest;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.resource.domain.UploadRejectionReason;
 import graphql.GraphQLContext;
 import graphql.TypeResolutionEnvironment;
@@ -38,6 +37,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -813,8 +813,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         @Test
         void everySportTypeInTheSchemaSupportsGameDefaults() {
             GraphQLEnumType sportType = graphQlSource.schema().getTypeAs("SportType");
-            Set<String> supported =
-                    GameDefaults.SUPPORTED_SPORTS.stream().map(Enum::name).collect(Collectors.toSet());
+            GraphQLInputObjectType settings = graphQlSource.schema().getTypeAs("GameSportInput");
+            Set<String> supported = settings.getFields().stream()
+                    .map(branch -> branch.getName().toUpperCase(Locale.ROOT))
+                    .collect(Collectors.toSet());
 
             assertThat(sportType.getValues().stream().map(GraphQLEnumValueDefinition::getName))
                     .as("SportType's SDL doc promises every value supports gameDefaults")

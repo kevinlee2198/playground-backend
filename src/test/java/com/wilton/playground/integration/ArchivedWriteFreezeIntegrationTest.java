@@ -249,7 +249,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     private GraphQlTester.Response createLeagueUnder(HttpGraphQlTester caller, String orgId) {
         return caller.document("""
                         mutation { createLeague(input: {
-                          organizationId: "%s", name: "Fresh", sportType: BASKETBALL,
+                          organizationId: "%s", name: "Fresh",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
                           timezone: "America/New_York"
                         }) {

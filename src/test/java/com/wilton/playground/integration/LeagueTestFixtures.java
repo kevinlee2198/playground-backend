@@ -31,17 +31,17 @@ final class LeagueTestFixtures {
     }
 
     String createLeague(String orgId, String name, String visibility) {
-        return createLeague(orgId, name, visibility, "BASKETBALL", "basketball: { format: FIVE_ON_FIVE, periods: 4 }");
+        return createLeague(orgId, name, visibility, "basketball: { format: FIVE_ON_FIVE, periods: 4 }");
     }
 
-    String createLeague(String orgId, String name, String visibility, String sportType, String gameDefaultsBranch) {
+    String createLeague(String orgId, String name, String visibility, String gameDefaults) {
         return admin.document("""
                         mutation { createLeague(input: {
-                          organizationId: %s, name: "%s", sportType: %s,
+                          organizationId: %s, name: "%s",
                           gameDefaults: { %s },
                           visibility: %s, timezone: "America/New_York"
                         }) { ... on CreateLeagueResponse { league { id } } } }
-                        """.formatted(orgId, name, sportType, gameDefaultsBranch, visibility))
+                        """.formatted(orgId, name, gameDefaults, visibility))
                 .execute()
                 .path("createLeague.league.id")
                 .entity(String.class)

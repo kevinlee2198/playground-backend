@@ -17,6 +17,7 @@ import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.controller.converter.CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest;
 import com.wilton.playground.league.casual.controller.converter.GameSeriesCoordinates;
 import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
@@ -39,8 +40,6 @@ import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
-import com.wilton.playground.league.exception.GameDefaultsRequiredException;
-import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
@@ -49,7 +48,6 @@ import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.DayOfWeek;
@@ -128,7 +126,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
         series.setDtstart(LocalDateTime.parse("2026-04-21T19:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
-        series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+        series.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         series.setLocationName("Rec Center");
         series.setLocationGeo(GameSeriesCoordinates.toPoint(new CoordinatesInputGraphQLDto(40.7, -74.0)));
         series.setStatus(GameSeriesStatus.ACTIVE);
@@ -139,7 +137,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             mutation {
               createGameSeries(input: {
                 groupId: 99, name: "Tuesday Run", recurrence: { byDay: [TUESDAY] },
-                dtstart: "2026-04-21T19:00", durationMinutes: 90, sportType: BASKETBALL,
+                dtstart: "2026-04-21T19:00", durationMinutes: 90,
                 locationCoordinates: { latitude: 40.7, longitude: -74.0 },
                 gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
               }) {
@@ -156,8 +154,6 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                 ... on InsufficientGroupRoleError { groupId }
                 ... on GroupArchivedError { groupId }
                 ... on RecurrenceInvalidError { field code }
-                ... on GameDefaultsRequiredError { sportType supportedSports }
-                ... on GameDefaultsSportMismatchError { expectedSport providedSport }
               }
             }
             """;
@@ -256,20 +252,8 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             assertThat(request.getValue().recurrence())
                     .isEqualTo(new WeeklyRecurrence(1, Set.of(DayOfWeek.TUESDAY), null, null));
             assertThat(request.getValue().dtstart()).isEqualTo(LocalDateTime.parse("2026-04-21T19:00"));
-        }
-
-        @Test
-        void defaultsRequired() {
-            assertTypename(
-                    new GameDefaultsRequiredException(SportType.BASKETBALL, GameDefaults.SUPPORTED_SPORTS),
-                    "GameDefaultsRequiredError");
-        }
-
-        @Test
-        void defaultsSportMismatch() {
-            assertTypename(
-                    new GameDefaultsSportMismatchException(SportType.BASKETBALL, SportType.TENNIS),
-                    "GameDefaultsSportMismatchError");
+            assertThat(request.getValue().gameDefaults())
+                    .isEqualTo(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         }
     }
 

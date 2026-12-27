@@ -441,7 +441,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         String groupId = groups.createGroup("Race Group");
         groups.addGroupMember(groupId, member.id());
-        Long seriesId = Long.valueOf(groups.createSeries(groupId, "Weekly", sport.name(), sport.defaults));
+        Long seriesId = Long.valueOf(groups.createSeries(groupId, "Weekly", sport.defaults));
         LocalDate date =
                 jdbc.queryForObject("SELECT dtstart::date FROM game_series WHERE id = ?", LocalDate.class, seriesId);
         String occurrence = "seriesId: %d, occurrenceDate: \"%s\"".formatted(seriesId, date);

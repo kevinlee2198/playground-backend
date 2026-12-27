@@ -1,7 +1,7 @@
 package com.wilton.playground.league.casual.controller.dto;
 
 import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
-import com.wilton.playground.league.shared.controller.dto.GameDefaultsInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSportInputGraphQLDto;
 import java.time.LocalDateTime;
 import org.springframework.graphql.data.ArgumentValue;
 
@@ -14,5 +14,5 @@ public record UpdateGameSeriesInputGraphQLDto(
         Integer durationMinutes,
         String locationName,
         CoordinatesInputGraphQLDto locationCoordinates,
-        GameDefaultsInputGraphQLDto gameDefaults,
+        GameSportInputGraphQLDto gameDefaults,
         Integer maxParticipants) {}

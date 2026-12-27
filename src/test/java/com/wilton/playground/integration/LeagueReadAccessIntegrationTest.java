@@ -148,7 +148,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
         return leagueAdmin
                 .document("""
                         mutation { createLeague(input: {
-                          organizationId: %s, name: "%s", sportType: BASKETBALL,
+                          organizationId: %s, name: "%s",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
                           visibility: %s, timezone: "America/New_York"
                         }) { ... on CreateLeagueResponse { league { id } } } }

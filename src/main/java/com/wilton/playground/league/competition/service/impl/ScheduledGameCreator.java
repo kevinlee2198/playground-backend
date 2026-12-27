@@ -8,6 +8,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
@@ -24,7 +25,6 @@ import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -92,11 +92,11 @@ class ScheduledGameCreator {
             }
         }
 
-        GameDefaults defaults = league.getGameDefaults();
+        GameMetadataRequest defaults = league.getGameDefaults();
         if (defaults == null) {
             throw new IllegalStateException("League " + league.getId() + " has no gameDefaults to schedule with");
         }
-        if (defaults.participationType() != ParticipationType.TEAM) {
+        if (defaults.getParticipationType() != ParticipationType.TEAM) {
             throw new InvalidScheduleInputException("Scheduled league games need a team format");
         }
 
@@ -113,7 +113,7 @@ class ScheduledGameCreator {
         gameRequest.setVisibility(request.visibility());
         gameRequest.setLeagueId(league.getId());
         gameRequest.setSeasonId(seasonId);
-        gameRequest.setMetadata(defaults.toGameMetadataRequest());
+        gameRequest.setMetadata(defaults);
         Game game = gameService.createGame(gameRequest, principal);
 
         createTeamInstanceFor(game.getId(), homeTeam, principal);

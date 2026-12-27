@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
@@ -20,7 +19,6 @@ import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
-import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -66,10 +64,10 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private GameMetadataResponseFactory gameMetadataResponseFactory;
 
-    private void stubCreateRequestConverter(SportType sportType) {
+    private void stubCreateRequestConverter() {
         when(conversionService.convert(any(), eq(CreateLeagueRequest.class)))
-                .thenAnswer(a -> new CreateLeagueRequest(
-                        ORG_ID, "My League", sportType, null, null, null, "America/New_York", null));
+                .thenAnswer(
+                        a -> new CreateLeagueRequest(ORG_ID, "My League", null, null, null, "America/New_York", null));
     }
 
     @Test
@@ -77,14 +75,14 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        stubCreateRequestConverter(SportType.BASKETBALL);
+        stubCreateRequestConverter();
 
         graphQlTester
                 .document("""
                         mutation {
                           createLeague(input: {
                             organizationId: "42", name: "My League",
-                            sportType: BASKETBALL, timezone: "America/New_York"
+                            timezone: "America/New_York"
                           }) {
                             __typename
                           }
@@ -110,7 +108,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createLeague(input: {
                             organizationId: "42", name: "My League",
-                            sportType: TENNIS, timezone: "America/New_York",
+                            timezone: "America/New_York",
                             gameDefaults: { tennis: {} }
                           }) {
                             __typename
@@ -127,45 +125,11 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void createLeague_mismatchedDefaultsBranch_returnsGameDefaultsSportMismatchError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubCreateRequestConverter(SportType.BASKETBALL);
-        when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameDefaultsSportMismatchException(SportType.BASKETBALL, SportType.TENNIS));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          createLeague(input: {
-                            organizationId: "42", name: "My League",
-                            sportType: BASKETBALL, timezone: "America/New_York",
-                            gameDefaults: { tennis: { format: SINGLES } }
-                          }) {
-                            __typename
-                            ... on GameDefaultsSportMismatchError { message expectedSport providedSport }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("GameDefaultsSportMismatchError")
-                .path("createLeague.expectedSport")
-                .entity(String.class)
-                .isEqualTo("BASKETBALL")
-                .path("createLeague.providedSport")
-                .entity(String.class)
-                .isEqualTo("TENNIS");
-    }
-
-    @Test
     void createLeague_archivedOrg_returnsOrganizationArchivedError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        stubCreateRequestConverter(SportType.BASKETBALL);
+        stubCreateRequestConverter();
         when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
                 .thenThrow(new OrganizationArchivedException(7L));
 
@@ -174,7 +138,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createLeague(input: {
                             organizationId: "5", name: "My League",
-                            sportType: BASKETBALL, timezone: "America/New_York",
+                            timezone: "America/New_York",
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                           }) {
                             __typename

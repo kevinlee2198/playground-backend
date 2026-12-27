@@ -214,7 +214,6 @@ input LeagueFilterInput {
 input CreateLeagueInput {
   organizationId: ID!
   name: String!
-  sportType: SportType!
   sportSubtype: String
   description: String
   visibility: LeagueVisibility = PUBLIC
@@ -312,8 +311,6 @@ union CreateLeagueResult =
   | SlugUnavailableError
   | InvalidTimezoneError
   | InsufficientOrganizationRoleError
-  | GameDefaultsRequiredError
-  | GameDefaultsSportMismatchError
 
 union UpdateLeagueResult =
     UpdateLeagueResponse
