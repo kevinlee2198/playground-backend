@@ -12,9 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.core.repository.GameRepository;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -33,7 +31,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String SINGLE_GAME_LOCK = GameLockSql.SINGLE_GAME;
-    private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -540,11 +537,8 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         GroupTestFixtures groups = new GroupTestFixtures(owner);
         String groupId = groups.createGroup("Lock Group");
         Long seriesId = Long.parseLong(groups.createSinglesSeries(groupId));
-        LocalDate occurrence = jdbc.queryForObject(
-                        "select dtstart from game_series where id = ?", Timestamp.class, seriesId)
-                .toInstant()
-                .atZone(GROUP_ZONE)
-                .toLocalDate();
+        LocalDate occurrence =
+                jdbc.queryForObject("select dtstart::date from game_series where id = ?", LocalDate.class, seriesId);
         owner.document("""
                         mutation {
                           upsertOccurrenceRsvp(input: { seriesId: "%d", occurrenceDate: "%s", answer: YES }) {

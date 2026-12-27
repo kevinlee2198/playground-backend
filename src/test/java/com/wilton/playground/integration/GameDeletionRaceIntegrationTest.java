@@ -12,9 +12,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
-import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -365,10 +363,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private Long gameWithTheAdminsAnswer(String seriesId, String answer) {
         LocalDate date = jdbc.queryForObject(
-                        "SELECT dtstart FROM game_series WHERE id = ?", Timestamp.class, Long.valueOf(seriesId))
-                .toInstant()
-                .atZone(ZoneId.of("America/New_York"))
-                .toLocalDate();
+                "SELECT dtstart::date FROM game_series WHERE id = ?", LocalDate.class, Long.valueOf(seriesId));
         String occurrence = "input: { seriesId: %s, occurrenceDate: \"%s\"".formatted(seriesId, date);
         adminTester
                 .document("mutation { upsertOccurrenceRsvp(%s, answer: %s }) { __typename } }"

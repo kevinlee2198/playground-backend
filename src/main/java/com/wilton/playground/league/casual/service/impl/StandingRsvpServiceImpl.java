@@ -196,9 +196,8 @@ class StandingRsvpServiceImpl implements StandingRsvpService {
     }
 
     private Window window(GameSeries series, LocalDate today) {
-        String timezone = timezone(series);
         List<LocalDate> candidates =
-                occurrenceCalculator.occurrenceDates(series, timezone, today, today.plusDays(SWEEP_WINDOW_DAYS));
+                occurrenceCalculator.occurrenceDates(series, today, today.plusDays(SWEEP_WINDOW_DAYS));
         Set<LocalDate> materialized = new HashSet<>();
         if (!candidates.isEmpty()) {
             for (Game game : gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(series.getId(), candidates)) {

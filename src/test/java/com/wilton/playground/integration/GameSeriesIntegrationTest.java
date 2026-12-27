@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -74,9 +73,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createBasketballSeries(HttpGraphQlTester tester, String expectedTypename) {
-        String dtstart = ZonedDateTime.of(today.minusWeeks(2), LocalTime.of(18, 0), NEW_YORK)
-                .toInstant()
-                .toString();
+        String dtstart = dtstartAt(today.minusWeeks(2));
         var response = tester.document("""
                         mutation {
                           createGameSeries(input: {
@@ -328,9 +325,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void groupAdminWhoDidNotMaterialize_addsAndRemovesPlayersOnASinglesGame() {
-        String dtstart = ZonedDateTime.of(today.minusWeeks(2), LocalTime.of(18, 0), NEW_YORK)
-                .toInstant()
-                .toString();
+        String dtstart = dtstartAt(today.minusWeeks(2));
         String seriesId = admin.document("""
                         mutation {
                           createGameSeries(input: {
@@ -478,14 +473,14 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("GroupArchivedError");
     }
 
-    private static final String SERIES_FIELDS = "id rrule recurrence { intervalWeeks byDay untilDate count }";
+    private static final String SERIES_FIELDS = "id rrule dtstart recurrence { intervalWeeks byDay untilDate count }";
 
     private static String dtstartAt(LocalDate date) {
         return dtstartAt(date, LocalTime.of(18, 0));
     }
 
     private static String dtstartAt(LocalDate date, LocalTime time) {
-        return ZonedDateTime.of(date, time, NEW_YORK).toInstant().toString();
+        return date.atTime(time).toString();
     }
 
     private GraphQlTester.Response createWithRecurrence(String recurrence, LocalDate dtstartDate) {
@@ -583,14 +578,14 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void create_dtstartLocalDayDiffersFromUtcDay_usesGroupTimezone() {
+    void create_lateInTheEvening_readsBackAsTyped_andEndsOnTheLastDayWithoutAZone() {
         LocalDate untilDate = today.plusDays(30);
-        String storedUntil = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
-                .withZone(ZoneOffset.UTC)
-                .format(ZonedDateTime.of(untilDate, LocalTime.of(23, 59, 59), NEW_YORK));
 
         createWithRecurrence(
                         "{ end: { untilDate: \"%s\" } }".formatted(untilDate), dtstartAt(today, LocalTime.of(21, 0)))
+                .path("createGameSeries.series.dtstart")
+                .entity(String.class)
+                .isEqualTo(today + "T21:00")
                 .path("createGameSeries.series.recurrence.byDay")
                 .entityList(String.class)
                 .containsExactly(today.getDayOfWeek().name())
@@ -599,7 +594,8 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(untilDate.toString())
                 .path("createGameSeries.series.rrule")
                 .entity(String.class)
-                .isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=" + storedUntil);
+                .isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=%sT235959"
+                        .formatted(untilDate.format(DateTimeFormatter.BASIC_ISO_DATE)));
     }
 
     @Test
@@ -743,6 +739,80 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .path("updateGameSeries.message")
                 .entity(String.class)
                 .isEqualTo("This start date is after the series end date.");
+    }
+
+    @Test
+    void groupMovesToAnotherTimeZone_seriesKeepsItsClockTimeAndLastDay_gamesMadeBeforeKeepTheirs() {
+        LocalDate yesterday = today.minusDays(1);
+        LocalDate next = today.plusDays(6);
+        LocalDate last = today.plusDays(20);
+        String seriesId = createWithRecurrence(
+                        "{ end: { untilDate: \"%s\" } }".formatted(last),
+                        dtstartAt(yesterday.minusWeeks(1), LocalTime.of(19, 0)))
+                .path("createGameSeries.series.id")
+                .entity(String.class)
+                .get();
+        String madeBefore = materialize(member, seriesId, yesterday, true);
+
+        admin.document("""
+                        mutation {
+                          updateGroup(input: { groupId: %s, timezone: "America/Los_Angeles" }) { __typename }
+                        }
+                        """.formatted(groupId))
+                .execute()
+                .path("updateGroup.__typename")
+                .entity(String.class)
+                .isEqualTo("UpdateGroupResponse");
+
+        member.document("""
+                        query {
+                          group(idOrSlug: "%s") {
+                            series(id: %s) {
+                              dtstart
+                              recurrence { untilDate }
+                              upcomingOccurrences(from: "%s", to: "%s") { localOccurrenceDate startInstant }
+                            }
+                          }
+                        }
+                        """.formatted(groupId, seriesId, next, last.plusWeeks(2)))
+                .execute()
+                .path("group.series.dtstart")
+                .entity(String.class)
+                .isEqualTo(yesterday.minusWeeks(1) + "T19:00")
+                .path("group.series.recurrence.untilDate")
+                .entity(String.class)
+                .isEqualTo(last.toString())
+                .path("group.series.upcomingOccurrences[*].localOccurrenceDate")
+                .entityList(String.class)
+                .containsExactly(next.toString(), next.plusWeeks(1).toString(), last.toString())
+                .path("group.series.upcomingOccurrences[0].startInstant")
+                .entity(String.class)
+                .isEqualTo(sevenInTheEvening(next, "America/Los_Angeles"));
+
+        assertGame(madeBefore, yesterday, "America/New_York");
+        assertGame(materialize(member, seriesId, next, true), next, "America/Los_Angeles");
+    }
+
+    private void assertGame(String gameId, LocalDate date, String timeZone) {
+        member.document("""
+                        query { game(id: %s) { localStart timeZone startDate } }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.localStart")
+                .entity(String.class)
+                .isEqualTo(date + "T19:00")
+                .path("game.timeZone")
+                .entity(String.class)
+                .isEqualTo(timeZone)
+                .path("game.startDate")
+                .entity(String.class)
+                .isEqualTo(sevenInTheEvening(date, timeZone));
+    }
+
+    private static String sevenInTheEvening(LocalDate date, String timeZone) {
+        return ZonedDateTime.of(date, LocalTime.of(19, 0), ZoneId.of(timeZone))
+                .toInstant()
+                .toString();
     }
 
     private void materializeExpecting(HttpGraphQlTester tester, String seriesId, String expectedTypename) {

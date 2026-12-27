@@ -11,10 +11,8 @@ import com.wilton.playground.league.casual.service.StandingRsvpService;
 import com.wilton.playground.league.job.StandingRsvpMaterializationJob;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -231,9 +229,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameSeriesResponse { series { id } }
                           }
                         }
-                        """.formatted(
-                        groupId,
-                        ZonedDateTime.of(next, LocalTime.of(18, 0), NEW_YORK).toInstant()))
+                        """.formatted(groupId, next.atTime(18, 0)))
                 .execute()
                 .path("createGameSeries.series.id")
                 .entity(String.class)

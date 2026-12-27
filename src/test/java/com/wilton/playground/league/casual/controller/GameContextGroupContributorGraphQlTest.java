@@ -33,6 +33,7 @@ import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,7 +116,7 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
         series.setId(SERIES_ID);
         series.setGroupId(GROUP_ID);
         series.setRrule("FREQ=WEEKLY;BYDAY=TU");
-        series.setDtstart(Instant.parse("2026-04-21T23:00:00Z"));
+        series.setDtstart(LocalDateTime.parse("2026-04-21T19:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
         series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));

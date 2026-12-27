@@ -7,11 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -21,7 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class RruleValidatorTest {
 
-    private static final Instant DTSTART = Instant.parse("2025-01-08T15:00:00Z");
+    private static final LocalDate DTSTART_DATE = LocalDate.of(2025, 1, 8);
 
     private final RruleValidator validator = new RruleValidator();
 
@@ -30,36 +26,36 @@ class RruleValidatorTest {
 
         @Test
         void minimalWeeklyRuleDefaultsIntervalAndByDays() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY");
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY");
 
-            assertThat(subset.interval()).isEqualTo(1);
-            assertThat(subset.byDays()).isEmpty();
-            assertThat(subset.until()).isNull();
-            assertThat(subset.count()).isNull();
+            assertThat(rule.intervalWeeks()).isEqualTo(1);
+            assertThat(rule.byDay()).isEmpty();
+            assertThat(rule.untilDate()).isNull();
+            assertThat(rule.count()).isNull();
         }
 
         @Test
         void parsesIntervalByDayAndCount() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=10");
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=10");
 
-            assertThat(subset.interval()).isEqualTo(2);
-            assertThat(subset.byDays()).containsExactlyInAnyOrder(DayOfWeek.MONDAY, DayOfWeek.FRIDAY);
-            assertThat(subset.count()).isEqualTo(10);
-            assertThat(subset.until()).isNull();
+            assertThat(rule.intervalWeeks()).isEqualTo(2);
+            assertThat(rule.byDay()).containsExactlyInAnyOrder(DayOfWeek.MONDAY, DayOfWeek.FRIDAY);
+            assertThat(rule.count()).isEqualTo(10);
+            assertThat(rule.untilDate()).isNull();
         }
 
         @Test
-        void parsesUntilAsUtcInstant() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY;UNTIL=20250630T120000Z");
+        void parsesUntilAsTheLastDay() {
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY;UNTIL=20250630T235959");
 
-            assertThat(subset.until()).isEqualTo(Instant.parse("2025-06-30T12:00:00Z"));
+            assertThat(rule.untilDate()).isEqualTo(LocalDate.of(2025, 6, 30));
         }
 
         @Test
         void countAtUpperBoundIsAccepted() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY;COUNT=260");
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY;COUNT=260");
 
-            assertThat(subset.count()).isEqualTo(260);
+            assertThat(rule.count()).isEqualTo(260);
         }
     }
 
@@ -84,12 +80,13 @@ class RruleValidatorTest {
         @Test
         void rejectsUntilTogetherWithCount() {
             assertThatValidationFails(
-                    "FREQ=WEEKLY;UNTIL=20250630T120000Z;COUNT=5", "UNTIL and COUNT are mutually exclusive");
+                    "FREQ=WEEKLY;UNTIL=20250630T235959;COUNT=5", "UNTIL and COUNT are mutually exclusive");
         }
 
-        @Test
-        void rejectsUntilInNonUtcForm() {
-            assertThatValidationFails("FREQ=WEEKLY;UNTIL=20250630", "UTC form");
+        @ParameterizedTest
+        @ValueSource(strings = {"20250630", "20250630T120000", "20250630T235959Z"})
+        void rejectsUntilThatIsNotTheEndOfADayWithoutAZone(String until) {
+            assertThatValidationFails("FREQ=WEEKLY;UNTIL=" + until, "UNTIL must be the end of a day");
         }
 
         @Test
@@ -158,9 +155,9 @@ class RruleValidatorTest {
 
         @Test
         void untilBeyondFiveYears_parsesWithoutBound() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY;UNTIL=20400101T000000Z");
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY;UNTIL=20400101T235959");
 
-            assertThat(subset.until()).isEqualTo(Instant.parse("2040-01-01T00:00:00Z"));
+            assertThat(rule.untilDate()).isEqualTo(LocalDate.of(2040, 1, 1));
         }
 
         @ParameterizedTest
@@ -173,14 +170,10 @@ class RruleValidatorTest {
     @Nested
     class Structured {
 
-        private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
-
-        private static final LocalDate DTSTART_LOCAL_DATE = LocalDate.of(2025, 1, 8);
-
         @Test
         void intervalThree_outOfRange_onIntervalWeeks() {
             assertThatStructuredFails(
-                    new RruleSubset(3, Set.of(), null, null),
+                    new WeeklyRecurrence(3, Set.of(), null, null),
                     RecurrenceField.UNTIL_DATE,
                     RecurrenceField.INTERVAL_WEEKS,
                     RecurrenceInvalidException.OUT_OF_RANGE);
@@ -190,7 +183,7 @@ class RruleValidatorTest {
         @ValueSource(ints = {0, 261})
         void countZero_and_count261_outOfRange_onCount(int count) {
             assertThatStructuredFails(
-                    new RruleSubset(1, Set.of(), null, count),
+                    new WeeklyRecurrence(1, Set.of(), null, count),
                     RecurrenceField.UNTIL_DATE,
                     RecurrenceField.COUNT,
                     RecurrenceInvalidException.OUT_OF_RANGE);
@@ -199,9 +192,8 @@ class RruleValidatorTest {
         @Test
         void count260_accepted() {
             assertThatCode(() -> validator.validate(
-                            new RruleSubset(2, Set.of(DayOfWeek.MONDAY), null, 260),
-                            DTSTART,
-                            NEW_YORK,
+                            new WeeklyRecurrence(2, Set.of(DayOfWeek.MONDAY), null, 260),
+                            DTSTART_DATE,
                             RecurrenceField.UNTIL_DATE))
                     .doesNotThrowAnyException();
         }
@@ -212,7 +204,7 @@ class RruleValidatorTest {
                 names = {"UNTIL_DATE", "DTSTART"})
         void untilFiveYearsOneDayOut_tooFar_onGivenField(RecurrenceField untilField) {
             assertThatStructuredFails(
-                    untilRule(DTSTART_LOCAL_DATE.plusYears(5).plusDays(1)),
+                    untilRule(DTSTART_DATE.plusYears(5).plusDays(1)),
                     untilField,
                     untilField,
                     RecurrenceInvalidException.TOO_FAR);
@@ -221,7 +213,7 @@ class RruleValidatorTest {
         @Test
         void untilExactlyFiveYearsAfterDtstartLocalDate_accepted() {
             assertThatCode(() -> validator.validate(
-                            untilRule(DTSTART_LOCAL_DATE.plusYears(5)), DTSTART, NEW_YORK, RecurrenceField.UNTIL_DATE))
+                            untilRule(DTSTART_DATE.plusYears(5)), DTSTART_DATE, RecurrenceField.UNTIL_DATE))
                     .doesNotThrowAnyException();
         }
 
@@ -231,7 +223,7 @@ class RruleValidatorTest {
                 names = {"UNTIL_DATE", "DTSTART"})
         void untilBeforeDtstart_rejected(RecurrenceField untilField) {
             assertThatStructuredFails(
-                    untilRule(DTSTART_LOCAL_DATE.minusDays(1)),
+                    untilRule(DTSTART_DATE.minusDays(1)),
                     untilField,
                     untilField,
                     RecurrenceInvalidException.BEFORE_DTSTART);
@@ -239,44 +231,17 @@ class RruleValidatorTest {
 
         @Test
         void untilOnDtstartDay_accepted() {
-            assertThatCode(() -> validator.validate(
-                            untilRule(DTSTART_LOCAL_DATE), DTSTART, NEW_YORK, RecurrenceField.UNTIL_DATE))
+            assertThatCode(() -> validator.validate(untilRule(DTSTART_DATE), DTSTART_DATE, RecurrenceField.UNTIL_DATE))
                     .doesNotThrowAnyException();
         }
 
-        @Test
-        void untilOnDtstartLocalDay_acceptedWhenDtstartUtcDateIsLater() {
-            Instant lateDtstart = Instant.parse("2025-01-09T02:00:00Z");
-
-            assertThatCode(() -> validator.validate(
-                            untilRule(DTSTART_LOCAL_DATE), lateDtstart, NEW_YORK, RecurrenceField.UNTIL_DATE))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        void untilBeforeDtstartLocalDay_rejectedEastOfUtc() {
-            ZoneId tokyo = ZoneId.of("Asia/Tokyo");
-            Instant dtstart = Instant.parse("2025-01-07T23:00:00Z");
-            Instant until = ZonedDateTime.of(LocalDate.of(2025, 1, 7), LocalTime.of(23, 59, 59), tokyo)
-                    .toInstant();
-
-            assertThatThrownBy(() -> validator.validate(
-                            new RruleSubset(1, Set.of(), until, null), dtstart, tokyo, RecurrenceField.UNTIL_DATE))
-                    .isInstanceOfSatisfying(RecurrenceInvalidException.class, e -> {
-                        assertThat(e.getField()).isEqualTo(RecurrenceField.UNTIL_DATE);
-                        assertThat(e.getCode()).isEqualTo(RecurrenceInvalidException.BEFORE_DTSTART);
-                    });
-        }
-
-        private static RruleSubset untilRule(LocalDate untilDate) {
-            Instant until = ZonedDateTime.of(untilDate, LocalTime.of(23, 59, 59), NEW_YORK)
-                    .toInstant();
-            return new RruleSubset(1, Set.of(), until, null);
+        private static WeeklyRecurrence untilRule(LocalDate untilDate) {
+            return new WeeklyRecurrence(1, Set.of(), untilDate, null);
         }
 
         private void assertThatStructuredFails(
-                RruleSubset rule, RecurrenceField untilField, RecurrenceField expectedField, String expectedCode) {
-            assertThatThrownBy(() -> validator.validate(rule, DTSTART, NEW_YORK, untilField))
+                WeeklyRecurrence rule, RecurrenceField untilField, RecurrenceField expectedField, String expectedCode) {
+            assertThatThrownBy(() -> validator.validate(rule, DTSTART_DATE, untilField))
                     .isInstanceOfSatisfying(RecurrenceInvalidException.class, e -> {
                         assertThat(e.getField()).isEqualTo(expectedField);
                         assertThat(e.getCode()).isEqualTo(expectedCode);

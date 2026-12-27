@@ -478,17 +478,12 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Pickup"));
         archiveGroup(groupId);
 
-        assertThat(typename(
-                        admin,
-                        """
+        assertThat(typename(admin, """
                         createGameSeries(input: {
-                          groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "%s",
+                          groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "2030-01-08T19:00",
                           durationMinutes: 90, sportType: BASKETBALL,
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        })""".formatted(
-                                groupId, Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)),
-                        "createGameSeries"))
-                .isEqualTo("GroupArchivedError");
+                        })""".formatted(groupId), "createGameSeries")).isEqualTo("GroupArchivedError");
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from game_series where group_id = ?", Integer.class, groupId))
                 .isZero();
@@ -615,12 +610,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         String groupId = groups.createGroup("Pickup");
         String seriesId = groups.createGameSeries(groupId);
         groups.addGroupMember(groupId, memberId);
-        LocalDate occurrenceDate = jdbcTemplate
-                .queryForObject(
-                        "select dtstart from game_series where id = ?", Timestamp.class, Long.parseLong(seriesId))
-                .toInstant()
-                .atZone(GROUP_ZONE)
-                .toLocalDate();
+        LocalDate occurrenceDate = jdbcTemplate.queryForObject(
+                "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));
         return new GroupSeries(Long.parseLong(groupId), Long.parseLong(seriesId), occurrenceDate);
     }
 

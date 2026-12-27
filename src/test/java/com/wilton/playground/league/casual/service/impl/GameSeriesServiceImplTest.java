@@ -59,6 +59,7 @@ import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -83,8 +84,7 @@ class GameSeriesServiceImplTest {
     private static final Long CALLER_ID = 7L;
     private static final Long GROUP_ID = 99L;
     private static final Long SERIES_ID = 300L;
-    private static final Instant DTSTART = Instant.parse("2026-04-21T23:00:00Z");
-    private static final LocalDate DTSTART_LOCAL_DATE = LocalDate.of(2026, 4, 21);
+    private static final LocalDateTime DTSTART = LocalDateTime.parse("2026-04-21T19:00");
 
     private static final GameDefaults BASKETBALL_DEFAULTS =
             new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4);
@@ -224,7 +224,7 @@ class GameSeriesServiceImplTest {
     }
 
     private static UpdateGameSeriesRequest recurrenceUpdate(
-            ArgumentValue<WeeklyRecurrence> recurrence, Instant dtstart) {
+            ArgumentValue<WeeklyRecurrence> recurrence, LocalDateTime dtstart) {
         return new UpdateGameSeriesRequest(SERIES_ID, null, null, recurrence, dtstart, null, null, null, null, null);
     }
 
@@ -338,7 +338,7 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void untilDateExactlyFiveYearsAfterLocalDtstart_isStoredAtLocalEndOfDay() {
+        void untilDateExactlyFiveYearsAfterDtstart_isStoredAsTheEndOfThatDay() {
             GameSeries result = service.createGameSeries(
                     createRequest(
                             new WeeklyRecurrence(1, Set.of(), LocalDate.of(2031, 4, 21), null),
@@ -346,7 +346,7 @@ class GameSeriesServiceImplTest {
                             BASKETBALL_DEFAULTS),
                     principal());
 
-            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310422T035959Z");
+            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310421T235959");
         }
 
         @Test
@@ -521,7 +521,7 @@ class GameSeriesServiceImplTest {
             assertThatThrownBy(() -> service.updateGameSeries(
                             recurrenceUpdate(
                                     ArgumentValue.ofNullable(
-                                            new WeeklyRecurrence(1, Set.of(), DTSTART_LOCAL_DATE.minusDays(1), null)),
+                                            new WeeklyRecurrence(1, Set.of(), LocalDate.of(2026, 4, 20), null)),
                                     null),
                             principal()))
                     .isInstanceOf(RecurrenceInvalidException.class)
@@ -556,11 +556,11 @@ class GameSeriesServiceImplTest {
         @Test
         void changedDtstart_revalidatesStoredRuleAgainstNewAnchor_onDtstart() {
             GameSeries existing = series();
-            existing.setRrule("FREQ=WEEKLY;UNTIL=20300101T000000Z");
+            existing.setRrule("FREQ=WEEKLY;UNTIL=20291231T235959");
             stubSeries(existing);
 
             assertThatThrownBy(() -> service.updateGameSeries(
-                            recurrenceUpdate(ArgumentValue.omitted(), Instant.parse("2020-01-07T23:00:00Z")),
+                            recurrenceUpdate(ArgumentValue.omitted(), LocalDateTime.parse("2020-01-07T18:00")),
                             principal()))
                     .isInstanceOf(RecurrenceInvalidException.class)
                     .extracting("field", "code")
@@ -570,15 +570,15 @@ class GameSeriesServiceImplTest {
         @Test
         void changedDtstart_storedRuleOnFiveYearBoundary_isAccepted() {
             GameSeries existing = series();
-            existing.setRrule("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310422T035959Z");
+            existing.setRrule("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310421T235959");
             stubSeries(existing);
-            Instant laterSameDay = Instant.parse("2026-04-22T01:00:00Z");
+            LocalDateTime laterSameDay = LocalDateTime.parse("2026-04-21T21:00");
 
             GameSeries result =
                     service.updateGameSeries(recurrenceUpdate(ArgumentValue.omitted(), laterSameDay), principal());
 
             assertThat(result.getDtstart()).isEqualTo(laterSameDay);
-            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310422T035959Z");
+            assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310421T235959");
         }
 
         @Test
@@ -844,7 +844,7 @@ class GameSeriesServiceImplTest {
         @Test
         void occurrenceRunningPastLocalMidnight_isKeptWhenFromFallsOnTheNextDate() {
             GameSeries late = series();
-            late.setDtstart(Instant.parse("2026-04-22T03:00:00Z"));
+            late.setDtstart(LocalDateTime.parse("2026-04-21T23:00"));
             when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
                     .thenReturn(List.of(late));
 

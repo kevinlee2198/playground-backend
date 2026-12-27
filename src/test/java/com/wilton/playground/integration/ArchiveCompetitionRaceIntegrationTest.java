@@ -42,7 +42,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -64,8 +64,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
 class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
-
-    private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     @Autowired
     private GameResultService gameResultService;
@@ -476,10 +474,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 GROUP_SHARE_LOCK,
                 () -> typename(admin, """
                         createGameSeries(input: {
-                          groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "%s",
+                          groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "2030-01-08T19:00",
                           durationMinutes: 90, sportType: BASKETBALL,
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        })""".formatted(groupId, threeDaysAhead())));
+                        })""".formatted(groupId)));
 
         assertThat(answer).isEqualTo("GroupArchivedError");
         assertThat(jdbcTemplate.queryForObject(
@@ -1033,11 +1031,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         String groupId = groups.createGroup("Race Group");
         groups.addGroupMember(groupId, member.id());
         Long seriesId = Long.parseLong(groups.createSinglesSeries(groupId));
-        LocalDate firstOccurrence = jdbcTemplate
-                .queryForObject("select dtstart from game_series where id = ?", Timestamp.class, seriesId)
-                .toInstant()
-                .atZone(GROUP_ZONE)
-                .toLocalDate();
+        LocalDate firstOccurrence = jdbcTemplate.queryForObject(
+                "select dtstart::date from game_series where id = ?", LocalDate.class, seriesId);
         assertThat(typename(
                         member,
                         "upsertOccurrenceRsvp(input: { seriesId: \"%d\", occurrenceDate: \"%s\", answer: YES })"
@@ -1083,7 +1078,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 groupId,
                 "Race Run",
                 new WeeklyRecurrence(1, Set.of(), null, null),
-                threeDaysAhead(),
+                LocalDateTime.parse("2030-01-08T19:00"),
                 90,
                 null,
                 null,

@@ -422,7 +422,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                                 ... on CreateGameSeriesResponse { series { id } }
                               }
                             }
-                            """.formatted(groupId, anchor.minusWeeks(2).toInstant()))
+                            """.formatted(groupId, anchor.minusWeeks(2).toLocalDateTime()))
                     .execute()
                     .path("createGameSeries.series.id")
                     .entity(String.class)

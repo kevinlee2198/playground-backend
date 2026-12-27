@@ -419,7 +419,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createSeries(String sport, String defaults, Integer cap, ZonedDateTime firstOccurrence) {
-        String dtstart = firstOccurrence.minusWeeks(2).toInstant().toString();
+        String dtstart = firstOccurrence.minusWeeks(2).toLocalDateTime().toString();
         return admin.document("""
                         mutation {
                           createGameSeries(input: {

@@ -2,7 +2,6 @@ package com.wilton.playground.league.casual.rrule;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
@@ -11,14 +10,13 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Expands a validated {@link RruleSubset} into concrete occurrence dates inside a query window.
- * All arithmetic happens on group-timezone {@link LocalDate}s (PR 9 spec §2.2, §3.5).
+ * Expands a validated {@link WeeklyRecurrence} into concrete occurrence dates inside a query window.
+ * All arithmetic happens on {@link LocalDate}s; no time zone takes part.
  *
- * <p><b>Anchoring invariant:</b> iteration always starts at DTSTART's local date regardless of the
+ * <p><b>Anchoring invariant:</b> iteration always starts at DTSTART's date regardless of the
  * query window. {@code COUNT} counts every rule match since DTSTART — never matches inside the
- * window — and {@code UNTIL} is an absolute bound (converted to a local date in the group's
- * timezone, compared inclusively). A single-day window therefore yields an occurrence only when
- * that date is a genuine occurrence of the whole rule.
+ * window — and {@code UNTIL} is the last day, inclusive. A single-day window therefore yields an
+ * occurrence only when that date is a genuine occurrence of the whole rule.
  *
  * <p><b>Week parity:</b> {@code INTERVAL=2} counts Monday-start calendar weeks from DTSTART's week —
  * RFC 5545's default {@code WKST=MO} — so multi-day {@code BYDAY} rules match what standard RRULE
@@ -29,24 +27,20 @@ public class WeeklyRruleExpander {
 
     public static final int MAX_OCCURRENCES_PER_CALL = 100;
 
-    public List<LocalDate> expand(RruleSubset rule, ZonedDateTime dtstart, LocalDate from, LocalDate to) {
-        LocalDate dtstartDate = dtstart.toLocalDate();
+    public List<LocalDate> expand(WeeklyRecurrence rule, LocalDate dtstartDate, LocalDate from, LocalDate to) {
         if (to.isBefore(from) || to.isBefore(dtstartDate)) {
             return List.of();
         }
 
-        Set<DayOfWeek> byDays = rule.byDays().isEmpty() ? Set.of(dtstartDate.getDayOfWeek()) : rule.byDays();
-        LocalDate untilDate = rule.until() == null
-                ? null
-                : rule.until().atZone(dtstart.getZone()).toLocalDate();
+        Set<DayOfWeek> days = rule.effectiveDays(dtstartDate);
         LocalDate anchorWeek = weekStart(dtstartDate);
 
         List<LocalDate> occurrences = new ArrayList<>();
         int matches = 0;
         LocalDate cursor = startCursor(rule, dtstartDate, anchorWeek, from);
-        while (!cursor.isAfter(to) && (untilDate == null || !cursor.isAfter(untilDate))) {
+        while (!cursor.isAfter(to) && (rule.untilDate() == null || !cursor.isAfter(rule.untilDate()))) {
             long weekIndex = ChronoUnit.WEEKS.between(anchorWeek, weekStart(cursor));
-            if (weekIndex % rule.interval() == 0 && byDays.contains(cursor.getDayOfWeek())) {
+            if (weekIndex % rule.intervalWeeks() == 0 && days.contains(cursor.getDayOfWeek())) {
                 matches++;
                 if (!cursor.isBefore(from)) {
                     occurrences.add(cursor);
@@ -64,11 +58,11 @@ public class WeeklyRruleExpander {
     }
 
     private static LocalDate startCursor(
-            RruleSubset rule, LocalDate dtstartDate, LocalDate anchorWeek, LocalDate from) {
+            WeeklyRecurrence rule, LocalDate dtstartDate, LocalDate anchorWeek, LocalDate from) {
         if (rule.count() != null || !from.isAfter(dtstartDate)) {
             return dtstartDate;
         }
-        long blockDays = 7L * rule.interval();
+        long blockDays = 7L * rule.intervalWeeks();
         long daysAhead = ChronoUnit.DAYS.between(anchorWeek, from);
         LocalDate blockStart = anchorWeek.plusDays(daysAhead / blockDays * blockDays);
         return blockStart.isBefore(dtstartDate) ? dtstartDate : blockStart;

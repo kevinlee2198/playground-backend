@@ -9,10 +9,11 @@ import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import jakarta.persistence.EntityManager;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.TimeZone;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -65,6 +66,32 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
 
             GameSeries reloaded = gameSeriesRepository.findById(series.getId()).orElseThrow();
             assertThat(reloaded.getSkipDates()).isEmpty();
+        }
+    }
+
+    @Test
+    void clockTimeInAnHourTheServersOwnZoneSkips_isStoredAsTyped() {
+        TimeZone before = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        try {
+            GameSeries series = buildSeries();
+            series.setDtstart(LocalDateTime.parse("2027-03-14T02:30"));
+            gameSeriesRepository.save(series);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(gameSeriesRepository
+                            .findById(series.getId())
+                            .orElseThrow()
+                            .getDtstart())
+                    .isEqualTo(LocalDateTime.parse("2027-03-14T02:30"));
+            assertThat(entityManager
+                            .createNativeQuery("SELECT dtstart::text FROM game_series WHERE id = :id")
+                            .setParameter("id", series.getId())
+                            .getSingleResult())
+                    .isEqualTo("2027-03-14 02:30:00");
+        } finally {
+            TimeZone.setDefault(before);
         }
     }
 
@@ -196,7 +223,7 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
         GameSeries series = new GameSeries();
         series.setGroupId(groupId);
         series.setRrule("FREQ=WEEKLY;BYDAY=MO");
-        series.setDtstart(Instant.parse("2026-04-20T18:00:00Z"));
+        series.setDtstart(LocalDateTime.parse("2026-04-20T18:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
         series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));

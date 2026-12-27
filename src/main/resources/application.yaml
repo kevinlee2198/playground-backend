@@ -20,6 +20,9 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      # Otherwise Hibernate binds a LocalDateTime through java.sql.Timestamp, which moves an hour that the server's own zone skips.
+      hibernate.type.java_time_use_direct_jdbc: true
 
   threads:
     virtual:

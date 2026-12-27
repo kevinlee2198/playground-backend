@@ -353,14 +353,13 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         if (series.getStatus() == GameSeriesStatus.ENDED) {
             throw new GameSeriesEndedException(seriesId);
         }
-        String timezone = timezone(series);
         if (series.isSkipped(date)) {
             throw new OccurrenceSkippedException(seriesId, date);
         }
-        if (!occurrenceCalculator.isOccurrence(series, timezone, date)) {
+        if (!occurrenceCalculator.isOccurrence(series, date)) {
             throw new InvalidOccurrenceDateException(seriesId, date);
         }
-        Instant start = occurrenceCalculator.startInstant(series, timezone, date);
+        Instant start = occurrenceCalculator.startInstant(series, timezone(series), date);
         if (!clock.instant().isBefore(start)) {
             throw new OccurrenceAlreadyStartedException(seriesId, date, start);
         }

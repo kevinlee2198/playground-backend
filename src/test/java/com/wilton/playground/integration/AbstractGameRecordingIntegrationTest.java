@@ -3,7 +3,6 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
-import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -23,7 +22,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationTest {
 
     static final ZoneId CHICAGO = ZoneId.of("America/Chicago");
-    static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
     static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
     static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
     static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
@@ -383,12 +381,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     String gameFromSeries(Account creator, String seriesId) {
-        LocalDate occurrenceDate = jdbcTemplate
-                .queryForObject(
-                        "select dtstart from game_series where id = ?", Timestamp.class, Long.parseLong(seriesId))
-                .toInstant()
-                .atZone(GROUP_ZONE)
-                .toLocalDate();
+        LocalDate occurrenceDate = jdbcTemplate.queryForObject(
+                "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));
         Map<String, Object> created = mutation(
                 creator,
                 "createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: \"%s\" })"

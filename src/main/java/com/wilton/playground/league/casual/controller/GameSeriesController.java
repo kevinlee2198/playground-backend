@@ -33,7 +33,6 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.rrule.RecurrenceField;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
-import com.wilton.playground.league.casual.rrule.WeeklyRecurrences;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
@@ -54,7 +53,6 @@ import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.controller.converter.GameDefaultsToGameMetadataResponse;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -231,28 +229,16 @@ class GameSeriesController {
         return result;
     }
 
-    @BatchMapping(typeName = "GameSeries", field = "recurrence")
-    public Map<GameSeriesGraphQLDto, WeeklyRecurrenceGraphQLDto> recurrence(List<GameSeriesGraphQLDto> sources) {
-        Set<Long> groupIds =
-                sources.stream().map(GameSeriesGraphQLDto::getGroupId).collect(Collectors.toSet());
-        Map<Long, ZoneId> zonesByGroupId = new HashMap<>();
-        for (Group group : groupService.findAllByIds(groupIds)) {
-            zonesByGroupId.put(group.getId(), ZoneId.of(group.getTimezone()));
-        }
-        Map<GameSeriesGraphQLDto, WeeklyRecurrenceGraphQLDto> result = new HashMap<>();
-        for (GameSeriesGraphQLDto series : sources) {
-            WeeklyRecurrence recurrence = WeeklyRecurrences.fromSubset(
-                    rruleValidator.parse(series.getRrule()),
-                    series.getDtstart().atZone(zonesByGroupId.get(series.getGroupId())));
-            result.put(
-                    series,
-                    new WeeklyRecurrenceGraphQLDto(
-                            recurrence.intervalWeeks(),
-                            recurrence.byDay().stream().sorted().toList(),
-                            recurrence.untilDate(),
-                            recurrence.count()));
-        }
-        return result;
+    @SchemaMapping(typeName = "GameSeries", field = "recurrence")
+    public WeeklyRecurrenceGraphQLDto recurrence(GameSeriesGraphQLDto source) {
+        WeeklyRecurrence recurrence = rruleValidator.parse(source.getRrule());
+        return new WeeklyRecurrenceGraphQLDto(
+                recurrence.intervalWeeks(),
+                recurrence.effectiveDays(source.getDtstart().toLocalDate()).stream()
+                        .sorted()
+                        .toList(),
+                recurrence.untilDate(),
+                recurrence.count());
     }
 
     @SchemaMapping(typeName = "GameSeries", field = "upcomingOccurrences")

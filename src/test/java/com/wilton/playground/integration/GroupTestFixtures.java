@@ -1,10 +1,13 @@
 package com.wilton.playground.integration;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 final class GroupTestFixtures {
+
+    private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     private final HttpGraphQlTester creator;
 
@@ -41,7 +44,7 @@ final class GroupTestFixtures {
                         """.formatted(
                                 groupId,
                                 name,
-                                Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS),
+                                LocalDateTime.now(GROUP_ZONE).plusDays(1).truncatedTo(ChronoUnit.SECONDS),
                                 sportType,
                                 gameDefaults))
                 .execute()

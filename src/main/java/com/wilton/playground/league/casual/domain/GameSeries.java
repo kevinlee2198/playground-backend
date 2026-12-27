@@ -15,8 +15,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import java.sql.Types;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -45,7 +45,7 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
 
     @NotNull
     @Column(name = "dtstart")
-    private Instant dtstart;
+    private LocalDateTime dtstart;
 
     @NotNull
     @Column(name = "duration_minutes")
@@ -116,11 +116,11 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
         this.rrule = rrule;
     }
 
-    public Instant getDtstart() {
+    public LocalDateTime getDtstart() {
         return dtstart;
     }
 
-    public void setDtstart(Instant dtstart) {
+    public void setDtstart(LocalDateTime dtstart) {
         this.dtstart = dtstart;
     }
 

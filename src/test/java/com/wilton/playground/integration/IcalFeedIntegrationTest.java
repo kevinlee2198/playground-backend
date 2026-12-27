@@ -15,7 +15,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
@@ -274,10 +276,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameSeriesResponse { series { id } }
                           }
                         }
-                        """.formatted(
-                                groupId,
-                                ZonedDateTime.of(tomorrow, LocalTime.of(18, 0), NEW_YORK)
-                                        .toInstant()))
+                        """.formatted(groupId, tomorrow.atTime(18, 0)))
                 .execute()
                 .path("createGameSeries.series.id")
                 .entity(String.class)
@@ -285,10 +284,17 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         String memberPath = groupFeedPath(member, groupId);
         String uidLine = "\r\nUID:series-" + seriesId + "-" + tomorrow + "@sports-playground.fyi\r\n";
 
+        String startLine = "\r\nDTSTART:"
+                + DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                        .withZone(ZoneOffset.UTC)
+                        .format(ZonedDateTime.of(tomorrow, LocalTime.of(18, 0), NEW_YORK))
+                + "\r\n";
+
         String virtual = http("GET", memberPath).body();
         assertThat(virtual)
                 .contains("\r\nX-WR-CALNAME:Ical Hoops\r\n")
                 .containsOnlyOnce(uidLine)
+                .containsOnlyOnce(startLine)
                 .contains("\r\nSUMMARY:Ical Run — Basketball\r\n")
                 .contains("\r\nLOCATION:Rec Center\r\n");
 
@@ -305,6 +311,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .get();
         assertThat(http("GET", memberPath).body())
                 .containsOnlyOnce(uidLine)
+                .containsOnlyOnce(startLine)
                 .contains("\r\nURL:http://localhost:3000/game/" + gameId + "\r\n");
 
         assertSameAsUnknownFeed(

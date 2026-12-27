@@ -16,7 +16,7 @@ import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import jakarta.persistence.EntityManager;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,7 +94,7 @@ class GameDefaultsRoundTripTest extends AbstractDataJpaTest {
             series.setGroupId(groupId);
             series.setName("Tuesday Hoops");
             series.setRrule("FREQ=WEEKLY");
-            series.setDtstart(Instant.parse("2025-01-08T15:00:00Z"));
+            series.setDtstart(LocalDateTime.parse("2025-01-08T10:00"));
             series.setDurationMinutes(90);
             series.setSportType(SportType.BASKETBALL);
             series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.THREE_ON_THREE, 2));

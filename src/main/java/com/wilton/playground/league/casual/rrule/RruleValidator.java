@@ -3,11 +3,7 @@ package com.wilton.playground.league.casual.rrule;
 import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -32,27 +28,25 @@ public class RruleValidator {
             "SA", DayOfWeek.SATURDAY,
             "SU", DayOfWeek.SUNDAY);
 
-    public void validate(RruleSubset rule, Instant dtstart, ZoneId zone, RecurrenceField untilField) {
-        if (rule.interval() != 1 && rule.interval() != 2) {
+    public void validate(WeeklyRecurrence rule, LocalDate dtstartDate, RecurrenceField untilField) {
+        if (rule.intervalWeeks() != 1 && rule.intervalWeeks() != 2) {
             throw new RecurrenceInvalidException(
                     RecurrenceField.INTERVAL_WEEKS, RecurrenceInvalidException.OUT_OF_RANGE);
         }
         if (rule.count() != null && (rule.count() < 1 || rule.count() > MAX_COUNT)) {
             throw new RecurrenceInvalidException(RecurrenceField.COUNT, RecurrenceInvalidException.OUT_OF_RANGE);
         }
-        if (rule.until() != null) {
-            LocalDate untilDate = rule.until().atZone(zone).toLocalDate();
-            LocalDate dtstartDate = dtstart.atZone(zone).toLocalDate();
-            if (untilDate.isBefore(dtstartDate)) {
+        if (rule.untilDate() != null) {
+            if (rule.untilDate().isBefore(dtstartDate)) {
                 throw new RecurrenceInvalidException(untilField, RecurrenceInvalidException.BEFORE_DTSTART);
             }
-            if (untilDate.isAfter(dtstartDate.plusYears(MAX_UNTIL_YEARS))) {
+            if (rule.untilDate().isAfter(dtstartDate.plusYears(MAX_UNTIL_YEARS))) {
                 throw new RecurrenceInvalidException(untilField, RecurrenceInvalidException.TOO_FAR);
             }
         }
     }
 
-    public RruleSubset parse(String rrule) {
+    public WeeklyRecurrence parse(String rrule) {
         if (!StringUtils.hasText(rrule)) {
             throw new RRuleInvalidException(String.valueOf(rrule), "rule must not be blank");
         }
@@ -82,8 +76,8 @@ public class RruleValidator {
         int interval = parseInterval(rrule, parts.get("INTERVAL"));
         Set<DayOfWeek> byDays = parseByDays(rrule, parts.get("BYDAY"));
         Integer count = parseCount(rrule, parts.get("COUNT"));
-        Instant until = parseUntil(rrule, parts.get("UNTIL"));
-        return new RruleSubset(interval, byDays, until, count);
+        LocalDate until = parseUntil(rrule, parts.get("UNTIL"));
+        return new WeeklyRecurrence(interval, byDays, until, count);
     }
 
     private int parseInterval(String rrule, String value) {
@@ -123,14 +117,14 @@ public class RruleValidator {
         return count;
     }
 
-    private Instant parseUntil(String rrule, String value) {
+    private LocalDate parseUntil(String rrule, String value) {
         if (value == null) {
             return null;
         }
         try {
-            return LocalDateTime.parse(value, RruleSubset.UNTIL_FORMAT).toInstant(ZoneOffset.UTC);
+            return LocalDate.parse(value, WeeklyRecurrence.UNTIL_FORMAT);
         } catch (DateTimeParseException e) {
-            throw new RRuleInvalidException(rrule, "UNTIL must use the UTC form yyyyMMdd'T'HHmmss'Z'");
+            throw new RRuleInvalidException(rrule, "UNTIL must be the end of a day, yyyyMMdd'T235959'");
         }
     }
 

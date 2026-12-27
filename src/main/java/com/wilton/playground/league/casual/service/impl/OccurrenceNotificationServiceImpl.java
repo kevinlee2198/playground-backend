@@ -125,8 +125,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
             GameSeries series, String timezone, Instant after, Instant atOrBefore) {
         ZoneId zone = ZoneId.of(timezone);
         List<LocalDate> dates = occurrenceCalculator
-                .occurrenceDates(
-                        series, timezone, LocalDate.ofInstant(after, zone), LocalDate.ofInstant(atOrBefore, zone))
+                .occurrenceDates(series, LocalDate.ofInstant(after, zone), LocalDate.ofInstant(atOrBefore, zone))
                 .stream()
                 .filter(date -> !series.isSkipped(date))
                 .filter(date -> {
@@ -194,7 +193,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
             return null;
         }
         String timezone = timezoneOf(series.getGroupId());
-        if (timezone == null || !occurrenceCalculator.isOccurrence(series, timezone, date)) {
+        if (timezone == null || !occurrenceCalculator.isOccurrence(series, date)) {
             return null;
         }
         return new DueOccurrence(

@@ -3,7 +3,6 @@ package com.wilton.playground.league.casual.service.impl;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameVisibility;
-import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.ParticipationType;
@@ -132,15 +131,14 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
         if (series.isSkipped(occurrenceDate)) {
             throw new OccurrenceSkippedException(series.getId(), occurrenceDate);
         }
-        if (!occurrenceCalculator.isOccurrence(series, group.getTimezone(), occurrenceDate)) {
+        if (!occurrenceCalculator.isOccurrence(series, occurrenceDate)) {
             throw new InvalidOccurrenceDateException(series.getId(), occurrenceDate);
         }
     }
 
     private CreateGameRequest toCreateGameRequest(GameSeries series, Group group, LocalDate occurrenceDate) {
         CreateGameRequest request = new CreateGameRequest();
-        request.setLocalStart(TimeZones.clockTimeOf(
-                occurrenceCalculator.startInstant(series, group.getTimezone(), occurrenceDate), group.getTimezone()));
+        request.setLocalStart(occurrenceCalculator.localStart(series, occurrenceDate));
         request.setTimeZone(group.getTimezone());
         request.setDuration(Duration.ofMinutes(series.getDurationMinutes()));
         request.setSportType(series.getSportType());

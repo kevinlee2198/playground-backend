@@ -1,7 +1,5 @@
 package com.wilton.playground.integration;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -188,21 +186,17 @@ class ParentScopedLookupIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createSeries(String groupId) {
-        String dtstart = Instant.now()
-                .plus(1, ChronoUnit.DAYS)
-                .truncatedTo(ChronoUnit.SECONDS)
-                .toString();
         return admin.document("""
                         mutation {
                           createGameSeries(input: {
-                            groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
+                            groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "2030-01-08T19:00",
                             durationMinutes: 90, sportType: BASKETBALL, locationName: "Rec Center",
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                           }) {
                             ... on CreateGameSeriesResponse { series { id } }
                           }
                         }
-                        """.formatted(groupId, dtstart))
+                        """.formatted(groupId))
                 .execute()
                 .path("createGameSeries.series.id")
                 .entity(String.class)
