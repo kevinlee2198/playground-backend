@@ -1046,12 +1046,20 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                         .isEqualTo("ID!");
             });
         }
+    }
+
+    @Nested
+    class RequestIds {
 
         @Test
-        void sendChatMessageResult_carriesUploadRejectedError() {
-            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("SendChatMessageResult");
-
-            assertThat(union.getTypes().stream().map(GraphQLNamedType::getName)).contains("UploadRejectedError");
+        void aMessageAndAGroupChat_areRefusedWithoutARequestId() {
+            assertThat(List.of("SendTextChatMessageInput", "SendMediaChatMessageInput", "CreateGroupChatInput"))
+                    .allSatisfy(name -> {
+                        GraphQLInputObjectType input = graphQlSource.schema().getTypeAs(name);
+                        assertThat(GraphQLTypeUtil.simplePrint(
+                                        input.getFieldDefinition("requestId").getType()))
+                                .isEqualTo("ID!");
+                    });
         }
     }
 

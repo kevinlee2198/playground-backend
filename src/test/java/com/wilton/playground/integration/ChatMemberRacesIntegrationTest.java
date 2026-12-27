@@ -10,9 +10,11 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.FollowService;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,7 +53,8 @@ class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
         followEachOther(admin, newcomer);
         Map<String, Object> created = mutation(
                 owner,
-                "createGroupChat(input: { name: \"Weekend\", userIds: [%d, %d] })".formatted(admin.id(), member.id()),
+                "createGroupChat(input: { requestId: \"%s\", name: \"Weekend\", userIds: [%d, %d] })"
+                        .formatted(UUID.randomUUID(), admin.id(), member.id()),
                 "... on CreateGroupChatResponse { chatRoom { id } }");
         room = Long.valueOf((String) ((Map<?, ?>) created.get("chatRoom")).get("id"));
         assertThat(typename(owner, changeRole(admin, ChatRoomRole.ADMIN))).isEqualTo(ROLE_CHANGED);
@@ -84,7 +87,7 @@ class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
     void anAdminWhoseRoleStays_addsAndRemovesAfterWaiting() throws Exception {
         Runnable changeSomebodyElse = () -> ownerGives(member, ChatRoomRole.MEMBER);
 
-        assertThat(behind(changeSomebodyElse, admin, add(newcomer))).isEqualTo("AddChatRoomMemberResponse");
+        assertThat(behind(changeSomebodyElse, admin, add(newcomer))).isEqualTo("AddChatRoomMembersResponse");
         assertThat(behind(changeSomebodyElse, admin, remove(member))).isEqualTo("RemoveChatRoomMemberResponse");
     }
 
@@ -100,10 +103,9 @@ class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
     void oneOfSeveralWhoBlocksWhileTheirAddingWaits_isNotAdded_andNeitherAreTheOthers() throws Exception {
         Account another = account("cmr-another");
         followEachOther(admin, another);
-        String addBoth = "addChatRoomMembers(input: { chatRoomId: %d, userIds: [%d, %d] })"
-                .formatted(room, another.id(), newcomer.id());
 
-        String answer = behind(() -> followService.blockUser(admin.id(), principal(newcomer)), admin, addBoth);
+        String answer =
+                behind(() -> followService.blockUser(admin.id(), principal(newcomer)), admin, add(another, newcomer));
 
         assertThat(answer).isEqualTo(REFUSED);
         assertThat(roles()).doesNotContainKeys(newcomer.id(), another.id());
@@ -169,7 +171,8 @@ class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
     void deletingSomebodysMessage_neverWaitsForTheRoom() throws Exception {
         Map<String, Object> sent = mutation(
                 member,
-                "sendChatMessage(input: { textMessage: { chatRoomId: %d, content: \"Hi\" } })".formatted(room),
+                "sendChatMessage(input: { textMessage: { requestId: \"%s\", chatRoomId: %d, content: \"Hi\" } })"
+                        .formatted(UUID.randomUUID(), room),
                 "... on SendChatMessageResponse { chatMessage { id } }");
         Object message = ((Map<?, ?>) sent.get("chatMessage")).get("id");
 
@@ -234,8 +237,9 @@ class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
         return (String) mutation(caller, call, "").get("__typename");
     }
 
-    private String add(Account person) {
-        return "addChatRoomMember(input: { chatRoomId: %d, userId: %d })".formatted(room, person.id());
+    private String add(Account... people) {
+        return "addChatRoomMembers(input: { chatRoomId: %d, userIds: %s })"
+                .formatted(room, Stream.of(people).map(Account::id).toList());
     }
 
     private String remove(Account person) {

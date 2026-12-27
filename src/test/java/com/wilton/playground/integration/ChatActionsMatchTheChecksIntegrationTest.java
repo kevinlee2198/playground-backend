@@ -10,6 +10,7 @@ import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Person.MEMBER;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Person.OTHER_ADMIN;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Person.OWNER;
+import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_CASUAL_GROUP;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_LEAGUE;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Place.DIRECT;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Place.DIRECT_UNFOLLOWED;
@@ -31,6 +32,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -65,7 +67,8 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
         DIRECT_UNFOLLOWED(OWNER, MEMBER),
         LEAGUE(ADMIN, MEMBER),
         ARCHIVED_LEAGUE(ADMIN, MEMBER),
-        CASUAL_GROUP(ADMIN, MEMBER);
+        CASUAL_GROUP(ADMIN, MEMBER),
+        ARCHIVED_CASUAL_GROUP(ADMIN, MEMBER);
 
         private final List<Person> people;
 
@@ -75,8 +78,10 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
     }
 
     enum Press {
-        SEND(SEND_MESSAGE, "sendChatMessage(input: { textMessage: { chatRoomId: %1$s, content: \"Hi\" } })"),
-        ADD(ADD_MEMBER, "addChatRoomMember(input: { chatRoomId: %1$s, userId: %3$s })"),
+        SEND(
+                SEND_MESSAGE,
+                "sendChatMessage(input: { textMessage: { requestId: \"%5$s\", chatRoomId: %1$s, content: \"Hi\" } })"),
+        ADD(ADD_MEMBER, "addChatRoomMembers(input: { chatRoomId: %1$s, userIds: [%3$s] })"),
         DELETE_THEIR_MESSAGE(MODERATE_MESSAGES, "deleteChatMessage(input: { id: %4$s })"),
         LEAVE_THE_CHAT(LEAVE, "leaveChatRoom(input: { chatRoomId: %1$s })"),
         REMOVE_THEM(REMOVE, "removeChatRoomMember(input: { chatRoomId: %1$s, userId: %2$s })"),
@@ -90,6 +95,10 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
         Press(Action action, String mutation) {
             this.action = action;
             this.mutation = mutation;
+        }
+
+        private String call(String room, Long other, Long newcomer, Long message) {
+            return mutation.formatted(room, other, newcomer, message, UUID.randomUUID());
         }
     }
 
@@ -123,10 +132,7 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
 
         boolean offered = offered(viewer, scene.room(), press.action, other);
         String answer = (String) mutation(
-                        viewer,
-                        press.mutation.formatted(
-                                scene.room(), other.id(), newcomer.id(), messageOf(other, scene.room())),
-                        "")
+                        viewer, press.call(scene.room(), other.id(), newcomer.id(), messageOf(other, scene.room())), "")
                 .get("__typename");
 
         assertThat(answer)
@@ -165,41 +171,20 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
         Scene unfollowed = scene(DIRECT_UNFOLLOWED);
         Scene league = scene(LEAGUE);
         Scene archived = scene(ARCHIVED_LEAGUE);
+        Scene archivedGroup = scene(ARCHIVED_CASUAL_GROUP);
 
         assertSoftly(softly -> {
             softly.assertThat(offers(group, OWNER))
                     .containsExactlyInAnyOrder(SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES, REMOVE, CHANGE_ROLE);
+            softly.assertThat(offers(group, ADMIN))
+                    .containsExactlyInAnyOrder(SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES, LEAVE, REMOVE);
             softly.assertThat(offers(group, MEMBER)).containsExactlyInAnyOrder(SEND_MESSAGE, LEAVE);
             softly.assertThat(offers(direct, OWNER)).containsExactly(SEND_MESSAGE);
             softly.assertThat(offers(unfollowed, OWNER)).isEmpty();
             softly.assertThat(offers(league, ADMIN)).containsExactlyInAnyOrder(SEND_MESSAGE, MODERATE_MESSAGES);
             softly.assertThat(offers(archived, ADMIN)).containsExactly(MODERATE_MESSAGES);
+            softly.assertThat(offers(archivedGroup, ADMIN)).containsExactly(MODERATE_MESSAGES);
         });
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("viewers")
-    void viewerCan_saysTheSame(Viewer viewer) {
-        Scene scene = scene(viewer.place());
-
-        Map<String, Object> viewerCan = scene.people()
-                .get(viewer.person())
-                .tester()
-                .document("""
-                        query { chatRoom(id: %s) { viewerCan {
-                          SEND_MESSAGE: sendMessage ADD_MEMBER: addMember LEAVE: leave
-                          REMOVE: removeMember CHANGE_ROLE: updateMemberRole
-                        } } }
-                        """.formatted(scene.room()))
-                .execute()
-                .path("chatRoom.viewerCan")
-                .entity(MAP)
-                .get();
-
-        Set<Action> offers = offers(scene, viewer.person());
-        assertThat(viewerCan)
-                .isEqualTo(viewerCan.keySet().stream()
-                        .collect(Collectors.toMap(name -> name, name -> offers.contains(Action.valueOf(name)))));
     }
 
     @Test
@@ -208,8 +193,9 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
         for (int number = 0; number < 3; number++) {
             createdRoom(
                     viewer,
-                    "createGroupChat(input: { name: \"Many\", userIds: [%s] })"
+                    "createGroupChat(input: { requestId: \"%s\", name: \"Many\", userIds: [%s] })"
                             .formatted(
+                                    UUID.randomUUID(),
                                     friendOf(viewer, "cam-in-a-group-" + number).id()));
         }
         for (int number = 0; number < 3; number++) {
@@ -375,13 +361,14 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
                 others.forEach(other -> followEachOther(founder, other));
                 String room = createdRoom(
                         founder,
-                        "createGroupChat(input: { name: \"Weekend\", userIds: %s })"
-                                .formatted(others.stream().map(Account::id).toList()));
+                        "createGroupChat(input: { requestId: \"%s\", name: \"Weekend\", userIds: %s })"
+                                .formatted(
+                                        UUID.randomUUID(),
+                                        others.stream().map(Account::id).toList()));
                 for (Person admin : List.of(ADMIN, OTHER_ADMIN)) {
                     change(
                             founder,
-                            Press.MAKE_ADMIN.mutation.formatted(
-                                    room, people.get(admin).id()));
+                            Press.MAKE_ADMIN.call(room, people.get(admin).id(), null, null));
                 }
                 yield written(room, people);
             }
@@ -401,23 +388,31 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
                 leagues.addMember(league, member.tester(), member.id());
                 Scene scene = written(roomOf("league", league), people);
                 if (place == ARCHIVED_LEAGUE) {
-                    change(founder, "archiveLeague(leagueId: %s)".formatted(league));
-                    awaitEventPublicationsDrained();
-                    assertThat(jdbcTemplate.queryForObject(
-                                    "select read_only_at is not null from chat_room where id = ?",
-                                    Boolean.class,
-                                    Long.valueOf(scene.room())))
-                            .isTrue();
+                    archive(founder, "archiveLeague(leagueId: %s)".formatted(league), scene.room());
                 }
                 yield scene;
             }
-            case CASUAL_GROUP -> {
+            case CASUAL_GROUP, ARCHIVED_CASUAL_GROUP -> {
                 GroupTestFixtures groups = new GroupTestFixtures(founder.tester());
                 String group = groups.createGroup("Chat Group");
                 groups.addGroupMember(group, member.id());
-                yield written(roomOf("casual_group", group), people);
+                Scene scene = written(roomOf("casual_group", group), people);
+                if (place == ARCHIVED_CASUAL_GROUP) {
+                    archive(founder, "archiveGroup(groupId: %s)".formatted(group), scene.room());
+                }
+                yield scene;
             }
         };
+    }
+
+    private void archive(Account founder, String call, String room) {
+        change(founder, call);
+        awaitEventPublicationsDrained();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select read_only_at is not null from chat_room where id = ?",
+                        Boolean.class,
+                        Long.valueOf(room)))
+                .isTrue();
     }
 
     private String roomOf(String table, String id) {
@@ -427,7 +422,7 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
     }
 
     private static Scene written(String room, Map<Person, Account> people) {
-        people.values().forEach(person -> change(person, Press.SEND.mutation.formatted(room)));
+        people.values().forEach(person -> change(person, Press.SEND.call(room, null, null, null)));
         return new Scene(room, people);
     }
 

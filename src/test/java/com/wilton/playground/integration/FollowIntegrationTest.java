@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -947,12 +948,12 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             user1.document("""
                             mutation {
                               sendChatMessage(input: {
-                                textMessage: { chatRoomId: %s, content: "Hello!" }
+                                textMessage: { requestId: "%s", chatRoomId: %s, content: "Hello!" }
                               }) {
                                 __typename
                               }
                             }
-                            """.formatted(chatRoomId))
+                            """.formatted(UUID.randomUUID(), chatRoomId))
                     .execute()
                     .path("sendChatMessage.__typename")
                     .entity(String.class)
@@ -977,7 +978,7 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             user1.document("""
                             mutation {
                               sendChatMessage(input: {
-                                textMessage: { chatRoomId: %s, content: "Back again!" }
+                                textMessage: { requestId: "%s", chatRoomId: %s, content: "Back again!" }
                               }) {
                                 __typename
                                 ... on SendChatMessageResponse {
@@ -989,7 +990,7 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(chatRoomId))
+                            """.formatted(UUID.randomUUID(), chatRoomId))
                     .execute()
                     .path("sendChatMessage.__typename")
                     .entity(String.class)

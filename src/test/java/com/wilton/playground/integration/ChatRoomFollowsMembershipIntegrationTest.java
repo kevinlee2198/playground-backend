@@ -11,6 +11,7 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -233,10 +234,12 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
     private static String sendMessageOutcome(Room room) {
         return room.admin()
                 .document("""
-                        mutation { sendChatMessage(input: { textMessage: { chatRoomId: %d, content: "See you" } }) {
-                          __typename
-                        } }
-                        """.formatted(room.chatRoomId()))
+                        mutation {
+                          sendChatMessage(input: {
+                            textMessage: { requestId: "%s", chatRoomId: %d, content: "See you" }
+                          }) { __typename }
+                        }
+                        """.formatted(UUID.randomUUID(), room.chatRoomId()))
                 .execute()
                 .path("sendChatMessage.__typename")
                 .entity(String.class)

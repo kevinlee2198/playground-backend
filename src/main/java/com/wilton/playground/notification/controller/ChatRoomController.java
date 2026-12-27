@@ -4,14 +4,11 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.notification.controller.dto.AddChatRoomMemberInputGraphQLDto;
-import com.wilton.playground.notification.controller.dto.AddChatRoomMemberResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMembersInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.AddChatRoomMembersResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
-import com.wilton.playground.notification.controller.dto.ChatRoomViewerCanGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateDirectMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.CreateGroupChatInputGraphQLDto;
@@ -29,7 +26,6 @@ import com.wilton.playground.notification.controller.dto.UpdateChatRoomMemberRol
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.service.ChatRoomService;
-import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
@@ -179,16 +175,6 @@ class ChatRoomController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Object addChatRoomMember(
-            @Argument AddChatRoomMemberInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ChatRoomMember chatRoomMember =
-                chatRoomService.addChatRoomMember(input.chatRoomId(), input.userId(), principal);
-        return new AddChatRoomMemberResponseGraphQLDto(
-                conversionService.convert(chatRoomMember, ChatRoomMemberGraphQLDto.class));
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
     public Object removeChatRoomMember(
             @Argument RemoveChatRoomMemberInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
@@ -242,26 +228,5 @@ class ChatRoomController {
         Set<Long> unreadRoomIds = chatRoomService.findUnreadRoomIds(roomIds, principal.id());
         return chatRooms.stream()
                 .collect(Collectors.toMap(Function.identity(), room -> !unreadRoomIds.contains(room.getId())));
-    }
-
-    @BatchMapping(typeName = "ChatRoom", field = "viewerCan")
-    public Map<ChatRoomGraphQLDto, ChatRoomViewerCanGraphQLDto> viewerCan(
-            List<ChatRoomGraphQLDto> chatRooms, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Map<Long, ChatRoomCapabilities> capabilities = chatRoomService.capabilitiesFor(
-                chatRooms.stream().map(ChatRoomGraphQLDto::getId).toList(), principal);
-        Map<ChatRoomGraphQLDto, ChatRoomViewerCanGraphQLDto> result = new HashMap<>();
-        for (ChatRoomGraphQLDto room : chatRooms) {
-            ChatRoomCapabilities c = capabilities.getOrDefault(room.getId(), ChatRoomCapabilities.NONE);
-            result.put(
-                    room,
-                    new ChatRoomViewerCanGraphQLDto(
-                            c.sendMessage(),
-                            c.addMember(),
-                            c.removeMember(),
-                            c.rename(),
-                            c.leave(),
-                            c.updateMemberRole()));
-        }
-        return result;
     }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -40,10 +41,10 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
         makeMutualFollows(viewer.tester(), viewer.id(), other.tester(), other.id());
         roomId = viewer.tester()
                 .document("""
-                        mutation { createGroupChat(input: { name: "Shared", userIds: [%s] }) {
+                        mutation { createGroupChat(input: { requestId: "%s", name: "Shared", userIds: [%s] }) {
                           ... on CreateGroupChatResponse { chatRoom { id } }
                         } }
-                        """.formatted(other.id()))
+                        """.formatted(UUID.randomUUID(), other.id()))
                 .execute()
                 .path("createGroupChat.chatRoom.id")
                 .entity(String.class)
@@ -86,8 +87,8 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
                     .containsExactly("Before");
             assertThat(mutationTypename(
                             reader,
-                            "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"After\" } })"
-                                    .formatted(roomId)))
+                            "sendChatMessage(input: { textMessage: { requestId: \"%s\", chatRoomId: %s, content: \"After\" } })"
+                                    .formatted(UUID.randomUUID(), roomId)))
                     .isEqualTo("RefusedError");
         }
     }
@@ -164,10 +165,12 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
     private String sendText(Account sender, String content, String replyToId) {
         return sender.tester()
                 .document("""
-                        mutation { sendChatMessage(input: { textMessage: { chatRoomId: %s, content: "%s", replyToId: %s } }) {
-                          ... on SendChatMessageResponse { chatMessage { id } }
-                        } }
-                        """.formatted(roomId, content, replyToId))
+                        mutation {
+                          sendChatMessage(input: {
+                            textMessage: { requestId: "%s", chatRoomId: %s, content: "%s", replyToId: %s }
+                          }) { ... on SendChatMessageResponse { chatMessage { id } } }
+                        }
+                        """.formatted(UUID.randomUUID(), roomId, content, replyToId))
                 .execute()
                 .path("sendChatMessage.chatMessage.id")
                 .entity(String.class)

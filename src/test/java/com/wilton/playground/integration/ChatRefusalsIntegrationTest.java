@@ -5,6 +5,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,10 +38,12 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
             followEachOther(owner, other);
         }
         group = createdRoom(
-                "createGroupChat(input: { name: \"Weekend\", userIds: %s })"
-                        .formatted(Stream.of(admin, otherAdmin, member)
-                                .map(Account::id)
-                                .toList()),
+                "createGroupChat(input: { requestId: \"%s\", name: \"Weekend\", userIds: %s })"
+                        .formatted(
+                                UUID.randomUUID(),
+                                Stream.of(admin, otherAdmin, member)
+                                        .map(Account::id)
+                                        .toList()),
                 "CreateGroupChatResponse");
         direct = createdRoom(
                 "createDirectMessage(input: { userId: %s })".formatted(member.id()), "CreateDirectMessageResponse");
@@ -63,7 +66,7 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
                 new Refusal("a direct chat", owner, add(direct, newcomer)),
                 new Refusal("a league's chat", owner, add(leagueRoom(), newcomer)));
 
-        assertThat(typename(admin, add(group, newcomer))).isEqualTo("AddChatRoomMemberResponse");
+        assertThat(typename(admin, add(group, newcomer))).isEqualTo("AddChatRoomMembersResponse");
     }
 
     @Test
@@ -146,7 +149,8 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
                 new Refusal("not in the chat", stranger, rename(group)),
                 new Refusal("no such chat", owner, rename(NO_SUCH_ID)),
                 new Refusal("a direct chat", owner, rename(direct)),
-                new Refusal("a league's chat", owner, rename(leagueRoom())));
+                new Refusal("a league's chat", owner, rename(leagueRoom())),
+                new Refusal("a group's chat", owner, rename(casualGroupRoom())));
 
         assertThat(typename(admin, rename(group))).isEqualTo("RenameChatRoomResponse");
         assertThat(typename(admin, rename(group))).as("the same name again").isEqualTo("RenameChatRoomResponse");
@@ -233,9 +237,17 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
     private String leagueRoom() {
         LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
         String league = leagues.createLeague(leagues.createOrganization("Refusals Org"), "Refusals League", "PUBLIC");
+        return roomOf("league", league);
+    }
+
+    private String casualGroupRoom() {
+        return roomOf("casual_group", new GroupTestFixtures(owner.tester()).createGroup("Refusals Group"));
+    }
+
+    private String roomOf(String table, String id) {
         awaitEventPublicationsDrained();
         return jdbcTemplate.queryForObject(
-                "select chat_room_id from league where id = ?", String.class, Long.valueOf(league));
+                "select chat_room_id from " + table + " where id = ?", String.class, Long.valueOf(id));
     }
 
     private String sentText(Account sender) {
@@ -250,7 +262,7 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
 
     private String systemLine() {
         followEachOther(owner, newcomer);
-        assertThat(typename(owner, add(group, newcomer))).isEqualTo("AddChatRoomMemberResponse");
+        assertThat(typename(owner, add(group, newcomer))).isEqualTo("AddChatRoomMembersResponse");
         return jdbcTemplate.queryForObject(
                 "select id from chat_message where room_id = ? and message_type = 'SYSTEM'",
                 String.class,
@@ -278,7 +290,7 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     private static String add(String room, Account person) {
-        return "addChatRoomMember(input: { chatRoomId: %s, userId: %s })".formatted(room, person.id());
+        return "addChatRoomMembers(input: { chatRoomId: %s, userIds: [%s] })".formatted(room, person.id());
     }
 
     private static String remove(String room, Account person) {
@@ -299,12 +311,12 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     private static String send(String room) {
-        return "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"Hi\" } })".formatted(room);
+        return reply(room, null);
     }
 
     private static String reply(String room, String message) {
-        return "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"Hi\", replyToId: %s } })"
-                .formatted(room, message);
+        return "sendChatMessage(input: { textMessage: { requestId: \"%s\", chatRoomId: %s, content: \"Hi\", replyToId: %s } })"
+                .formatted(UUID.randomUUID(), room, message);
     }
 
     private static String edit(String message) {

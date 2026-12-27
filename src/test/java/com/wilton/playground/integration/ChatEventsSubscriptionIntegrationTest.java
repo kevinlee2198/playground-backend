@@ -6,6 +6,7 @@ import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -423,7 +424,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Listener memberEvents = listen("ce-edit-member", MESSAGE_EVENTS);
             awaitListening(memberEvents);
             String messageId =
-                    sendMessage(owner, "textMessage: { chatRoomId: %s, content: \"At six\" }".formatted(roomId));
+                    sendMessage(owner, "textMessage", "chatRoomId: %s, content: \"At six\"".formatted(roomId));
             memberEvents.next();
 
             for (String content : new String[] {"At seven", "At eight"}) {
@@ -452,7 +453,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Listener memberEvents = listen("ce-del-member", MESSAGE_EVENTS);
             awaitListening(memberEvents);
             String messageId =
-                    sendMessage(owner, "textMessage: { chatRoomId: %s, content: \"Take it back\" }".formatted(roomId));
+                    sendMessage(owner, "textMessage", "chatRoomId: %s, content: \"Take it back\"".formatted(roomId));
             memberEvents.next();
 
             deleteMessage(owner, messageId);
@@ -482,8 +483,8 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     fixtures.requestUpload(owner, "chatMedia: { chatRoomId: %s }".formatted(roomId), "image/png");
             String messageId = sendMessage(
                     owner,
-                    "mediaMessage: { chatRoomId: %s, resourceId: %s, caption: \"Not for long\" }"
-                            .formatted(roomId, resourceId));
+                    "mediaMessage",
+                    "chatRoomId: %s, resourceId: %s, caption: \"Not for long\"".formatted(roomId, resourceId));
             memberEvents.next();
 
             deleteMessage(owner, messageId);
@@ -507,14 +508,14 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             String roomId = createGroupChat(owner, memberId);
             String formerRoomId = createGroupChat(owner, memberId);
             String unseenId = sendMessage(
-                    owner, "textMessage: { chatRoomId: %s, content: \"Not for you\" }".formatted(formerRoomId));
+                    owner, "textMessage", "chatRoomId: %s, content: \"Not for you\"".formatted(formerRoomId));
             removeChatRoomMember(owner, formerRoomId, memberId);
             String resourceId =
                     fixtures.requestUpload(owner, "chatMedia: { chatRoomId: %s }".formatted(roomId), "image/png");
             String photoId = sendMessage(
                     owner,
-                    "mediaMessage: { chatRoomId: %s, resourceId: %s, caption: \"The field\" }"
-                            .formatted(roomId, resourceId));
+                    "mediaMessage",
+                    "chatRoomId: %s, resourceId: %s, caption: \"The field\"".formatted(roomId, resourceId));
             jdbcTemplate.update("DELETE FROM resource_metadata WHERE id = ?", Long.valueOf(resourceId));
             Listener memberEvents = listen("ce-null-member", MESSAGE_EVENTS);
             awaitListening(memberEvents);
@@ -561,12 +562,12 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .hasValue();
         }
 
-        private String sendMessage(HttpGraphQlTester sender, String input) {
+        private String sendMessage(HttpGraphQlTester sender, String kind, String fields) {
             return sender.document("""
-                            mutation { sendChatMessage(input: { %s }) {
+                            mutation { sendChatMessage(input: { %s: { requestId: "%s", %s } }) {
                               ... on SendChatMessageResponse { chatMessage { id } }
                             } }
-                            """.formatted(input))
+                            """.formatted(kind, UUID.randomUUID(), fields))
                     .execute()
                     .errors()
                     .verify()
@@ -702,10 +703,10 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             ids.append(id).append(' ');
         }
         return owner.document("""
-                        mutation { createGroupChat(input: { name: "Chat Events", userIds: [%s] }) {
+                        mutation { createGroupChat(input: { requestId: "%s", name: "Chat Events", userIds: [%s] }) {
                           ... on CreateGroupChatResponse { chatRoom { id } }
                         } }
-                        """.formatted(ids))
+                        """.formatted(UUID.randomUUID(), ids))
                 .execute()
                 .path("createGroupChat.chatRoom.id")
                 .entity(String.class)
@@ -714,12 +715,12 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     private String addChatRoomMember(HttpGraphQlTester owner, String roomId, Long userId) {
         return owner.document("""
-                        mutation { addChatRoomMember(input: { chatRoomId: %s, userId: %d }) {
-                          ... on AddChatRoomMemberResponse { member { id } }
+                        mutation { addChatRoomMembers(input: { chatRoomId: %s, userIds: [%d] }) {
+                          ... on AddChatRoomMembersResponse { members { id } }
                         } }
                         """.formatted(roomId, userId))
                 .execute()
-                .path("addChatRoomMember.member.id")
+                .path("addChatRoomMembers.members[0].id")
                 .entity(String.class)
                 .get();
     }
@@ -736,10 +737,12 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     private void sendText(HttpGraphQlTester sender, String roomId, String content) {
         sender.document("""
-                        mutation { sendChatMessage(input: { textMessage: { chatRoomId: %s, content: "%s" } }) {
-                          __typename
-                        } }
-                        """.formatted(roomId, content))
+                        mutation {
+                          sendChatMessage(input: {
+                            textMessage: { requestId: "%s", chatRoomId: %s, content: "%s" }
+                          }) { __typename }
+                        }
+                        """.formatted(UUID.randomUUID(), roomId, content))
                 .execute()
                 .path("sendChatMessage.__typename")
                 .entity(String.class)

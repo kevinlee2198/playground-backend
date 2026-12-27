@@ -1,6 +1,7 @@
 package com.wilton.playground.integration;
 
 import java.util.Arrays;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,7 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
         String userIdsJson = Arrays.stream(memberIds).map(String::valueOf).collect(Collectors.joining(", "));
         return tester.document("""
                         mutation {
-                          createGroupChat(input: { name: "%s", userIds: [%s] }) {
+                          createGroupChat(input: { requestId: "%s", name: "%s", userIds: [%s] }) {
                             ... on CreateGroupChatResponse {
                               chatRoom {
                                 id
@@ -38,7 +39,7 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """.formatted(name, userIdsJson))
+                        """.formatted(UUID.randomUUID(), name, userIdsJson))
                 .execute()
                 .path("createGroupChat.chatRoom.id")
                 .entity(String.class)
@@ -184,9 +185,9 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
 
             owner.document("""
                             mutation {
-                              addChatRoomMember(input: { chatRoomId: %s, userId: %d }) {
-                                ... on AddChatRoomMemberResponse {
-                                  member {
+                              addChatRoomMembers(input: { chatRoomId: %s, userIds: [%d] }) {
+                                ... on AddChatRoomMembersResponse {
+                                  members {
                                     user { id }
                                     role
                                   }
@@ -195,10 +196,10 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(chatRoomId, member3Id))
                     .execute()
-                    .path("addChatRoomMember.member.user.id")
+                    .path("addChatRoomMembers.members[0].user.id")
                     .entity(String.class)
                     .isEqualTo(String.valueOf(member3Id))
-                    .path("addChatRoomMember.member.role")
+                    .path("addChatRoomMembers.members[0].role")
                     .entity(String.class)
                     .isEqualTo("MEMBER");
 

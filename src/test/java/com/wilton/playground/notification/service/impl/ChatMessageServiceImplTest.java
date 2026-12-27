@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -131,6 +132,18 @@ class ChatMessageServiceImplTest {
             assertNotNull(chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(30L)));
         }
 
+        @Test
+        void withoutARequestId_isAnError_andReadsNoOtherMessage() {
+            SendTextChatMessageRequest request = textRequest(1L);
+            request.setRequestId(null);
+
+            assertThatThrownBy(() -> chatMessageService.sendChatMessage(request, TestConstants.principal(30L)))
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessage("requestId");
+
+            verifyNoInteractions(chatMessageRepository);
+        }
+
         @Nested
         class SendMediaMessage {
 
@@ -198,6 +211,7 @@ class ChatMessageServiceImplTest {
 
             private SendMediaChatMessageRequest mediaRequest() {
                 SendMediaChatMessageRequest request = new SendMediaChatMessageRequest();
+                request.setRequestId(UUID.randomUUID());
                 request.setChatRoomId(ROOM_ID);
                 request.setResourceId(RESOURCE_ID);
                 request.setCaption("A photo");
@@ -207,6 +221,7 @@ class ChatMessageServiceImplTest {
 
         private SendTextChatMessageRequest textRequest(Long chatRoomId) {
             SendTextChatMessageRequest request = new SendTextChatMessageRequest();
+            request.setRequestId(UUID.randomUUID());
             request.setChatRoomId(chatRoomId);
             request.setMessage("Hello!");
             return request;

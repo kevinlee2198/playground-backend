@@ -15,6 +15,7 @@ import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
@@ -497,11 +498,11 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     private static String createGroupChat(HttpGraphQlTester owner, Long memberId) {
         return owner.document("""
                         mutation {
-                          createGroupChat(input: { name: "Uploads", userIds: [%d] }) {
+                          createGroupChat(input: { requestId: "%s", name: "Uploads", userIds: [%d] }) {
                             ... on CreateGroupChatResponse { chatRoom { id } }
                           }
                         }
-                        """.formatted(memberId))
+                        """.formatted(UUID.randomUUID(), memberId))
                 .execute()
                 .path("createGroupChat.chatRoom.id")
                 .entity(String.class)

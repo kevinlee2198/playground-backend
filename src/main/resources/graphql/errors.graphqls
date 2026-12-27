@@ -87,17 +87,3 @@ type BlockNotFoundError implements Error {
 type UserBlockedError implements Error {
   message: String!
 }
-
-"""No longer answered: sendChatMessage answers InputError for a file that is not an allowed format."""
-type UploadRejectedError implements Error {
-  message: String!
-  """Why verification failed."""
-  reason: UploadRejectionReason!
-}
-
-enum UploadRejectionReason {
-  """Nothing is stored at the upload URL yet."""
-  NOT_UPLOADED
-  """The stored bytes are not an allowed format of the kind declared at requestUpload."""
-  CONTENT_MISMATCH
-}

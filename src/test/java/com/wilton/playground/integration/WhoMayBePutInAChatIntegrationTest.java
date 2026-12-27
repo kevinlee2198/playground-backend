@@ -6,7 +6,7 @@ import com.wilton.playground.user.service.FollowService;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +25,6 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
     private enum Way {
         DIRECT_CHAT("CreateDirectMessageResponse"),
         NEW_GROUP("CreateGroupChatResponse"),
-        ADD_TO_GROUP("AddChatRoomMemberResponse"),
         ADD_WITH_A_FRIEND("AddChatRoomMembersResponse");
 
         private final String success;
@@ -34,8 +33,6 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
             this.success = success;
         }
     }
-
-    private static final Set<Way> INTO_THE_EXISTING_ROOM = Set.of(Way.ADD_TO_GROUP, Way.ADD_WITH_A_FRIEND);
 
     private enum Relation {
         MUTUAL_FOLLOW,
@@ -91,13 +88,13 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
         assertThat(answer).isEqualTo(expected);
         assertThat(roomsOf(other)).isEqualTo(allowed ? 1 : 0);
         assertThat(roomsOf(secondFriend)).isEqualTo(allowed && way == Way.ADD_WITH_A_FRIEND ? 1 : 0);
-        assertThat(allRooms()).isEqualTo(allowed && !INTO_THE_EXISTING_ROOM.contains(way) ? 2 : 1);
+        assertThat(allRooms()).isEqualTo(allowed && way != Way.ADD_WITH_A_FRIEND ? 2 : 1);
     }
 
     @ParameterizedTest
     @EnumSource(
             value = Way.class,
-            names = {"DIRECT_CHAT", "ADD_TO_GROUP", "ADD_WITH_A_FRIEND"})
+            names = {"DIRECT_CHAT", "ADD_WITH_A_FRIEND"})
     void someoneAlreadyInTheChat_isAnsweredWithIt_evenAfterTheFollowEnded(Way way) {
         followEachOther(chooser, other);
         String existingRoom = createGroup(friend);
@@ -232,8 +229,6 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
         return switch (way) {
             case DIRECT_CHAT -> "createDirectMessage(input: { userId: %s })".formatted(person.id());
             case NEW_GROUP -> createGroupCall(friend, person);
-            case ADD_TO_GROUP ->
-                "addChatRoomMember(input: { chatRoomId: %s, userId: %s })".formatted(existingRoom, person.id());
             case ADD_WITH_A_FRIEND ->
                 "addChatRoomMembers(input: { chatRoomId: %s, userIds: [%s, %s] })"
                         .formatted(existingRoom, secondFriend.id(), person.id());
@@ -242,7 +237,8 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
 
     private static String createGroupCall(Account... people) {
         List<Long> ids = Stream.of(people).map(Account::id).toList();
-        return "createGroupChat(input: { name: \"Weekend\", userIds: %s })".formatted(ids);
+        return "createGroupChat(input: { requestId: \"%s\", name: \"Weekend\", userIds: %s })"
+                .formatted(UUID.randomUUID(), ids);
     }
 
     private String createGroup(Account... people) {

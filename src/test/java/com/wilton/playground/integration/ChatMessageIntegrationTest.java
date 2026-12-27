@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -50,7 +51,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           sendChatMessage(input: {
-                            textMessage: { chatRoomId: %s, content: "%s" }
+                            textMessage: { requestId: "%s", chatRoomId: %s, content: "%s" }
                           }) {
                             ... on SendChatMessageResponse {
                               chatMessage {
@@ -59,7 +60,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """.formatted(chatRoomId, content))
+                        """.formatted(UUID.randomUUID(), chatRoomId, content))
                 .execute()
                 .path("sendChatMessage.chatMessage.id")
                 .entity(String.class)
@@ -167,7 +168,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             user1.document("""
                             mutation {
                               sendChatMessage(input: {
-                                textMessage: { chatRoomId: %s, content: "Hello!" }
+                                textMessage: { requestId: "%s", chatRoomId: %s, content: "Hello!" }
                               }) {
                                 ... on SendChatMessageResponse {
                                   chatMessage {
@@ -180,7 +181,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(chatRoomId))
+                            """.formatted(UUID.randomUUID(), chatRoomId))
                     .execute()
                     .path("sendChatMessage.chatMessage.content")
                     .entity(String.class)
@@ -206,7 +207,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             user2.document("""
                             mutation {
                               sendChatMessage(input: {
-                                textMessage: { chatRoomId: %s, content: "Reply!", replyToId: %s }
+                                textMessage: { requestId: "%s", chatRoomId: %s, content: "Reply!", replyToId: %s }
                               }) {
                                 ... on SendChatMessageResponse {
                                   chatMessage {
@@ -223,7 +224,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(chatRoomId, messageId))
+                            """.formatted(UUID.randomUUID(), chatRoomId, messageId))
                     .execute()
                     .path("sendChatMessage.chatMessage.content")
                     .entity(String.class)
@@ -274,11 +275,13 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
         private String sendTypename(HttpGraphQlTester tester, String chatRoomId) {
             return tester.document("""
                             mutation {
-                              sendChatMessage(input: { textMessage: { chatRoomId: %s, content: "hello" } }) {
+                              sendChatMessage(input: {
+                                textMessage: { requestId: "%s", chatRoomId: %s, content: "hello" }
+                              }) {
                                 __typename
                               }
                             }
-                            """.formatted(chatRoomId))
+                            """.formatted(UUID.randomUUID(), chatRoomId))
                     .execute()
                     .path("sendChatMessage.__typename")
                     .entity(String.class)
@@ -336,10 +339,10 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             Long leaverId = getCurrentUserId(leaver);
             makeMutualFollows(owner, leaver);
             String chatRoomId = owner.document("""
-                            mutation { createGroupChat(input: { name: "Left Behind", userIds: [%d] }) {
+                            mutation { createGroupChat(input: { requestId: "%s", name: "Left Behind", userIds: [%d] }) {
                               ... on CreateGroupChatResponse { chatRoom { id } }
                             } }
-                            """.formatted(leaverId))
+                            """.formatted(UUID.randomUUID(), leaverId))
                     .execute()
                     .path("createGroupChat.chatRoom.id")
                     .entity(String.class)
@@ -543,12 +546,12 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           sendChatMessage(input: {
-                            textMessage: { chatRoomId: %s, content: "A reply", replyToId: %s }
+                            textMessage: { requestId: "%s", chatRoomId: %s, content: "A reply", replyToId: %s }
                           }) {
                             ... on SendChatMessageResponse { chatMessage { id } }
                           }
                         }
-                        """.formatted(chatRoomId, replyToId))
+                        """.formatted(UUID.randomUUID(), chatRoomId, replyToId))
                 .execute()
                 .path("sendChatMessage.chatMessage.id")
                 .entity(String.class)

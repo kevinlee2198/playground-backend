@@ -80,13 +80,13 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
         String linkedResourceId = member.document("""
                         mutation {
-                          sendChatMessage(input: { mediaMessage: { chatRoomId: %s, resourceId: %s } }) {
+                          sendChatMessage(input: { %s }) {
                             ... on SendChatMessageResponse {
                               chatMessage { ... on MediaChatMessage { resource { id } } }
                             }
                           }
                         }
-                        """.formatted(roomA, resourceId))
+                        """.formatted(mediaMessage(roomA, resourceId, UUID.randomUUID())))
                 .execute()
                 .errors()
                 .verify()
@@ -195,10 +195,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
         fixtures.stubObjectMissing();
 
-        fixtures.assertInternalError(
-                sender,
-                "sendChatMessage",
-                "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(roomA, resourceId));
+        fixtures.assertInternalError(sender, "sendChatMessage", mediaMessage(roomA, resourceId, UUID.randomUUID()));
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(mediaMessageIds(roomA)).isEmpty();
@@ -398,12 +395,12 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         return t.document("""
                         mutation {
                           sendChatMessage(input: {
-                            mediaMessage: { chatRoomId: %s, resourceId: %s, caption: "%s" }
+                            mediaMessage: { requestId: "%s", chatRoomId: %s, resourceId: %s, caption: "%s" }
                           }) {
                             ... on SendChatMessageResponse { chatMessage { id } }
                           }
                         }
-                        """.formatted(chatRoomId, resourceId, CAPTION))
+                        """.formatted(UUID.randomUUID(), chatRoomId, resourceId, CAPTION))
                 .execute()
                 .errors()
                 .verify()
@@ -416,12 +413,12 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         return t.document("""
                         mutation {
                           sendChatMessage(input: {
-                            textMessage: { chatRoomId: %s, content: "Nice", replyToId: %s }
+                            textMessage: { requestId: "%s", chatRoomId: %s, content: "Nice", replyToId: %s }
                           }) {
                             ... on SendChatMessageResponse { chatMessage { id } }
                           }
                         }
-                        """.formatted(chatRoomId, replyToId))
+                        """.formatted(UUID.randomUUID(), chatRoomId, replyToId))
                 .execute()
                 .errors()
                 .verify()
@@ -431,23 +428,24 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String send(HttpGraphQlTester t, String chatRoomId, String resourceId) {
-        return fixtures.typename(
-                t,
-                "sendChatMessage",
-                "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(chatRoomId, resourceId));
+        return fixtures.typename(t, "sendChatMessage", mediaMessage(chatRoomId, resourceId, UUID.randomUUID()));
     }
 
     private static GraphQlTester.Response send(
             HttpGraphQlTester t, String chatRoomId, String resourceId, UUID requestId) {
         return t.document("""
                         mutation {
-                          sendChatMessage(input: {
-                            mediaMessage: { requestId: "%s", chatRoomId: %s, resourceId: %s }
-                          }) {
+                          sendChatMessage(input: { %s }) {
                             ... on SendChatMessageResponse { chatMessage { id } }
                           }
                         }
-                        """.formatted(requestId, chatRoomId, resourceId)).execute();
+                        """.formatted(mediaMessage(chatRoomId, resourceId, requestId)))
+                .execute();
+    }
+
+    private static String mediaMessage(String chatRoomId, String resourceId, UUID requestId) {
+        return "mediaMessage: { requestId: \"%s\", chatRoomId: %s, resourceId: %s }"
+                .formatted(requestId, chatRoomId, resourceId);
     }
 
     private static String messageId(GraphQlTester.Response sent) {
@@ -473,11 +471,11 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     private static String createGroupChat(HttpGraphQlTester owner, String name, Long memberId) {
         return owner.document("""
                         mutation {
-                          createGroupChat(input: { name: "%s", userIds: [%d] }) {
+                          createGroupChat(input: { requestId: "%s", name: "%s", userIds: [%d] }) {
                             ... on CreateGroupChatResponse { chatRoom { id } }
                           }
                         }
-                        """.formatted(name, memberId))
+                        """.formatted(UUID.randomUUID(), name, memberId))
                 .execute()
                 .path("createGroupChat.chatRoom.id")
                 .entity(String.class)

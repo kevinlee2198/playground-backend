@@ -8,11 +8,9 @@ import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
-import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,8 +34,6 @@ public interface ChatRoomService {
     Set<Long> findUnreadRoomIds(Set<Long> chatRoomIds, Long userId);
 
     int countUnreadRooms(PlaygroundPrincipal principal);
-
-    Map<Long, ChatRoomCapabilities> capabilitiesFor(Collection<Long> chatRoomIds, PlaygroundPrincipal principal);
 
     Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal);
 
@@ -86,8 +82,6 @@ public interface ChatRoomService {
     void markReadOnly(Long chatRoomId);
 
     Window<ChatRoomMember> getChatRoomMembers(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal);
-
-    ChatRoomMember addChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
 
     /**
      * Adds all of them or nobody. Somebody who is in the room already is no reason to refuse.

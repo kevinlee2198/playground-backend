@@ -107,18 +107,6 @@ class ChatRequestIdIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void messagesWithoutAnId_areEachSent() {
-        String chat = createdGroup();
-        String withoutId =
-                "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"Hi\" } })".formatted(chat);
-
-        sentMessage(sender, withoutId);
-        sentMessage(sender, withoutId);
-
-        assertThat(messagesIn(chat)).hasSize(2);
-    }
-
-    @Test
     void aMessageSentTwiceAtOnce_isOneMessage_andBothAreAnsweredWithIt() throws Exception {
         String chat = createdGroup();
 
@@ -163,10 +151,7 @@ class ChatRequestIdIntegrationTest extends AbstractFollowIntegrationTest {
     @Test
     void theSameIdOfTwoPeople_areTwoGroupChats() {
         String mine = roomOf(sender, createGroup());
-        String theirs = roomOf(
-                friend,
-                "createGroupChat(input: { requestId: \"%s\", name: \"Weekend\", userIds: [%d] })"
-                        .formatted(requestId, sender.id()));
+        String theirs = roomOf(friend, createGroup(sender, requestId));
 
         assertThat(chats()).containsExactlyInAnyOrder(mine, theirs).doesNotHaveDuplicates();
     }
@@ -195,12 +180,16 @@ class ChatRequestIdIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     private String createdGroup() {
-        return roomOf(sender, "createGroupChat(input: { name: \"Weekend\", userIds: [%d] })".formatted(friend.id()));
+        return roomOf(sender, createGroup(friend, UUID.randomUUID()));
     }
 
     private String createGroup() {
+        return createGroup(friend, requestId);
+    }
+
+    private static String createGroup(Account chosen, UUID requestId) {
         return "createGroupChat(input: { requestId: \"%s\", name: \"Weekend\", userIds: [%d] })"
-                .formatted(requestId, friend.id());
+                .formatted(requestId, chosen.id());
     }
 
     private String send(String chat, String content) {

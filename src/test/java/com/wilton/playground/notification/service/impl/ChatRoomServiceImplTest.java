@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
@@ -25,7 +24,6 @@ import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.TestConstants;
@@ -44,8 +42,8 @@ import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatActions.LockedMembers;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatRoomService;
-import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
+import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.notification.service.dto.event.ChatRoomEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
@@ -174,6 +172,23 @@ class ChatRoomServiceImplTest {
     }
 
     @Nested
+    class CreateGroupChat {
+
+        @Test
+        void withoutARequestId_isAnError_andReadsNoOtherChat() {
+            CreateGroupChatRequest request = new CreateGroupChatRequest();
+            stubPermissionAlwaysAllowed();
+
+            NullPointerException error = assertThrows(
+                    NullPointerException.class,
+                    () -> chatRoomService.createGroupChat(request, TestConstants.principal(10L)));
+
+            assertEquals("requestId", error.getMessage());
+            verifyNoInteractions(chatRoomRepository);
+        }
+    }
+
+    @Nested
     class RemoveChatRoomMember {
 
         @Test
@@ -202,7 +217,7 @@ class ChatRoomServiceImplTest {
     }
 
     @Nested
-    class AddChatRoomMember {
+    class AddChatRoomMembers {
 
         @Test
         void ownerAddsNewMember_succeeds() {
@@ -221,9 +236,10 @@ class ChatRoomServiceImplTest {
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
             when(chatMessageRepository.save(any())).thenReturn(sysMsg);
 
-            ChatRoomMember result = chatRoomService.addChatRoomMember(1L, 40L, TestConstants.principal(10L));
+            List<ChatRoomMember> result =
+                    chatRoomService.addChatRoomMembers(1L, Set.of(40L), TestConstants.principal(10L));
 
-            assertNotNull(result);
+            assertEquals(List.of(saved), result);
             verify(chatRoomMemberRepository).save(any(ChatRoomMember.class));
         }
 
@@ -244,7 +260,7 @@ class ChatRoomServiceImplTest {
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
             when(chatMessageRepository.save(any())).thenReturn(createSystemMessage(100L));
 
-            chatRoomService.addChatRoomMember(1L, 40L, TestConstants.principal(10L));
+            chatRoomService.addChatRoomMembers(1L, Set.of(40L), TestConstants.principal(10L));
 
             ChatRoomMemberAddedEvent event = publishedEvent(ChatRoomMemberAddedEvent.class);
             assertEquals(1L, event.chatRoomId());
@@ -261,7 +277,7 @@ class ChatRoomServiceImplTest {
 
             assertThrows(
                     WrongStateException.class,
-                    () -> chatRoomService.addChatRoomMember(1L, 40L, TestConstants.principal(10L)));
+                    () -> chatRoomService.addChatRoomMembers(1L, Set.of(40L), TestConstants.principal(10L)));
 
             verify(chatRoomMemberRepository, never()).save(any());
         }
@@ -766,161 +782,6 @@ class ChatRoomServiceImplTest {
             Map<Long, ChatRoom> result = chatRoomService.findRoomsWhereMember(Set.of(1L, 2L), 10L);
 
             assertEquals(Map.of(1L, room), result);
-        }
-    }
-
-    @Nested
-    class CapabilitiesFor {
-
-        private static final ChatRoomCapabilities SEND_ONLY =
-                new ChatRoomCapabilities(true, false, false, false, false, false);
-
-        @Test
-        void anonymous_returnsNoneWithoutQueries() {
-            Map<Long, ChatRoomCapabilities> result = chatRoomService.capabilitiesFor(Set.of(1L), null);
-
-            assertEquals(Map.of(1L, ChatRoomCapabilities.NONE), result);
-            verifyNoInteractions(chatRoomRepository, chatRoomMemberRepository, permissionService, followService);
-        }
-
-        @Test
-        void nonMember_returnsNoneWithoutCerbos() {
-            GroupChatRoom room = createGroupChatRoom(1L);
-            stubRooms(room);
-            stubMembers(createMember(10L, 10L, ChatRoomRole.OWNER, room));
-
-            Map<Long, ChatRoomCapabilities> result =
-                    chatRoomService.capabilitiesFor(Set.of(1L), TestConstants.principal(99L));
-
-            assertEquals(Map.of(1L, ChatRoomCapabilities.NONE), result);
-            verifyNoInteractions(permissionService);
-        }
-
-        @Test
-        void directMessage_mutualFollow_onlySendMessage() {
-            DirectMessageChatRoom room = createDmChatRoom(1L);
-            stubRooms(room);
-            stubMembers(
-                    createMember(10L, 10L, ChatRoomRole.MEMBER, room),
-                    createMember(11L, 20L, ChatRoomRole.MEMBER, room));
-            when(followService.filterMutualFollows(10L, Set.of(20L))).thenReturn(Set.of(20L));
-
-            Map<Long, ChatRoomCapabilities> result =
-                    chatRoomService.capabilitiesFor(Set.of(1L), TestConstants.principal(10L));
-
-            assertEquals(Map.of(1L, SEND_ONLY), result);
-            verifyNoInteractions(permissionService);
-        }
-
-        @Test
-        void directMessage_noMutualFollow_sendMessageFalse() {
-            DirectMessageChatRoom room = createDmChatRoom(1L);
-            stubRooms(room);
-            stubMembers(
-                    createMember(10L, 10L, ChatRoomRole.MEMBER, room),
-                    createMember(11L, 20L, ChatRoomRole.MEMBER, room));
-            when(followService.filterMutualFollows(10L, Set.of(20L))).thenReturn(Set.of());
-
-            Map<Long, ChatRoomCapabilities> result =
-                    chatRoomService.capabilitiesFor(Set.of(1L), TestConstants.principal(10L));
-
-            assertEquals(Map.of(1L, ChatRoomCapabilities.NONE), result);
-        }
-
-        @Test
-        void leagueAndCasualGroupRooms_adminCanOnlySend_cerbosNeverAsked() {
-            LeagueChatRoom leagueRoom = createLeagueChatRoom(1L);
-            CasualGroupChatRoom groupRoom = createCasualGroupChatRoom(2L);
-            stubRooms(leagueRoom, groupRoom);
-            stubMembers(
-                    createMember(10L, 10L, ChatRoomRole.ADMIN, leagueRoom),
-                    createMember(11L, 10L, ChatRoomRole.ADMIN, groupRoom));
-
-            Map<Long, ChatRoomCapabilities> result =
-                    chatRoomService.capabilitiesFor(Set.of(1L, 2L), TestConstants.principal(10L));
-
-            assertEquals(Map.of(1L, SEND_ONLY, 2L, SEND_ONLY), result);
-            verifyNoInteractions(permissionService);
-        }
-
-        @Test
-        void groupOwner_everythingTrueExceptLeave() {
-            GroupChatRoom room = createGroupChatRoom(1L);
-            stubRooms(room);
-            stubMembers(createMember(10L, 10L, ChatRoomRole.OWNER, room));
-            stubCerbosAllowing(Set.of(
-                    PlaygroundResourceAction.ADD,
-                    PlaygroundResourceAction.REMOVE,
-                    PlaygroundResourceAction.UPDATE,
-                    PlaygroundResourceAction.LEAVE,
-                    PlaygroundResourceAction.PROMOTE));
-
-            Map<Long, ChatRoomCapabilities> result =
-                    chatRoomService.capabilitiesFor(Set.of(1L), TestConstants.principal(10L));
-
-            assertEquals(Map.of(1L, new ChatRoomCapabilities(true, true, true, true, false, true)), result);
-        }
-
-        @Test
-        void groupMember_sendAndLeaveOnly() {
-            GroupChatRoom room = createGroupChatRoom(1L);
-            stubRooms(room);
-            stubMembers(
-                    createMember(10L, 10L, ChatRoomRole.OWNER, room),
-                    createMember(11L, 20L, ChatRoomRole.MEMBER, room));
-            stubCerbosAllowing(Set.of(PlaygroundResourceAction.LEAVE));
-
-            Map<Long, ChatRoomCapabilities> result =
-                    chatRoomService.capabilitiesFor(Set.of(1L), TestConstants.principal(20L));
-
-            assertEquals(Map.of(1L, new ChatRoomCapabilities(true, false, false, false, true, false)), result);
-        }
-
-        @Test
-        void manyRooms_oneRoomLoad_oneMemberLoad_oneCerbosBatch() {
-            GroupChatRoom first = createGroupChatRoom(1L);
-            GroupChatRoom second = createGroupChatRoom(2L);
-            stubRooms(first, second);
-            stubMembers(
-                    createMember(10L, 10L, ChatRoomRole.MEMBER, first),
-                    createMember(11L, 10L, ChatRoomRole.MEMBER, second));
-            stubCerbosAllowing(Set.of(PlaygroundResourceAction.LEAVE));
-
-            chatRoomService.capabilitiesFor(Set.of(1L, 2L), TestConstants.principal(10L));
-
-            verify(chatRoomRepository, times(1)).findAllById(any());
-            verify(chatRoomMemberRepository, times(1)).findByChatRoom_IdIn(any());
-            verify(permissionService, times(1)).hasPermission(any(PermissionPrincipal.class), anyList());
-        }
-
-        private void stubRooms(ChatRoom... rooms) {
-            when(chatRoomRepository.findAllById(any())).thenReturn(List.of(rooms));
-        }
-
-        private void stubMembers(ChatRoomMember... members) {
-            when(chatRoomMemberRepository.findByChatRoom_IdIn(any())).thenReturn(List.of(members));
-        }
-
-        private void stubCerbosAllowing(Set<PlaygroundResourceAction> allowed) {
-            when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
-                    .thenAnswer(invocation -> {
-                        List<PermissionActionsOnResource> requests = invocation.getArgument(1);
-                        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> result = new HashMap<>();
-                        for (PermissionActionsOnResource request : requests) {
-                            Map<PlaygroundResourceAction, Boolean> byAction = new HashMap<>();
-                            for (PlaygroundResourceAction action : request.getResourceActions()) {
-                                byAction.put(action, allowed.contains(action));
-                            }
-                            result.put(request.getResource(), byAction);
-                        }
-                        return result;
-                    });
-        }
-
-        private ChatRoomMember createMember(Long id, Long userId, ChatRoomRole role, ChatRoom room) {
-            ChatRoomMember member = ChatRoomServiceImplTest.this.createMember(id, userId, role);
-            member.setChatRoom(room);
-            return member;
         }
     }
 

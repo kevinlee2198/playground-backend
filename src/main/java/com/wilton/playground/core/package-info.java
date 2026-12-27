@@ -7,8 +7,7 @@
             "user :: dto",
             "user :: service.dto.event",
             "resource :: domain",
-            "resource :: service",
-            "resource :: dto.error"
+            "resource :: service"
         })
 package com.wilton.playground.core;
 
