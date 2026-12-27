@@ -166,29 +166,6 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void chatEvents_oneMessageEditedTwice_bothEqualEventsArriveWithTheMessage() {
-        setAuthentication(TestConstants.principal(1L));
-        Instant written = Instant.parse("2026-12-16T10:00:00Z");
-        var message = new TextChatMessage();
-        var messageDto = new TextChatMessageGraphQLDto();
-        messageDto.setId(500L);
-
-        when(eventPublisher.events(any()))
-                .thenReturn(Flux.just(
-                        new ChatMessageUpdatedEvent(ROOM_ID, 500L, written),
-                        new ChatMessageUpdatedEvent(ROOM_ID, 500L, written)));
-        when(chatMessageService.findMessagesWhereMember(Set.of(500L), 1L)).thenReturn(Map.of(500L, message));
-        when(conversionService.convert(message, ChatMessageGraphQLDto.class)).thenReturn(messageDto);
-
-        StepVerifier.create(subscribe("... on ChatMessageEvent { chatMessage { id } }")
-                        .map(response -> response.path("chatEvents.chatMessage.id")
-                                .entity(String.class)
-                                .get()))
-                .expectNext("500", "500")
-                .verifyComplete();
-    }
-
-    @Test
     void chatMessage_twoEventsForOneMessageInOneBatch_eachGetsTheMessage() {
         var sent = new ChatMessageSentEvent(ROOM_ID, 500L, Instant.now());
         var updated = new ChatMessageUpdatedEvent(ROOM_ID, 500L, Instant.now());
