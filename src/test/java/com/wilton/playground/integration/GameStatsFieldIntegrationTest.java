@@ -57,10 +57,13 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     @ParameterizedTest
     @MethodSource("com.wilton.playground.integration.StatsHiddenPlayersIntegrationTest#everyStatistic")
-    void everyCategory_equalsTheListQuery(StatsMutation statistic, String sport, String metadata, String values) {
+    void everyCategory_equalsTheListQuery_alsoOnAPrivateGame(
+            StatsMutation statistic, String sport, String metadata, String values) {
         String gameId = startedGame(owner, sport, metadata, viewer, member);
         saveOwnStats(member, statistic, gameId, values);
         saveOwnStats(viewer, statistic, gameId, values);
+        assertThat(mutationTypename(owner, "updateGame(input: { id: %s, visibility: PRIVATE })".formatted(gameId)))
+                .isEqualTo("UpdateGameResponse");
         String selection = ROW + " game { id } " + values.substring(0, values.indexOf(':'));
         String category = StatCategory.valueOf(statistic.name()).fieldName();
 
