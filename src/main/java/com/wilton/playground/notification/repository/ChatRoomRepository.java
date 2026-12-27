@@ -22,10 +22,11 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long>, JpaSp
 
     /**
      * Locks the room until the transaction ends, so that its lines are dated and its members change one transaction
-     * at a time. A statement of its own, before the date is read: PostgreSQL reads the clock before it waits for a
-     * row that another transaction has only locked. {@code FOR NO KEY UPDATE}, because every sender's message already
-     * holds {@code FOR KEY SHARE} on the room through its foreign key, and two senders asking for
-     * {@code FOR UPDATE} would wait for each other.
+     * at a time. Everybody else who changes the room waits until then, so take it as late as possible: the chat of a
+     * league or group follows its members just before the commit. A statement of its own, before the date is read:
+     * PostgreSQL reads the clock before it waits for a row that another transaction has only locked.
+     * {@code FOR NO KEY UPDATE}, because every sender's message already holds {@code FOR KEY SHARE} on the room
+     * through its foreign key, and two senders asking for {@code FOR UPDATE} would wait for each other.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = "SELECT id FROM chat_room WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)

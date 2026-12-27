@@ -6,6 +6,8 @@ import static org.mockito.Mockito.doAnswer;
 
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
+import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatMessageService;
@@ -83,6 +85,9 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private ChatMessageService chatMessageService;
+
+    @Autowired
+    private LeagueMembershipService leagueMembershipService;
 
     @Autowired
     private ChatRoomRepository chatRoomRepository;
@@ -483,12 +488,8 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void leavingALeague_waitsForItsTurnInTheRoom() throws Exception {
-        LeagueTestFixtures leagues = new LeagueTestFixtures(sam.tester());
-        String league = leagues.createLeague(leagues.createOrganization("Unread Org"), "Unread League", "PUBLIC");
-        leagues.addMember(league, kim.tester(), kim.id());
-        awaitEventPublicationsDrained();
-        Long room = jdbcTemplate.queryForObject(
-                "SELECT chat_room_id FROM league WHERE id = ?", Long.class, Long.valueOf(league));
+        Long league = createLeagueWithKim();
+        Long room = roomOfLeague(league);
 
         String answer = ArchiveRaceSupport.waiterBehind(
                 transactionManager,
@@ -496,7 +497,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
                 "Chat room " + room,
                 () -> lockRoom(room),
                 "from chat_room where id = $1 for no key update",
-                () -> ArchiveRaceSupport.typename(kim, "leaveLeague(leagueId: %s)".formatted(league)));
+                () -> ArchiveRaceSupport.typename(kim, "leaveLeague(leagueId: %d)".formatted(league)));
 
         assertThat(answer).isEqualTo("LeaveLeagueResponse");
         assertThat(messages(sam, room)).last().extracting(Message::type).isEqualTo("MemberLeftChatMessage");
@@ -504,12 +505,56 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void textSentWhileSomebodyJoinsTheLeague_doesNotWait_andTheLineComesAfterIt() {
+        Long league = createLeagueWithKim();
+        Long room = roomOfLeague(league);
+        readUpTo(kim, room, messages(kim, room).getLast());
+
+        Message text = new TransactionTemplate(transactionManager).execute(_ -> {
+            leagueMembershipService.addMember(league, lee.id(), LeagueRole.MEMBER, ArchiveRaceSupport.principal(sam));
+            return sendText(sam, room);
+        });
+
+        List<Message> messages = messages(kim, room);
+        assertThat(messages)
+                .extracting(Message::type)
+                .containsExactly("MemberJoinedChatMessage", "TextChatMessage", "MemberJoinedChatMessage");
+        assertThat(messages.get(1)).isEqualTo(text);
+        assertDatesRise(messages);
+        assertThat(isRead(kim, room)).isFalse();
+        readUpTo(kim, room, text);
+        assertThat(isRead(kim, room)).isTrue();
+    }
+
+    @Test
+    void joiningTheLeagueWhileATextIsSent_theLineWaitsAndComesAfterIt() throws Exception {
+        Long league = createLeagueWithKim();
+        Long room = roomOfLeague(league);
+        readUpTo(kim, room, messages(kim, room).getLast());
+        String join = "addLeagueMember(input: { leagueId: %d, recipient: { userId: %d } })".formatted(league, lee.id());
+
+        String answer = answerBehind(
+                () -> chatMessageService.sendChatMessage(textRequest(room), ArchiveRaceSupport.principal(sam)),
+                () -> ArchiveRaceSupport.typename(sam, join),
+                () -> {});
+
+        assertThat(answer).isEqualTo("AddLeagueMemberResponse");
+        List<Message> messages = messages(kim, room);
+        assertThat(messages)
+                .extracting(Message::type)
+                .containsExactly("MemberJoinedChatMessage", "TextChatMessage", "MemberJoinedChatMessage");
+        assertDatesRise(messages);
+        assertThat(isRead(kim, room)).isFalse();
+        readUpTo(kim, room, messages.getLast());
+        assertThat(isRead(kim, room)).isTrue();
+    }
+
+    @Test
     void textWaitingWhileTheRoomIsClosed_isRefused() throws Exception {
         LeagueTestFixtures leagues = new LeagueTestFixtures(sam.tester());
         String league = leagues.createLeague(leagues.createOrganization("Closed Org"), "Closed League", "PUBLIC");
         awaitEventPublicationsDrained();
-        Long room = jdbcTemplate.queryForObject(
-                "SELECT chat_room_id FROM league WHERE id = ?", Long.class, Long.valueOf(league));
+        Long room = roomOfLeague(Long.valueOf(league));
         String sendText =
                 "sendChatMessage(input: { textMessage: { chatRoomId: %d, content: \"Hi\" } })".formatted(room);
 
@@ -656,6 +701,18 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
                 .path("createGroupChat.chatRoom.id")
                 .entity(Long.class)
                 .get();
+    }
+
+    private Long createLeagueWithKim() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(sam.tester());
+        String league = leagues.createLeague(leagues.createOrganization("Unread Org"), "Unread League", "PUBLIC");
+        leagues.addMember(league, kim.tester(), kim.id());
+        awaitEventPublicationsDrained();
+        return Long.valueOf(league);
+    }
+
+    private Long roomOfLeague(Long league) {
+        return jdbcTemplate.queryForObject("SELECT chat_room_id FROM league WHERE id = ?", Long.class, league);
     }
 
     private static Message sendText(Caller sender, Long room) {

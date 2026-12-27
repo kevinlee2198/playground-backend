@@ -17,8 +17,11 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 class LeagueChatRoomSyncListener {
@@ -44,7 +47,8 @@ class LeagueChatRoomSyncListener {
         this.chatRoomService = chatRoomService;
     }
 
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void on(LeagueMembershipChangedEvent event) {
         Long chatRoomId = leagueChatRoomLookup.getChatRoomId(event.leagueId());
         if (chatRoomId == null) {
@@ -66,7 +70,8 @@ class LeagueChatRoomSyncListener {
         }
     }
 
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void on(GroupMembershipChangedEvent event) {
         Long chatRoomId = groupChatRoomLookup.getChatRoomId(event.groupId());
         if (chatRoomId == null) {
@@ -88,7 +93,8 @@ class LeagueChatRoomSyncListener {
         }
     }
 
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void on(LeagueArchivedEvent event) {
         Long chatRoomId = leagueChatRoomLookup.getChatRoomId(event.leagueId());
         if (chatRoomId == null) {
@@ -98,7 +104,8 @@ class LeagueChatRoomSyncListener {
         chatRoomService.markReadOnly(chatRoomId);
     }
 
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void on(GroupArchivedEvent event) {
         Long chatRoomId = groupChatRoomLookup.getChatRoomId(event.groupId());
         if (chatRoomId == null) {
