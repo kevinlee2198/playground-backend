@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.util.CollectionUtils;
 
 final class GameQueryBuilder {
 
@@ -39,7 +40,7 @@ final class GameQueryBuilder {
         }
 
         boolean hasNearLocation = request.getNearLocation() != null;
-        boolean hasBlockedUsers = blockedUserIds != null && !blockedUserIds.isEmpty();
+        boolean hasBlockedUsers = !CollectionUtils.isEmpty(blockedUserIds);
 
         Map<String, Object> parameters = new HashMap<>();
         List<String> whereClauses = new ArrayList<>();
@@ -67,7 +68,7 @@ final class GameQueryBuilder {
             parameters.put("startBefore", request.getStartBefore());
         }
 
-        if (request.getGameStatuses() != null && !request.getGameStatuses().isEmpty()) {
+        if (!CollectionUtils.isEmpty(request.getGameStatuses())) {
             whereClauses.add("g.game_status IN (:gameStatuses)");
             parameters.put(
                     "gameStatuses",

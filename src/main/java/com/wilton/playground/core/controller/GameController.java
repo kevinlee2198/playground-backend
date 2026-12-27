@@ -127,9 +127,7 @@ class GameController {
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
 
-        if (input == null) {
-            input = GameFilterInputGraphQLDto.empty();
-        }
+        input = Objects.requireNonNullElse(input, GameFilterInputGraphQLDto.empty());
 
         if (sort != null) {
             for (GameSortInputGraphQLDto s : sort) {

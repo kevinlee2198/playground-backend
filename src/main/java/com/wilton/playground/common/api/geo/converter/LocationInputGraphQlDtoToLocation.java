@@ -3,6 +3,7 @@ package com.wilton.playground.common.api.geo.converter;
 import com.wilton.playground.common.api.geo.dto.LocationInputGraphQLDto;
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Location;
+import java.util.Objects;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.PrecisionModel;
@@ -38,6 +39,6 @@ public class LocationInputGraphQlDtoToLocation implements Converter<LocationInpu
     }
 
     private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
+        return Objects.requireNonNullElse(value, "");
     }
 }

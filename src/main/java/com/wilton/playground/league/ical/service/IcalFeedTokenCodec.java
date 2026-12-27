@@ -11,6 +11,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 @Component
 public class IcalFeedTokenCodec {
@@ -50,7 +51,7 @@ public class IcalFeedTokenCodec {
     }
 
     private Optional<Parsed> parse(String token) {
-        if (token == null || token.isBlank()) {
+        if (!StringUtils.hasText(token)) {
             return Optional.empty();
         }
         String[] parts = token.split("\\.", -1);

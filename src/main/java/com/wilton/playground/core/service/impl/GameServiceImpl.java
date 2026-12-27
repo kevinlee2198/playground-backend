@@ -403,7 +403,8 @@ class GameServiceImpl implements GameService {
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, sqlAttrMap);
 
-        Set<Long> blockedUserIds = blockedUserContext != null ? blockedUserContext.getBlockedUserIds() : Set.of();
+        Set<Long> blockedUserIds =
+                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
 
         Optional<GameQueryBuilder.Result> queryResultOpt =
                 GameQueryBuilder.build(request, cerbosResult, blockedUserIds);

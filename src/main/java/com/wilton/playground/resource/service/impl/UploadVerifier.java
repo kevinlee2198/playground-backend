@@ -6,6 +6,7 @@ import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.resource.service.dto.StoredObject;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,7 +59,7 @@ class UploadVerifier {
                 "upload_rejected purpose={} reason=CONTENT_MISMATCH declared={} detected={}",
                 pending.getPurpose(),
                 declared,
-                detected == null ? "UNRECOGNIZED" : detected);
+                Objects.requireNonNullElse(detected, "UNRECOGNIZED"));
         return new InputNotAcceptedException();
     }
 }

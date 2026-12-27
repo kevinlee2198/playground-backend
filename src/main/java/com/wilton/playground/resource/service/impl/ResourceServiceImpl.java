@@ -32,6 +32,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.slf4j.Logger;
@@ -182,7 +183,7 @@ class ResourceServiceImpl implements ResourceService {
                 .orElseThrow(() -> new IllegalStateException("Pending upload has a non-canonical MIME type"));
         UploadVerifier.VerifiedUpload verified = uploadVerifier.verify(pending);
         if (pending.getPurpose().single()) {
-            replaceCurrent(pending, linkOwnerEntityId != null ? linkOwnerEntityId : pending.getOwnerEntityId());
+            replaceCurrent(pending, Objects.requireNonNullElse(linkOwnerEntityId, pending.getOwnerEntityId()));
         }
 
         if (verified.format() != declared) {

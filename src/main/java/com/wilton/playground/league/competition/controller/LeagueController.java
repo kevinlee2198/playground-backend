@@ -71,6 +71,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -223,7 +224,7 @@ class LeagueController {
             throw new UnsupportedOperationException("Email-based addLeagueMember must go through sendInvitations");
         }
         try {
-            LeagueRole role = input.role() == null ? LeagueRole.MEMBER : input.role();
+            LeagueRole role = Objects.requireNonNullElse(input.role(), LeagueRole.MEMBER);
             LeagueMembership membership = leagueMembershipService.addMember(
                     input.leagueId(), input.recipient().userId(), role, principal);
             return new AddLeagueMemberResponseGraphQLDto(toMembershipDto(membership));
