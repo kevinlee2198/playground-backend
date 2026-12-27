@@ -400,7 +400,7 @@ Every refusal of a chat mutation, by the policy or by one of these rules, is the
 - **Admin cannot remove another Admin**: Admins can only remove MEMBERs, not an Admin or the Owner.
 - **Owner must transfer before leaving**: The Owner cannot leave the group, be removed or be given another role. They must first transfer ownership to another member.
 - **Same role again**: `updateChatRoomMemberRole` by the Owner with the role the other person has already succeeds and changes nothing.
-- **Two people at once**: adding, removing, changing a role and leaving wait for each other, room by room, and go by the roles as they are then. Whoever lost the role they asked with is refused, and so is a change to somebody who has just left.
+- **Two people at once**: adding, removing, changing a role and leaving wait for each other, room by room, and go by the roles as they are then. Whoever no longer has the role they asked with is refused, except for leaving, which only the Owner cannot do. A change to somebody who has just left is refused too.
 - **Only for groups made in the chat**: `updateChatRoomMemberRole`, `renameChatRoom`, `leaveChatRoom`, `addChatRoomMember`, `removeChatRoomMember` are refused in a DM and in the room of a league or group.
 - **Closed rooms**: `sendChatMessage` is refused in a read-only room.
 - **Files for a chat**: `requestUpload` is refused wherever `sendChatMessage` would be.
