@@ -35,7 +35,6 @@ import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
@@ -44,6 +43,7 @@ import com.wilton.playground.league.competition.repository.GameResultAuditReposi
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
@@ -53,7 +53,6 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
 import com.wilton.playground.league.exception.SelfConfirmBlockedException;
-import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
@@ -120,7 +119,7 @@ class GameResultServiceImplTest {
     private GameLifecycleService gameLifecycleService;
 
     @Mock
-    private LeaguePrincipalAttributes principalAttributes;
+    private LeagueTeamRepository leagueTeamRepository;
 
     @Mock
     private LeagueRateLimiter rateLimiter;
@@ -146,7 +145,7 @@ class GameResultServiceImplTest {
                 leagueRepository,
                 gameScoreService,
                 permissionContext,
-                principalAttributes,
+                leagueTeamRepository,
                 rateLimiter,
                 eventPublisher,
                 leagueGameReadGate,
@@ -611,8 +610,6 @@ class GameResultServiceImplTest {
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
 
             PlaygroundPrincipal confirmer = principalWithId(USER_ID);
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
             ConfirmedGameResult confirmed = service.confirm(GAME_ID, confirmer);
 
@@ -632,8 +629,6 @@ class GameResultServiceImplTest {
         void confirm_leavesThePushToTheFinalization() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
             service.confirm(GAME_ID, principalWithId(USER_ID));
 
@@ -644,8 +639,6 @@ class GameResultServiceImplTest {
         void locksGameBeforeResult_thenFinalizesAfterSave() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
             service.confirm(GAME_ID, principal());
 
@@ -666,19 +659,16 @@ class GameResultServiceImplTest {
         }
 
         @Test
-        void archived_adminConfirmingForCaptain_throwsLeagueArchived_resultRowNeverLocked() {
+        void archived_reportedResult_throwsLeagueArchived_nothingWritten() {
             stubLeagueGame();
             stubArchivedLeagueOfGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.ADMIN));
 
             assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
                     .isInstanceOfSatisfying(
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            verify(gameResultRepository, never()).findWithLockById(any());
             verify(gameResultRepository, never()).save(any());
             verify(gameLifecycleService, never()).finalizeForConfirmedResult(any());
             verify(eventPublisher, never()).publishEvent(any());
@@ -742,8 +732,9 @@ class GameResultServiceImplTest {
         }
 
         @Test
-        void confirmDenied_throwsInsufficientLeagueRole_beforeResultLock() {
+        void confirmDenied_throwsInsufficientLeagueRole_nothingWritten() {
             stubLeagueGame();
+            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
             doThrow(new AccessDeniedException("no"))
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CONFIRM));
@@ -751,7 +742,7 @@ class GameResultServiceImplTest {
             assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
-            verify(gameResultRepository, never()).findWithLockById(any());
+            verify(gameResultRepository, never()).save(any());
             verify(gameLifecycleService, never()).finalizeForConfirmedResult(any());
         }
 
@@ -761,8 +752,6 @@ class GameResultServiceImplTest {
             GameResult reported = reportedBy(OTHER_USER_ID);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
             stubResult(new Tie());
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
             service.confirm(GAME_ID, principal());
 
@@ -777,8 +766,6 @@ class GameResultServiceImplTest {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
             stubResult(new NotEntered());
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
             assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
                     .isInstanceOf(ScoreNotEnteredException.class);
@@ -883,52 +870,14 @@ class GameResultServiceImplTest {
             reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
 
-            PlaygroundPrincipal selfConfirmer = principal();
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
+            doThrow(new AccessDeniedException("denied"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.CONFIRM));
 
-            assertThatThrownBy(() -> service.confirm(GAME_ID, selfConfirmer))
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
                     .isInstanceOf(SelfConfirmBlockedException.class);
 
             verify(gameResultRepository, never()).save(any());
-        }
-
-        @Test
-        void adminOverrideAllowsSelfConfirm_viaOrgAdmin() {
-            stubLeagueGame();
-            GameResult reported = new GameResult();
-            reported.setId(GAME_ID);
-            reported.setReportedById(USER_ID);
-            reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
-            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
-
-            PlaygroundPrincipal admin = principal();
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of(ORG_ID));
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
-
-            GameResult result = service.confirm(GAME_ID, admin).result();
-
-            assertThat(result.getConfirmedById()).isEqualTo(USER_ID);
-            verify(gameResultRepository).save(any());
-        }
-
-        @Test
-        void adminOverrideAllowsSelfConfirm_viaLeagueAdminRole() {
-            stubLeagueGame();
-            GameResult reported = new GameResult();
-            reported.setId(GAME_ID);
-            reported.setReportedById(USER_ID);
-            reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
-            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
-
-            PlaygroundPrincipal admin = principal();
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.ADMIN));
-
-            GameResult result = service.confirm(GAME_ID, admin).result();
-
-            assertThat(result.getConfirmedById()).isEqualTo(USER_ID);
-            verify(gameResultRepository).save(any());
         }
 
         @Test
@@ -939,9 +888,6 @@ class GameResultServiceImplTest {
             reported.setReportedById(OTHER_USER_ID);
             reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
-
-            when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
             service.confirm(GAME_ID, principal());
 

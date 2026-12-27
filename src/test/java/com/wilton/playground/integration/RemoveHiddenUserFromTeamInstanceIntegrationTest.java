@@ -201,7 +201,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         String handle = hiddenHandle(owner, gameId, "Away");
         List<GameSubscriptionEvent> events = new CopyOnWriteArrayList<>();
         Disposable subscription =
-                gameEventPublisher.subscribe(Long.parseLong(gameId)).subscribe(events::add);
+                gameEventPublisher.subscribe(Long.parseLong(gameId), owner.id()).subscribe(events::add);
 
         try {
             assertThat(REFUSED_BODY.equals(removeByHandle(owner, homeId, handle)))

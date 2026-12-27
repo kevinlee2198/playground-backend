@@ -1,0 +1,247 @@
+---
+name: GameResultConfirmSuite
+description: A result is confirmed by a captain of the team that did not report it, or by an admin of the league.
+
+principals:
+  reporter:
+    id: "1"
+    roles: [user]
+    attr: &redsCaptainAttr
+      orgAdminIds: []
+      leagueRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["10"]
+  redsCaptain:
+    id: "2"
+    roles: [user]
+    attr: *redsCaptainAttr
+  bluesCaptain:
+    id: "3"
+    roles: [user]
+    attr:
+      orgAdminIds: []
+      leagueRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["20"]
+  captainOfBoth:
+    id: "4"
+    roles: [user]
+    attr:
+      orgAdminIds: []
+      leagueRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["10", "20"]
+  leagueAdminCaptainOfReds:
+    id: "5"
+    roles: [user]
+    attr:
+      orgAdminIds: []
+      leagueRoles: { "40": ADMIN }
+      captainOfLeagueTeamIds: ["10"]
+  orgAdmin:
+    id: "6"
+    roles: [user]
+    attr:
+      orgAdminIds: ["30"]
+      leagueRoles: {}
+      captainOfLeagueTeamIds: []
+  member:
+    id: "7"
+    roles: [user]
+    attr:
+      orgAdminIds: []
+      leagueRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: []
+  captainOfAnotherTeam:
+    id: "8"
+    roles: [user]
+    attr:
+      orgAdminIds: []
+      leagueRoles: { "40": MEMBER }
+      captainOfLeagueTeamIds: ["99"]
+
+resources:
+  reportedByReds:
+    kind: game_result
+    id: reportedByReds
+    attr:
+      leagueId: "40"
+      organizationId: "30"
+      leagueVisibility: PUBLIC
+      teamIds: ["10", "20"]
+      reportedById: "1"
+      reportedByTeamIds: ["10"]
+  reportedForRedsByTheNowBluesCaptain:
+    kind: game_result
+    id: reportedForRedsByTheNowBluesCaptain
+    attr:
+      leagueId: "40"
+      organizationId: "30"
+      leagueVisibility: PUBLIC
+      teamIds: ["10", "20"]
+      reportedById: "3"
+      reportedByTeamIds: ["10"]
+  reportedByAPlayerOfBoth:
+    kind: game_result
+    id: reportedByAPlayerOfBoth
+    attr:
+      leagueId: "40"
+      organizationId: "30"
+      leagueVisibility: PUBLIC
+      teamIds: ["10", "20"]
+      reportedById: "7"
+      reportedByTeamIds: ["10", "20"]
+  reportedByNeitherTeam:
+    kind: game_result
+    id: reportedByNeitherTeam
+    attr:
+      leagueId: "40"
+      organizationId: "30"
+      leagueVisibility: PUBLIC
+      teamIds: ["10", "20"]
+      reportedById: "6"
+      reportedByTeamIds: []
+  notReported:
+    kind: game_result
+    id: notReported
+    attr:
+      leagueId: "40"
+      organizationId: "30"
+      leagueVisibility: PUBLIC
+      teamIds: ["10", "20"]
+      reportedByTeamIds: []
+  reportingTeamsUnknown:
+    kind: game_result
+    id: reportingTeamsUnknown
+    attr:
+      leagueId: "40"
+      organizationId: "30"
+      leagueVisibility: PUBLIC
+      teamIds: ["10", "20"]
+      reportedById: "1"
+
+tests:
+  - name: reported by the Reds
+    input:
+      principals:
+        - reporter
+        - redsCaptain
+        - bluesCaptain
+        - captainOfBoth
+        - leagueAdminCaptainOfReds
+        - orgAdmin
+        - member
+        - captainOfAnotherTeam
+      resources: [reportedByReds]
+      actions: [confirm]
+    expected:
+      - principal: reporter
+        resource: reportedByReds
+        actions: { confirm: EFFECT_DENY }
+      - principal: redsCaptain
+        resource: reportedByReds
+        actions: { confirm: EFFECT_DENY }
+      - principal: bluesCaptain
+        resource: reportedByReds
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: captainOfBoth
+        resource: reportedByReds
+        actions: { confirm: EFFECT_DENY }
+      - principal: leagueAdminCaptainOfReds
+        resource: reportedByReds
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: orgAdmin
+        resource: reportedByReds
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: member
+        resource: reportedByReds
+        actions: { confirm: EFFECT_DENY }
+      - principal: captainOfAnotherTeam
+        resource: reportedByReds
+        actions: { confirm: EFFECT_DENY }
+
+  - name: the reporter never confirms, whatever team they lead now
+    input:
+      principals: [bluesCaptain]
+      resources: [reportedForRedsByTheNowBluesCaptain]
+      actions: [confirm]
+    expected:
+      - principal: bluesCaptain
+        resource: reportedForRedsByTheNowBluesCaptain
+        actions: { confirm: EFFECT_DENY }
+
+  - name: reported by a player of both teams
+    input:
+      principals: [redsCaptain, bluesCaptain, orgAdmin]
+      resources: [reportedByAPlayerOfBoth]
+      actions: [confirm]
+    expected:
+      - principal: redsCaptain
+        resource: reportedByAPlayerOfBoth
+        actions: { confirm: EFFECT_DENY }
+      - principal: bluesCaptain
+        resource: reportedByAPlayerOfBoth
+        actions: { confirm: EFFECT_DENY }
+      - principal: orgAdmin
+        resource: reportedByAPlayerOfBoth
+        actions: { confirm: EFFECT_ALLOW }
+
+  - name: reported by someone of neither team, or not reported yet
+    input:
+      principals: [orgAdmin, redsCaptain, bluesCaptain, member]
+      resources: [reportedByNeitherTeam, notReported]
+      actions: [confirm]
+    expected:
+      - principal: orgAdmin
+        resource: reportedByNeitherTeam
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: orgAdmin
+        resource: notReported
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: redsCaptain
+        resource: reportedByNeitherTeam
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: bluesCaptain
+        resource: reportedByNeitherTeam
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: member
+        resource: reportedByNeitherTeam
+        actions: { confirm: EFFECT_DENY }
+      - principal: redsCaptain
+        resource: notReported
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: bluesCaptain
+        resource: notReported
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: member
+        resource: notReported
+        actions: { confirm: EFFECT_DENY }
+
+  - name: only an admin confirms when the reporting teams are not given
+    input:
+      principals: [orgAdmin, bluesCaptain]
+      resources: [reportingTeamsUnknown]
+      actions: [confirm]
+    expected:
+      - principal: orgAdmin
+        resource: reportingTeamsUnknown
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: bluesCaptain
+        resource: reportingTeamsUnknown
+        actions: { confirm: EFFECT_DENY }
+
+  - name: a captain may take back their own team's report
+    input:
+      principals: [reporter, redsCaptain, bluesCaptain, member]
+      resources: [reportedByReds]
+      actions: [dispute]
+    expected:
+      - principal: reporter
+        resource: reportedByReds
+        actions: { dispute: EFFECT_ALLOW }
+      - principal: redsCaptain
+        resource: reportedByReds
+        actions: { dispute: EFFECT_ALLOW }
+      - principal: bluesCaptain
+        resource: reportedByReds
+        actions: { dispute: EFFECT_ALLOW }
+      - principal: member
+        resource: reportedByReds
+        actions: { dispute: EFFECT_DENY }

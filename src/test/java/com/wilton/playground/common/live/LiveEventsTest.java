@@ -75,6 +75,31 @@ class LiveEventsTest {
         }
 
         @Test
+        void eventForEveryKey_reachesTheSubscribersOfEach() {
+            List<String> received = receivedOf(events());
+            List<String> receivedOfTheOther = receivedOf(liveEvents.subscribe(OTHER_KEY, FIRST));
+
+            liveEvents.publishToEveryKey(key -> "for " + key);
+
+            assertThat(received).containsExactly(FIRST, "for " + KEY);
+            assertThat(receivedOfTheOther).containsExactly(FIRST, "for " + OTHER_KEY);
+        }
+
+        @Test
+        void unwantedEvents_takeNoPlaceAmongThoseThatWait() {
+            StepVerifier.create(liveEvents.subscribe(KEY, FIRST, "wanted"::equals), 0)
+                    .expectSubscription()
+                    .then(() -> {
+                        IntStream.range(0, 300).forEach(_ -> liveEvents.publish(KEY, "unwanted"));
+                        liveEvents.publish(KEY, "wanted");
+                    })
+                    .thenRequest(Long.MAX_VALUE)
+                    .expectNext(FIRST, "wanted")
+                    .thenCancel()
+                    .verify(Duration.ofSeconds(5));
+        }
+
+        @Test
         void eventWhileASubscriberIsAttaching_isReceivedAfterTheFirst() {
             List<String> received = receivedOf(events().doOnSubscribe(_ -> liveEvents.publish(KEY, "a")));
 

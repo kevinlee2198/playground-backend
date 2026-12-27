@@ -9,6 +9,7 @@ import com.wilton.playground.core.repository.GameRevisionRow;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriberRoleLostEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import java.util.LinkedHashSet;
@@ -34,8 +35,14 @@ class GameEventPublisherImpl implements GameEventPublisher {
     }
 
     @Override
-    public Flux<GameSubscriptionEvent> subscribe(Long gameId) {
-        return liveEvents.subscribe(gameId, new GameSubscriptionStartedEvent(gameId));
+    public Flux<GameSubscriptionEvent> subscribe(Long gameId, Long subscriberId) {
+        return liveEvents.subscribe(
+                gameId, new GameSubscriptionStartedEvent(gameId), event -> isFor(subscriberId, event));
+    }
+
+    private static boolean isFor(Long subscriberId, GameSubscriptionEvent event) {
+        return !(event instanceof GameSubscriberRoleLostEvent lost)
+                || lost.subscriberId().equals(subscriberId);
     }
 
     @Override
@@ -46,6 +53,11 @@ class GameEventPublisherImpl implements GameEventPublisher {
     @Override
     public void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends PlayerStats>> rows) {
         currentTransactionEvents().add(new GameStatsChangedEvent(gameId, category, SingletonSupplier.of(rows)));
+    }
+
+    @Override
+    public void pushRoleLost(Long userId) {
+        currentTransactionEvents().addRoleLost(userId);
     }
 
     private TransactionEvents currentTransactionEvents() {
@@ -68,9 +80,14 @@ class GameEventPublisherImpl implements GameEventPublisher {
 
     private class TransactionEvents implements TransactionSynchronization {
         private final Set<GameSubscriptionEvent> events = new LinkedHashSet<>();
+        private final Set<Long> roleLostUserIds = new LinkedHashSet<>();
 
         void add(GameSubscriptionEvent event) {
             events.add(event);
+        }
+
+        void addRoleLost(Long userId) {
+            roleLostUserIds.add(userId);
         }
 
         @Override
@@ -89,6 +106,8 @@ class GameEventPublisherImpl implements GameEventPublisher {
 
         @Override
         public void afterCommit() {
+            roleLostUserIds.forEach(
+                    userId -> liveEvents.publishToEveryKey(gameId -> new GameSubscriberRoleLostEvent(gameId, userId)));
             events.forEach(event -> liveEvents.publish(event.gameId(), event));
         }
     }

@@ -2,12 +2,16 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.GameEventFeed.GAME_CHANGED;
 import static com.wilton.playground.integration.GameEventFeed.STARTED;
+import static com.wilton.playground.integration.GameEventFeed.STATS_CHANGED;
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.integration.StatementCounter.Statements;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -140,6 +144,43 @@ class GameEventsSubscriptionIntegrationTest extends AbstractGameRecordingIntegra
 
             assertThat(publishAsSoonAsStarted(newcomer)).as("round %d", round).isEqualTo(GAME_CHANGED);
         }
+    }
+
+    @Test
+    void someoneLosesARole_costsReadsForThatPersonAlone_howeverManyListen() {
+        Long ownerId = getCurrentUserId(owner);
+        List<GameEventFeed> others = new ArrayList<>();
+        assertThat(StatementCounter.statementsOnEveryThread(() -> pushRoleLostThenStats(ownerId))
+                        .count())
+                .isZero();
+
+        try (GameEventFeed feed = GameEventFeed.listening(authenticatedWsTester(OWNER_SUB), gameId, "")) {
+            Statements alone = roleLostReachesOnly(feed, ownerId, others);
+            IntStream.range(0, 3)
+                    .forEach(_ -> others.add(GameEventFeed.listening(unauthenticatedWsTester(), gameId, "")));
+            Statements amongOthers = roleLostReachesOnly(feed, ownerId, others);
+
+            assertThat(alone.count()).isPositive();
+            assertThat(amongOthers.count()).as("%s", amongOthers).isEqualTo(alone.count());
+        } finally {
+            others.forEach(GameEventFeed::close);
+        }
+    }
+
+    private Statements roleLostReachesOnly(GameEventFeed feed, Long userId, List<GameEventFeed> others) {
+        return StatementCounter.statementsOnEveryThread(() -> {
+            pushRoleLostThenStats(userId);
+            assertThat(feed.next()).containsEntry("__typename", GAME_CHANGED);
+            assertThat(feed.next()).containsEntry("__typename", STATS_CHANGED);
+            others.forEach(other -> assertThat(other.next()).containsEntry("__typename", STATS_CHANGED));
+        });
+    }
+
+    private void pushRoleLostThenStats(Long userId) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+            gameEventPublisher.pushRoleLost(userId);
+            gameEventPublisher.pushStatsChanged(Long.valueOf(gameId), StatCategory.BASKETBALL, List::of);
+        });
     }
 
     private String publishAsSoonAsStarted(WebSocketGraphQlTester tester) {

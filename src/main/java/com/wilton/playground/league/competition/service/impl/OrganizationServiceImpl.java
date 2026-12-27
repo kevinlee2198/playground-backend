@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
@@ -50,17 +51,20 @@ class OrganizationServiceImpl implements OrganizationService {
     private final OrganizationAdminRepository organizationAdminRepository;
     private final SlugGenerationService slugGenerationService;
     private final LeaguePermissionContext permissionContext;
+    private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     OrganizationServiceImpl(
             OrganizationRepository organizationRepository,
             OrganizationAdminRepository organizationAdminRepository,
             SlugGenerationService slugGenerationService,
-            LeaguePermissionContext permissionContext) {
+            LeaguePermissionContext permissionContext,
+            GameEventPublisher gameEventPublisher) {
         this.organizationRepository = organizationRepository;
         this.organizationAdminRepository = organizationAdminRepository;
         this.slugGenerationService = slugGenerationService;
         this.permissionContext = permissionContext;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
@@ -182,6 +186,7 @@ class OrganizationServiceImpl implements OrganizationService {
         admin.setDepartedAt(Instant.now());
         admin.setDepartureReason(DepartureReason.REMOVED);
         OrganizationAdmin saved = organizationAdminRepository.save(admin);
+        gameEventPublisher.pushRoleLost(userId);
         if (userId.equals(principal.id())) {
             principal.attributes().clear();
         }
@@ -202,6 +207,7 @@ class OrganizationServiceImpl implements OrganizationService {
         admin.setDepartedAt(Instant.now());
         admin.setDepartureReason(DepartureReason.LEFT);
         OrganizationAdmin saved = organizationAdminRepository.save(admin);
+        gameEventPublisher.pushRoleLost(principal.id());
         principal.attributes().clear();
         return saved;
     }

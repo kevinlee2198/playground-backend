@@ -20,7 +20,6 @@ import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
@@ -29,6 +28,7 @@ import com.wilton.playground.league.competition.repository.GameResultAuditReposi
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.GameResultStateRules;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
@@ -41,12 +41,12 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
 import com.wilton.playground.league.exception.SelfConfirmBlockedException;
-import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,7 +73,7 @@ class GameResultServiceImpl implements GameResultService {
     private final LeagueRepository leagueRepository;
     private final GameScoreService gameScoreService;
     private final LeaguePermissionContext permissionContext;
-    private final LeaguePrincipalAttributes principalAttributes;
+    private final LeagueTeamRepository leagueTeamRepository;
     private final LeagueRateLimiter rateLimiter;
     private final ApplicationEventPublisher eventPublisher;
     private final LeagueGameReadGate leagueGameReadGate;
@@ -90,7 +90,7 @@ class GameResultServiceImpl implements GameResultService {
             LeagueRepository leagueRepository,
             GameScoreService gameScoreService,
             LeaguePermissionContext permissionContext,
-            LeaguePrincipalAttributes principalAttributes,
+            LeagueTeamRepository leagueTeamRepository,
             LeagueRateLimiter rateLimiter,
             ApplicationEventPublisher eventPublisher,
             LeagueGameReadGate leagueGameReadGate,
@@ -104,7 +104,7 @@ class GameResultServiceImpl implements GameResultService {
         this.leagueRepository = leagueRepository;
         this.gameScoreService = gameScoreService;
         this.permissionContext = permissionContext;
-        this.principalAttributes = principalAttributes;
+        this.leagueTeamRepository = leagueTeamRepository;
         this.rateLimiter = rateLimiter;
         this.eventPublisher = eventPublisher;
         this.leagueGameReadGate = leagueGameReadGate;
@@ -145,6 +145,7 @@ class GameResultServiceImpl implements GameResultService {
         requireScore(gameId);
 
         result.setReportedById(principal.id());
+        result.setReportedByTeamIds(sourceTeamIdsOfUser(principal.id(), teamInstances));
         result.setReportedAt(Instant.now());
         result.setConfirmedById(null);
         result.setConfirmedAt(null);
@@ -188,19 +189,14 @@ class GameResultServiceImpl implements GameResultService {
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
-        assertGameResultAllowed(
-                principal,
-                gameResultResource(gameId, league, teamInstances),
-                league.getId(),
-                PlaygroundResourceAction.CONFIRM,
-                CAPTAIN_OR_ADMIN);
+        GameResult result = gameResultRepository.findWithLockById(gameId).orElse(null);
+        requireConfirmer(principal, gameId, league, teamInstances, result);
         if (leagueLock.archived()) {
             throw new LeagueArchivedException(league.getId());
         }
-
-        GameResult result = gameResultRepository
-                .findWithLockById(gameId)
-                .orElseThrow(() -> new GameResultNotReportedException(gameId));
+        if (result == null) {
+            throw new GameResultNotReportedException(gameId);
+        }
         if (game.getGameStatus() == GameStatus.CANCELLED || game.getGameStatus() == GameStatus.FORFEITED) {
             throw new GameNotReportableException(gameId, game.getGameStatus());
         }
@@ -209,9 +205,6 @@ class GameResultServiceImpl implements GameResultService {
         }
         if (!GameResultStateRules.isReportableStatus(game.getGameStatus())) {
             throw new GameNotReportableException(gameId, game.getGameStatus());
-        }
-        if (Objects.equals(result.getReportedById(), principal.id()) && !isLeagueAdmin(principal, league)) {
-            throw new SelfConfirmBlockedException(gameId, principal.id());
         }
         requireScore(gameId);
 
@@ -225,6 +218,27 @@ class GameResultServiceImpl implements GameResultService {
                 new GameResultConfirmedEvent(gameId, saved.getId(), league.getId(), principal.id()));
         log.debug("Confirmed result for game {} by user {}", gameId, principal.id());
         return new ConfirmedGameResult(saved, finalized);
+    }
+
+    private void requireConfirmer(
+            PlaygroundPrincipal principal,
+            Long gameId,
+            League league,
+            List<TeamInstance> teamInstances,
+            GameResult resultOrNull) {
+        try {
+            assertGameResultAllowed(
+                    principal,
+                    permissionContext.gameResultResource(gameId, league, sourceTeamIds(teamInstances), resultOrNull),
+                    league.getId(),
+                    PlaygroundResourceAction.CONFIRM,
+                    CAPTAIN_OR_ADMIN);
+        } catch (InsufficientLeagueRoleException e) {
+            if (resultOrNull != null && principal.id().equals(resultOrNull.getReportedById())) {
+                throw new SelfConfirmBlockedException(gameId, principal.id());
+            }
+            throw e;
+        }
     }
 
     @Override
@@ -320,12 +334,8 @@ class GameResultServiceImpl implements GameResultService {
         gameResultRepository.flush();
         Game unfinalized = gameLifecycleService.unfinalizeForVoidedResult(gameId, principal.id());
 
-        List<Long> sourceLeagueTeamIds = teamInstances.stream()
-                .map(TeamInstance::getSourceTeamId)
-                .filter(Objects::nonNull)
-                .toList();
         eventPublisher.publishEvent(new GameResultVoidedEvent(
-                gameId, league.getId(), principal.id(), reason, winnerTeamInstanceId, sourceLeagueTeamIds));
+                gameId, league.getId(), principal.id(), reason, winnerTeamInstanceId, sourceTeamIds(teamInstances)));
         log.debug("Voided result for game {} by user {}", gameId, principal.id());
         return unfinalized;
     }
@@ -380,23 +390,24 @@ class GameResultServiceImpl implements GameResultService {
         }
     }
 
-    private boolean isLeagueAdmin(PlaygroundPrincipal principal, League league) {
-        Set<Long> orgAdminIds = principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS,
-                () -> principalAttributes.loadOrgAdminIds(principal.id()));
-        if (orgAdminIds.contains(league.getOrganizationId())) {
-            return true;
-        }
-        Map<Long, LeagueRole> roles = principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> principalAttributes.loadLeagueRoles(principal.id()));
-        return LeagueRole.ADMIN == roles.get(league.getId());
+    private PermissionResource gameResultResource(Long gameId, League league, List<TeamInstance> teamInstances) {
+        return permissionContext.gameResultResource(gameId, league, sourceTeamIds(teamInstances));
     }
 
-    private PermissionResource gameResultResource(Long gameId, League league, List<TeamInstance> teamInstances) {
-        List<Long> sourceTeamIds = teamInstances.stream()
+    private Set<Long> sourceTeamIdsOfUser(Long userId, List<TeamInstance> teamInstances) {
+        List<TeamInstance> playedFor = teamInstances.stream()
+                .filter(teamInstance -> teamInstance.getRoster().stream()
+                        .anyMatch(player -> player.getId().equals(userId)))
+                .toList();
+        Set<Long> teamIds = new HashSet<>(sourceTeamIds(playedFor));
+        teamIds.addAll(leagueTeamRepository.findIdsWhereCaptainOrPlayer(sourceTeamIds(teamInstances), userId));
+        return teamIds;
+    }
+
+    private static List<Long> sourceTeamIds(List<TeamInstance> teamInstances) {
+        return teamInstances.stream()
                 .map(TeamInstance::getSourceTeamId)
                 .filter(Objects::nonNull)
                 .toList();
-        return permissionContext.gameResultResource(gameId, league, sourceTeamIds);
     }
 }

@@ -21,6 +21,7 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Scores](#scores)
   - [Sport-Specific Statistics](#sport-specific-statistics)
   - [Results Finalization](#results-finalization)
+  - [League Game Results](#league-game-results)
 - [Game Media](#game-media)
   - [Media Operations](#media-operations)
 - [Chat](#chat)
@@ -319,6 +320,26 @@ When results are finalized (`gameStatus == FINALIZED`), the game is closed to it
 - **Teams and players**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and a player cannot leave
 - **Reads**: Participants and viewers can still read all data
 - **Reversible**: The game owner, an editor or an admin can unfinalize at any time with `unfinalizeGameResults` to make corrections
+
+### League Game Results
+
+One side reports the result of a league game and the other side confirms it. "Admin" is an admin of the league or of its organization. The rules are in `cerbos/policies/game_result.yaml`.
+
+| Operation | Who Can Do It                                                 | GraphQL             |
+| --------- | ------------------------------------------------------------- | ------------------- |
+| Report    | Any member of the league, or an admin                         | `reportGameResult`  |
+| Confirm   | The captain of the team that did not report it, or an admin   | `confirmGameResult` |
+| Dispute   | The captain of either team, or an admin                       | `disputeGameResult` |
+| Void      | An admin                                                      | `voidGameResult`    |
+
+**Which team reported** is settled when the result is reported: every team of the game whose captain the reporter is, or that they play for in the league or in this game. Changing teams or captains afterwards does not change it. Reporting again does: the rule follows the latest report.
+
+- The captain of a team that reported may not confirm, whoever on the team reported it, and neither may the reporter.
+- An admin may always confirm, also their own report and also when they captain the team that reported.
+- A report by someone of neither team, such as an admin who does not play, may be confirmed by the captain of either team.
+- A report by someone of both teams, and a report by a team whose captain also captains the other team, can be confirmed only by an admin.
+
+Disputing takes the report away, so a captain may dispute their own team's report to correct a mistake.
 
 ---
 
@@ -897,7 +918,7 @@ The `gameEvents` subscription performs a Cerbos READ check on the game at subscr
 - **Planned PUBLIC/PROTECTED games:** Any user (including anonymous) can subscribe
 - **PRIVATE games and all LOGGED games:** Only managers, participants, invitees, members of the game's group and admins of its league can subscribe, and a share token does not help. Everybody else is refused with `FORBIDDEN`, as for a game that does not exist
 
-Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. No check of whether someone may see a game is asked with their blocks, whether it is one game, a list, the activity feed, the games of a season or a league, or a live event: the game policy has no rule that reads them. All of these checks get their principal from `GamePermissionPrincipals`, so blocks added there would reach all of them. `Group.games` and a group's calendar feed ask only whether the viewer may see the group; the answer is the same, because the game policy lets every member of a group read all of its games. `followingActivityFeed` asks the game policy inside its query, as a reader who has the link of every logged game. That it also leaves games out because of a block is a rule of its query, not of the policy; `games(...)` shares the part about the owner. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, and rows of someone they are in a block with are left out. Losing a group or league role changes no game, so a subscriber who lost one still gets statistics events until the next change of the game ends the subscription.
+Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. No check of whether someone may see a game is asked with their blocks, whether it is one game, a list, the activity feed, the games of a season or a league, or a live event: the game policy has no rule that reads them. All of these checks get their principal from `GamePermissionPrincipals`, so blocks added there would reach all of them. `Group.games` and a group's calendar feed ask only whether the viewer may see the group; the answer is the same, because the game policy lets every member of a group read all of its games. `followingActivityFeed` asks the game policy inside its query, as a reader who has the link of every logged game. That it also leaves games out because of a block is a rule of its query, not of the policy; `games(...)` shares the part about the owner. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, and rows of someone they are in a block with are left out. Losing a role in a group, a league or an organization changes no game, but the game is read again at once for that person alone: their subscription ends if they may no longer see it, and otherwise they are sent the game as it is for them now.
 
 ### Chat Events
 
