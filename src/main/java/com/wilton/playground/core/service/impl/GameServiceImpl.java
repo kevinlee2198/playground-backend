@@ -70,6 +70,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
@@ -574,10 +575,12 @@ class GameServiceImpl implements GameService {
         game.setLocation(place);
         game.setTimeZone(after);
         if (game.getGameStatus() == GameStatus.SCHEDULED && !after.equals(before)) {
+            Instant start = game.getStartDate();
+            Instant movedStart = TimeZones.momentOf(TimeZones.clockTimeOf(start, before), after);
+            game.setStartDate(movedStart);
             if (game.getEndDate() != null) {
-                game.setEndDate(sameClockTime(game.getEndDate(), before, after));
+                game.setEndDate(movedStart.plus(Duration.between(start, game.getEndDate())));
             }
-            changeStart(game, sameClockTime(game.getStartDate(), before, after));
         }
     }
 
@@ -586,10 +589,6 @@ class GameServiceImpl implements GameService {
             throw new InputNotAcceptedException();
         }
         game.setStartDate(startDate);
-    }
-
-    private static Instant sameClockTime(Instant moment, String before, String after) {
-        return TimeZones.momentOf(TimeZones.clockTimeOf(moment, before), after);
     }
 
     private record GameDetails(

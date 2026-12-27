@@ -1176,6 +1176,18 @@ class GameServiceImplTest {
         }
 
         @Test
+        void aPlannedGameMovedIntoTheHourThatIsSkipped_keepsItsLength() {
+            Game game = updatableGame();
+            game.setStartDate(Instant.parse("2027-03-14T02:45:00Z"));
+            game.setEndDate(Instant.parse("2027-03-14T03:15:00Z"));
+
+            moveToLosAngeles();
+
+            assertThat(game.getStartDate()).isEqualTo(Instant.parse("2027-03-14T10:45:00Z"));
+            assertThat(game.getEndDate()).isEqualTo(Instant.parse("2027-03-14T11:15:00Z"));
+        }
+
+        @Test
         void aStartedGameMovedToAnotherZone_keepsItsMoments() {
             Game game = updatableGame();
             game.setGameStatus(GameStatus.COMPLETE);
