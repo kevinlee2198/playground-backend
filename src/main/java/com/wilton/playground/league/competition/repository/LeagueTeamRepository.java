@@ -4,6 +4,7 @@ import com.wilton.playground.league.competition.domain.LeagueTeam;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -35,4 +36,11 @@ public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
               and s.id = lt.seasonId
               and m.leagueId = s.leagueId and m.userId = :userId and m.departedAt is null""")
     List<Long> findIdsWhereCaptain(@Param("userId") Long userId);
+
+    @Query("""
+            select lt.id from LeagueTeam lt
+            where lt.id in :teamIds and (lt.captainUserId = :userId or exists (
+              select 1 from LeagueTeamRoster r, LeaguePlayer p
+              where r.teamId = lt.id and r.playerId = p.id and p.userId = :userId and r.removedAt is null))""")
+    Set<Long> findIdsWhereCaptainOrPlayer(@Param("teamIds") Collection<Long> teamIds, @Param("userId") Long userId);
 }

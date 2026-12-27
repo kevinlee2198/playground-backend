@@ -21,6 +21,7 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Scores](#scores)
   - [Sport-Specific Statistics](#sport-specific-statistics)
   - [Results Finalization](#results-finalization)
+  - [League Game Results](#league-game-results)
 - [Game Media](#game-media)
   - [Media Operations](#media-operations)
 - [Chat](#chat)
@@ -335,6 +336,26 @@ When results are finalized (`gameStatus == FINALIZED`), the game is closed to it
 - **Teams and players**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and a player cannot leave
 - **Reads**: Participants and viewers can still read all data
 - **Reversible**: The game owner, an editor or an admin can unfinalize at any time with `unfinalizeGameResults` to make corrections
+
+### League Game Results
+
+One side reports the result of a league game and the other side confirms it. "Admin" is an admin of the league or of its organization. The rules are in `cerbos/policies/game_result.yaml`.
+
+| Operation | Who Can Do It                                                 | GraphQL             |
+| --------- | ------------------------------------------------------------- | ------------------- |
+| Report    | Any member of the league, or an admin                         | `reportGameResult`  |
+| Confirm   | The captain of the team that did not report it, or an admin   | `confirmGameResult` |
+| Dispute   | The captain of either team, or an admin                       | `disputeGameResult` |
+| Void      | An admin                                                      | `voidGameResult`    |
+
+**Which team reported** is settled when the result is reported: every team of the game whose captain the reporter is, or that they play for in the league or in this game. Changing teams or captains afterwards does not change it. Reporting again does: the rule follows the latest report.
+
+- The captain of a team that reported may not confirm, whoever on the team reported it, and neither may the reporter.
+- An admin may always confirm, also their own report and also when they captain the team that reported.
+- A report by someone of neither team, such as an admin who does not play, may be confirmed by the captain of either team.
+- A report by someone of both teams, and a report by a team whose captain also captains the other team, can be confirmed only by an admin.
+
+Disputing takes the report away, so a captain may dispute their own team's report to correct a mistake.
 
 ---
 

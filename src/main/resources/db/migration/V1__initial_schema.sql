@@ -1754,6 +1754,7 @@ CREATE TABLE invite_link_redemption (
 CREATE TABLE game_result (
     id                              BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
     reported_by_id                  BIGINT NOT NULL REFERENCES playground_user(id),
+    reported_by_team_ids            BIGINT[] NOT NULL DEFAULT ARRAY[]::BIGINT[],
     reported_at                     TIMESTAMPTZ NOT NULL,
     confirmed_by_id                 BIGINT REFERENCES playground_user(id),
     confirmed_at                    TIMESTAMPTZ,

@@ -87,6 +87,29 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class FindIdsWhereCaptainOrPlayer {
+
+        @Test
+        void returnsTheTeamsTheyLeadOrPlayForNow_amongTheTeamsAsked() {
+            Long playerId = insertPlayer(leagueId, CAPTAIN_ID);
+            Long ledId = insertLeagueTeam(seasonId, "Led", CAPTAIN_ID, null);
+            Long playedForId = insertLeagueTeam(seasonId, "Played for", CREATOR_ID, null);
+            insertRosterEntry(playedForId, playerId, null);
+            Long leftId = insertLeagueTeam(seasonId, "Left", CREATOR_ID, null);
+            insertRosterEntry(leftId, playerId, Instant.parse("2026-04-01T00:00:00Z"));
+            Long notTheirsId = insertLeagueTeam(seasonId, "Not theirs", CREATOR_ID, null);
+            insertRosterEntry(notTheirsId, insertPlayer(leagueId, CREATOR_ID), null);
+            insertLeagueTeam(seasonId, "Not asked", CAPTAIN_ID, null);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findIdsWhereCaptainOrPlayer(
+                            List.of(ledId, playedForId, leftId, notTheirsId), CAPTAIN_ID))
+                    .containsExactlyInAnyOrder(ledId, playedForId);
+        }
+    }
+
+    @Nested
     class FindByCaptainUserIdAndSeasonIdIn {
 
         @Test
@@ -214,6 +237,27 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
         query.setParameter("captainUserId", captainUserId);
         query.setParameter("archivedAt", archivedAt, Instant.class);
         return ((Number) query.getSingleResult()).longValue();
+    }
+
+    private Long insertPlayer(Long leagueId, Long userId) {
+        return ((Number) entityManager
+                        .createNativeQuery("INSERT INTO league_player (league_id, user_id, display_name) "
+                                + "VALUES (:leagueId, :userId, 'Player') RETURNING id")
+                        .setParameter("leagueId", leagueId)
+                        .setParameter("userId", userId)
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private void insertRosterEntry(Long teamId, Long playerId, Instant removedAt) {
+        NativeQuery<?> query = entityManager
+                .createNativeQuery("INSERT INTO league_team_roster (team_id, player_id, removed_at) "
+                        + "VALUES (:teamId, :playerId, :removedAt)")
+                .unwrap(NativeQuery.class);
+        query.setParameter("teamId", teamId);
+        query.setParameter("playerId", playerId);
+        query.setParameter("removedAt", removedAt, Instant.class);
+        query.executeUpdate();
     }
 
     private void insertMembership(Long leagueId, Long userId, Instant departedAt) {
