@@ -269,7 +269,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         ChatRoomMember member = new ChatRoomMember();
         member.setId(300L);
 
-        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(300L, 2L, null, null);
+        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(300L, 1L, 2L, null, null);
 
         when(chatRoomService.addChatRoomMember(eq(1L), eq(2L), any())).thenReturn(member);
         when(conversionService.convert(eq(member), eq(ChatRoomMemberGraphQLDto.class)))
@@ -385,7 +385,7 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
         ChatRoomMember member = new ChatRoomMember();
         member.setId(500L);
 
-        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(500L, 2L, null, null);
+        ChatRoomMemberGraphQLDto memberDto = new ChatRoomMemberGraphQLDto(500L, 1L, 2L, null, null);
 
         UpdateChatRoomMemberRoleResult result = new UpdateChatRoomMemberRoleResult(member, null);
 

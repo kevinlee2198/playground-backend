@@ -31,6 +31,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -65,6 +66,7 @@ class ChatMediaUploadGuardTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         guard = new ChatMediaUploadGuard(chatRoomRepository, chatRoomMemberRepository, permissionService, chatActions);
+        maySend(false);
     }
 
     @Test
@@ -97,7 +99,7 @@ class ChatMediaUploadGuardTest {
     @Test
     void whereAMessageMayBeSent_isAllowed() {
         stubRoom(true);
-        maySend();
+        maySend(true);
 
         assertThat(check()).isEqualTo(new UploadTargetDecision.Allowed());
     }
@@ -154,9 +156,9 @@ class ChatMediaUploadGuardTest {
         return guard.check(UploadPurpose.CHAT_MEDIA, ROOM_ID, principal);
     }
 
-    private void maySend() {
-        when(chatActions.can(ChatQuestion.ofChat(ROOM_ID, Action.SEND_MESSAGE), principal))
-                .thenReturn(true);
+    private void maySend(boolean allowed) {
+        ChatQuestion send = ChatQuestion.ofChat(ROOM_ID, Action.SEND_MESSAGE);
+        when(chatActions.can(Set.of(send), principal)).thenReturn(Map.of(send, allowed));
     }
 
     private void stubRoom(boolean canRead) {

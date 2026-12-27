@@ -49,7 +49,8 @@ public interface FollowService {
     /** Batch check: do these users follow the viewer? Returns set of user IDs that follow the viewer. */
     Set<Long> filterFollowers(Long viewerId, Set<Long> userIds);
 
-    boolean areMutualFollows(Long userId1, Long userId2);
+    /** Batch check: which of these users follow the viewer and are followed back? Returns their user IDs. */
+    Set<Long> filterMutualFollows(Long viewerId, Set<Long> userIds);
 
     UserBlock blockUser(Long targetUserId, PlaygroundPrincipal principal);
 

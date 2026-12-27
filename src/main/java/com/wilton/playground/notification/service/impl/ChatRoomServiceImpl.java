@@ -259,11 +259,10 @@ class ChatRoomServiceImpl implements ChatRoomService {
         }
 
         if (!otherUserByDmRoom.isEmpty()) {
-            Set<Long> otherUserIds = new HashSet<>(otherUserByDmRoom.values());
-            Set<Long> viewerFollows = followService.filterFollowing(viewerId, otherUserIds);
-            Set<Long> followsViewer = followService.filterFollowers(viewerId, otherUserIds);
+            Set<Long> mayChatWith =
+                    ChatRules.mayChatWith(viewerId, new HashSet<>(otherUserByDmRoom.values()), followService);
             for (Map.Entry<Long, Long> dm : otherUserByDmRoom.entrySet()) {
-                if (viewerFollows.contains(dm.getValue()) && followsViewer.contains(dm.getValue())) {
+                if (mayChatWith.contains(dm.getValue())) {
                     result.put(dm.getKey(), SEND_ONLY);
                 }
             }
@@ -477,7 +476,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     private ChatRoomMember addChosenPerson(ChatRoom chatRoom, Long userId, PlaygroundPrincipal principal) {
-        if (!ChatRules.mayChatWith(principal.id(), userId, followService)) {
+        if (ChatRules.mayChatWith(principal.id(), Set.of(userId), followService).isEmpty()) {
             throw new WrongStateException();
         }
         return createChatRoomMember(chatRoom, ChatRoomRole.MEMBER, userId);

@@ -3,6 +3,7 @@ package com.wilton.playground.notification.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -31,6 +32,7 @@ import com.wilton.playground.user.service.FollowService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -78,8 +80,7 @@ class ChatActionsImplTest {
     }
 
     @Test
-    void aMissingChat_isNoToCan_andNotFoundToRequire() {
-        assertThat(chatActions.can(send, viewer)).isFalse();
+    void aMissingChat_isNotFoundToRequire() {
         assertThatThrownBy(() -> chatActions.require(send, viewer)).isInstanceOf(ResourceNotFoundException.class);
     }
 
@@ -87,7 +88,7 @@ class ChatActionsImplTest {
     void whatTheKindOfChatNeverHas_isRefused_withoutThePolicyOrTheLock() {
         room(new DirectMessageChatRoom());
 
-        assertThat(chatActions.can(add, viewer)).isFalse();
+        assertThat(can(add)).isFalse();
         assertThatThrownBy(() -> chatActions.require(add, viewer)).isInstanceOf(WrongStateException.class);
         assertThatThrownBy(() -> chatActions.lockAndRequire(add, viewer)).isInstanceOf(WrongStateException.class);
 
@@ -109,21 +110,31 @@ class ChatActionsImplTest {
     void changingARole_needsEveryPolicyActionOfARoleChange() {
         room(new GroupChatRoom());
 
-        assertThat(chatActions.can(changeRole, viewer)).isTrue();
+        assertThat(can(changeRole)).isTrue();
 
         policyAllowsAllBut(PlaygroundResourceAction.TRANSFER);
-        assertThat(chatActions.can(changeRole, viewer)).isFalse();
+        assertThat(can(changeRole)).isFalse();
+    }
+
+    @Test
+    void questionsAskedTogether_areAnsweredEachByItsOwnPolicyActions() {
+        room(new GroupChatRoom());
+        policyAllowsAllBut(PlaygroundResourceAction.ADD, PlaygroundResourceAction.TRANSFER);
+        ChatQuestion remove = ChatQuestion.ofMember(ROOM_ID, OTHER_ID, Action.REMOVE);
+
+        assertThat(chatActions.can(Set.of(send, add, changeRole, remove), viewer))
+                .isEqualTo(Map.of(send, true, add, false, changeRole, false, remove, true));
     }
 
     @Test
     void sendingInADirectChat_needsThatTheTwoFollowEachOther() {
         room(new DirectMessageChatRoom());
 
-        assertThat(chatActions.can(send, viewer)).isFalse();
+        assertThat(can(send)).isFalse();
         assertThatThrownBy(() -> chatActions.require(send, viewer)).isInstanceOf(WrongStateException.class);
 
-        when(followService.areMutualFollows(VIEWER_ID, OTHER_ID)).thenReturn(true);
-        assertThat(chatActions.can(send, viewer)).isTrue();
+        when(followService.filterMutualFollows(VIEWER_ID, Set.of(OTHER_ID))).thenReturn(Set.of(OTHER_ID));
+        assertThat(can(send)).isTrue();
         chatActions.require(send, viewer);
     }
 
@@ -149,26 +160,37 @@ class ChatActionsImplTest {
         assertThatThrownBy(() -> chatActions.require(send, viewer)).isInstanceOf(AccessDeniedException.class);
     }
 
+    private boolean can(ChatQuestion question) {
+        return chatActions.can(Set.of(question), viewer).get(question);
+    }
+
     private void room(ChatRoom room) {
         room.setId(ROOM_ID);
         when(chatRoomRepository.findById(ROOM_ID)).thenReturn(Optional.of(room));
+        when(chatRoomRepository.findAllById(Set.of(ROOM_ID))).thenReturn(List.of(room));
         when(chatRoomMemberRepository.findByChatRoom_IdIn(Set.of(ROOM_ID)))
-                .thenReturn(List.of(member(VIEWER_ID, ChatRoomRole.OWNER), member(OTHER_ID, ChatRoomRole.MEMBER)));
+                .thenReturn(List.of(
+                        member(room, VIEWER_ID, ChatRoomRole.OWNER), member(room, OTHER_ID, ChatRoomRole.MEMBER)));
     }
 
-    private static ChatRoomMember member(Long userId, ChatRoomRole role) {
+    private static ChatRoomMember member(ChatRoom room, Long userId, ChatRoomRole role) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(userId);
         ChatRoomMember member = new ChatRoomMember();
+        member.setChatRoom(room);
         member.setUser(user);
         member.setRole(role);
         return member;
     }
 
     private void policyAllowsAllBut(PlaygroundResourceAction... denied) {
-        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenAnswer(call -> call.getArgument(1, PermissionActionsOnResource.class).getResourceActions().stream()
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
+                .thenAnswer(call -> call.<List<PermissionActionsOnResource>>getArgument(1).stream()
                         .collect(Collectors.toMap(
-                                Function.identity(), action -> !Set.of(denied).contains(action))));
+                                PermissionActionsOnResource::getResource,
+                                asked -> asked.getResourceActions().stream()
+                                        .collect(Collectors.toMap(
+                                                Function.identity(),
+                                                action -> !Set.of(denied).contains(action))))));
     }
 }

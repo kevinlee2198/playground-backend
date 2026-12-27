@@ -215,7 +215,7 @@ class ChatRoomServiceImplTest {
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(followService.areMutualFollows(10L, 40L)).thenReturn(true);
+            when(followService.filterMutualFollows(10L, Set.of(40L))).thenReturn(Set.of(40L));
             when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
             when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
@@ -239,7 +239,7 @@ class ChatRoomServiceImplTest {
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(followService.areMutualFollows(10L, 40L)).thenReturn(true);
+            when(followService.filterMutualFollows(10L, Set.of(40L))).thenReturn(Set.of(40L));
             when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
             when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
@@ -259,7 +259,7 @@ class ChatRoomServiceImplTest {
         @Test
         void whenRefused_addsNobody() {
             refused(createGroupChatRoom(1L));
-            when(followService.areMutualFollows(10L, 40L)).thenReturn(true);
+            when(followService.filterMutualFollows(10L, Set.of(40L))).thenReturn(Set.of(40L));
 
             assertThrows(
                     WrongStateException.class,
@@ -461,7 +461,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember otherMember = createMember(11L, 2L, ChatRoomRole.MEMBER);
 
             stubPermissionAlwaysAllowed();
-            when(followService.areMutualFollows(1L, 2L)).thenReturn(true);
+            when(followService.filterMutualFollows(1L, Set.of(2L))).thenReturn(Set.of(2L));
             when(directMessageChatRoomRepository.findByMembers_User_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
             when(chatRoomRepository.save(any(DirectMessageChatRoom.class))).thenReturn(savedRoom);
@@ -805,8 +805,7 @@ class ChatRoomServiceImplTest {
             stubMembers(
                     createMember(10L, 10L, ChatRoomRole.MEMBER, room),
                     createMember(11L, 20L, ChatRoomRole.MEMBER, room));
-            when(followService.filterFollowing(10L, Set.of(20L))).thenReturn(Set.of(20L));
-            when(followService.filterFollowers(10L, Set.of(20L))).thenReturn(Set.of(20L));
+            when(followService.filterMutualFollows(10L, Set.of(20L))).thenReturn(Set.of(20L));
 
             Map<Long, ChatRoomCapabilities> result =
                     chatRoomService.capabilitiesFor(Set.of(1L), TestConstants.principal(10L));
@@ -816,14 +815,13 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void directMessage_viewerFollowsButNotFollowedBack_sendMessageFalse() {
+        void directMessage_noMutualFollow_sendMessageFalse() {
             DirectMessageChatRoom room = createDmChatRoom(1L);
             stubRooms(room);
             stubMembers(
                     createMember(10L, 10L, ChatRoomRole.MEMBER, room),
                     createMember(11L, 20L, ChatRoomRole.MEMBER, room));
-            when(followService.filterFollowing(10L, Set.of(20L))).thenReturn(Set.of(20L));
-            when(followService.filterFollowers(10L, Set.of(20L))).thenReturn(Set.of());
+            when(followService.filterMutualFollows(10L, Set.of(20L))).thenReturn(Set.of());
 
             Map<Long, ChatRoomCapabilities> result =
                     chatRoomService.capabilitiesFor(Set.of(1L), TestConstants.principal(10L));

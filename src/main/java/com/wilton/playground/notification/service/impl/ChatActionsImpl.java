@@ -22,10 +22,13 @@ import com.wilton.playground.notification.service.impl.ChatState.Kind;
 import com.wilton.playground.user.service.FollowService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -55,65 +58,109 @@ class ChatActionsImpl implements ChatActions {
         this.entityManager = entityManager;
     }
 
+    private record Chat(ChatRoom room, List<ChatRoomMember> members) {
+
+        Kind kind() {
+            return Kind.of(room);
+        }
+
+        ChatRoomRole roleOf(Long userId) {
+            return members.stream()
+                    .filter(member -> member.getUser().getId().equals(userId))
+                    .map(ChatRoomMember::getRole)
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        Set<Long> othersThan(Long userId) {
+            return members.stream()
+                    .map(member -> member.getUser().getId())
+                    .filter(memberUserId -> !memberUserId.equals(userId))
+                    .collect(Collectors.toSet());
+        }
+    }
+
+    private record PolicyTarget(Long chatRoomId, String resourceKind) {}
+
     @Override
     @Transactional(readOnly = true)
-    public boolean can(ChatQuestion question, PlaygroundPrincipal principal) {
-        Optional<ChatRoom> room = chatRoomRepository.findById(question.chatRoomId());
-        if (room.isEmpty() || !existsIn(room.get(), question)) {
-            return false;
+    public Map<ChatQuestion, Boolean> can(Set<ChatQuestion> questions, PlaygroundPrincipal principal) {
+        Map<Long, ChatRoom> rooms = chatRoomRepository.findAllById(chatRoomIdsOf(questions)).stream()
+                .collect(Collectors.toMap(ChatRoom::getId, Function.identity()));
+        Set<ChatQuestion> existing = questions.stream()
+                .filter(question -> rooms.containsKey(question.chatRoomId()))
+                .filter(question -> existsIn(rooms.get(question.chatRoomId()), question))
+                .collect(Collectors.toSet());
+        if (existing.isEmpty()) {
+            return answers(questions, Set.of());
         }
-        List<ChatRoomMember> members = membersOf(question);
-        return isPermitted(question, members, principal) && isPossibleNow(question, room.get(), members, principal);
+        Map<Long, Chat> chats =
+                chatsOf(chatRoomIdsOf(existing).stream().map(rooms::get).toList());
+        Set<ChatQuestion> possible = possibleNow(existing, chats, principal);
+        return answers(questions, possible.isEmpty() ? possible : permitted(possible, chats, principal));
     }
 
     @Override
     @Transactional(readOnly = true)
     public void require(ChatQuestion question, PlaygroundPrincipal principal) {
-        ChatRoom room = roomOf(question);
-        requireExistsIn(room, question);
-        List<ChatRoomMember> members = membersOf(question);
-        requirePermitted(question, members, principal);
-        requirePossibleNow(question, room, members, principal);
+        Chat chat = chatOf(question);
+        requirePermitted(question, chat, principal);
+        requirePossibleNow(question, chat, principal);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public LockedMembers lockAndRequire(ChatQuestion question, PlaygroundPrincipal principal) {
-        ChatRoom room = roomOf(question);
-        requireExistsIn(room, question);
-        List<ChatRoomMember> members = membersOf(question);
-        requirePermitted(question, members, principal);
-        ChatRoomRole permittedRole = roleOf(principal.id(), members);
+        Chat chat = chatOf(question);
+        requirePermitted(question, chat, principal);
+        ChatRoomRole permittedRole = chat.roleOf(principal.id());
 
-        chatRoomRepository.lock(room.getId());
-        ChatRoomMember caller = currentMember(room.getId(), principal.id());
+        Long chatRoomId = question.chatRoomId();
+        chatRoomRepository.lock(chatRoomId);
+        ChatRoomMember caller = currentMember(chatRoomId, principal.id());
         ChatRoomMember member =
-                question.memberUserId() == null ? null : currentMember(room.getId(), question.memberUserId());
+                question.memberUserId() == null ? null : currentMember(chatRoomId, question.memberUserId());
         if (question.action() != Action.LEAVE && caller.getRole() != permittedRole) {
             throw new WrongStateException();
         }
-        requirePossibleNow(question, room, member == null ? List.of(caller) : List.of(caller, member), principal);
+        List<ChatRoomMember> current = member == null ? List.of(caller) : List.of(caller, member);
+        requirePossibleNow(question, new Chat(chat.room(), current), principal);
         return new LockedMembers(caller, member);
     }
 
-    private ChatRoom roomOf(ChatQuestion question) {
-        return chatRoomRepository
-                .findById(question.chatRoomId())
-                .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", question.chatRoomId()));
+    private static Map<ChatQuestion, Boolean> answers(Set<ChatQuestion> questions, Set<ChatQuestion> allowed) {
+        return questions.stream().collect(Collectors.toMap(Function.identity(), allowed::contains));
     }
 
-    private static void requireExistsIn(ChatRoom room, ChatQuestion question) {
-        if (!existsIn(room, question)) {
-            throw new WrongStateException();
-        }
+    private static Set<Long> chatRoomIdsOf(Set<ChatQuestion> questions) {
+        return questions.stream().map(ChatQuestion::chatRoomId).collect(Collectors.toSet());
+    }
+
+    private static ChatRule ruleOf(ChatQuestion question) {
+        return ChatRules.RULES.get(question.action());
     }
 
     private static boolean existsIn(ChatRoom room, ChatQuestion question) {
-        return ChatRules.RULES.get(question.action()).kinds().contains(Kind.of(room));
+        return ruleOf(question).kinds().contains(Kind.of(room));
     }
 
-    private List<ChatRoomMember> membersOf(ChatQuestion question) {
-        return chatRoomMemberRepository.findByChatRoom_IdIn(Set.of(question.chatRoomId()));
+    private Chat chatOf(ChatQuestion question) {
+        ChatRoom room = chatRoomRepository
+                .findById(question.chatRoomId())
+                .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", question.chatRoomId()));
+        if (!existsIn(room, question)) {
+            throw new WrongStateException();
+        }
+        return chatsOf(List.of(room)).get(room.getId());
+    }
+
+    private Map<Long, Chat> chatsOf(Collection<ChatRoom> rooms) {
+        Set<Long> chatRoomIds = rooms.stream().map(ChatRoom::getId).collect(Collectors.toSet());
+        Map<Long, List<ChatRoomMember>> members = chatRoomMemberRepository.findByChatRoom_IdIn(chatRoomIds).stream()
+                .collect(Collectors.groupingBy(member -> member.getChatRoom().getId()));
+        return rooms.stream()
+                .collect(Collectors.toMap(
+                        ChatRoom::getId, room -> new Chat(room, members.getOrDefault(room.getId(), List.of()))));
     }
 
     private ChatRoomMember currentMember(Long chatRoomId, Long userId) {
@@ -124,58 +171,84 @@ class ChatActionsImpl implements ChatActions {
         return member;
     }
 
-    private void requirePermitted(ChatQuestion question, List<ChatRoomMember> members, PlaygroundPrincipal principal) {
-        if (!isPermitted(question, members, principal)) {
+    private void requirePermitted(ChatQuestion question, Chat chat, PlaygroundPrincipal principal) {
+        if (permitted(Set.of(question), Map.of(question.chatRoomId(), chat), principal)
+                .isEmpty()) {
             throw new AccessDeniedException("The caller may not do this in the chat");
         }
     }
 
-    private void requirePossibleNow(
-            ChatQuestion question, ChatRoom room, List<ChatRoomMember> members, PlaygroundPrincipal principal) {
-        if (!isPossibleNow(question, room, members, principal)) {
+    private void requirePossibleNow(ChatQuestion question, Chat chat, PlaygroundPrincipal principal) {
+        if (possibleNow(Set.of(question), Map.of(question.chatRoomId(), chat), principal)
+                .isEmpty()) {
             throw new WrongStateException();
         }
     }
 
-    private boolean isPermitted(ChatQuestion question, List<ChatRoomMember> members, PlaygroundPrincipal principal) {
-        ChatRule rule = ChatRules.RULES.get(question.action());
-        PermissionResource resource = PermissionResource.builder()
-                .kind(rule.resourceKind())
-                .id(question.chatRoomId().toString())
+    private Set<ChatQuestion> permitted(
+            Set<ChatQuestion> questions, Map<Long, Chat> chats, PlaygroundPrincipal principal) {
+        Map<PermissionResource, List<ChatQuestion>> asked = new HashMap<>();
+        questions.stream()
+                .collect(Collectors.groupingBy(question ->
+                        new PolicyTarget(question.chatRoomId(), ruleOf(question).resourceKind())))
+                .forEach((target, about) -> asked.put(resourceOf(target, chats.get(target.chatRoomId())), about));
+
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionService.hasPermission(
+                SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal),
+                asked.entrySet().stream()
+                        .map(entry ->
+                                new PermissionActionsOnResource(entry.getKey(), policyActionsOf(entry.getValue())))
+                        .toList());
+        return asked.entrySet().stream()
+                .flatMap(entry -> entry.getValue().stream()
+                        .filter(question -> isPermitted(question, answers.getOrDefault(entry.getKey(), Map.of()))))
+                .collect(Collectors.toSet());
+    }
+
+    private static PermissionResource resourceOf(PolicyTarget target, Chat chat) {
+        return PermissionResource.builder()
+                .kind(target.resourceKind())
+                .id(target.chatRoomId().toString())
                 .attributes(ResourceAttributeEnrichers.chatRoomMemberList(
-                                members, m -> m.getUser().getId(), ChatRoomMember::getRole)
+                                chat.members(), m -> m.getUser().getId(), ChatRoomMember::getRole)
                         .enrich())
                 .build();
-        Map<PlaygroundResourceAction, Boolean> answer = permissionService.hasPermission(
-                SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal),
-                new PermissionActionsOnResource(resource, rule.policyActions()));
-        return rule.policyActions().stream().allMatch(action -> answer.getOrDefault(action, false));
     }
 
-    private boolean isPossibleNow(
-            ChatQuestion question, ChatRoom room, List<ChatRoomMember> members, PlaygroundPrincipal principal) {
-        Kind kind = Kind.of(room);
-        ChatState state = new ChatState(
-                kind,
-                room.getReadOnlyAt() != null,
-                kind == Kind.DIRECT && mayChatWithTheOther(principal.id(), members),
-                roleOf(principal.id(), members),
-                roleOf(question.memberUserId(), members));
-        return ChatRules.RULES.get(question.action()).possibleNow().test(state);
+    private static Set<PlaygroundResourceAction> policyActionsOf(List<ChatQuestion> questions) {
+        return questions.stream()
+                .flatMap(question -> ruleOf(question).policyActions().stream())
+                .collect(Collectors.toSet());
     }
 
-    private boolean mayChatWithTheOther(Long userId, List<ChatRoomMember> members) {
-        return members.stream()
-                .map(member -> member.getUser().getId())
-                .filter(memberUserId -> !memberUserId.equals(userId))
-                .anyMatch(otherUserId -> ChatRules.mayChatWith(userId, otherUserId, followService));
+    private static boolean isPermitted(ChatQuestion question, Map<PlaygroundResourceAction, Boolean> answer) {
+        return ruleOf(question).policyActions().stream().allMatch(action -> answer.getOrDefault(action, false));
     }
 
-    private static ChatRoomRole roleOf(Long userId, List<ChatRoomMember> members) {
-        return members.stream()
-                .filter(member -> member.getUser().getId().equals(userId))
-                .map(ChatRoomMember::getRole)
-                .findFirst()
-                .orElse(null);
+    private Set<ChatQuestion> possibleNow(
+            Set<ChatQuestion> questions, Map<Long, Chat> chats, PlaygroundPrincipal principal) {
+        Set<Long> mayChatWith = mayChatWith(chats.values(), principal.id());
+        return questions.stream()
+                .filter(question -> ruleOf(question)
+                        .possibleNow()
+                        .test(stateOf(question, chats.get(question.chatRoomId()), mayChatWith, principal.id())))
+                .collect(Collectors.toSet());
+    }
+
+    private Set<Long> mayChatWith(Collection<Chat> chats, Long viewerId) {
+        Set<Long> others = chats.stream()
+                .filter(chat -> chat.kind() == Kind.DIRECT)
+                .flatMap(chat -> chat.othersThan(viewerId).stream())
+                .collect(Collectors.toSet());
+        return others.isEmpty() ? others : ChatRules.mayChatWith(viewerId, others, followService);
+    }
+
+    private static ChatState stateOf(ChatQuestion question, Chat chat, Set<Long> mayChatWith, Long viewerId) {
+        return new ChatState(
+                chat.kind(),
+                chat.room().getReadOnlyAt() != null,
+                chat.kind() == Kind.DIRECT && chat.othersThan(viewerId).stream().anyMatch(mayChatWith::contains),
+                chat.roleOf(viewerId),
+                chat.roleOf(question.memberUserId()));
     }
 }

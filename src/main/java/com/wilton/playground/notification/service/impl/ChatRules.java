@@ -44,8 +44,8 @@ final class ChatRules {
             Set<Kind> kinds,
             Predicate<ChatState> possibleNow) {}
 
-    static boolean mayChatWith(Long userId, Long otherUserId, FollowService followService) {
-        return followService.areMutualFollows(userId, otherUserId);
+    static Set<Long> mayChatWith(Long userId, Set<Long> otherUserIds, FollowService followService) {
+        return followService.filterMutualFollows(userId, otherUserIds);
     }
 
     private static Map.Entry<Action, ChatRule> rule(

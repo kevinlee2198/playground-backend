@@ -69,7 +69,8 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
                     log, principal, CHAT_ROOM_RESOURCE_NAME, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
             return new UploadTargetDecision.NotFound();
         }
-        if (!chatActions.can(ChatQuestion.ofChat(targetId, Action.SEND_MESSAGE), principal)) {
+        ChatQuestion send = ChatQuestion.ofChat(targetId, Action.SEND_MESSAGE);
+        if (!chatActions.can(Set.of(send), principal).get(send)) {
             return new UploadTargetDecision.Unavailable();
         }
         return new UploadTargetDecision.Allowed();

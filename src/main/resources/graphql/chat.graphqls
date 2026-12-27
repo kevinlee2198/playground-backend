@@ -151,6 +151,10 @@ type ChatRoomMember implements HasUser & Node {
     user: User!
     role: ChatRoomRole!
     joinedDate: DateTime!
+    """
+    Whether the viewer may do this to the member right now. Only REMOVE and CHANGE_ROLE can be asked about a member.
+    """
+    can(action: Action!): Boolean!
 }
 
 type ChatRoomMemberEdge implements Edge{
@@ -198,6 +202,11 @@ interface ChatRoom implements Node {
     """
     viewerCan: ChatRoomViewerCan!
     """
+    Whether the viewer may do this in the chat right now. Only SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES and LEAVE
+    can be asked about a chat.
+    """
+    can(action: Action!): Boolean!
+    """
     Members of the room
     """
     members(
@@ -235,6 +244,11 @@ type DirectMessageChatRoom implements ChatRoom & Node {
     """
     lastMessage: ChatMessage
     viewerCan: ChatRoomViewerCan!
+    """
+    Whether the viewer may do this in the chat right now. Only SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES and LEAVE
+    can be asked about a chat.
+    """
+    can(action: Action!): Boolean!
     members(
         first: Int
         after: String
@@ -270,6 +284,11 @@ type GroupChatRoom implements ChatRoom & Node {
     """
     lastMessage: ChatMessage
     viewerCan: ChatRoomViewerCan!
+    """
+    Whether the viewer may do this in the chat right now. Only SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES and LEAVE
+    can be asked about a chat.
+    """
+    can(action: Action!): Boolean!
     members(
         first: Int
         after: String

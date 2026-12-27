@@ -163,7 +163,7 @@ Every rule is also refused when the game's league or group is archived, except `
 
 **To add an action:**
 
-1. Add the value to the enum `Action`, in Java and in `game.graphqls`.
+1. Add the value to the enum `Action`, in Java and in `action.graphqls`.
 2. Add its row to `GameRules.GAME_RULES`: the policy it asks, the kind of write, and when it is possible. An action on a team also needs a row in `TEAM_RULES` and its value in `GameQuestion.ACTIONS_ON_A_TEAM`. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
 3. In the mutation, take the locks, load the game, then call `gameActions.require` before anything is decided or written.
 4. Add the action to `POSSIBLE_WHEN` and `thePolicyOfEveryAction` in `GameRulesTest`, and to `ALSO_WHEN_ARCHIVED` if an archive does not refuse it. Add its rows to `GameActionsMatchTheChecksIntegrationTest`: one allowed, one refused by the policy, one by the game's state if a state refuses it, and one in an archived league or group.
@@ -442,6 +442,21 @@ Every refusal of a chat mutation, by the policy or by one of these rules, is the
 | Field                              | Type       | Description                                                                                                                                                                                                  |
 | ---------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ChatRoom.viewerCan.sendMessage`   | `Boolean!` | Whether the viewer can send messages in this room. For a DM it also reflects the current mutual follow status between the two participants. When `false`, the frontend should disable the message input and show an explanation. |
+| `ChatRoom.can(action)`             | `Boolean!` | Whether the viewer may do this in the chat now. The mutation checks again. |
+| `ChatRoomMember.can(action)`       | `Boolean!` | The same for one member of the chat. |
+
+**The actions.** Show a button when its action is `true`. Asking a chat about a member's action, or a member about a chat's, is an error.
+
+| Action | Asked of | Who, and when | Mutation |
+| --- | --- | --- | --- |
+| `SEND_MESSAGE` | the chat | Any member; the chat is not read-only, and in a DM the two follow each other | `sendChatMessage`, `requestUpload` |
+| `MODERATE_MESSAGES` | the chat | Owner or admin, for messages that other people sent. Always `false` in a DM | `deleteChatMessage` |
+| `ADD_MEMBER` | the chat | Owner or admin of a group made in the chat; each person chosen must follow them and be followed back | `addChatRoomMember` |
+| `LEAVE` | the chat | Any member of a group made in the chat, except its owner | `leaveChatRoom` |
+| `REMOVE` | a member | The owner for everybody else, an admin for a `MEMBER`; only in a group made in the chat | `removeChatRoomMember` |
+| `CHANGE_ROLE` | a member | The owner, for everybody else; only in a group made in the chat | `updateChatRoomMemberRole` |
+
+The viewer's own message is not covered by `MODERATE_MESSAGES`: its sender may always delete it.
 
 ---
 
