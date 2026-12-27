@@ -594,7 +594,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                         mutation { createScheduledGame(input: {
                           leagueId: "%d", seasonId: "%d",
                           homeTeamId: "%d", awayTeamId: "%d",
-                          startDate: "2026-06-01T18:00:00Z"
+                          localStart: "2026-06-01T14:00"
                         }) {
                           __typename
                           ... on CreateScheduledGameResponse { game { id } }

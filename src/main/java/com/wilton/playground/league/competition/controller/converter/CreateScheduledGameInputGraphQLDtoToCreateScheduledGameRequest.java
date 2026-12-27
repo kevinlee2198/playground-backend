@@ -18,7 +18,7 @@ public class CreateScheduledGameInputGraphQLDtoToCreateScheduledGameRequest
                 source.seasonId(),
                 source.homeTeamId(),
                 source.awayTeamId(),
-                source.startDate(),
+                source.localStart(),
                 source.description(),
                 location,
                 source.visibility());

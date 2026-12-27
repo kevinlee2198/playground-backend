@@ -7,6 +7,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
@@ -36,6 +37,7 @@ import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueL
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -125,7 +127,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
     @Override
     @Transactional
-    public Game rescheduleGame(Long gameId, Instant newStartDate, PlaygroundPrincipal principal) {
+    public Game rescheduleGame(Long gameId, LocalDateTime newLocalStart, PlaygroundPrincipal principal) {
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         leagueLock.requireLockedFor(game);
@@ -144,6 +146,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         }
 
         Instant oldStartDate = game.getStartDate();
+        Instant newStartDate = TimeZones.momentOf(newLocalStart, game.getTimeZone());
         game.setStartDate(newStartDate);
         Game saved = gameRepository.save(game);
         if (!newStartDate.equals(oldStartDate)) {

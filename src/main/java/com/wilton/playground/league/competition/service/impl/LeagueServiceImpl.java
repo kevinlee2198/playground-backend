@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
@@ -50,9 +51,7 @@ import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
-import java.time.DateTimeException;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -491,13 +490,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     }
 
     private static void validateTimezone(String tz) {
-        if (!StringUtils.hasText(tz)) {
-            throw new InvalidTimezoneException(tz);
-        }
-        try {
-            ZoneId.of(tz);
-        } catch (DateTimeException e) {
-            throw new InvalidTimezoneException(tz);
+        if (!TimeZones.isKnown(tz)) {
+            throw new InvalidTimezoneException();
         }
     }
 

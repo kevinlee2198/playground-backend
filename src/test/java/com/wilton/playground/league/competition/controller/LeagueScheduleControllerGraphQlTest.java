@@ -26,7 +26,7 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -89,7 +89,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     private void stubCreateRequestConverter() {
         when(conversionService.convert(any(), eq(CreateScheduledGameRequest.class)))
                 .thenAnswer(a -> new CreateScheduledGameRequest(
-                        LEAGUE_ID, SEASON_ID, HOME_TEAM_ID, AWAY_TEAM_ID, Instant.now(), null, null, null));
+                        LEAGUE_ID, SEASON_ID, HOME_TEAM_ID, AWAY_TEAM_ID, LocalDateTime.now(), null, null, null));
     }
 
     @Test
@@ -107,7 +107,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createScheduledGame(input: {
                             leagueId: "100", homeTeamId: "50", awayTeamId: "51",
-                            startDate: "2026-05-01T18:00:00Z"
+                            localStart: "2026-05-01T18:00"
                           }) {
                             __typename
                             ... on CreateScheduledGameResponse { game { id } }
@@ -137,7 +137,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createScheduledGame(input: {
                             leagueId: "100", homeTeamId: "50", awayTeamId: "51",
-                            startDate: "2026-05-01T18:00:00Z"
+                            localStart: "2026-05-01T18:00"
                           }) {
                             __typename
                             ... on LeagueNotFoundError { message leagueId }
@@ -167,7 +167,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createScheduledGame(input: {
                             leagueId: "100", homeTeamId: "50", awayTeamId: "51",
-                            startDate: "2026-05-01T18:00:00Z"
+                            localStart: "2026-05-01T18:00"
                           }) {
                             __typename
                             ... on LeagueArchivedError { message leagueId }
@@ -197,7 +197,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createScheduledGame(input: {
                             leagueId: "100", seasonId: "10", homeTeamId: "50", awayTeamId: "51",
-                            startDate: "2026-05-01T18:00:00Z"
+                            localStart: "2026-05-01T18:00"
                           }) {
                             __typename
                             ... on SeasonNotFoundError { message seasonId }
@@ -227,7 +227,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createScheduledGame(input: {
                             leagueId: "100", homeTeamId: "50", awayTeamId: "51",
-                            startDate: "2026-05-01T18:00:00Z"
+                            localStart: "2026-05-01T18:00"
                           }) {
                             __typename
                             ... on LeagueTeamNotFoundError { message teamId }
@@ -257,7 +257,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createScheduledGame(input: {
                             leagueId: "100", homeTeamId: "50", awayTeamId: "51",
-                            startDate: "2026-05-01T18:00:00Z"
+                            localStart: "2026-05-01T18:00"
                           }) {
                             __typename
                             ... on ArchivedLeagueTeamError { message teamId }
@@ -287,7 +287,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createScheduledGame(input: {
                             leagueId: "100", homeTeamId: "50", awayTeamId: "51",
-                            startDate: "2026-05-01T18:00:00Z"
+                            localStart: "2026-05-01T18:00"
                           }) {
                             __typename
                             ... on InvalidScheduleInputError { message }
@@ -314,7 +314,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createScheduledGame(input: {
                             leagueId: "100", homeTeamId: "50", awayTeamId: "51",
-                            startDate: "2026-05-01T18:00:00Z"
+                            localStart: "2026-05-01T18:00"
                           }) {
                             __typename
                             ... on InsufficientLeagueRoleError { message leagueId }
@@ -380,9 +380,9 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .document("""
                         mutation {
                           createScheduledGames(input: { games: [
-                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-01T18:00:00Z" },
-                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-02T18:00:00Z" },
-                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-03T18:00:00Z" }
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-01T18:00" },
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-02T18:00" },
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-03T18:00" }
                           ] }) {
                             __typename
                             ... on CreateScheduledGamesBatchResponse {
@@ -431,9 +431,9 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .document("""
                         mutation {
                           createScheduledGames(input: { games: [
-                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-01T18:00:00Z" },
-                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-02T18:00:00Z" },
-                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-03T18:00:00Z" }
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-01T18:00" },
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-02T18:00" },
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-03T18:00" }
                           ] }) {
                             ... on CreateScheduledGamesBatchResponse {
                               results { rowIndex result { __typename ... on Error { message } } }
@@ -478,8 +478,8 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .document("""
                         mutation {
                           createScheduledGames(input: { games: [
-                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-01T18:00:00Z" },
-                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-02T18:00:00Z" }
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-01T18:00" },
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", localStart: "2026-05-02T18:00" }
                           ] }) {
                             __typename
                             ... on CreateScheduledGamesBatchResponse {
@@ -506,13 +506,13 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         stubGameConverter(GAME_ID);
-        when(scheduleService.rescheduleGame(eq(GAME_ID), any(Instant.class), any(PlaygroundPrincipal.class)))
+        when(scheduleService.rescheduleGame(eq(GAME_ID), any(LocalDateTime.class), any(PlaygroundPrincipal.class)))
                 .thenReturn(buildGame(GAME_ID));
 
         graphQlTester
                 .document("""
                         mutation {
-                          rescheduleGame(input: { gameId: "200", newStartDate: "2026-06-01T18:00:00Z" }) {
+                          rescheduleGame(input: { gameId: "200", newLocalStart: "2026-06-01T18:00" }) {
                             __typename
                             ... on RescheduleGameResponse { game { id } }
                           }
@@ -532,13 +532,13 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(scheduleService.rescheduleGame(eq(GAME_ID), any(Instant.class), any(PlaygroundPrincipal.class)))
+        when(scheduleService.rescheduleGame(eq(GAME_ID), any(LocalDateTime.class), any(PlaygroundPrincipal.class)))
                 .thenThrow(new GameNotFoundException());
 
         graphQlTester
                 .document("""
                         mutation {
-                          rescheduleGame(input: { gameId: "200", newStartDate: "2026-06-01T18:00:00Z" }) {
+                          rescheduleGame(input: { gameId: "200", newLocalStart: "2026-06-01T18:00" }) {
                             __typename
                             ... on GameNotFoundError { message gameId }
                           }
@@ -558,13 +558,13 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(scheduleService.rescheduleGame(eq(GAME_ID), any(Instant.class), any(PlaygroundPrincipal.class)))
+        when(scheduleService.rescheduleGame(eq(GAME_ID), any(LocalDateTime.class), any(PlaygroundPrincipal.class)))
                 .thenThrow(new InvalidGameStatusTransitionException(GameStatus.COMPLETE));
 
         graphQlTester
                 .document("""
                         mutation {
-                          rescheduleGame(input: { gameId: "200", newStartDate: "2026-06-01T18:00:00Z" }) {
+                          rescheduleGame(input: { gameId: "200", newLocalStart: "2026-06-01T18:00" }) {
                             __typename
                             ... on InvalidGameStatusTransitionError { message }
                           }
@@ -581,13 +581,13 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(scheduleService.rescheduleGame(eq(GAME_ID), any(Instant.class), any(PlaygroundPrincipal.class)))
+        when(scheduleService.rescheduleGame(eq(GAME_ID), any(LocalDateTime.class), any(PlaygroundPrincipal.class)))
                 .thenThrow(new LeagueArchivedException(7L));
 
         graphQlTester
                 .document("""
                         mutation {
-                          rescheduleGame(input: { gameId: "200", newStartDate: "2026-06-01T18:00:00Z" }) {
+                          rescheduleGame(input: { gameId: "200", newLocalStart: "2026-06-01T18:00" }) {
                             __typename
                             ... on LeagueArchivedError { message leagueId }
                           }

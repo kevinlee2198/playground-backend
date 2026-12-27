@@ -114,8 +114,8 @@ type StaleWriteError implements Error {
 }
 
 """
-The supplied IANA timezone id is not recognized by the JVM
-(`ZoneId.of(tz)` throws). Use a standard id like `America/New_York`.
+The supplied timezone is not an IANA timezone id the server knows. An offset
+such as `GMT+5` is not one. Use a standard id like `America/New_York`.
 """
 type InvalidTimezoneError implements Error {
   message: String!

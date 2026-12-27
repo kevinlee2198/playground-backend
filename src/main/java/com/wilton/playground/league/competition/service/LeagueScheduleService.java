@@ -5,7 +5,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface LeagueScheduleService {
@@ -17,7 +17,7 @@ public interface LeagueScheduleService {
 
     int MAX_SCHEDULED_GAMES_BATCH = 50;
 
-    Game rescheduleGame(Long gameId, Instant newStartDate, PlaygroundPrincipal principal);
+    Game rescheduleGame(Long gameId, LocalDateTime newLocalStart, PlaygroundPrincipal principal);
 
     Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal);
 

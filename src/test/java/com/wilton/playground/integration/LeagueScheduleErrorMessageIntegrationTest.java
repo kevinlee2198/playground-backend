@@ -2,8 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -117,12 +116,12 @@ class LeagueScheduleErrorMessageIntegrationTest extends AbstractIntegrationTest 
 
     private static String row(League league, int daysAhead) {
         return """
-                { leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", startDate: "%s" }""".formatted(
+                { leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s" }""".formatted(
                         league.id(),
                         league.seasonId(),
                         league.homeTeamId(),
                         league.awayTeamId(),
-                        Instant.now().plus(daysAhead, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+                        LocalDateTime.now().plusDays(daysAhead));
     }
 
     private int gameRows(String leagueId) {

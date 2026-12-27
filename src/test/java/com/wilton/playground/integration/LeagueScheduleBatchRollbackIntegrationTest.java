@@ -12,8 +12,7 @@ import com.wilton.playground.league.competition.service.dto.CreateScheduledGameR
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult.Item.Failure;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult.Item.Success;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -141,13 +140,14 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
         return member;
     }
 
-    private static Instant startDate(int daysAhead) {
-        return Instant.now().plus(daysAhead, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
-    }
-
     private static String row(ScheduleSetup setup, String homeTeamId, String awayTeamId, int daysAhead) {
         return """
-                { leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", startDate: "%s" }""".formatted(setup.leagueId(), setup.seasonId(), homeTeamId, awayTeamId, startDate(daysAhead));
+                { leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s" }""".formatted(
+                        setup.leagueId(),
+                        setup.seasonId(),
+                        homeTeamId,
+                        awayTeamId,
+                        LocalDateTime.now().plusDays(daysAhead));
     }
 
     private static CreateScheduledGameRequest request(
@@ -157,7 +157,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                 Long.valueOf(setup.seasonId()),
                 Long.valueOf(homeTeamId),
                 Long.valueOf(awayTeamId),
-                startDate(daysAhead),
+                LocalDateTime.now().plusDays(daysAhead),
                 null,
                 null,
                 null);

@@ -269,7 +269,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return caller.document("""
                         mutation { createScheduledGame(input: {
                           leagueId: "%s", seasonId: "1", homeTeamId: "1", awayTeamId: "2",
-                          startDate: "2030-01-01T00:00:00Z", visibility: PUBLIC
+                          localStart: "2030-01-01T00:00", visibility: PUBLIC
                         }) { __typename ... on Error { message } } }
                         """.formatted(leagueId))
                 .execute()
@@ -282,7 +282,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return caller.document("""
                         mutation { createScheduledGames(input: { games: [{
                           leagueId: "%s", seasonId: "1", homeTeamId: "1", awayTeamId: "2",
-                          startDate: "2030-01-01T00:00:00Z", visibility: PUBLIC
+                          localStart: "2030-01-01T00:00", visibility: PUBLIC
                         }] }) {
                           __typename
                           ... on CreateScheduledGamesBatchResponse { results { rowIndex result { __typename } } }

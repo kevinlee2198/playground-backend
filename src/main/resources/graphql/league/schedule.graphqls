@@ -20,7 +20,7 @@ extend type Mutation {
   createScheduledGames(input: CreateScheduledGamesBatchInput!): CreateScheduledGamesBatchResult!
 
   """
-  Moves a SCHEDULED Game to a new start instant. Other states reject — once
+  Moves a SCHEDULED Game to a new start. Other states reject — once
   a game starts, scheduling is no longer the right verb. League admins only.
   Returns LeagueArchivedError once the League is archived.
   """
@@ -50,7 +50,10 @@ input CreateScheduledGameInput {
   seasonId: ID
   homeTeamId: ID!
   awayTeamId: ID!
-  startDate: DateTime!
+  """
+  The day and clock time at the place, as typed. Read in the league's time zone when the location has no coordinates.
+  """
+  localStart: LocalDateTime!
   description: String
   location: LocationInput
   visibility: GameVisibility
@@ -67,7 +70,8 @@ input CreateScheduledGamesBatchInput {
 
 input RescheduleGameInput {
   gameId: ID!
-  newStartDate: DateTime!
+  """The new day and clock time at the place, as typed. Read in the game's timeZone."""
+  newLocalStart: LocalDateTime!
 }
 
 input ForfeitGameInput {

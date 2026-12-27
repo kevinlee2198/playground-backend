@@ -120,8 +120,8 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
 
         Instant movedStart = firstStart.plus(1, ChronoUnit.DAYS);
         rick.document("""
-                        mutation { rescheduleGame(input: { gameId: "%s", newStartDate: "%s" }) { __typename } }
-                        """.formatted(gameId, movedStart))
+                        mutation { rescheduleGame(input: { gameId: "%s", newLocalStart: "%s" }) { __typename } }
+                        """.formatted(gameId, LeagueTestFixtures.newYorkClockTime(movedStart)))
                 .execute()
                 .path("rescheduleGame.__typename")
                 .entity(String.class)
@@ -378,11 +378,12 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
             Instant startDate) {
         return tester.document("""
                         mutation { createScheduledGame(input: {
-                          leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", startDate: "%s"
+                          leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s"
                         }) {
                           ... on CreateScheduledGameResponse { game { id } }
                         } }
-                        """.formatted(leagueId, seasonId, homeTeamId, awayTeamId, startDate))
+                        """.formatted(
+                        leagueId, seasonId, homeTeamId, awayTeamId, LeagueTestFixtures.newYorkClockTime(startDate)))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)
