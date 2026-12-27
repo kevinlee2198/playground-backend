@@ -33,7 +33,7 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
         PlaygroundUser playgroundUser = playgroundUserService
                 .getByKeycloakSub(source.getSubject())
                 .map(user -> playgroundUserService.syncWithToken(user, source))
-                .orElseGet(() -> playgroundUserService.createUser(source));
+                .orElseGet(() -> playgroundUserService.createUserIfMissing(source));
 
         Set<GrantedAuthority> authorities = SecurityUtil.getPrincipalRoles(source).stream()
                 .map(role -> new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + role.toUpperCase()))
