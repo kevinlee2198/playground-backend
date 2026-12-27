@@ -40,7 +40,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -127,22 +126,18 @@ class ChatMessageController {
 
     private <T extends UserChatMessageGraphQLDto> Map<T, UserChatMessageGraphQLDto> resolveReplyTo(
             List<T> chatMessages, PlaygroundPrincipal principal) {
-        Set<Long> replyToIds = chatMessages.stream()
-                .map(UserChatMessageGraphQLDto::getReplyToId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Map<Long, ChatMessage> messagesById = chatMessageService.findMessagesWhereMember(replyToIds, principal.id());
-
+        Map<Long, List<T>> repliesByReplyToId = chatMessages.stream()
+                .filter(chatMessage -> chatMessage.getReplyToId() != null)
+                .collect(Collectors.groupingBy(UserChatMessageGraphQLDto::getReplyToId));
         Map<T, UserChatMessageGraphQLDto> response = new HashMap<>();
-        for (T chatMessage : chatMessages) {
-            if (chatMessage.getReplyToId() != null
-                    && conversionService.convert(
-                                    messagesById.get(chatMessage.getReplyToId()), ChatMessageGraphQLDto.class)
+        chatMessageService
+                .findMessagesWhereMember(repliesByReplyToId.keySet(), principal.id())
+                .forEach((id, message) -> {
+                    if (conversionService.convert(message, ChatMessageGraphQLDto.class)
                             instanceof UserChatMessageGraphQLDto replyTo) {
-                response.put(chatMessage, replyTo);
-            }
-        }
+                        repliesByReplyToId.get(id).forEach(reply -> response.put(reply, replyTo));
+                    }
+                });
         return response;
     }
 
