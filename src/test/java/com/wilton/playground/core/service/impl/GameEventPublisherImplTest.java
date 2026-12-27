@@ -178,6 +178,17 @@ class GameEventPublisherImplTest {
         }
 
         @Test
+        void roleLost_isSentOnlyAfterCommit() {
+            List<GameSubscriptionEvent> received = receivedAfterTheStartedEventOf(1L);
+
+            publisher.pushRoleLost(SUBSCRIBER_ID);
+            assertThat(received).isEmpty();
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+            assertThat(received).containsExactly(new GameSubscriberRoleLostEvent(1L, SUBSCRIBER_ID));
+        }
+
+        @Test
         void pushStatsChanged_readsTheRowsOnceForEverySubscriber_andNotBeforeTheFirstAsks() {
             AtomicInteger reads = new AtomicInteger();
             PlayerStats row = () -> 7L;
