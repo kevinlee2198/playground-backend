@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class PeopleActionsIntegrationTest extends AbstractFollowIntegrationTest {
@@ -138,6 +139,13 @@ class PeopleActionsIntegrationTest extends AbstractFollowIntegrationTest {
     void aBlockedPersonAndAMissingPerson_getTheSameAnswer(PeopleAction action, Relation relation) {
         assertThat(answerApartFromTheId(action, related(relation)))
                 .isEqualTo(answerApartFromTheId(action, related(Relation.MISSING_PERSON)));
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"STRANGER", "SOMEBODY_I_BLOCKED", "SOMEBODY_WHO_BLOCKED_ME", "BLOCKED_BOTH_WAYS"})
+    void blocking_getsTheSameAnswer_whoeverBlockedFirst(Relation relation) {
+        assertThat(answerApartFromTheId(PeopleAction.BLOCK, related(relation)))
+                .isEqualTo(Map.of("__typename", "BlockUserResponse", "userId", "the id that was sent"));
     }
 
     static Stream<Arguments> everyRequestActionAndReason() {

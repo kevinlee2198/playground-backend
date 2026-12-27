@@ -527,6 +527,22 @@ class FollowServiceImplTest {
         }
     }
 
+    @Test
+    void unfollowingRemovingBlockingAndUnblocking_tellNobody() {
+        PlaygroundPrincipal principal = TestConstants.principal(1L);
+        when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.of(createFollow(1L, 2L)));
+        when(followRepository.findByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(Optional.of(createFollow(2L, 1L)));
+
+        followService.unfollowUser(2L, principal);
+        followService.removeFollower(2L, principal);
+        followService.blockUser(2L, principal);
+        when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L))
+                .thenReturn(Optional.of(createUserBlock(1L, 2L)));
+        followService.unblockUser(2L, principal);
+
+        verifyNoInteractions(applicationEventPublisher);
+    }
+
     @Nested
     class BatchCounts {
 
