@@ -8,7 +8,6 @@ import com.wilton.playground.common.service.geo.LocationService;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -32,9 +31,9 @@ class LocationController {
         Scrollable scrollable = Scrollable.unbounded();
 
         Map<HasLocationGraphQLDto, LocationGraphQLDto> response = new HashMap<>();
-        Map<Long, HasLocationGraphQLDto> dtosByLocationId = dtos.stream()
+        Map<Long, List<HasLocationGraphQLDto>> dtosByLocationId = dtos.stream()
                 .filter(dto -> dto.getLocationId() != null)
-                .collect(Collectors.toMap(HasLocationGraphQLDto::getLocationId, Function.identity()));
+                .collect(Collectors.groupingBy(HasLocationGraphQLDto::getLocationId));
 
         if (dtosByLocationId.isEmpty()) {
             return response;
@@ -45,9 +44,8 @@ class LocationController {
             Window<Location> window = locationService.getLocations(dtosByLocationId.keySet(), scrollable);
 
             for (Location location : window) {
-                response.put(
-                        dtosByLocationId.get(location.getId()),
-                        conversionService.convert(location, LocationGraphQLDto.class));
+                LocationGraphQLDto locationDto = conversionService.convert(location, LocationGraphQLDto.class);
+                dtosByLocationId.get(location.getId()).forEach(dto -> response.put(dto, locationDto));
             }
 
             hasNext = window.hasNext();

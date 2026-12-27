@@ -1,6 +1,7 @@
 package com.wilton.playground.common.api.geo.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
@@ -26,8 +27,12 @@ import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.GameSearchResult;
+import com.wilton.playground.core.service.dto.QueryGameRequest;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -237,5 +242,67 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("game.location.address.country")
                 .entity(String.class)
                 .isEqualTo("United States");
+    }
+
+    @Test
+    void location_twoGamesAtOnePlace_eachGameGetsItsPlace() {
+        setAuthentication(TestConstants.principal(1L));
+        Map<Long, GameGraphQLDto> gamesById = new HashMap<>();
+        gamesById.put(1L, gameAt(1L, 10L));
+        gamesById.put(2L, gameAt(2L, 10L));
+        gamesById.put(3L, gameAt(3L, 20L));
+        gamesById.put(4L, gameAt(4L, null));
+        List<GameSearchResult> found = List.of(
+                new GameSearchResult(1L, null, null),
+                new GameSearchResult(2L, null, null),
+                new GameSearchResult(3L, null, null),
+                new GameSearchResult(4L, null, null));
+        Location shared = location(10L);
+        Location other = location(20L);
+
+        when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenReturn(new QueryGameRequest());
+        when(gameService.getGames(any(QueryGameRequest.class), any(), any(), any(), any()))
+                .thenReturn(Window.from(found, ScrollPosition::offset, false));
+        when(gameService.getGames(anySet(), any(Scrollable.class), any(), anySet()))
+                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
+        when(gameGraphQLDtoFactory.createMap(any())).thenReturn(gamesById);
+        when(locationService.getLocations(eq(Set.of(10L, 20L)), any(Scrollable.class)))
+                .thenReturn(Window.from(List.of(shared, other), ScrollPosition::offset, false));
+        when(conversionService.convert(shared, LocationGraphQLDto.class)).thenReturn(locationDto(10L));
+        when(conversionService.convert(other, LocationGraphQLDto.class)).thenReturn(locationDto(20L));
+
+        graphQlTester
+                .document("query { games(input: {}, first: 10) { edges { node { location { id } } } } }")
+                .execute()
+                .path("games.edges[0].node.location.id")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("games.edges[1].node.location.id")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("games.edges[2].node.location.id")
+                .entity(String.class)
+                .isEqualTo("20")
+                .path("games.edges[3].node.location")
+                .valueIsNull();
+    }
+
+    private static GameGraphQLDto gameAt(Long id, Long locationId) {
+        GameGraphQLDto game = new GameGraphQLDto();
+        game.setId(id);
+        game.setLocationId(locationId);
+        return game;
+    }
+
+    private static Location location(Long id) {
+        Location location = new Location();
+        location.setId(id);
+        return location;
+    }
+
+    private static LocationGraphQLDto locationDto(Long id) {
+        LocationGraphQLDto location = new LocationGraphQLDto();
+        location.setId(id);
+        return location;
     }
 }

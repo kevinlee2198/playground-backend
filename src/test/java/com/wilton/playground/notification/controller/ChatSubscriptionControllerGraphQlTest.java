@@ -1,5 +1,7 @@
 package com.wilton.playground.notification.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
@@ -45,6 +48,9 @@ import reactor.test.StepVerifier;
 @GraphQlTest(ChatSubscriptionController.class)
 class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     private static final Long ROOM_ID = 42L;
+
+    @Autowired
+    private ChatSubscriptionController chatSubscriptionController;
 
     @MockitoBean
     private ChatEventPublisher eventPublisher;
@@ -202,6 +208,23 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                         .entity(String.class)
                         .isEqualTo("500"))
                 .verifyComplete();
+    }
+
+    @Test
+    void chatMessage_twoEventsForOneMessageInOneBatch_eachGetsTheMessage() {
+        var sent = new ChatMessageSentEventGraphQLDto();
+        sent.setChatMessageId(500L);
+        var updated = new ChatMessageUpdatedEventGraphQLDto();
+        updated.setChatMessageId(500L);
+        var message = new TextChatMessage();
+        message.setId(500L);
+        var messageDto = new TextChatMessageGraphQLDto();
+        when(chatMessageService.getChatMessages(eq(Set.of(500L)), any(), any()))
+                .thenReturn(Window.from(List.of(message), ScrollPosition::offset, false));
+        when(conversionService.convert(message, ChatMessageGraphQLDto.class)).thenReturn(messageDto);
+
+        assertThat(chatSubscriptionController.chatMessage(List.of(sent, updated), TestConstants.principal(1L)))
+                .containsOnly(entry(sent, messageDto), entry(updated, messageDto));
     }
 
     @Test
