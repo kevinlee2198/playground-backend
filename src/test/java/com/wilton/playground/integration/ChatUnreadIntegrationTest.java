@@ -284,6 +284,36 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void promotedWhileTheirRemovalWaits_stays() throws Exception {
+        Long room = createRoom("Promoted");
+        addMember(room, lee);
+        changeRole(room, kim, ChatRoomRole.ADMIN);
+
+        String answer = answerBehind(
+                room,
+                () -> ArchiveRaceSupport.typename(kim, removal(room, lee)),
+                () -> changeRole(room, lee, ChatRoomRole.ADMIN));
+
+        assertThat(answer).isEqualTo("InsufficientRoleError");
+        assertThat(chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(room, lee.id()))
+                .isTrue();
+    }
+
+    @Test
+    void madeOwnerWhileLeaving_stays() throws Exception {
+        Long room = createRoom("Owner");
+
+        String answer = answerBehind(
+                room,
+                () -> ArchiveRaceSupport.typename(kim, "leaveChatRoom(input: { chatRoomId: %d })".formatted(room)),
+                () -> changeRole(room, kim, ChatRoomRole.OWNER));
+
+        assertThat(answer).isEqualTo("OwnerCannotLeaveError");
+        assertThat(chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(room, kim.id()))
+                .isTrue();
+    }
+
+    @Test
     void renameAndRoleChange_keepBothDates() {
         Long room = createRoom("Before");
         Long laterRoom = createRoom("Later");
@@ -294,8 +324,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
             Message sentMeanwhile = sendText(kim, room);
             sendText(kim, laterRoom);
             chatRoomService.renameChatRoom(room, "After", ArchiveRaceSupport.principal(sam));
-            chatRoomService.updateChatRoomMemberRole(
-                    room, kim.id(), ChatRoomRole.ADMIN, ArchiveRaceSupport.principal(sam));
+            changeRole(room, kim, ChatRoomRole.ADMIN);
             return sentMeanwhile;
         });
 
@@ -444,6 +473,10 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
     private void removeMember(Long room, Caller member) {
         assertThat(ArchiveRaceSupport.typename(sam, removal(room, member))).isEqualTo("RemoveChatRoomMemberResponse");
+    }
+
+    private void changeRole(Long room, Caller member, ChatRoomRole role) {
+        chatRoomService.updateChatRoomMemberRole(room, member.id(), role, ArchiveRaceSupport.principal(sam));
     }
 
     private void readUpTo(Caller reader, Long room, Message message) {

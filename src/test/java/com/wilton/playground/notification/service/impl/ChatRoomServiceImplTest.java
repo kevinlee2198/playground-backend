@@ -54,6 +54,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -108,6 +109,9 @@ class ChatRoomServiceImplTest {
     private PermissionService permissionService;
 
     @Mock
+    private EntityManager entityManager;
+
+    @Mock
     private PlanResourcesResult plan;
 
     @BeforeEach
@@ -121,7 +125,8 @@ class ChatRoomServiceImplTest {
                 playgroundUserRepository,
                 followService,
                 chatEventPublisher,
-                permissionService);
+                permissionService,
+                entityManager);
     }
 
     @Nested

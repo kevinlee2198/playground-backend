@@ -47,6 +47,8 @@ import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
@@ -82,6 +84,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     private final FollowService followService;
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
+    private final EntityManager entityManager;
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
 
@@ -109,7 +112,8 @@ class ChatRoomServiceImpl implements ChatRoomService {
             PlaygroundUserRepository playgroundUserRepository,
             FollowService followService,
             ChatEventPublisher chatEventPublisher,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            EntityManager entityManager) {
         this.chatRoomRepository = chatRoomRepository;
         this.directMessageChatRoomRepository = directMessageChatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
@@ -118,6 +122,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         this.followService = followService;
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
+        this.entityManager = entityManager;
     }
 
     private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
@@ -552,6 +557,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoomMember targetMember = chatRoomMemberRepository
                 .findByChatRoom_IdAndUser_Id(chatRoomId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
+        entityManager.refresh(targetMember, LockModeType.PESSIMISTIC_WRITE);
 
         ChatRoomMember principalMember = chatRoomMemberRepository
                 .findByChatRoom_IdAndUser_Id(chatRoomId, principal.id())
@@ -672,6 +678,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoomMember member = chatRoomMemberRepository
                 .findByChatRoom_IdAndUser_Id(chatRoomId, principal.id())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", principal.id()));
+        entityManager.refresh(member, LockModeType.PESSIMISTIC_WRITE);
 
         if (member.getRole() == ChatRoomRole.OWNER) {
             throw new OwnerCannotLeaveException(
