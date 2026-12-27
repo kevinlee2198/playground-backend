@@ -55,6 +55,7 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -124,7 +125,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
         series.setGroupId(GROUP_ID);
         series.setName("Tuesday Run");
         series.setRrule("FREQ=WEEKLY;BYDAY=TU");
-        series.setDtstart(Instant.parse("2026-04-21T23:00:00Z"));
+        series.setDtstart(LocalDateTime.parse("2026-04-21T19:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
         series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
@@ -138,7 +139,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             mutation {
               createGameSeries(input: {
                 groupId: 99, name: "Tuesday Run", recurrence: { byDay: [TUESDAY] },
-                dtstart: "2026-04-21T23:00:00Z", durationMinutes: 90, sportType: BASKETBALL,
+                dtstart: "2026-04-21T19:00", durationMinutes: 90, sportType: BASKETBALL,
                 locationCoordinates: { latitude: 40.7, longitude: -74.0 },
                 gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
               }) {
@@ -254,6 +255,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             verify(gameSeriesService).createGameSeries(request.capture(), any());
             assertThat(request.getValue().recurrence())
                     .isEqualTo(new WeeklyRecurrence(1, Set.of(DayOfWeek.TUESDAY), null, null));
+            assertThat(request.getValue().dtstart()).isEqualTo(LocalDateTime.parse("2026-04-21T19:00"));
         }
 
         @Test

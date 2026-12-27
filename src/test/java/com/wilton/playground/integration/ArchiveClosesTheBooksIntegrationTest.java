@@ -4,11 +4,9 @@ import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.league.competition.service.LeagueGameReminderService;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,8 +27,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     private static final String ADMIN_SUB = "acb-admin";
 
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(10);
-
-    private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
 
@@ -383,12 +379,8 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         String groupId = groups.createGroup("Pickup");
         String seriesId = groups.createGameSeries(groupId);
         groups.addGroupMember(groupId, memberId);
-        LocalDate occurrenceDate = jdbcTemplate
-                .queryForObject(
-                        "select dtstart from game_series where id = ?", Timestamp.class, Long.parseLong(seriesId))
-                .toInstant()
-                .atZone(GROUP_ZONE)
-                .toLocalDate();
+        LocalDate occurrenceDate = jdbcTemplate.queryForObject(
+                "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));
         member.document("""
                         mutation { upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: YES }) {
                           ... on UpsertOccurrenceRsvpResponse { rsvp { status } }

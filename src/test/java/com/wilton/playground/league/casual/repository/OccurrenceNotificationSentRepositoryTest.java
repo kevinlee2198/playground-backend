@@ -9,8 +9,8 @@ import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import jakarta.persistence.EntityManager;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -59,7 +59,7 @@ class OccurrenceNotificationSentRepositoryTest extends AbstractDataJpaTest {
         GameSeries series = new GameSeries();
         series.setGroupId(groupId);
         series.setRrule("FREQ=WEEKLY;BYDAY=MO");
-        series.setDtstart(Instant.parse("2026-04-20T18:00:00Z"));
+        series.setDtstart(LocalDateTime.parse("2026-04-20T18:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
         series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));

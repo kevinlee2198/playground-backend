@@ -13,17 +13,19 @@ type GameSeries implements Node {
   name: String
   """
   Output-only RRULE text derived from `recurrence` (`FREQ=WEEKLY;INTERVAL=n`
-  with optional `BYDAY` and at most one of `UNTIL` (UTC) / `COUNT`), for
-  iCalendar consumers. Writes go through `recurrence`.
+  with optional `BYDAY` and at most one of `UNTIL` / `COUNT`), for iCalendar
+  consumers. `UNTIL` is the end of the last day in the group's timezone,
+  written without "Z" (`UNTIL=20261231T235959`). Writes go through `recurrence`.
   """
   rrule: String!
   """byDay lists the effective days (dtstart's weekday when the rule names none)."""
   recurrence: WeeklyRecurrence!
   """
-  First occurrence. Its wall-clock time in the group's timezone is kept for
-  every occurrence, across DST transitions.
+  Day and clock time the series starts, in the group's timezone. Every
+  occurrence keeps the clock time, also across DST transitions and when the
+  group's timezone changes.
   """
-  dtstart: DateTime!
+  dtstart: LocalDateTime!
   durationMinutes: Int!
   locationName: String
   locationCoordinates: Coordinates
@@ -134,7 +136,8 @@ input CreateGameSeriesInput {
   groupId: ID!
   name: String
   recurrence: WeeklyRecurrenceInput!
-  dtstart: DateTime!
+  """Day and clock time the series starts, as typed, in the group's timezone."""
+  dtstart: LocalDateTime!
   durationMinutes: Int!
   locationName: String
   locationCoordinates: CoordinatesInput
@@ -157,10 +160,11 @@ input UpdateGameSeriesInput {
   """
   recurrence: WeeklyRecurrenceInput
   """
+  Day and clock time the series starts, as typed, in the group's timezone.
   When `recurrence` is omitted, the stored end date is re-checked against the
   new dtstart; violations report `field: DTSTART` (TOO_FAR or BEFORE_DTSTART).
   """
-  dtstart: DateTime
+  dtstart: LocalDateTime
   durationMinutes: Int
   locationName: String
   locationCoordinates: CoordinatesInput

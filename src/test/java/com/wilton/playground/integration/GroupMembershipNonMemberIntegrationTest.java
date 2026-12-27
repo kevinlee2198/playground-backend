@@ -245,9 +245,7 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     private Long createScheduledGame(Long seriesId) {
         LocalDate occurrence = jdbcTemplate.queryForObject(
-                "select (dtstart at time zone 'America/New_York')::date from game_series where id = ?",
-                LocalDate.class,
-                seriesId);
+                "select dtstart::date from game_series where id = ?", LocalDate.class, seriesId);
         return Long.parseLong(admin.document("""
                         mutation { createGameFromSeriesOccurrence(input: { seriesId: %d, occurrenceDate: "%s" }) {
                           ... on CreateGameFromSeriesOccurrenceResponse { game { id } }

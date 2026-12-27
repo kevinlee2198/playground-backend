@@ -12,9 +12,7 @@ import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.integration.AbstractGameRecordingIntegrationTest.Sides;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -444,10 +442,8 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         String groupId = groups.createGroup("Race Group");
         groups.addGroupMember(groupId, member.id());
         Long seriesId = Long.valueOf(groups.createSeries(groupId, "Weekly", sport.name(), sport.defaults));
-        LocalDate date = jdbc.queryForObject("SELECT dtstart FROM game_series WHERE id = ?", Timestamp.class, seriesId)
-                .toInstant()
-                .atZone(ZoneId.of("America/New_York"))
-                .toLocalDate();
+        LocalDate date =
+                jdbc.queryForObject("SELECT dtstart::date FROM game_series WHERE id = ?", LocalDate.class, seriesId);
         String occurrence = "seriesId: %d, occurrenceDate: \"%s\"".formatted(seriesId, date);
         for (Caller caller : List.of(admin, member)) {
             assertThat(typename(caller, "upsertOccurrenceRsvp(input: { %s, answer: YES })".formatted(occurrence)))

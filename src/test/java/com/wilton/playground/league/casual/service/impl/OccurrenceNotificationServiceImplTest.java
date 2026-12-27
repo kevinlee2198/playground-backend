@@ -36,6 +36,7 @@ import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -54,7 +55,7 @@ class OccurrenceNotificationServiceImplTest {
     private static final Long GROUP_ID = 99L;
     private static final Long SERIES_ID = 300L;
     private static final Long GAME_ID = 900L;
-    private static final Instant DTSTART = Instant.parse("2026-04-21T23:00:00Z");
+    private static final LocalDateTime DTSTART = LocalDateTime.parse("2026-04-21T19:00");
 
     private static final LocalDate DATE = LocalDate.of(2026, 5, 5);
     private static final Instant START = Instant.parse("2026-05-05T23:00:00Z");

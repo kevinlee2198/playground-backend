@@ -6,10 +6,8 @@ import com.wilton.playground.core.repository.GameRepository;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -331,9 +329,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createSeries(HttpGraphQlTester admin, String groupId) {
-        String dtstart = ZonedDateTime.of(LocalDate.now(NEW_YORK).minusWeeks(2), LocalTime.of(18, 0), NEW_YORK)
-                .toInstant()
-                .toString();
+        LocalDateTime dtstart = LocalDate.now(NEW_YORK).minusWeeks(2).atTime(18, 0);
         return admin.document("""
                         mutation { createGameSeries(input: {
                           groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",

@@ -4,8 +4,8 @@ import com.wilton.playground.common.api.geo.dto.CoordinatesGraphQLDto;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public class GameSeriesGraphQLDto {
@@ -13,7 +13,7 @@ public class GameSeriesGraphQLDto {
     private Long groupId;
     private String name;
     private String rrule;
-    private Instant dtstart;
+    private LocalDateTime dtstart;
     private Integer durationMinutes;
     private String locationName;
     private CoordinatesGraphQLDto locationCoordinates;
@@ -55,11 +55,11 @@ public class GameSeriesGraphQLDto {
         this.rrule = rrule;
     }
 
-    public Instant getDtstart() {
+    public LocalDateTime getDtstart() {
         return dtstart;
     }
 
-    public void setDtstart(Instant dtstart) {
+    public void setDtstart(LocalDateTime dtstart) {
         this.dtstart = dtstart;
     }
 

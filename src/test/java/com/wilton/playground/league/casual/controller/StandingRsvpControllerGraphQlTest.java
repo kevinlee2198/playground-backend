@@ -37,8 +37,8 @@ import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -103,7 +103,7 @@ class StandingRsvpControllerGraphQlTest extends AbstractGraphQlTest {
         series.setId(SERIES_ID);
         series.setGroupId(GROUP_ID);
         series.setRrule("FREQ=WEEKLY;BYDAY=MO");
-        series.setDtstart(Instant.parse("2026-04-20T22:00:00Z"));
+        series.setDtstart(LocalDateTime.parse("2026-04-20T18:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.TENNIS);
         series.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));

@@ -1,16 +1,15 @@
 package com.wilton.playground.league.casual.rrule;
 
 import java.time.DayOfWeek;
-import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
 
-public record RruleSubset(int interval, Set<DayOfWeek> byDays, Instant until, Integer count) {
+public record RruleSubset(int interval, Set<DayOfWeek> byDays, LocalDate until, Integer count) {
 
-    static final DateTimeFormatter UNTIL_FORMAT = DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'");
+    static final DateTimeFormatter UNTIL_FORMAT = DateTimeFormatter.ofPattern("uuuuMMdd'T235959'");
 
     public RruleSubset {
         byDays = Set.copyOf(byDays);
@@ -29,7 +28,7 @@ public record RruleSubset(int interval, Set<DayOfWeek> byDays, Instant until, In
             rrule.append(days);
         }
         if (until != null) {
-            rrule.append(";UNTIL=").append(UNTIL_FORMAT.format(until.atOffset(ZoneOffset.UTC)));
+            rrule.append(";UNTIL=").append(UNTIL_FORMAT.format(until));
         }
         if (count != null) {
             rrule.append(";COUNT=").append(count);

@@ -42,6 +42,7 @@ import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -118,7 +119,7 @@ class StandingRsvpServiceImplTest {
         series.setId(SERIES_ID);
         series.setGroupId(GROUP_ID);
         series.setRrule("FREQ=WEEKLY;BYDAY=MO");
-        series.setDtstart(Instant.parse("2026-04-20T22:00:00Z"));
+        series.setDtstart(LocalDateTime.parse("2026-04-20T18:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.TENNIS);
         series.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));

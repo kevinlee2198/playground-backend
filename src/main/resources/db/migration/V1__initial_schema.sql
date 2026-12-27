@@ -1626,7 +1626,7 @@ CREATE TABLE game_series (
     group_id           BIGINT NOT NULL REFERENCES casual_group(id) ON DELETE CASCADE,
     name               TEXT,
     rrule              TEXT NOT NULL,
-    dtstart            TIMESTAMPTZ NOT NULL,
+    dtstart            TIMESTAMP NOT NULL,
     duration_minutes   INT NOT NULL CHECK (duration_minutes > 0),
     location_name      TEXT,
     location_geo       geography(Point, 4326),

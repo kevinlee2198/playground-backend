@@ -18,8 +18,8 @@ import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.shared.controller.dto.GameDefaultsInputGraphQLDto;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -43,7 +43,7 @@ class GameSeriesConvertersTest {
                                     2,
                                     Set.of(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY),
                                     new RecurrenceEndInputGraphQLDto(null, 10)),
-                            Instant.parse("2026-04-21T23:00:00Z"),
+                            LocalDateTime.parse("2026-04-21T19:00"),
                             90,
                             "Rec Center",
                             new CoordinatesInputGraphQLDto(40.7, -74.0),
@@ -67,7 +67,7 @@ class GameSeriesConvertersTest {
                             99L,
                             null,
                             new WeeklyRecurrenceInputGraphQLDto(1, null, null),
-                            Instant.parse("2026-04-21T23:00:00Z"),
+                            LocalDateTime.parse("2026-04-21T19:00"),
                             90,
                             null,
                             null,
@@ -126,7 +126,7 @@ class GameSeriesConvertersTest {
             series.setId(300L);
             series.setGroupId(99L);
             series.setRrule("FREQ=WEEKLY");
-            series.setDtstart(Instant.parse("2026-04-21T23:00:00Z"));
+            series.setDtstart(LocalDateTime.parse("2026-04-21T19:00"));
             series.setDurationMinutes(90);
             series.setSportType(SportType.BASKETBALL);
             series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));

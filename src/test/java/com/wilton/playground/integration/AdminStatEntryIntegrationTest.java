@@ -4,9 +4,8 @@ import static com.wilton.playground.integration.StatsTestClient.assertAssistsSav
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 
 import java.time.LocalDate;
-import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,9 +115,7 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         groups.promoteToGroupAdmin(groupId, groupAdminId);
 
         LocalDate today = LocalDate.now(NEW_YORK);
-        String dtstart = ZonedDateTime.of(today.minusWeeks(2), LocalTime.of(18, 0), NEW_YORK)
-                .toInstant()
-                .toString();
+        LocalDateTime dtstart = today.minusWeeks(2).atTime(18, 0);
         String seriesId = creator.document("""
                         mutation {
                           createGameSeries(input: {

@@ -128,7 +128,7 @@ class GameFromSeriesServiceImplTest {
         series.setGroupId(GROUP_ID);
         series.setName("Monday Singles");
         series.setRrule("FREQ=WEEKLY;BYDAY=MO");
-        series.setDtstart(Instant.parse("2026-04-20T22:00:00Z"));
+        series.setDtstart(LocalDateTime.parse("2026-04-20T18:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.TENNIS);
         series.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
@@ -196,8 +196,7 @@ class GameFromSeriesServiceImplTest {
         }
 
         @Test
-        void startInstantPreservesWallClockAcrossDst() {
-            series.setDtstart(Instant.parse("2026-11-02T23:00:00Z"));
+        void seriesStartedInSummer_keepsItsClockTimeInWinter() {
             Clock december = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneOffset.UTC);
             service = new GameFromSeriesServiceImpl(
                     new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
