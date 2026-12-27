@@ -66,7 +66,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void gameEvents_startedEventFirst_evenWhenEventsAreAlreadyWaiting() {
-        when(gameEventPublisher.subscribe(1L))
+        when(gameEventPublisher.subscribe(1L, 1L))
                 .thenReturn(Flux.just(new GameChangedEvent(1L), new GameChangedEvent(1L)));
 
         StepVerifier.create(gameEventTypes())
@@ -78,7 +78,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void gameEvents_isListeningBeforeTheStartedEvent_andStopsWhenTheSubscriberLeaves() {
         TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
-        when(gameEventPublisher.subscribe(1L)).thenReturn(events.flux());
+        when(gameEventPublisher.subscribe(1L, 1L)).thenReturn(events.flux());
 
         StepVerifier.create(gameEventTypes().doOnNext(_ -> events.assertSubscribers(1)))
                 .expectNext("GameSubscriptionStartedEvent")
@@ -102,7 +102,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
             return windowOf(game);
         });
         TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
-        when(gameEventPublisher.subscribe(1L)).thenReturn(events.flux());
+        when(gameEventPublisher.subscribe(1L, 1L)).thenReturn(events.flux());
 
         StepVerifier.create(gameEventTypes())
                 .expectNext("GameSubscriptionStartedEvent")
@@ -122,7 +122,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     void gameEvents_gameNoLongerReadable_endsForbidden_andReadsNoRowsAfterIt() {
         AtomicBoolean rowsRead = new AtomicBoolean();
         TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
-        when(gameEventPublisher.subscribe(1L)).thenReturn(events.flux().onBackpressureBuffer());
+        when(gameEventPublisher.subscribe(1L, 1L)).thenReturn(events.flux().onBackpressureBuffer());
 
         StepVerifier.create(gameEventTypes())
                 .expectNext("GameSubscriptionStartedEvent")
@@ -143,7 +143,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void gameEvents_failingEvents_endTheSubscriptionWithAnError() {
         TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
-        when(gameEventPublisher.subscribe(1L)).thenReturn(events.flux());
+        when(gameEventPublisher.subscribe(1L, 1L)).thenReturn(events.flux());
 
         StepVerifier.create(gameEventTypes())
                 .expectNext("GameSubscriptionStartedEvent")

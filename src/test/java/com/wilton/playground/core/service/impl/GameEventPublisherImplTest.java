@@ -20,6 +20,7 @@ import com.wilton.playground.common.test.OverlappingPublishes.Target;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriberRoleLostEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -40,6 +41,8 @@ import reactor.core.Exceptions;
 import reactor.test.StepVerifier;
 
 class GameEventPublisherImplTest {
+
+    private static final Long SUBSCRIBER_ID = 7L;
 
     @Mock
     private GameRepository gameRepository;
@@ -73,9 +76,55 @@ class GameEventPublisherImplTest {
     }
 
     private List<GameSubscriptionEvent> receivedOf(Long gameId) {
+        return receivedOf(gameId, SUBSCRIBER_ID);
+    }
+
+    private List<GameSubscriptionEvent> receivedOf(Long gameId, Long subscriberId) {
         List<GameSubscriptionEvent> received = new ArrayList<>();
-        publisher.subscribe(gameId).subscribe(received::add);
+        publisher.subscribe(gameId, subscriberId).subscribe(received::add);
         return received;
+    }
+
+    @Nested
+    class RoleLost {
+        @Test
+        void reachesThatPersonAlone_inEveryGameTheyFollow_beforeTheOtherEvents_andRaisesNothing() {
+            List<GameSubscriptionEvent> firstGame = receivedOf(1L);
+            List<GameSubscriptionEvent> secondGame = receivedOf(2L);
+            List<GameSubscriptionEvent> ofSomeoneElse = receivedOf(1L, 8L);
+
+            commit(() -> {
+                pushTennisStats(publisher, 1L);
+                publisher.pushRoleLost(SUBSCRIBER_ID);
+                publisher.pushRoleLost(SUBSCRIBER_ID);
+            });
+
+            assertThat(firstGame)
+                    .hasSize(2)
+                    .startsWith(new GameSubscriberRoleLostEvent(1L, SUBSCRIBER_ID))
+                    .last()
+                    .isInstanceOf(GameStatsChangedEvent.class);
+            assertThat(secondGame).containsExactly(new GameSubscriberRoleLostEvent(2L, SUBSCRIBER_ID));
+            assertThat(ofSomeoneElse).singleElement().isInstanceOf(GameStatsChangedEvent.class);
+            verifyNoInteractions(gameRepository);
+        }
+
+        @Test
+        void ofSomeoneElse_takesNoPlaceInTheEventsThatWait() {
+            StepVerifier.create(publisher.subscribe(1L, SUBSCRIBER_ID), 0)
+                    .expectSubscription()
+                    .then(() -> {
+                        for (long other = 1000; other < 1300; other++) {
+                            Long otherId = other;
+                            commit(() -> publisher.pushRoleLost(otherId));
+                        }
+                        commitChangeOf(1L);
+                    })
+                    .thenRequest(Long.MAX_VALUE)
+                    .expectNext(new GameChangedEvent(1L))
+                    .thenCancel()
+                    .verify(Duration.ofSeconds(5));
+        }
     }
 
     @Nested
@@ -145,8 +194,8 @@ class GameEventPublisherImplTest {
 
         @Test
         void eventAfterEveryoneLeft_isNotKeptForTheNextSubscriber() {
-            Disposable first = publisher.subscribe(1L).subscribe();
-            Disposable second = publisher.subscribe(1L).subscribe();
+            Disposable first = publisher.subscribe(1L, SUBSCRIBER_ID).subscribe();
+            Disposable second = publisher.subscribe(1L, SUBSCRIBER_ID).subscribe();
             first.dispose();
             second.dispose();
             commitChangeOf(1L);
@@ -156,7 +205,7 @@ class GameEventPublisherImplTest {
 
         @Test
         void fluxNobodySubscribesTo_keepsNothing() {
-            publisher.subscribe(1L);
+            publisher.subscribe(1L, SUBSCRIBER_ID);
             commitChangeOf(1L);
 
             assertReceivesOnlyTheNextEvent();
@@ -164,7 +213,7 @@ class GameEventPublisherImplTest {
 
         @Test
         void subscriberLeaves_theOtherKeepsReceiving() {
-            Disposable leaver = publisher.subscribe(1L).subscribe();
+            Disposable leaver = publisher.subscribe(1L, SUBSCRIBER_ID).subscribe();
             List<GameSubscriptionEvent> received = receivedOf(1L);
 
             leaver.dispose();
@@ -175,9 +224,12 @@ class GameEventPublisherImplTest {
 
         @Test
         void lastSubscriberLeavesWhileANewcomerIsAttaching_theNewcomerKeepsReceiving() {
-            Disposable leaver = publisher.subscribe(1L).subscribe();
+            Disposable leaver = publisher.subscribe(1L, SUBSCRIBER_ID).subscribe();
             List<GameSubscriptionEvent> received = new ArrayList<>();
-            publisher.subscribe(1L).doOnSubscribe(_ -> leaver.dispose()).subscribe(received::add);
+            publisher
+                    .subscribe(1L, SUBSCRIBER_ID)
+                    .doOnSubscribe(_ -> leaver.dispose())
+                    .subscribe(received::add);
 
             commitChangeOf(1L);
 
@@ -189,7 +241,10 @@ class GameEventPublisherImplTest {
         void eventWhileTheOnlySubscriberIsAttaching_isReceived() {
             List<GameSubscriptionEvent> received = new ArrayList<>();
 
-            publisher.subscribe(1L).doOnSubscribe(_ -> commitChangeOf(1L)).subscribe(received::add);
+            publisher
+                    .subscribe(1L, SUBSCRIBER_ID)
+                    .doOnSubscribe(_ -> commitChangeOf(1L))
+                    .subscribe(received::add);
 
             assertThat(received).hasSize(1);
         }
@@ -199,7 +254,7 @@ class GameEventPublisherImplTest {
             List<GameSubscriptionEvent> received = receivedOf(1L);
             List<GameSubscriptionEvent> receivedBehind = new ArrayList<>();
 
-            StepVerifier.create(publisher.subscribe(1L).doOnNext(receivedBehind::add), 0)
+            StepVerifier.create(publisher.subscribe(1L, SUBSCRIBER_ID).doOnNext(receivedBehind::add), 0)
                     .expectSubscription()
                     .then(() -> commitStatsEvents(1L, 300))
                     .thenRequest(Long.MAX_VALUE)
@@ -213,7 +268,7 @@ class GameEventPublisherImplTest {
 
         @Test
         void subscriberThatFallsBehind_isLoggedOnce_withoutTheGame() {
-            assertThat(warningsDuring(() -> StepVerifier.create(publisher.subscribe(987654321L), 0)
+            assertThat(warningsDuring(() -> StepVerifier.create(publisher.subscribe(987654321L, SUBSCRIBER_ID), 0)
                             .expectSubscription()
                             .then(() -> commitStatsEvents(987654321L, 300))
                             .thenRequest(Long.MAX_VALUE)
@@ -274,8 +329,8 @@ class GameEventPublisherImplTest {
         @Test
         void eventsArriveInTheOrderOfTheirFirstPush_andOnlyAfterCommit() {
             List<GameSubscriptionEvent> received = new ArrayList<>();
-            publisher.subscribe(1L).subscribe(received::add);
-            publisher.subscribe(2L).subscribe(received::add);
+            publisher.subscribe(1L, SUBSCRIBER_ID).subscribe(received::add);
+            publisher.subscribe(2L, SUBSCRIBER_ID).subscribe(received::add);
 
             publisher.pushGameChanged(1L);
             pushTennisStats(publisher, 1L);
@@ -297,8 +352,14 @@ class GameEventPublisherImplTest {
             AtomicInteger reads = new AtomicInteger();
             PlayerStats row = () -> 7L;
             List<GameStatsChangedEvent> received = new ArrayList<>();
-            publisher.subscribe(1L).ofType(GameStatsChangedEvent.class).subscribe(received::add);
-            publisher.subscribe(1L).ofType(GameStatsChangedEvent.class).subscribe(received::add);
+            publisher
+                    .subscribe(1L, SUBSCRIBER_ID)
+                    .ofType(GameStatsChangedEvent.class)
+                    .subscribe(received::add);
+            publisher
+                    .subscribe(1L, SUBSCRIBER_ID)
+                    .ofType(GameStatsChangedEvent.class)
+                    .subscribe(received::add);
 
             publisher.pushStatsChanged(1L, StatCategory.TENNIS, () -> {
                 reads.incrementAndGet();
@@ -341,7 +402,7 @@ class GameEventPublisherImplTest {
                 GameEventPublisherImpl publisher = new GameEventPublisherImpl(gameRepository);
                 return new Target<>(
                         publisher
-                                .subscribe(GAME_1_ID)
+                                .subscribe(GAME_1_ID, SUBSCRIBER_ID)
                                 .ofType(GameStatsChangedEvent.class)
                                 .map(GameStatsChangedEvent::category),
                         category -> commit(() -> publisher.pushStatsChanged(GAME_1_ID, category, List::of)));

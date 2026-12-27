@@ -552,8 +552,9 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String handle =
                 (String) rosterOfTeamNamed(game(ownersRead), "Away").getLast().get("id");
         List<GameSubscriptionEvent> events = new CopyOnWriteArrayList<>();
-        Disposable subscription =
-                gameEventPublisher.subscribe(Long.parseLong(gameId)).subscribe(events::add);
+        Disposable subscription = gameEventPublisher
+                .subscribe(Long.parseLong(gameId), viewer.id())
+                .subscribe(events::add);
 
         try {
             List<Map<String, Object>> roster = teamInstanceResponseRoster(

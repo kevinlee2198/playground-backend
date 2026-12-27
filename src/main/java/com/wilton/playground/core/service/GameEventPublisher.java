@@ -13,7 +13,7 @@ public interface GameEventPublisher {
      * no event is missed. Events wait while the subscriber has no demand; one that falls 256 events behind gets those
      * and then an overflow error, never a gap, and the game's other subscribers are not held up.
      */
-    Flux<GameSubscriptionEvent> subscribe(Long gameId);
+    Flux<GameSubscriptionEvent> subscribe(Long gameId, Long subscriberId);
 
     /**
      * Tells subscribers, after the current transaction commits, that the game changed: one event per game and
@@ -30,4 +30,12 @@ public interface GameEventPublisher {
      * get the same list, so nobody may change it. Does not raise the game's revision. Fails without a transaction.
      */
     void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends PlayerStats>> rows);
+
+    /**
+     * Has every game {@code userId} is subscribed to read again for them, and for nobody else, after the current
+     * transaction commits and before the transaction's other events. Statistics events ask no permission, so every
+     * change that can take the sight of a game from a person without changing the game must call it. Does not raise a
+     * revision and runs no statement of its own. Fails without a transaction.
+     */
+    void pushRoleLost(Long userId);
 }
