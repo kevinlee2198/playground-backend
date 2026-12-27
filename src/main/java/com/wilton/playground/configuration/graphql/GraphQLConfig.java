@@ -7,12 +7,6 @@ import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.baseball.BaseballGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.basketball.BasketballGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.football.FootballGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.tennis.TennisGameMetadataGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballGameMetadataGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
@@ -155,26 +149,6 @@ class GraphQLConfig {
                                     env.getSchema().getObjectType("SetsScore");
                                 case SideScoreGraphQLDto.Tennis ignored ->
                                     env.getSchema().getObjectType("TennisScore");
-                            };
-                        }))
-                .type(
-                        "GameMetadata",
-                        typeWiring -> typeWiring.typeResolver(env -> {
-                            Object javaObject = env.getObject();
-                            return switch (javaObject) {
-                                case BaseballGameMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("BaseballGameMetadata");
-                                case BasketballGameMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("BasketballGameMetadata");
-                                case FootballGameMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("FootballGameMetadata");
-                                case TennisGameMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("TennisGameMetadata");
-                                case PickleballGameMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("PickleballGameMetadata");
-                                case VolleyballGameMetadataGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("VolleyballGameMetadata");
-                                case null, default -> null;
                             };
                         }))
                 .type(

@@ -1,9 +1,8 @@
 package com.wilton.playground.statistic.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
@@ -12,19 +11,14 @@ import com.wilton.playground.statistic.controller.dto.SaveVolleyballStatsRespons
 import com.wilton.playground.statistic.controller.dto.VolleyballStatsFilterInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.VolleyballStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.VolleyballStatsSortInputGraphQLDto;
-import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
-import com.wilton.playground.statistic.service.VolleyballStatsService;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -37,19 +31,25 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-class VolleyballStatsController extends AbstractStatisticController {
-    private final VolleyballStatsService volleyballStatsService;
+class VolleyballStatsController extends AbstractStatisticController<VolleyballStatsGraphQLDto> {
 
     @Autowired
     VolleyballStatsController(
-            VolleyballStatsService volleyballStatsService,
+            StatisticService statisticService,
             PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             ConversionService conversionService,
             HiddenUsers hiddenUsers) {
-        super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService, hiddenUsers);
-        this.volleyballStatsService = volleyballStatsService;
+        super(
+                StatCategory.VOLLEYBALL,
+                VolleyballStatsGraphQLDto.class,
+                statisticService,
+                playgroundUserRepository,
+                gameService,
+                gameGraphQLDtoFactory,
+                conversionService,
+                hiddenUsers);
     }
 
     @QueryMapping
@@ -59,23 +59,8 @@ class VolleyballStatsController extends AbstractStatisticController {
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        requireGameOrUserIds(input.gameIds(), input.userIds());
-
-        Sort sortObj = buildSort(sort);
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Set<Long> linkGrantedGameIds = linkGrants(input.shareTokens());
-
-        Window<VolleyballStats> stats = volleyballStatsService.getStats(
-                input.gameIds(),
-                input.userIds(),
-                new Scrollable(position, limit, sortObj),
-                principal,
-                blockedUserContext,
-                linkGrantedGameIds);
-        return markLinkGranted(
-                stats.map(stat -> conversionService.convert(stat, VolleyballStatsGraphQLDto.class)),
-                linkGrantedGameIds);
+        return readStats(
+                input.gameIds(), input.userIds(), input.shareTokens(), sort, subrange, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "VolleyballStats", field = "user")
@@ -83,13 +68,13 @@ class VolleyballStatsController extends AbstractStatisticController {
             List<VolleyballStatsGraphQLDto> statDtos,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return super.batchMapUser(statDtos, principal, blockedUserContext);
+        return batchMapUser(statDtos, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "VolleyballStats", field = "game")
     public Map<VolleyballStatsGraphQLDto, GameGraphQLDto> game(
             List<VolleyballStatsGraphQLDto> statDtos, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return super.batchMapGame(statDtos, principal);
+        return batchMapGame(statDtos, principal);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -98,12 +83,6 @@ class VolleyballStatsController extends AbstractStatisticController {
             @Argument @Valid SaveStatsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return saveStats(
-                volleyballStatsService,
-                input,
-                principal,
-                blockedUserContext,
-                VolleyballStatsGraphQLDto.class,
-                SaveVolleyballStatsResponseGraphQLDto::new);
+        return saveStats(input, principal, blockedUserContext, SaveVolleyballStatsResponseGraphQLDto::new);
     }
 }

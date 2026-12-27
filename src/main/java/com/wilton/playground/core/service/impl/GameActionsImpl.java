@@ -226,7 +226,6 @@ class GameActionsImpl implements GameActions {
                             gameOwnershipResolver.resolve(gameId),
                             gameInviteeResolver.resolve(gameId),
                             gameIdsWithResult.contains(gameId),
-                            game.getSportType(),
                             game.getStatEntryMode()));
         }
         return facts;

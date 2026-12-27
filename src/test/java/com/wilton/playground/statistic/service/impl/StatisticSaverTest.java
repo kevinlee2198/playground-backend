@@ -91,7 +91,7 @@ class StatisticSaverTest {
     private final GameParentLock parentLock = parentLock(Set.of(), game);
 
     private final StatisticCategory<BasketballStats> category =
-            new StatisticCategory<>("basketball-stats", StatCategory.BASKETBALL, BasketballStats.SHEET, repository);
+            new StatisticCategory<>(StatCategory.BASKETBALL, BasketballStats.SHEET, repository);
 
     private final StatisticSaver saver = new StatisticSaver(
             gameService,
@@ -125,14 +125,14 @@ class StatisticSaverTest {
         InOrder order = inOrder(gameWriteGate, advisoryLock, gameService, repository, gameActions, appliedStatsSaves);
         order.verify(gameWriteGate).lockParentsOf(Set.of(GAME_ID));
         order.verify(gameWriteGate).shareLockGames(Set.of(GAME_ID));
-        order.verify(advisoryLock).lock(List.of("stats:basketball-stats:1:10", "stats:basketball-stats:1:11"));
+        order.verify(advisoryLock).lock(List.of("stats:BASKETBALL:1:10", "stats:BASKETBALL:1:11"));
         order.verify(gameService).getGames(eq(Set.of(GAME_ID)), any(), any());
         order.verify(appliedStatsSaves).find(REQUEST_ID);
         order.verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
         order.verify(repository).findByGame_IdAndUser_IdInOrderByUser_IdAsc(GAME_ID, List.of(10L, 11L));
         order.verify(repository).saveAll(any());
         order.verify(appliedStatsSaves)
-                .flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, "basketball-stats"));
+                .flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, StatCategory.BASKETBALL));
         order.verify(appliedStatsSaves).forgetOldest();
     }
 
@@ -167,7 +167,7 @@ class StatisticSaverTest {
     void repeat_answersWithTheStoredRows_andChecksAndPublishesNothing() {
         BasketballStats stored = storedRow(3);
         when(appliedStatsSaves.find(REQUEST_ID))
-                .thenReturn(Optional.of(new AppliedStatsSave(GAME_ID, 1L, "basketball-stats")));
+                .thenReturn(Optional.of(new AppliedStatsSave(GAME_ID, 1L, StatCategory.BASKETBALL)));
 
         assertThat(save(assists(10L, 5))).containsExactly(stored);
 
@@ -183,7 +183,7 @@ class StatisticSaverTest {
         BasketballStats stored = storedRow(3);
         when(appliedStatsSaves.find(REQUEST_ID))
                 .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(new AppliedStatsSave(GAME_ID, 1L, "basketball-stats")));
+                .thenReturn(Optional.of(new AppliedStatsSave(GAME_ID, 1L, StatCategory.BASKETBALL)));
         when(appliedStatsSaves.flushAndWaitToAdd(any(), any())).thenReturn(false);
 
         assertThat(save(assists(10L, 5))).containsExactly(stored);
@@ -201,9 +201,9 @@ class StatisticSaverTest {
 
     static Stream<AppliedStatsSave> savesOfSomethingElse() {
         return Stream.of(
-                new AppliedStatsSave(2L, 1L, "basketball-stats"),
-                new AppliedStatsSave(GAME_ID, 2L, "basketball-stats"),
-                new AppliedStatsSave(GAME_ID, 1L, "tennis-stats"));
+                new AppliedStatsSave(2L, 1L, StatCategory.BASKETBALL),
+                new AppliedStatsSave(GAME_ID, 2L, StatCategory.BASKETBALL),
+                new AppliedStatsSave(GAME_ID, 1L, StatCategory.TENNIS));
     }
 
     @ParameterizedTest
@@ -243,7 +243,8 @@ class StatisticSaverTest {
     void saveThatStoresNoRow_isRecorded_andPublishesNothing(String shape, StatsChange change) {
         assertThat(save(change)).isEmpty();
 
-        verify(appliedStatsSaves).flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, "basketball-stats"));
+        verify(appliedStatsSaves)
+                .flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, StatCategory.BASKETBALL));
         verifyNoInteractions(gameStatsService);
     }
 

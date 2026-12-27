@@ -34,18 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class GameStatsController {
 
-    static final Map<StatCategory, Class<? extends AbstractStatisticGraphQLDto>> ROW_TYPES = Map.of(
-            StatCategory.BASKETBALL, BasketballStatsGraphQLDto.class,
-            StatCategory.PICKLEBALL, PickleballStatsGraphQLDto.class,
-            StatCategory.TENNIS, TennisStatsGraphQLDto.class,
-            StatCategory.VOLLEYBALL, VolleyballStatsGraphQLDto.class,
-            StatCategory.BASEBALL_BATTING, BaseballBattingStatsGraphQLDto.class,
-            StatCategory.BASEBALL_PITCHING, BaseballPitchingStatsGraphQLDto.class,
-            StatCategory.BASEBALL_FIELDING, BaseballFieldingStatsGraphQLDto.class,
-            StatCategory.FOOTBALL_OFFENSIVE, FootballOffensiveStatsGraphQLDto.class,
-            StatCategory.FOOTBALL_DEFENSIVE, FootballDefensiveStatsGraphQLDto.class,
-            StatCategory.FOOTBALL_SPECIAL_TEAMS, FootballSpecialTeamsStatsGraphQLDto.class);
-
     private final GameStatsService gameStatsService;
     private final ConversionService conversionService;
 
@@ -92,7 +80,22 @@ class GameStatsController {
             StatCategory category, List<? extends PlayerStats> rows, BlockedUserContext blockedUserContext) {
         return rows.stream()
                 .filter(row -> !HiddenUsers.hides(row.getUserId(), blockedUserContext))
-                .<AbstractStatisticGraphQLDto>map(row -> conversionService.convert(row, ROW_TYPES.get(category)))
+                .<AbstractStatisticGraphQLDto>map(row -> conversionService.convert(row, rowType(category)))
                 .toList();
+    }
+
+    static Class<? extends AbstractStatisticGraphQLDto> rowType(StatCategory category) {
+        return switch (category) {
+            case BASKETBALL -> BasketballStatsGraphQLDto.class;
+            case PICKLEBALL -> PickleballStatsGraphQLDto.class;
+            case TENNIS -> TennisStatsGraphQLDto.class;
+            case VOLLEYBALL -> VolleyballStatsGraphQLDto.class;
+            case BASEBALL_BATTING -> BaseballBattingStatsGraphQLDto.class;
+            case BASEBALL_PITCHING -> BaseballPitchingStatsGraphQLDto.class;
+            case BASEBALL_FIELDING -> BaseballFieldingStatsGraphQLDto.class;
+            case FOOTBALL_OFFENSIVE -> FootballOffensiveStatsGraphQLDto.class;
+            case FOOTBALL_DEFENSIVE -> FootballDefensiveStatsGraphQLDto.class;
+            case FOOTBALL_SPECIAL_TEAMS -> FootballSpecialTeamsStatsGraphQLDto.class;
+        };
     }
 }

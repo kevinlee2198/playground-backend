@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
+import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static com.wilton.playground.integration.StatsTestClient.SAVED;
 import static com.wilton.playground.integration.StatsTestClient.change;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
@@ -12,8 +13,9 @@ import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import com.wilton.playground.statistic.service.BasketballStatsService;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
@@ -39,7 +41,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
     private static final int ROUNDS = 15;
 
     @Autowired
-    private BasketballStatsService basketballStatsService;
+    private StatisticService statisticService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -135,9 +137,46 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
         }
     }
 
+    @Test
+    void savesOfTwoCategoriesForOnePlayer_doNotWaitOnEachOther_andBothAreKept() throws Exception {
+        String baseball =
+                loggedPublic(owner, "{ baseball: { innings: 9 } }", named("Reds", me()), named("Blues", guest("Ann")));
+        StatsSaveRequest batting =
+                new StatsSaveRequest(Long.valueOf(baseball), UUID.randomUUID(), List.of(change(owner.id(), "hits", 2)));
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "batting save",
+                        () -> statisticService.saveStats(
+                                StatCategory.BASEBALL_BATTING, batting, ownerPrincipal, null))) {
+            gate.hold();
+
+            String pitching = withoutWaiting(
+                    pool.submit(() -> save(
+                                    owner.tester(),
+                                    StatsMutation.BASEBALL_PITCHING,
+                                    baseball,
+                                    "id",
+                                    row(owner.id(), "strikeouts: 3"))
+                            .path("saveBaseballPitchingStats.__typename")
+                            .entity(String.class)
+                            .get()),
+                    "the pitching save");
+
+            assertThat(pitching).isEqualTo(StatsMutation.BASEBALL_PITCHING.responseType());
+        }
+
+        assertThat(jdbcTemplate.queryForList("select hits from baseball_batting_stats", Integer.class))
+                .containsExactly(2);
+        assertThat(jdbcTemplate.queryForList("select strikeouts from baseball_pitching_stats", Integer.class))
+                .containsExactly(3);
+    }
+
     private Void saveTogether(CyclicBarrier together, List<StatsChange> changes) throws Exception {
         together.await(30, TimeUnit.SECONDS);
-        basketballStatsService.saveStats(requestFor(changes), ownerPrincipal, null);
+        statisticService.saveStats(StatCategory.BASKETBALL, requestFor(changes), ownerPrincipal, null);
         return null;
     }
 
@@ -146,7 +185,8 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> basketballStatsService.saveStats(requestFor(List.of(first)), ownerPrincipal, null),
+                () -> statisticService.saveStats(
+                        StatCategory.BASKETBALL, requestFor(List.of(first)), ownerPrincipal, null),
                 STATS_ROW_LOCKS,
                 second);
     }

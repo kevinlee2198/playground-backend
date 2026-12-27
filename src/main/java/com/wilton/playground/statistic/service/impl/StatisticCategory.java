@@ -6,4 +6,4 @@ import com.wilton.playground.statistic.domain.StatSheet;
 import com.wilton.playground.statistic.repository.StatisticRepository;
 
 record StatisticCategory<T extends AbstractStatistic>(
-        String resourceName, StatCategory statCategory, StatSheet<T> sheet, StatisticRepository<T> repository) {}
+        StatCategory statCategory, StatSheet<T> sheet, StatisticRepository<T> repository) {}

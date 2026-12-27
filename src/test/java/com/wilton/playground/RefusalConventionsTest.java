@@ -114,7 +114,7 @@ class RefusalConventionsTest {
                     "AbstractStatisticController.requireGameOrUserIds creates IllegalArgumentException",
                     "a query: the app asked for statistics without a game or a person"),
             entry(
-                    "AbstractStatisticService.visibleStats creates IllegalStateException",
+                    "StatisticServiceImpl.visibleStats creates IllegalStateException",
                     "the policy answers a read of statistics with a condition it never sets"),
             entry(
                     "StatSheet.field creates IllegalArgumentException",

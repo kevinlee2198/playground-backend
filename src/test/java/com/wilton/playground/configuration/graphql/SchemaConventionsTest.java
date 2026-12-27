@@ -55,6 +55,7 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.core.type.filter.RegexPatternTypeFilter;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.execution.GraphQlSource;
 import org.springframework.objenesis.ObjenesisStd;
@@ -361,7 +362,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     static final Set<String> EXPLICITLY_RESOLVED = Set.of(
             "GameParticipant",
             "SideScore",
-            "GameMetadata",
             "ChatRoom",
             "ChatMessage",
             "UserChatMessage",
@@ -1536,6 +1536,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             ClassPathScanningCandidateComponentProvider scanner =
                     new ClassPathScanningCandidateComponentProvider(false);
             scanner.addIncludeFilter((reader, factory) -> true);
+            scanner.addExcludeFilter(new RegexPatternTypeFilter(Pattern.compile(".*\\.domain\\..*")));
             Map<String, Class<?>> byName = new HashMap<>();
             for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
                 Class<?> clazz;

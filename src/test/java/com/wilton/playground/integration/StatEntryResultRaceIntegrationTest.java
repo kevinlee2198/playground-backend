@@ -9,11 +9,12 @@ import static com.wilton.playground.integration.StatsTestClient.outcome;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.competition.service.GameResultService;
-import com.wilton.playground.statistic.service.BasketballStatsService;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import java.util.List;
 import java.util.UUID;
@@ -27,7 +28,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
-    private BasketballStatsService basketballStatsService;
+    private StatisticService statisticService;
 
     @Autowired
     private GameResultService gameResultService;
@@ -76,7 +77,7 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> basketballStatsService.saveStats(request, principal(player), null),
+                () -> statisticService.saveStats(StatCategory.BASKETBALL, request, principal(player), null),
                 GameLockSql.SINGLE_GAME,
                 () -> typename(owner, "disputeGameResult(input: { gameId: %d })".formatted(gameId)));
 

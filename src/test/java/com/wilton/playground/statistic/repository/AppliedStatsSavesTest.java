@@ -3,6 +3,7 @@ package com.wilton.playground.statistic.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
 import java.util.List;
 import java.util.UUID;
@@ -28,7 +29,7 @@ class AppliedStatsSavesTest extends AbstractDataJpaTest {
                         + " returning id",
                 Long.class);
         UUID requestId = UUID.randomUUID();
-        AppliedStatsSave save = new AppliedStatsSave(gameId, 1L, "basketball-stats");
+        AppliedStatsSave save = new AppliedStatsSave(gameId, 1L, StatCategory.BASKETBALL);
 
         assertThat(appliedStatsSaves.flushAndWaitToAdd(requestId, save)).isTrue();
 
@@ -44,7 +45,7 @@ class AppliedStatsSavesTest extends AbstractDataJpaTest {
                     returning id
                 )
                 insert into stats_save_request (id, game_id, saver_id, category, created_at)
-                select gen_random_uuid(), played.id, 1, 'basketball-stats', now() - interval '8 days'
+                select gen_random_uuid(), played.id, 1, 'BASKETBALL', now() - interval '8 days'
                 from played, generate_series(1, 1000)
                 """);
         for (String otherPlan : List.of("hashjoin", "mergejoin", "hashagg", "sort", "material", "memoize")) {

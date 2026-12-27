@@ -3,6 +3,7 @@ package com.wilton.playground.configuration.graphql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.integration.AbstractIntegrationTest;
 import com.wilton.playground.statistic.domain.StatField;
 import com.wilton.playground.statistic.domain.StatFieldKind;
@@ -28,6 +29,7 @@ import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,6 +43,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.execution.GraphQlSource;
+import org.springframework.util.StringUtils;
 
 @Tag("conventions")
 class StatsSaveSchemaTest extends AbstractIntegrationTest {
@@ -49,17 +52,23 @@ class StatsSaveSchemaTest extends AbstractIntegrationTest {
     private GraphQlSource graphQlSource;
 
     static Stream<Arguments> categories() {
-        return Stream.of(
-                arguments("Basketball", BasketballStats.SHEET),
-                arguments("FootballOffensive", FootballOffensiveStats.SHEET),
-                arguments("FootballDefensive", FootballDefensiveStats.SHEET),
-                arguments("FootballSpecialTeams", FootballSpecialTeamsStats.SHEET),
-                arguments("Pickleball", PickleballStats.SHEET),
-                arguments("Tennis", TennisStats.SHEET),
-                arguments("BaseballBatting", BaseballBattingStats.SHEET),
-                arguments("BaseballPitching", BaseballPitchingStats.SHEET),
-                arguments("BaseballFielding", BaseballFieldingStats.SHEET),
-                arguments("Volleyball", VolleyballStats.SHEET));
+        return Arrays.stream(StatCategory.values())
+                .map(category -> arguments(StringUtils.capitalize(category.fieldName()), sheetOf(category)));
+    }
+
+    private static StatSheet<?> sheetOf(StatCategory category) {
+        return switch (category) {
+            case BASKETBALL -> BasketballStats.SHEET;
+            case FOOTBALL_OFFENSIVE -> FootballOffensiveStats.SHEET;
+            case FOOTBALL_DEFENSIVE -> FootballDefensiveStats.SHEET;
+            case FOOTBALL_SPECIAL_TEAMS -> FootballSpecialTeamsStats.SHEET;
+            case PICKLEBALL -> PickleballStats.SHEET;
+            case TENNIS -> TennisStats.SHEET;
+            case BASEBALL_BATTING -> BaseballBattingStats.SHEET;
+            case BASEBALL_PITCHING -> BaseballPitchingStats.SHEET;
+            case BASEBALL_FIELDING -> BaseballFieldingStats.SHEET;
+            case VOLLEYBALL -> VolleyballStats.SHEET;
+        };
     }
 
     @ParameterizedTest(name = "{0}")

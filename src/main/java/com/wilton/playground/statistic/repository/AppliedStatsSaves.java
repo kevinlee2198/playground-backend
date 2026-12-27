@@ -1,5 +1,6 @@
 package com.wilton.playground.statistic.repository;
 
+import com.wilton.playground.common.shared.StatCategory;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
 import java.util.Optional;
@@ -27,7 +28,7 @@ public class AppliedStatsSaves {
         this.entityManager = entityManager;
     }
 
-    public record AppliedStatsSave(Long gameId, Long saverId, String category) {}
+    public record AppliedStatsSave(Long gameId, Long saverId, StatCategory category) {}
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<AppliedStatsSave> find(UUID requestId) {
@@ -41,7 +42,7 @@ public class AppliedStatsSaves {
                 .map(row -> new AppliedStatsSave(
                         row.get("game_id", Long.class),
                         row.get("saver_id", Long.class),
-                        row.get("category", String.class)))
+                        StatCategory.valueOf(row.get("category", String.class))))
                 .findFirst();
     }
 
@@ -53,7 +54,7 @@ public class AppliedStatsSaves {
                 .setParameter("id", requestId)
                 .setParameter("gameId", save.gameId())
                 .setParameter("saverId", save.saverId())
-                .setParameter("category", save.category())
+                .setParameter("category", save.category().name())
                 .executeUpdate();
         return added == 1;
     }

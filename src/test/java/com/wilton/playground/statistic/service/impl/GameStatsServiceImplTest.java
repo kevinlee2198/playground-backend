@@ -80,16 +80,17 @@ class GameStatsServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         gameStatsService = new GameStatsServiceImpl(
-                basketball,
-                pickleball,
-                tennis,
-                volleyball,
-                batting,
-                pitching,
-                fielding,
-                offensive,
-                defensive,
-                specialTeams,
+                new StatisticCategories(
+                        basketball,
+                        pickleball,
+                        tennis,
+                        volleyball,
+                        batting,
+                        pitching,
+                        fielding,
+                        offensive,
+                        defensive,
+                        specialTeams),
                 gameEventPublisher);
     }
 

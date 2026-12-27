@@ -3,9 +3,11 @@ package com.wilton.playground.statistic.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -16,7 +18,7 @@ import com.wilton.playground.statistic.controller.dto.SaveStatsInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.StatIncrementGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.StatsChangeGraphQLDto;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
-import com.wilton.playground.statistic.service.BasketballStatsService;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.HashMap;
@@ -37,7 +39,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
-    private BasketballStatsService basketballStatsService;
+    private StatisticService statisticService;
 
     @MockitoBean
     private PlaygroundUserRepository playgroundUserRepository;
@@ -68,8 +70,9 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<BasketballStats> window = Window.from(List.of(stats), ScrollPosition::offset, false);
 
-        when(basketballStatsService.getStats(any(), any(), any(), any(), any(), any()))
-                .thenReturn(window);
+        doReturn(window)
+                .when(statisticService)
+                .getStats(eq(StatCategory.BASKETBALL), any(), any(), any(), any(), any(), any());
         when(conversionService.convert(stats, BasketballStatsGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
@@ -132,8 +135,9 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
         ownGameDto.setId(8L);
 
         when(gameService.findLinkedGameIds(Set.of("token-a", "token-b"))).thenReturn(Set.of(7L));
-        when(basketballStatsService.getStats(any(), any(), any(), any(), any(), eq(Set.of(7L))))
-                .thenReturn(Window.from(List.of(linkedStats, ownStats), ScrollPosition::offset, false));
+        doReturn(Window.from(List.of(linkedStats, ownStats), ScrollPosition::offset, false))
+                .when(statisticService)
+                .getStats(eq(StatCategory.BASKETBALL), any(), any(), any(), any(), any(), eq(Set.of(7L)));
         when(conversionService.convert(linkedStats, BasketballStatsGraphQLDto.class))
                 .thenReturn(linkedDto);
         when(conversionService.convert(ownStats, BasketballStatsGraphQLDto.class))
@@ -193,8 +197,9 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
         ArgumentCaptor<SaveStatsInputGraphQLDto> input = ArgumentCaptor.captor();
         when(conversionService.convert(input.capture(), eq(StatsSaveRequest.class)))
                 .thenReturn(request);
-        when(basketballStatsService.saveStats(eq(request), eq(principal), any()))
-                .thenReturn(List.of(stats1, stats2));
+        doReturn(List.of(stats1, stats2))
+                .when(statisticService)
+                .saveStats(eq(StatCategory.BASKETBALL), eq(request), eq(principal), any());
         when(conversionService.convert(stats1, BasketballStatsGraphQLDto.class)).thenReturn(dto1);
         when(conversionService.convert(stats2, BasketballStatsGraphQLDto.class)).thenReturn(dto2);
 

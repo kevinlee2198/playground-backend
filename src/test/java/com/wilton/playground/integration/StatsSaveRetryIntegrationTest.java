@@ -9,8 +9,9 @@ import static com.wilton.playground.integration.StatsTestClient.saveAgain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import com.wilton.playground.statistic.service.BasketballStatsService;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
@@ -32,7 +33,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     private static final String REQUEST_INSERT = "insert into stats_save_request";
 
     @Autowired
-    private BasketballStatsService basketballStatsService;
+    private StatisticService statisticService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -214,12 +215,12 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     void everySave_forgetsUpToAHundredRequestsOlderThanSevenDays_theOldestFirst() {
         jdbcTemplate.update("""
                 insert into stats_save_request (id, game_id, saver_id, category, created_at)
-                select gen_random_uuid(), ?, ?, 'basketball-stats', now() - interval '8 days' - n * interval '1 minute'
+                select gen_random_uuid(), ?, ?, 'BASKETBALL', now() - interval '8 days' - n * interval '1 minute'
                 from generate_series(1, 101) n
                 """, Long.valueOf(gameId), owner.id());
         jdbcTemplate.update("""
                 insert into stats_save_request (id, game_id, saver_id, category, created_at)
-                values (gen_random_uuid(), ?, ?, 'basketball-stats', now() - interval '6 days')
+                values (gen_random_uuid(), ?, ?, 'BASKETBALL', now() - interval '6 days')
                 """, Long.valueOf(gameId), owner.id());
 
         save(owner, UUID.randomUUID(), row(owner.id(), "assists: 1"));
@@ -241,7 +242,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> basketballStatsService.saveStats(firstTry, principal, null),
+                () -> statisticService.saveStats(StatCategory.BASKETBALL, firstTry, principal, null),
                 waitsAt,
                 second);
     }
@@ -252,7 +253,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         for (UUID old : List.of(locked, UUID.randomUUID())) {
             jdbcTemplate.update("""
                     insert into stats_save_request (id, game_id, saver_id, category, created_at)
-                    values (?, ?, ?, 'basketball-stats', now() - interval '8 days')
+                    values (?, ?, ?, 'BASKETBALL', now() - interval '8 days')
                     """, old, Long.valueOf(gameId), owner.id());
         }
 
