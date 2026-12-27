@@ -67,6 +67,11 @@ class ProfileFollowsTokenIntegrationTest extends AbstractIntegrationTest {
         assertThat(usernames).containsExactly("pft-new", "pft-new");
     }
 
+    @Test
+    void tokenWithoutRoles_isAnsweredAsThatPerson() {
+        assertThat(username(authenticatedTesterWithoutRoles("pft-roleless"))).isEqualTo("pft-roleless");
+    }
+
     private HttpGraphQlTester withToken(
             String username, String email, boolean emailVerified, String firstName, String lastName) {
         return authenticatedTester(SUB, username, email, emailVerified, firstName, lastName);
