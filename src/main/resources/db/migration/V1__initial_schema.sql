@@ -411,9 +411,6 @@ CREATE TABLE team_instance
     CONSTRAINT fk_team_instance_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
 
-CREATE INDEX team_instance_game_name_id_idx ON team_instance (game_id, name, id);
-
-
 CREATE TABLE team_instance_members (
     team_instance_id BIGINT      NOT NULL,
     user_id          BIGINT      NOT NULL,
