@@ -13,6 +13,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
+import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
@@ -76,6 +77,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final GameMemberRepository gameMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final LocationService locationService;
+    private final PlaceTimeZones placeTimeZones;
     private final GameMetadataService gameMetadataService;
     private final GameScoreService gameScoreService;
     private final TeamInstanceRepository teamInstanceRepository;
@@ -93,6 +95,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
             LocationService locationService,
+            PlaceTimeZones placeTimeZones,
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
             TeamInstanceRepository teamInstanceRepository,
@@ -107,6 +110,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 gameMemberRepository,
                 playgroundUserRepository,
                 locationService,
+                placeTimeZones,
                 gameMetadataService,
                 gameScoreService,
                 teamInstanceRepository,
@@ -124,6 +128,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
             LocationService locationService,
+            PlaceTimeZones placeTimeZones,
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
             TeamInstanceRepository teamInstanceRepository,
@@ -138,6 +143,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.gameMemberRepository = gameMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.locationService = locationService;
+        this.placeTimeZones = placeTimeZones;
         this.gameMetadataService = gameMetadataService;
         this.gameScoreService = gameScoreService;
         this.teamInstanceRepository = teamInstanceRepository;
@@ -158,7 +164,9 @@ class GameRecordingServiceImpl implements GameRecordingService {
             return replayed.get();
         }
 
-        ResolvedStart start = GameStartResolver.resolve(request.start(), clock);
+        String timeZone =
+                placeTimeZones.zoneOf(request.location(), request.start().timeZone());
+        ResolvedStart start = GameStartResolver.resolve(request.start(), timeZone, clock);
         if (!LoggedGameRules.ALLOWED_VISIBILITIES.contains(request.visibility())) {
             throw new InvalidRequestException();
         }
@@ -177,7 +185,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         Map<Long, GuestParticipant> guests = requireOwnGuests(sides, principal.id());
         requireAddable(others, principal.id());
 
-        Game game = gameRepository.saveAndFlush(newLoggedGame(request, start, principal.id()));
+        Game game = gameRepository.saveAndFlush(newLoggedGame(request, start, timeZone, principal.id()));
         if (request.location() != null) {
             game.setLocation(locationService.saveLocation(request.location()));
         }
@@ -334,7 +342,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         return first;
     }
 
-    private Game newLoggedGame(LogGameRequest request, ResolvedStart start, Long callerId) {
+    private Game newLoggedGame(LogGameRequest request, ResolvedStart start, String timeZone, Long callerId) {
         Game game = new Game();
         game.setSportType(request.sportType());
         game.setGameStatus(GameStatus.COMPLETE);
@@ -342,6 +350,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         game.setStatEntryMode(StatEntryMode.SELF_REPORT);
         game.setStartDate(start.startDate());
         game.setStartDay(start.startDay());
+        game.setTimeZone(timeZone);
         game.setDescription(request.description());
         game.setVisibility(request.visibility());
         game.setResultRecordedAt(clock.instant());

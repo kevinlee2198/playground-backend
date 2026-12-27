@@ -5,13 +5,13 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.sport.GameMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.StatEntryMode;
 import jakarta.validation.constraints.NotNull;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import org.springframework.graphql.data.ArgumentValue;
 
 public record UpdateGameInputGraphQLDto(
         @NotNull Long id,
         ArgumentValue<String> description,
-        ArgumentValue<Instant> startDate,
+        ArgumentValue<LocalDateTime> localStart,
         ArgumentValue<LocationInputGraphQLDto> location,
         ArgumentValue<GameMetadataInputGraphQLDto> metadata,
         ArgumentValue<GameVisibility> visibility,

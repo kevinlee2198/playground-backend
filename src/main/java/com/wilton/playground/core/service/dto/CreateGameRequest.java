@@ -5,14 +5,16 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
-import java.time.Instant;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 public class CreateGameRequest {
     private UUID requestId;
-    private Instant startDate;
-    private Instant endDate;
+    private LocalDateTime localStart;
+    private String timeZone;
+    private Duration duration;
     private SportType sportType;
     private String description;
     private GameMetadataRequest metadata;
@@ -33,20 +35,29 @@ public class CreateGameRequest {
         this.requestId = requestId;
     }
 
-    public Instant getStartDate() {
-        return startDate;
+    public LocalDateTime getLocalStart() {
+        return localStart;
     }
 
-    public void setStartDate(Instant startDate) {
-        this.startDate = startDate;
+    public void setLocalStart(LocalDateTime localStart) {
+        this.localStart = localStart;
     }
 
-    public Instant getEndDate() {
-        return endDate;
+    /** The zone of the game where its location has no coordinates. */
+    public String getTimeZone() {
+        return timeZone;
     }
 
-    public void setEndDate(Instant endDate) {
-        this.endDate = endDate;
+    public void setTimeZone(String timeZone) {
+        this.timeZone = timeZone;
+    }
+
+    public Duration getDuration() {
+        return duration;
+    }
+
+    public void setDuration(Duration duration) {
+        this.duration = duration;
     }
 
     public SportType getSportType() {

@@ -25,6 +25,8 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -106,7 +108,8 @@ class ScheduledGameCreator {
 
         Long seasonId = season == null ? null : season.getId();
         CreateGameRequest gameRequest = new CreateGameRequest();
-        gameRequest.setStartDate(request.startDate());
+        gameRequest.setLocalStart(LocalDateTime.ofInstant(request.startDate(), ZoneId.of(league.getTimezone())));
+        gameRequest.setTimeZone(league.getTimezone());
         gameRequest.setSportType(league.getSportType());
         gameRequest.setDescription(request.description());
         gameRequest.setLocation(request.location());

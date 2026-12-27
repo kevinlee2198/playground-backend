@@ -87,8 +87,8 @@ class StatsCheckConstraintsTest extends AbstractDataJpaTest {
         jdbc.update("insert into playground_user (id, keycloak_sub, username, first_name, last_name, locale)"
                 + " values (1, 'check-sub', 'check-user', 'First', 'Last', 'en')");
         gameId = jdbc.queryForObject(
-                "insert into game (sport_type, game_status, start_date) values ('BASKETBALL', 'SCHEDULED', now())"
-                        + " returning id",
+                "insert into game (sport_type, game_status, start_date, time_zone)"
+                        + " values ('BASKETBALL', 'SCHEDULED', now(), 'UTC') returning id",
                 Long.class);
     }
 

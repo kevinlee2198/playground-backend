@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service.dto;
 
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
-public record GameStart(LocalDate date, Instant at, String timeZone) {}
+public record GameStart(LocalDate date, LocalDateTime at, String timeZone) {}

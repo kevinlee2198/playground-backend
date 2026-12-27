@@ -334,6 +334,7 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
         Game game = new Game();
         game.setSportType(sport);
         game.setStartDate(Instant.parse("2026-04-01T18:00:00Z"));
+        game.setTimeZone("UTC");
         return gameRepository.save(game);
     }
 

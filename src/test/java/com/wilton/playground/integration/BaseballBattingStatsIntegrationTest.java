@@ -16,7 +16,7 @@ class BaseballBattingStatsIntegrationTest extends AbstractGameRecordingIntegrati
                         mutation {
                           createGame(input: { baseball: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             description: "Pickup baseball game",
                             metadata: { innings: 9 }
                           }}) {

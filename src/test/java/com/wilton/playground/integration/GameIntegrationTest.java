@@ -28,7 +28,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             description: "Pickup game",
                             metadata: { format: FIVE_ON_FIVE }
                           }}) {
@@ -111,7 +111,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               createGame(input: { basketball: {
                                 requestId: "%s",
-                                startDate: "2026-04-01T18:00:00Z",
+                                localStart: "2026-04-01T18:00", timeZone: "UTC",
                                 description: "Pickup game",
                                 metadata: { format: FIVE_ON_FIVE }
                               }}) {
@@ -160,7 +160,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               createGame(input: { tennis: {
                                 requestId: "%s",
-                                startDate: "2026-04-01T18:00:00Z",
+                                localStart: "2026-04-01T18:00", timeZone: "UTC",
                                 metadata: { format: SINGLES, bestOf: 3 }
                               }}) {
                                 ... on CreateGameResponse {
@@ -204,7 +204,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               createGame(input: { tennis: {
                                 requestId: "%s",
-                                startDate: "2026-04-01T18:00:00Z",
+                                localStart: "2026-04-01T18:00", timeZone: "UTC",
                                 metadata: { format: SINGLES }
                               }}) {
                                 ... on CreateGameResponse {
@@ -235,7 +235,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               createGame(input: { football: {
                                 requestId: "%s",
-                                startDate: "2026-04-01T18:00:00Z",
+                                localStart: "2026-04-01T18:00", timeZone: "UTC",
                                 metadata: { format: FLAG_FOOTBALL }
                               }}) {
                                 ... on CreateGameResponse {
@@ -536,13 +536,13 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void updateGame_explicitNullStartDate_isRefusedAndChangesNothing() {
+        void updateGame_explicitNullLocalStart_isRefusedAndChangesNothing() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
             String gameId = createBasketballGameAndGetId(tester);
 
             tester.document("""
                             mutation {
-                              updateGame(input: { id: %s, startDate: null }) { __typename }
+                              updateGame(input: { id: %s, localStart: null }) { __typename }
                             }
                             """.formatted(gameId))
                     .execute()
@@ -825,7 +825,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               createGame(input: { basketball: {
                                 requestId: "%s",
-                                startDate: "2026-04-01T18:00:00Z",
+                                localStart: "2026-04-01T18:00", timeZone: "UTC",
                                 metadata: { format: FIVE_ON_FIVE },
                                 statEntryMode: MANAGER_ONLY
                               }}) {

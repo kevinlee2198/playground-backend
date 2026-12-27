@@ -556,16 +556,16 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
 
     private Long insertGame() {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date) "
-                                + "VALUES ('BASKETBALL', 'SCHEDULED', NOW()) RETURNING id")
+                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone) "
+                                + "VALUES ('BASKETBALL', 'SCHEDULED', NOW(), 'UTC') RETURNING id")
                         .getSingleResult())
                 .longValue();
     }
 
     private Long insertGame(String status, Instant startDate) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date) "
-                                + "VALUES ('BASKETBALL', :status, :startDate) RETURNING id")
+                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone) "
+                                + "VALUES ('BASKETBALL', :status, :startDate, 'UTC') RETURNING id")
                         .setParameter("status", status)
                         .setParameter("startDate", startDate)
                         .getSingleResult())

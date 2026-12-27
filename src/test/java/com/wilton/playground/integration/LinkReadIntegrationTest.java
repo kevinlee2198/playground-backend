@@ -371,7 +371,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return createdGameId(owner, """
                 tennis: {
                   requestId: "%s",
-                  startDate: "2026-04-01T18:00:00Z",
+                  localStart: "2026-04-01T18:00", timeZone: "UTC",
                   metadata: { format: SINGLES },
                   visibility: PUBLIC,
                   location: %s
@@ -382,7 +382,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private String plannedGameWith(Account player) {
         String gameId = createdGameId(player, """
                 tennis: {
-                  requestId: "%s", startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PUBLIC
+                  requestId: "%s", localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: SINGLES }, visibility: PUBLIC
                 }
                 """.formatted(UUID.randomUUID()));
         assertThat(mutationTypename(
@@ -521,7 +521,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static String plannedPrivateGame(Account owner) {
         return createdGameId(owner, """
                 tennis: {
-                  requestId: "%s", startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PRIVATE
+                  requestId: "%s", localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: SINGLES }, visibility: PRIVATE
                 }
                 """.formatted(UUID.randomUUID()));
     }

@@ -256,7 +256,7 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               createGame(input: { tennis: {
                                 requestId: "%s",
-                                startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PRIVATE
+                                localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: SINGLES }, visibility: PRIVATE
                               } }) {
                                 ... on CreateGameResponse { game { id } }
                               }

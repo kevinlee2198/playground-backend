@@ -276,7 +276,8 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
 
     private long insertGame() {
         return jdbc.queryForObject(
-                "INSERT INTO game (sport_type, game_status, start_date) VALUES ('TENNIS', 'SCHEDULED', ?) RETURNING id",
+                "INSERT INTO game (sport_type, game_status, start_date, time_zone)"
+                        + " VALUES ('TENNIS', 'SCHEDULED', ?, 'UTC') RETURNING id",
                 Long.class,
                 START_DATE);
     }

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
@@ -149,7 +150,10 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(typename(
                         admin,
                         updateGame(
-                                competition.gameId(), "startDate: \"%s\"".formatted(start.minus(1, ChronoUnit.HOURS))),
+                                competition.gameId(),
+                                "localStart: \"%s\""
+                                        .formatted(LocalDateTime.ofInstant(start, GROUP_ZONE)
+                                                .minusHours(1))),
                         "updateGame"))
                 .isEqualTo("RefusedError");
         assertThat(startDate(competition.gameId())).isEqualTo(start);
@@ -160,10 +164,12 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Competition competition = competition("UNLISTED");
         Instant start = startDate(competition.gameId());
         archive(competition.leagueId());
-        Instant nextWeek = Instant.now().plus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime nextWeek = LocalDateTime.now(GROUP_ZONE).plusDays(7);
 
         assertThat(typename(
-                        admin, updateGame(competition.gameId(), "startDate: \"%s\"".formatted(nextWeek)), "updateGame"))
+                        admin,
+                        updateGame(competition.gameId(), "localStart: \"%s\"".formatted(nextWeek)),
+                        "updateGame"))
                 .isEqualTo("RefusedError");
         assertThat(startDate(competition.gameId())).isEqualTo(start).isBefore(Instant.now());
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");

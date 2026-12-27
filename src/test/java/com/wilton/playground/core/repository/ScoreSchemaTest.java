@@ -41,6 +41,7 @@ class ScoreSchemaTest extends AbstractDataJpaTest {
         Game game = new Game();
         game.setSportType(SportType.TENNIS);
         game.setStartDate(Instant.parse("2026-04-19T10:00:00Z"));
+        game.setTimeZone("UTC");
         gameRepository.save(game);
         TeamInstance team = new TeamInstance();
         team.setGame(game);

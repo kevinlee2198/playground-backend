@@ -411,8 +411,9 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
         private Long insertLeagueGame(Long id, Long leagueId, String gameStatus, Instant startDate) {
             return ((Number) entityManager
-                            .createNativeQuery("INSERT INTO game (id, sport_type, game_status, start_date, league_id) "
-                                    + "VALUES (:id, 'BASKETBALL', :status, :startDate, :leagueId) RETURNING id")
+                            .createNativeQuery(
+                                    "INSERT INTO game (id, sport_type, game_status, start_date, time_zone, league_id) "
+                                            + "VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :leagueId) RETURNING id")
                             .setParameter("id", id)
                             .setParameter("status", gameStatus)
                             .setParameter("startDate", startDate)
@@ -423,8 +424,9 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
         private Long insertGroupGame(Long groupId, Instant startDate) {
             return ((Number) entityManager
-                            .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, group_id) "
-                                    + "VALUES ('BASKETBALL', 'SCHEDULED', :startDate, :groupId) RETURNING id")
+                            .createNativeQuery(
+                                    "INSERT INTO game (sport_type, game_status, start_date, time_zone, group_id) "
+                                            + "VALUES ('BASKETBALL', 'SCHEDULED', :startDate, 'UTC', :groupId) RETURNING id")
                             .setParameter("startDate", startDate)
                             .setParameter("groupId", groupId)
                             .getSingleResult())
@@ -462,16 +464,17 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
     private Long insertGame() {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date) "
-                                + "VALUES ('BASKETBALL', 'SCHEDULED', NOW()) RETURNING id")
+                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone) "
+                                + "VALUES ('BASKETBALL', 'SCHEDULED', NOW(), 'UTC') RETURNING id")
                         .getSingleResult())
                 .longValue();
     }
 
     private Long insertGameWithSeason(Long seasonId, String gameStatus) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, season_id) "
-                                + "VALUES ('BASKETBALL', :status, NOW(), :seasonId) RETURNING id")
+                        .createNativeQuery(
+                                "INSERT INTO game (sport_type, game_status, start_date, time_zone, season_id) "
+                                        + "VALUES ('BASKETBALL', :status, NOW(), 'UTC', :seasonId) RETURNING id")
                         .setParameter("status", gameStatus)
                         .setParameter("seasonId", seasonId)
                         .getSingleResult())

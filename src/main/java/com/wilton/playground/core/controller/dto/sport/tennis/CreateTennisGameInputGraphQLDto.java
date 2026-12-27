@@ -3,13 +3,16 @@ package com.wilton.playground.core.controller.dto.sport.tennis;
 import com.wilton.playground.common.api.geo.dto.LocationInputGraphQLDto;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.StatEntryMode;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import java.time.Instant;
+import jakarta.validation.constraints.Size;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 public record CreateTennisGameInputGraphQLDto(
         @NotNull UUID requestId,
-        @NotNull Instant startDate,
+        @NotNull LocalDateTime localStart,
+        @NotBlank @Size(max = 64) String timeZone,
         String description,
         @NotNull CreateTennisGameMetadataInputGraphQLDto metadata,
         LocationInputGraphQLDto location,

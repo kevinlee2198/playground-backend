@@ -23,6 +23,7 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
@@ -45,6 +46,7 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -202,6 +204,10 @@ class ScheduledGameCreatorTest {
 
             assertThat(result.getId()).isEqualTo(GAME_ID);
             verify(gameParticipantService, times(2)).createTeamInstance(any(), any());
+            ArgumentCaptor<CreateGameRequest> sent = ArgumentCaptor.forClass(CreateGameRequest.class);
+            verify(gameService).createGame(sent.capture(), any());
+            assertThat(sent.getValue().getLocalStart()).isEqualTo(LocalDateTime.parse("2026-06-01T14:00"));
+            assertThat(sent.getValue().getTimeZone()).isEqualTo("America/New_York");
 
             ArgumentCaptor<GameScheduledEvent> captor = ArgumentCaptor.forClass(GameScheduledEvent.class);
             verify(eventPublisher).publishEvent(captor.capture());

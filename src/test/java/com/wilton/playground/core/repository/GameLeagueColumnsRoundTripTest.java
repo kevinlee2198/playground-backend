@@ -162,6 +162,7 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
         game.setSportType(SportType.BASKETBALL);
         game.setGameStatus(GameStatus.SCHEDULED);
         game.setStartDate(Instant.parse("2026-04-19T18:00:00Z"));
+        game.setTimeZone("UTC");
         return game;
     }
 

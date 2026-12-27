@@ -15,6 +15,7 @@ import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -90,6 +91,8 @@ class GameToGameGraphQLDtoTest {
         assertEquals(GameStatus.SCHEDULED, result.getGameStatus());
         assertEquals(SportType.BASKETBALL, result.getSportType());
         assertEquals(Instant.parse("2025-06-01T12:00:00Z"), result.getStartDate());
+        assertEquals("America/Chicago", result.getTimeZone());
+        assertEquals(LocalDateTime.parse("2025-06-01T07:00"), result.getLocalStart());
         assertNull(result.getEndDate());
         assertEquals(GameVisibility.PUBLIC, result.getVisibility());
         assertEquals(StatEntryMode.OPEN, result.getStatEntryMode());
@@ -144,6 +147,7 @@ class GameToGameGraphQLDtoTest {
         game.setVisibility(GameVisibility.PUBLIC);
         game.setStatEntryMode(StatEntryMode.OPEN);
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
+        game.setTimeZone("America/Chicago");
         return game;
     }
 }

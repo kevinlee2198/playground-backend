@@ -38,9 +38,6 @@ public class Location extends AbstractTimestampEntity<Long> {
     @Column(columnDefinition = "geography(Point, 4326)")
     private Point geo;
 
-    @Column(name = "timezone")
-    private String timezone;
-
     public Long getId() {
         return id;
     }
@@ -71,13 +68,5 @@ public class Location extends AbstractTimestampEntity<Long> {
 
     public void setGeo(Point geo) {
         this.geo = geo;
-    }
-
-    public String getTimezone() {
-        return timezone;
-    }
-
-    public void setTimezone(String timezone) {
-        this.timezone = timezone;
     }
 }

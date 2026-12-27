@@ -17,7 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
-    private static final String START = "2026-04-01T18:00:00Z";
+    private static final String START = "2026-04-01T18:00";
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -269,11 +269,11 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
             Account followed = account("feed-followed");
             Account owner = account("feed-owner");
             followUser(viewer.tester(), followed.id());
-            String singlesGameId = tennisGame(owner, "2026-04-06T18:00:00Z", "PRIVATE", viewer);
-            tennisGameAt(owner, "2026-04-05T18:00:00Z", followed);
-            basketballGame(owner, "2026-04-04T18:00:00Z", "PUBLIC", followed);
-            String teamGameId = basketballGame(owner, "2026-04-03T18:00:00Z", "PRIVATE", viewer, followed);
-            String followedsGameId = tennisGameAt(followed, "2026-04-02T18:00:00Z", followed);
+            String singlesGameId = tennisGame(owner, "2026-04-06T18:00", "PRIVATE", viewer);
+            tennisGameAt(owner, "2026-04-05T18:00", followed);
+            basketballGame(owner, "2026-04-04T18:00", "PUBLIC", followed);
+            String teamGameId = basketballGame(owner, "2026-04-03T18:00", "PRIVATE", viewer, followed);
+            String followedsGameId = tennisGameAt(followed, "2026-04-02T18:00", followed);
             assertThat(feedIds(viewer)).hasSize(5);
 
             block(viewer, owner);
@@ -422,11 +422,11 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
             Account viewer = account("feed-viewer");
             Account followed = account("feed-followed");
             followUser(viewer.tester(), followed.id());
-            String april5 = basketballGame(followed, "2026-04-05T18:00:00Z", "PUBLIC", followed);
-            String april4Created1st = basketballGame(followed, "2026-04-04T18:00:00Z", "PUBLIC", followed);
-            String april4Created2nd = basketballGame(followed, "2026-04-04T18:00:00Z", "PUBLIC", followed);
-            String april2 = basketballGame(followed, "2026-04-02T18:00:00Z", "PUBLIC", followed);
-            String april3 = tennisGameAt(followed, "2026-04-03T18:00:00Z", followed);
+            String april5 = basketballGame(followed, "2026-04-05T18:00", "PUBLIC", followed);
+            String april4Created1st = basketballGame(followed, "2026-04-04T18:00", "PUBLIC", followed);
+            String april4Created2nd = basketballGame(followed, "2026-04-04T18:00", "PUBLIC", followed);
+            String april2 = basketballGame(followed, "2026-04-02T18:00", "PUBLIC", followed);
+            String april3 = tennisGameAt(followed, "2026-04-03T18:00", followed);
 
             List<String> walked = new ArrayList<>();
             String after = null;
@@ -639,7 +639,7 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String tennisGame(Account owner, String startIso, String visibility, Account... players) {
         String gameId = createGame(owner, """
-                tennis: { requestId: "%s", startDate: "%s", metadata: { format: SINGLES }, visibility: %s }
+                tennis: { requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: SINGLES }, visibility: %s }
                 """.formatted(UUID.randomUUID(), startIso, visibility));
         for (Account player : players) {
             assertThat(mutationTypename(
@@ -657,7 +657,7 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String basketballGame(Account owner, String startIso, String visibility, Account... teamMembers) {
         String gameId = createGame(owner, """
-                basketball: { requestId: "%s", startDate: "%s", metadata: { format: FIVE_ON_FIVE }, visibility: %s }
+                basketball: { requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: FIVE_ON_FIVE }, visibility: %s }
                 """.formatted(UUID.randomUUID(), startIso, visibility));
         addTeam(owner, gameId, "Team", teamMembers);
         return gameId;

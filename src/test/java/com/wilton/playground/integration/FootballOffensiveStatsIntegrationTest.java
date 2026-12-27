@@ -16,7 +16,7 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                         mutation {
                           createGame(input: { football: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             description: "Flag football game",
                             metadata: { format: FLAG_FOOTBALL }
                           }}) {

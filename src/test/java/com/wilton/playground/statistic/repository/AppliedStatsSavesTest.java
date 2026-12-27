@@ -25,8 +25,8 @@ class AppliedStatsSavesTest extends AbstractDataJpaTest {
     void aSaveIsFoundAgainAsItWasRecorded() {
         insertSaver();
         Long gameId = jdbc.queryForObject(
-                "insert into game (sport_type, game_status, start_date) values ('BASKETBALL', 'SCHEDULED', now())"
-                        + " returning id",
+                "insert into game (sport_type, game_status, start_date, time_zone)"
+                        + " values ('BASKETBALL', 'SCHEDULED', now(), 'UTC') returning id",
                 Long.class);
         UUID requestId = UUID.randomUUID();
         AppliedStatsSave save = new AppliedStatsSave(gameId, 1L, StatCategory.BASKETBALL);
@@ -41,7 +41,8 @@ class AppliedStatsSavesTest extends AbstractDataJpaTest {
         insertSaver();
         jdbc.update("""
                 with played as (
-                    insert into game (sport_type, game_status, start_date) values ('BASKETBALL', 'SCHEDULED', now())
+                    insert into game (sport_type, game_status, start_date, time_zone)
+                    values ('BASKETBALL', 'SCHEDULED', now(), 'UTC')
                     returning id
                 )
                 insert into stats_save_request (id, game_id, saver_id, category, created_at)

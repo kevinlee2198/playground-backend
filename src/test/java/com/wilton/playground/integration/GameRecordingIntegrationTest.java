@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -270,37 +271,36 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void logGame_timed_startDayNull_startDateEqualsAt() {
+    void logGame_timed_startDayNull_startDateIsAtInTheTimeZone() {
         Account logger = account("rec-timed");
         ZoneId london = ZoneId.of("Europe/London");
-        Instant at = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+        Instant twoHoursAgo = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime at = LocalDateTime.ofInstant(twoHoursAgo, london);
 
         Map<String, Object> payload = logGameRaw(
                 logger,
                 singlesInput(
                         logger,
                         UUID.randomUUID(),
-                        "{ date: \"%s\", at: \"%s\", timeZone: \"Europe/London\" }"
-                                .formatted(at.atZone(london).toLocalDate(), at)));
+                        "{ date: \"%s\", at: \"%s\", timeZone: \"Europe/London\" }".formatted(at.toLocalDate(), at)));
 
         Map<String, Object> game = readStart(logger, loggedGameId(payload));
-        assertThat(game).containsEntry("startDay", null).containsEntry("startDate", at.toString());
+        assertThat(game).containsEntry("startDay", null).containsEntry("startDate", twoHoursAgo.toString());
     }
 
     @Test
-    void logGame_atInTheMaxParsableYear_isInput_nothingSaved() {
+    void logGame_atInTheMaxParsableYear_isABadRequest_nothingSaved() {
         Account logger = account("rec-extreme-at");
         long gamesBefore = count("game");
-
-        Map<String, Object> payload = logGameRaw(
+        String input = singlesInput(
                 logger,
-                singlesInput(
-                        logger,
-                        UUID.randomUUID(),
-                        "{ date: \"%s\", at: \"+999999999-12-31T23:59:59Z\", timeZone: \"Pacific/Kiritimati\" }"
-                                .formatted(LocalDate.now(ZoneId.of("Pacific/Kiritimati")))));
+                UUID.randomUUID(),
+                "{ date: \"%s\", at: \"+999999999-12-31T23:59:59\", timeZone: \"Pacific/Kiritimati\" }"
+                        .formatted(LocalDate.now(ZoneId.of("Pacific/Kiritimati"))));
 
-        assertThat(payload).containsEntry("__typename", "InputError");
+        Map<String, Object> answer = body(logger, "mutation { logGame(input: %s) { __typename } }".formatted(input));
+
+        assertThat(refusal(answer, "logGame").classification()).isEqualTo("BAD_REQUEST");
         assertThat(count("game")).isEqualTo(gamesBefore);
     }
 
@@ -412,7 +412,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         mutation {
                           createGame(input: { tennis: {
                             requestId: "%s"
-                            startDate: "2026-04-01T18:00:00Z"
+                            localStart: "2026-04-01T18:00", timeZone: "UTC"
                             metadata: { format: SINGLES }
                             visibility: PRIVATE
                           }}) {

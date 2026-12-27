@@ -23,7 +23,8 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         if (source.baseball() != null) {
             destination.setRequestId(source.baseball().requestId());
             destination.setSportType(SportType.BASEBALL);
-            destination.setStartDate(source.baseball().startDate());
+            destination.setLocalStart(source.baseball().localStart());
+            destination.setTimeZone(source.baseball().timeZone());
             destination.setDescription(source.baseball().description());
             destination.setMetadata(
                     new BaseballGameMetadataRequest(source.baseball().metadata().innings()));
@@ -38,7 +39,8 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         } else if (source.basketball() != null) {
             destination.setRequestId(source.basketball().requestId());
             destination.setSportType(SportType.BASKETBALL);
-            destination.setStartDate(source.basketball().startDate());
+            destination.setLocalStart(source.basketball().localStart());
+            destination.setTimeZone(source.basketball().timeZone());
             destination.setDescription(source.basketball().description());
             destination.setMetadata(new BasketballGameMetadataRequest(
                     source.basketball().metadata().format(),
@@ -54,7 +56,8 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         } else if (source.football() != null) {
             destination.setRequestId(source.football().requestId());
             destination.setSportType(SportType.FOOTBALL);
-            destination.setStartDate(source.football().startDate());
+            destination.setLocalStart(source.football().localStart());
+            destination.setTimeZone(source.football().timeZone());
             destination.setDescription(source.football().description());
             destination.setMetadata(new FootballGameMetadataRequest(
                     source.football().metadata().format(),
@@ -70,7 +73,8 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         } else if (source.tennis() != null) {
             destination.setRequestId(source.tennis().requestId());
             destination.setSportType(SportType.TENNIS);
-            destination.setStartDate(source.tennis().startDate());
+            destination.setLocalStart(source.tennis().localStart());
+            destination.setTimeZone(source.tennis().timeZone());
             destination.setDescription(source.tennis().description());
             destination.setMetadata(new TennisGameMetadataRequest(
                     source.tennis().metadata().format(),
@@ -85,7 +89,8 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         } else if (source.pickleball() != null) {
             destination.setRequestId(source.pickleball().requestId());
             destination.setSportType(SportType.PICKLEBALL);
-            destination.setStartDate(source.pickleball().startDate());
+            destination.setLocalStart(source.pickleball().localStart());
+            destination.setTimeZone(source.pickleball().timeZone());
             destination.setDescription(source.pickleball().description());
             destination.setMetadata(new PickleballGameMetadataRequest(
                     source.pickleball().metadata().format(),
@@ -104,7 +109,8 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         } else if (source.volleyball() != null) {
             destination.setRequestId(source.volleyball().requestId());
             destination.setSportType(SportType.VOLLEYBALL);
-            destination.setStartDate(source.volleyball().startDate());
+            destination.setLocalStart(source.volleyball().localStart());
+            destination.setTimeZone(source.volleyball().timeZone());
             destination.setDescription(source.volleyball().description());
             destination.setMetadata(new VolleyballGameMetadataRequest(
                     source.volleyball().metadata().format(),

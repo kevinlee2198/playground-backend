@@ -126,6 +126,11 @@ class GraphQLConfig {
                         .description("Custom Date scalar type (ISO-8601 LocalDate)")
                         .coercing(new DateScalar())
                         .build())
+                .scalar(GraphQLScalarType.newScalar()
+                        .name("LocalDateTime")
+                        .description("Custom LocalDateTime scalar type (ISO-8601, without a zone)")
+                        .coercing(new LocalDateTimeScalar())
+                        .build())
                 .type(
                         "GameParticipant",
                         typeWiring -> typeWiring.typeResolver(env -> {

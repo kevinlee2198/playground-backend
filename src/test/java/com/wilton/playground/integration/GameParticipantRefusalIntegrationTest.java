@@ -112,7 +112,7 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
     private static String game(Account creator, String sport, String format, String visibility) {
         Map<String, Object> created = mutation(
                 creator,
-                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { format: %s }, visibility: %s } })"
+                "createGame(input: { %s: { requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", metadata: { format: %s }, visibility: %s } })"
                         .formatted(sport, UUID.randomUUID(), format, visibility),
                 "... on CreateGameResponse { game { id } }");
         return (String) map(created.get("game")).get("id");

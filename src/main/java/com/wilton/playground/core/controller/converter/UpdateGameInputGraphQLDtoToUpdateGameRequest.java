@@ -20,7 +20,7 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         UpdateGameRequest destination = new UpdateGameRequest();
         destination.setId(source.id());
         destination.setDescription(source.description());
-        destination.setStartDate(source.startDate());
+        destination.setLocalStart(source.localStart());
         destination.setLocation(convertLocation(source.location()));
         destination.setVisibility(source.visibility());
         destination.setStatEntryMode(source.statEntryMode());

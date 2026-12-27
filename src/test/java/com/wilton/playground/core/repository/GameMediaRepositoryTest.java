@@ -120,8 +120,8 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
     private long insertGame() {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date) "
-                                + "VALUES ('BASKETBALL', 'SCHEDULED', NOW()) RETURNING id")
+                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone) "
+                                + "VALUES ('BASKETBALL', 'SCHEDULED', NOW(), 'UTC') RETURNING id")
                         .getSingleResult())
                 .longValue();
     }

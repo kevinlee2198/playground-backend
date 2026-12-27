@@ -27,7 +27,9 @@ import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceOutsideMaterializationWindowException;
 import com.wilton.playground.league.exception.OccurrenceSkippedException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -137,8 +139,11 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
 
     private CreateGameRequest toCreateGameRequest(GameSeries series, Group group, LocalDate occurrenceDate) {
         CreateGameRequest request = new CreateGameRequest();
-        request.setStartDate(occurrenceCalculator.startInstant(series, group.getTimezone(), occurrenceDate));
-        request.setEndDate(occurrenceCalculator.endInstant(series, group.getTimezone(), occurrenceDate));
+        request.setLocalStart(LocalDateTime.ofInstant(
+                occurrenceCalculator.startInstant(series, group.getTimezone(), occurrenceDate),
+                ZoneId.of(group.getTimezone())));
+        request.setTimeZone(group.getTimezone());
+        request.setDuration(Duration.ofMinutes(series.getDurationMinutes()));
         request.setSportType(series.getSportType());
         request.setVisibility(GameVisibility.PRIVATE);
         request.setGroupId(group.getId());

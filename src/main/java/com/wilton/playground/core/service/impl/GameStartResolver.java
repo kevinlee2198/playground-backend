@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
-import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.core.service.dto.GameStart;
 import java.time.Clock;
 import java.time.Duration;
@@ -13,35 +12,26 @@ final class GameStartResolver {
 
     private static final int MAX_AGE_YEARS = 2;
     private static final Duration CLOCK_SKEW_ALLOWANCE = Duration.ofSeconds(60);
-    private static final long SECONDS_PER_DAY = Duration.ofDays(1).toSeconds();
 
     private GameStartResolver() {}
 
     record ResolvedStart(Instant startDate, LocalDate startDay) {}
 
-    static ResolvedStart resolve(GameStart start, Clock clock) {
-        if (!ZoneId.getAvailableZoneIds().contains(start.timeZone())) {
-            throw new InvalidRequestException();
-        }
-        ZoneId zone = ZoneId.of(start.timeZone());
+    static ResolvedStart resolve(GameStart start, String timeZone, Clock clock) {
+        ZoneId zone = ZoneId.of(timeZone);
         LocalDate today = LocalDate.now(clock.withZone(zone));
         LocalDate date = start.date();
         if (date.isAfter(today) || date.isBefore(today.minusYears(MAX_AGE_YEARS))) {
             throw new InputNotAcceptedException();
         }
 
-        Instant at = start.at();
-        if (at == null) {
+        if (start.at() == null) {
             return new ResolvedStart(date.atStartOfDay(zone).toInstant(), date);
         }
-        if (!isOnDate(at, date, zone) || at.isAfter(clock.instant().plus(CLOCK_SKEW_ALLOWANCE))) {
+        Instant at = start.at().atZone(zone).toInstant();
+        if (!start.at().toLocalDate().equals(date) || at.isAfter(clock.instant().plus(CLOCK_SKEW_ALLOWANCE))) {
             throw new InputNotAcceptedException();
         }
         return new ResolvedStart(at, null);
-    }
-
-    private static boolean isOnDate(Instant at, LocalDate date, ZoneId zone) {
-        long utcDaysFromDate = Math.floorDiv(at.getEpochSecond(), SECONDS_PER_DAY) - date.toEpochDay();
-        return Math.abs(utcDaysFromDate) <= 1 && at.atZone(zone).toLocalDate().equals(date);
     }
 }

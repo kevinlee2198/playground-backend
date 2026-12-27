@@ -25,7 +25,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             metadata: { format: FIVE_ON_FIVE },
                             location: {
                               name: "Test Court %s",
@@ -48,7 +48,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             metadata: { format: FIVE_ON_FIVE },
                             location: {
                               name: "Test Court No Coords",
@@ -70,7 +70,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             metadata: { format: FIVE_ON_FIVE }
                           }}) {
                             ... on CreateGameResponse { game { id } }
@@ -89,7 +89,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: { tennis: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             metadata: { format: SINGLES },
                             location: {
                               name: "Tennis Court %s",
@@ -113,7 +113,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             metadata: { format: FIVE_ON_FIVE },
                             visibility: PRIVATE,
                             location: {

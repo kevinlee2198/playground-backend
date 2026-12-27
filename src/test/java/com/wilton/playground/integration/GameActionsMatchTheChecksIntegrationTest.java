@@ -47,6 +47,8 @@ import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
 import java.util.List;
@@ -666,8 +668,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static String game(Account owner, String sport, String format, String visibility) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { requestId: \"%s\", startDate: \"%s\", metadata: { format: %s }, visibility: %s } })"
-                        .formatted(sport, UUID.randomUUID(), yesterday(), format, visibility),
+                "createGame(input: { %s: { requestId: \"%s\", localStart: \"%s\", timeZone: \"UTC\", metadata: { format: %s }, visibility: %s } })"
+                        .formatted(
+                                sport,
+                                UUID.randomUUID(),
+                                LocalDateTime.ofInstant(yesterday(), ZoneOffset.UTC),
+                                format,
+                                visibility),
                 "... on CreateGameResponse { game { id } }");
         return (String) map(created.get("game")).get("id");
     }

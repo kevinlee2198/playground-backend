@@ -4,13 +4,13 @@ import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import org.springframework.graphql.data.ArgumentValue;
 
 public class UpdateGameRequest {
     private Long id;
     private ArgumentValue<String> description = ArgumentValue.omitted();
-    private ArgumentValue<Instant> startDate = ArgumentValue.omitted();
+    private ArgumentValue<LocalDateTime> localStart = ArgumentValue.omitted();
     private ArgumentValue<Location> location = ArgumentValue.omitted();
     private ArgumentValue<GameMetadataUpdate> metadata = ArgumentValue.omitted();
     private ArgumentValue<GameVisibility> visibility = ArgumentValue.omitted();
@@ -32,12 +32,12 @@ public class UpdateGameRequest {
         this.description = description;
     }
 
-    public ArgumentValue<Instant> getStartDate() {
-        return startDate;
+    public ArgumentValue<LocalDateTime> getLocalStart() {
+        return localStart;
     }
 
-    public void setStartDate(ArgumentValue<Instant> startDate) {
-        this.startDate = startDate;
+    public void setLocalStart(ArgumentValue<LocalDateTime> localStart) {
+        this.localStart = localStart;
     }
 
     public ArgumentValue<Location> getLocation() {

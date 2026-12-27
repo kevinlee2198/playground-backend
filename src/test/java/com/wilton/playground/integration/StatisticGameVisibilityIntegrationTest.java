@@ -22,7 +22,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
+                            localStart: "2026-04-01T18:00", timeZone: "UTC",
                             metadata: { format: FIVE_ON_FIVE }%s
                           }}) {
                             ... on CreateGameResponse {
