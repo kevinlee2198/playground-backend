@@ -15,6 +15,7 @@ import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleRe
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
 
@@ -43,6 +44,8 @@ public interface ChatRoomService {
     DirectMessageChatRoom createDirectMessage(CreateDirectMessageRequest request, PlaygroundPrincipal principal);
 
     ChatRoom createGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal);
+
+    Optional<ChatRoom> findCreatedGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal);
 
     /**
      * Provisions a LeagueChatRoom for a newly created League. Called from within

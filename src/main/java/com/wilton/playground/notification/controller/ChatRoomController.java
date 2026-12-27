@@ -154,7 +154,10 @@ class ChatRoomController {
             if (!UniqueIndexes.isViolated(ROOM_REQUEST_INDEX, e)) {
                 throw e;
             }
-            return response(chatRoomService.createGroupChat(request, principal));
+            return chatRoomService
+                    .findCreatedGroupChat(request, principal)
+                    .map(this::response)
+                    .orElseThrow(() -> e);
         }
     }
 

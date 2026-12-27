@@ -357,12 +357,9 @@ class ChatRoomServiceImpl implements ChatRoomService {
         canUserPerformActionStrict(
                 permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
-        if (request.getRequestId() != null) {
-            Optional<ChatRoom> created =
-                    chatRoomRepository.findByCreatedByAndRequestId(principal.id(), request.getRequestId());
-            if (created.isPresent()) {
-                return getChatRoomStrict(created.get().getId(), principal);
-            }
+        Optional<ChatRoom> replayed = findCreatedGroupChat(request, principal);
+        if (replayed.isPresent()) {
+            return replayed.get();
         }
 
         Set<Long> usersToAdd = new HashSet<>(request.getMembers());
@@ -381,6 +378,17 @@ class ChatRoomServiceImpl implements ChatRoomService {
         usersToAdd.forEach(userId -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, userId));
         log.debug("Group chat room created");
         return savedChatRoom;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ChatRoom> findCreatedGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal) {
+        if (request.getRequestId() == null) {
+            return Optional.empty();
+        }
+        return chatRoomRepository
+                .findByCreatedByAndRequestId(principal.id(), request.getRequestId())
+                .map(chatRoom -> getChatRoomStrict(chatRoom.getId(), principal));
     }
 
     @Override

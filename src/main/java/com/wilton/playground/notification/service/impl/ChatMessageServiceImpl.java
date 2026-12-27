@@ -153,15 +153,12 @@ class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     @Transactional
     public ChatMessage sendChatMessage(SendChatMessageRequest request, PlaygroundPrincipal principal) {
-        Long chatRoomId = request.getChatRoomId();
-        if (request.getRequestId() != null) {
-            Optional<ChatMessage> sent =
-                    chatMessageRepository.findByCreatedByAndRequestIdAndRoom_IdAndRoom_Members_User_Id(
-                            principal.id(), request.getRequestId(), chatRoomId, principal.id());
-            if (sent.isPresent()) {
-                return sent.get();
-            }
+        Optional<ChatMessage> replayed = findSentMessage(request, principal);
+        if (replayed.isPresent()) {
+            return replayed.get();
         }
+
+        Long chatRoomId = request.getChatRoomId();
         chatActions.require(ChatQuestion.ofChat(chatRoomId, Action.SEND_MESSAGE), principal);
 
         ChatMessage savedMessage =
@@ -186,6 +183,16 @@ class ChatMessageServiceImpl implements ChatMessageService {
 
         log.debug("Message sent in room {}", chatRoomId);
         return savedMessage;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ChatMessage> findSentMessage(SendChatMessageRequest request, PlaygroundPrincipal principal) {
+        if (request.getRequestId() == null) {
+            return Optional.empty();
+        }
+        return chatMessageRepository.findByCreatedByAndRequestIdAndRoom_IdAndRoom_Members_User_Id(
+                principal.id(), request.getRequestId(), request.getChatRoomId(), principal.id());
     }
 
     @Override

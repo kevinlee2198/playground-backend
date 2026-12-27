@@ -19,6 +19,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.GraphQlResponse;
+import org.springframework.graphql.execution.ErrorType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.util.StringUtils;
 
@@ -84,6 +86,24 @@ class ChatRequestIdIntegrationTest extends AbstractFollowIntegrationTest {
         String theirs = sentMessage(friend, send(chat, "Theirs"));
 
         assertThat(messagesIn(chat)).containsExactlyInAnyOrder(mine, theirs).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void theSameIdInAnotherChat_isABadRequest_andSendsNothing() {
+        String chat = createdGroup();
+        String otherChat = createdGroup();
+        String first = sentMessage(sender, send(chat, "Hi"));
+
+        GraphQlResponse answer = sender.tester()
+                .document("mutation { " + send(otherChat, "Hi") + " { __typename } }")
+                .execute()
+                .returnResponse();
+
+        assertThat(answer.getErrors()).hasSize(1);
+        assertThat(answer.getErrors().getFirst().getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
+        assertThat(messagesIn(chat)).containsExactly(first);
+        assertThat(messagesIn(otherChat)).isEmpty();
+        verify(chatEventPublisher, times(1)).publish(any(ChatMessageSentEvent.class));
     }
 
     @Test

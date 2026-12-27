@@ -6,6 +6,7 @@ import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
 
@@ -26,6 +27,8 @@ public interface ChatMessageService {
     Map<Long, ChatMessage> findLastMessages(Set<Long> chatRoomIds);
 
     ChatMessage sendChatMessage(SendChatMessageRequest request, PlaygroundPrincipal principal);
+
+    Optional<ChatMessage> findSentMessage(SendChatMessageRequest request, PlaygroundPrincipal principal);
 
     ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal);
 

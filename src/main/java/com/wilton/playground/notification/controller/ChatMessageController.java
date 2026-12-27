@@ -143,7 +143,10 @@ class ChatMessageController {
             if (!UniqueIndexes.isViolated(MESSAGE_REQUEST_INDEX, e)) {
                 throw e;
             }
-            return response(chatMessageService.sendChatMessage(request, principal));
+            return chatMessageService
+                    .findSentMessage(request, principal)
+                    .map(this::response)
+                    .orElseThrow(() -> e);
         }
     }
 
