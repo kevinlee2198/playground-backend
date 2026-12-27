@@ -75,6 +75,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aCaptainWhoTakesOverTheReportingTeam_isRefused_evenOnceTheReporterHasLeftIt() {
         fixtures.removePlayerFromTeam(redsId, playerId(redsCaptain));
+        refreshTeamOfTheGame(redsTi);
         report(redsCaptain);
         setCaptain(redsId, redsPlayer);
 
@@ -156,6 +157,16 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
                 .path("setLeagueTeamCaptain.__typename")
                 .entity(String.class)
                 .isEqualTo("SetLeagueTeamCaptainResponse");
+    }
+
+    private void refreshTeamOfTheGame(String teamInstanceId) {
+        owner.document("""
+                        mutation { refreshTeamInstanceFromTeam(input: { teamInstanceId: "%s" }) { __typename } }
+                        """.formatted(teamInstanceId))
+                .execute()
+                .path("refreshTeamInstanceFromTeam.__typename")
+                .entity(String.class)
+                .isEqualTo("RefreshTeamInstanceResponse");
     }
 
     private void joinTeamOfTheGame(HttpGraphQlTester person, String teamInstanceId) {
