@@ -5,8 +5,13 @@ resourcePolicy:
   importDerivedRoles:
     - game_roles
   variables:
-    import:
-      - stat_entry
+    local:
+      staff_may_enter: >-
+        request.resource.attr.game_status in ["IN_PROGRESS", "COMPLETE", "FINALIZED"]
+        || (request.resource.attr.game_status == "SCHEDULED" && request.resource.attr.game_result_reported)
+      player_may_enter: >-
+        request.resource.attr.game_status in ["IN_PROGRESS", "COMPLETE"]
+        || (request.resource.attr.game_status == "SCHEDULED" && request.resource.attr.game_result_reported)
   resource: "player_stats"
   rules:
     - actions:

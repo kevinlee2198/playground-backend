@@ -294,26 +294,13 @@ Who may create or update statistics, and when:
 | Game participant, `SELF_REPORT`, own row only     | No                     | Yes                          | Yes           | Yes        | No          | No          | No          |
 | Anyone else                                       | No                     | No                           | No            | No         | No          | No          | No          |
 
-A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are in `cerbos/policies/stat_entry_variables.yaml`, which the policy imports. `Game.can` with `ENTER_STATS` or `ENTER_OWN_STATS` answers from the same policy. Nobody can enter statistics when the game's league or group is archived.
+A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are the two variables at the top of that policy. `Game.can` with `ENTER_STATS` or `ENTER_OWN_STATS` answers from the same policy. Nobody can enter statistics when the game's league or group is archived.
 
 Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same answer as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses the whole save.
 
-#### Statistics by Sport
+The query and the save mutation of a category are named after it: `basketballStats(...)` and `saveBasketballStats`, `baseballPitchingStats(...)` and `saveBaseballPitchingStats`.
 
-| Sport                    | Query                            | Save                            |
-| ------------------------ | -------------------------------- | ------------------------------- |
-| Basketball               | `basketballStats(...)`           | `saveBasketballStats`           |
-| Football (Offense)       | `footballOffensiveStats(...)`    | `saveFootballOffensiveStats`    |
-| Football (Defense)       | `footballDefensiveStats(...)`    | `saveFootballDefensiveStats`    |
-| Football (Special Teams) | `footballSpecialTeamsStats(...)` | `saveFootballSpecialTeamsStats` |
-| Baseball (Batting)       | `baseballBattingStats(...)`      | `saveBaseballBattingStats`      |
-| Baseball (Pitching)      | `baseballPitchingStats(...)`     | `saveBaseballPitchingStats`     |
-| Baseball (Fielding)      | `baseballFieldingStats(...)`     | `saveBaseballFieldingStats`     |
-| Pickleball               | `pickleballStats(...)`           | `savePickleballStats`           |
-| Tennis                   | `tennisStats(...)`               | `saveTennisStats`               |
-| Volleyball               | `volleyballStats(...)`           | `saveVolleyballStats`           |
-
-All statistics queries support filtering by `gameIds` and/or `playerIds`, with cursor-based pagination. Statistics queries also enforce **game visibility** — statistics for PRIVATE games are excluded for uninvolved viewers, using the same Cerbos-based filtering as game queries.
+All statistics queries support filtering by `gameIds` and/or `userIds`, with cursor-based pagination. Statistics queries also enforce **game visibility** — statistics for PRIVATE games are excluded for uninvolved viewers, using the same Cerbos-based filtering as game queries.
 
 ### Results Finalization
 
@@ -658,7 +645,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 #### Statistics Queries
 
-**All statistics queries** (`basketballStats`, `footballOffensiveStats`, `footballDefensiveStats`, `footballSpecialTeamsStats`, `baseballBattingStats`, `baseballPitchingStats`, `baseballFieldingStats`, `pickleballStats`, `tennisStats`, `volleyballStats`)
+**The statistics query of every category**
 
 - **Behavior:** **Hidden** — the rows of anyone in a block with the viewer are left out by the database query, whether the filter is by game, by user or both, so neither the person nor the numbers reach the viewer and pages stay full
 - A save for such a person is refused, see [Sport-Specific Statistics](#sport-specific-statistics)
