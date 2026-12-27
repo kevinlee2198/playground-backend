@@ -110,7 +110,8 @@ public final class SecurityUtil {
     }
 
     public static Set<String> getPrincipalRoles(Jwt principal) {
-        Map<String, Object> resourceAccess = principal.getClaimAsMap(RESOURCE_ACCESS_CLAIM);
+        Map<String, Object> resourceAccess =
+                Objects.requireNonNullElse(principal.getClaimAsMap(RESOURCE_ACCESS_CLAIM), Collections.emptyMap());
 
         return resourceAccess.values().stream()
                 .filter(Objects::nonNull)
