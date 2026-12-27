@@ -6,12 +6,11 @@ resourcePolicy:
     - game_roles
   variables:
     local:
-      staff_may_enter: >-
-        request.resource.attr.game_status in ["IN_PROGRESS", "COMPLETE", "FINALIZED"]
-        || (request.resource.attr.game_status == "SCHEDULED" && request.resource.attr.game_result_reported)
       player_may_enter: >-
         request.resource.attr.game_status in ["IN_PROGRESS", "COMPLETE"]
         || (request.resource.attr.game_status == "SCHEDULED" && request.resource.attr.game_result_reported)
+      staff_may_enter: >-
+        V.player_may_enter || request.resource.attr.game_status == "FINALIZED"
   resource: "player_stats"
   rules:
     - actions:
