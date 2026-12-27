@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
@@ -59,13 +60,20 @@ class OrganizationServiceImplTest {
     @Mock
     private LeaguePermissionContext permissionContext;
 
+    @Mock
+    private GameEventPublisher gameEventPublisher;
+
     private OrganizationServiceImpl service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new OrganizationServiceImpl(
-                organizationRepository, organizationAdminRepository, slugGenerationService, permissionContext);
+                organizationRepository,
+                organizationAdminRepository,
+                slugGenerationService,
+                permissionContext,
+                gameEventPublisher);
         when(organizationRepository.save(any(Organization.class))).thenAnswer(inv -> {
             Organization org = inv.getArgument(0);
             if (org.getId() == null) {

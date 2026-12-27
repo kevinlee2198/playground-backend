@@ -137,7 +137,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     private TestPublisher<GameSubscriptionEvent> eventsAfterTheStartedEvent() {
         TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
-        when(gameEventPublisher.subscribe(1L))
+        when(gameEventPublisher.subscribe(1L, 1L))
                 .thenReturn(Flux.merge(events.flux(), Flux.just(new GameSubscriptionStartedEvent(1L))));
         return events;
     }

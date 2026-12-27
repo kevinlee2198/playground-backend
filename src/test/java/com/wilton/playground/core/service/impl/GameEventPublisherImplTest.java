@@ -13,6 +13,7 @@ import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriberRoleLostEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class GameEventPublisherImplTest {
+    private static final Long SUBSCRIBER_ID = 7L;
 
     @Mock
     private GameRepository gameRepository;
@@ -57,19 +59,45 @@ class GameEventPublisherImplTest {
     }
 
     private List<GameSubscriptionEvent> receivedAfterTheStartedEventOf(Long gameId) {
+        return receivedAfterTheStartedEventOf(gameId, SUBSCRIBER_ID);
+    }
+
+    private List<GameSubscriptionEvent> receivedAfterTheStartedEventOf(Long gameId, Long subscriberId) {
         List<GameSubscriptionEvent> received = new ArrayList<>();
-        publisher.subscribe(gameId).skip(1).subscribe(received::add);
+        publisher.subscribe(gameId, subscriberId).skip(1).subscribe(received::add);
         return received;
     }
 
     @Test
     void subscriber_getsTheStartedEvent_thenTheChanges() {
         List<GameSubscriptionEvent> received = new ArrayList<>();
-        publisher.subscribe(1L).subscribe(received::add);
+        publisher.subscribe(1L, SUBSCRIBER_ID).subscribe(received::add);
 
         commit(() -> publisher.pushGameChanged(1L));
 
         assertThat(received).containsExactly(new GameSubscriptionStartedEvent(1L), new GameChangedEvent(1L));
+    }
+
+    @Test
+    void roleLost_reachesThatPersonAlone_inEveryGameTheyFollow_beforeTheOtherEvents_andRaisesNothing() {
+        List<GameSubscriptionEvent> firstGame = receivedAfterTheStartedEventOf(1L);
+        List<GameSubscriptionEvent> secondGame = receivedAfterTheStartedEventOf(2L);
+        List<GameSubscriptionEvent> ofSomeoneElse = receivedAfterTheStartedEventOf(1L, 8L);
+
+        commit(() -> {
+            pushTennisStats(1L);
+            publisher.pushRoleLost(SUBSCRIBER_ID);
+            publisher.pushRoleLost(SUBSCRIBER_ID);
+        });
+
+        assertThat(firstGame)
+                .hasSize(2)
+                .startsWith(new GameSubscriberRoleLostEvent(1L, SUBSCRIBER_ID))
+                .last()
+                .isInstanceOf(GameStatsChangedEvent.class);
+        assertThat(secondGame).containsExactly(new GameSubscriberRoleLostEvent(2L, SUBSCRIBER_ID));
+        assertThat(ofSomeoneElse).singleElement().isInstanceOf(GameStatsChangedEvent.class);
+        verifyNoInteractions(gameRepository);
     }
 
     @Nested
@@ -131,8 +159,8 @@ class GameEventPublisherImplTest {
         @Test
         void eventsArriveInTheOrderOfTheirFirstPush_andOnlyAfterCommit() {
             List<GameSubscriptionEvent> received = new ArrayList<>();
-            publisher.subscribe(1L).skip(1).subscribe(received::add);
-            publisher.subscribe(2L).skip(1).subscribe(received::add);
+            publisher.subscribe(1L, SUBSCRIBER_ID).skip(1).subscribe(received::add);
+            publisher.subscribe(2L, SUBSCRIBER_ID).skip(1).subscribe(received::add);
 
             publisher.pushGameChanged(1L);
             pushTennisStats(1L);
@@ -150,12 +178,29 @@ class GameEventPublisherImplTest {
         }
 
         @Test
+        void roleLost_isSentOnlyAfterCommit() {
+            List<GameSubscriptionEvent> received = receivedAfterTheStartedEventOf(1L);
+
+            publisher.pushRoleLost(SUBSCRIBER_ID);
+            assertThat(received).isEmpty();
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+            assertThat(received).containsExactly(new GameSubscriberRoleLostEvent(1L, SUBSCRIBER_ID));
+        }
+
+        @Test
         void pushStatsChanged_readsTheRowsOnceForEverySubscriber_andNotBeforeTheFirstAsks() {
             AtomicInteger reads = new AtomicInteger();
             PlayerStats row = () -> 7L;
             List<GameStatsChangedEvent> received = new ArrayList<>();
-            publisher.subscribe(1L).ofType(GameStatsChangedEvent.class).subscribe(received::add);
-            publisher.subscribe(1L).ofType(GameStatsChangedEvent.class).subscribe(received::add);
+            publisher
+                    .subscribe(1L, SUBSCRIBER_ID)
+                    .ofType(GameStatsChangedEvent.class)
+                    .subscribe(received::add);
+            publisher
+                    .subscribe(1L, SUBSCRIBER_ID)
+                    .ofType(GameStatsChangedEvent.class)
+                    .subscribe(received::add);
 
             publisher.pushStatsChanged(1L, StatCategory.TENNIS, () -> {
                 reads.incrementAndGet();

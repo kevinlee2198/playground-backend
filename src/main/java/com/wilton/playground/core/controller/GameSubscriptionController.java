@@ -13,6 +13,7 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriberRoleLostEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import java.util.Set;
@@ -53,7 +54,7 @@ class GameSubscriptionController {
         PlaygroundPrincipal subscriber = SecurityUtil.orAnonymous(principal);
         gameService.getGame(gameId, subscriber).orElseThrow(GameSubscriptionController::notAccessible);
         return gameEventPublisher
-                .subscribe(gameId)
+                .subscribe(gameId, subscriber.id())
                 .concatMap(
                         event -> Mono.fromCallable(() -> forSubscriber(subscriber, event))
                                 .subscribeOn(UNINTERRUPTED),
@@ -64,7 +65,8 @@ class GameSubscriptionController {
         return switch (event) {
             case GameSubscriptionStartedEvent started ->
                 new GameSubscriptionStartedEventGraphQLDto(gameFor(subscriber, started.gameId()));
-            case GameChangedEvent changed -> new GameChangedEventGraphQLDto(gameFor(subscriber, changed.gameId()));
+            case GameChangedEvent _, GameSubscriberRoleLostEvent _ ->
+                new GameChangedEventGraphQLDto(gameFor(subscriber, event.gameId()));
             case GameStatsChangedEvent changed ->
                 new GameStatsChangedEventGraphQLDto(
                         changed.category(), changed.rows().get());

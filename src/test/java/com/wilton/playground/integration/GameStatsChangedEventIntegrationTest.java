@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
@@ -294,31 +295,127 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         }
     }
 
-    @Test
-    void statsSavedAfterTheRoleIsGone_stillArrive_untilTheNextGameChange() {
-        GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
-        String groupId = groups.createGroup("Live Pickup");
-        groups.addGroupMember(groupId, viewer.id());
-        String gameId = privateGameOf(groups, groupId);
+    private enum LostRole {
+        LEFT_THE_GROUP,
+        REMOVED_FROM_THE_GROUP,
+        LEFT_THE_LEAGUE,
+        REMOVED_FROM_THE_LEAGUE,
+        NO_LONGER_A_LEAGUE_ADMIN,
+        LEFT_THE_ORGANIZATION,
+        REMOVED_FROM_THE_ORGANIZATION
+    }
 
-        try (GameEventFeed feed = listen(VIEWER_SUB, gameId, BASKETBALL_ROWS)) {
-            removeGroupMember(groupId, viewer);
-            saveAssists(gameId, 3, owner);
-            assertThat(playersIn(feed.next())).containsExactly(owner.id());
+    @ParameterizedTest
+    @EnumSource(LostRole.class)
+    void someoneWhoLostTheRoleThatShowedAPrivateGame_receivesNothingMore_andTheOthersKeepReceiving(LostRole lost) {
+        Account stayer = account(OUTSIDER_SUB);
+        PrivateGame game =
+                switch (lost) {
+                    case LEFT_THE_GROUP, REMOVED_FROM_THE_GROUP -> privateGameOfAGroupOf(viewer, stayer);
+                    default -> privateGameOfALeague(lost, stayer);
+                };
 
-            updateGame(gameId, "description: \"Bring water\"");
+        try (GameEventFeed ofTheFormer = listen(VIEWER_SUB, game.id(), BASKETBALL_ROWS);
+                GameEventFeed ofTheStayer = listen(OUTSIDER_SUB, game.id(), BASKETBALL_ROWS);
+                GameEventFeed ofAMissingGame =
+                        new GameEventFeed(authenticatedWsTester(VIEWER_SUB), "999999999", BASKETBALL_ROWS)) {
+            loseRole(lost, game.parentId());
+            saveAssists(game.id(), 3, member);
 
-            assertForbidden(feed);
+            assertThat(GameEventFeed.errorWithoutReference(ofTheFormer.failure()))
+                    .isEqualTo(GameEventFeed.errorWithoutReference(ofAMissingGame.failure()));
+            assertThat(playersIn(ofTheStayer.next())).containsExactly(member.id());
         }
     }
 
+    @Test
+    void playerWhoLeavesTheGroup_isSentTheGameAsItIsForThemNow_andKeepsReceiving() {
+        PrivateGame game = privateGameOfAGroupOf(member);
+        new GroupTestFixtures(owner.tester()).promoteToGroupAdmin(game.parentId(), member.id());
+
+        try (GameEventFeed feed = listen(
+                MEMBER_SUB, game.id(), BASKETBALL_ROWS + " ... on GameChangedEvent { game { can(action: UPDATE) } }")) {
+            answered(member, "leaveGroup(groupId: %s)".formatted(game.parentId()));
+            saveAssists(game.id(), 3, member);
+
+            assertThat(feed.next())
+                    .containsEntry("__typename", GAME_CHANGED)
+                    .containsEntry("game", Map.of("can", false));
+            assertThat(playersIn(feed.next())).containsExactly(member.id());
+        }
+    }
+
+    private record PrivateGame(String id, String parentId) {}
+
+    private PrivateGame privateGameOfAGroupOf(Account... members) {
+        GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
+        String groupId = groups.createGroup("Live Pickup");
+        for (Account groupMember : members) {
+            groups.addGroupMember(groupId, groupMember.id());
+        }
+        return new PrivateGame(privateGameOf(groups, groupId, member), groupId);
+    }
+
+    private PrivateGame privateGameOfALeague(LostRole roleOfTheViewer, Account otherAdmin) {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        String organizationId = leagues.createOrganization("Live Org");
+        String leagueId = leagues.createLeague(organizationId, "Live League", "PUBLIC");
+        String seasonId = leagues.createSeason(leagueId);
+        String homeId = leagues.createTeam(seasonId, "Home");
+        leagues.addMember(leagueId, member.tester(), member.id());
+        leagues.addPlayerToTeam(homeId, leagues.leaguePlayerId(leagueId, member.id()));
+        leagues.addMember(leagueId, otherAdmin.tester(), otherAdmin.id());
+        leagues.promoteToAdmin(leagueId, otherAdmin.id());
+        String gameId =
+                leagues.scheduleGame(leagueId, seasonId, homeId, leagues.createTeam(seasonId, "Away"), "PRIVATE");
+        answered(owner, "startGame(input: { id: %s })".formatted(gameId));
+        return switch (roleOfTheViewer) {
+            case LEFT_THE_ORGANIZATION, REMOVED_FROM_THE_ORGANIZATION -> {
+                leagues.addOrgAdmin(organizationId, viewer.id());
+                yield new PrivateGame(gameId, organizationId);
+            }
+            default -> {
+                leagues.addMember(leagueId, viewer.tester(), viewer.id());
+                leagues.promoteToAdmin(leagueId, viewer.id());
+                yield new PrivateGame(gameId, leagueId);
+            }
+        };
+    }
+
+    private void loseRole(LostRole lost, String parentId) {
+        switch (lost) {
+            case LEFT_THE_GROUP -> answered(viewer, "leaveGroup(groupId: %s)".formatted(parentId));
+            case REMOVED_FROM_THE_GROUP -> removeGroupMember(parentId, viewer);
+            case LEFT_THE_LEAGUE -> answered(viewer, "leaveLeague(leagueId: %s)".formatted(parentId));
+            case REMOVED_FROM_THE_LEAGUE -> new LeagueTestFixtures(owner.tester()).removeMember(parentId, viewer.id());
+            case NO_LONGER_A_LEAGUE_ADMIN ->
+                answered(
+                        owner,
+                        "demoteFromLeagueAdmin(input: { leagueId: %s, userId: %s })".formatted(parentId, viewer.id()));
+            case LEFT_THE_ORGANIZATION -> answered(viewer, "leaveOrganization(organizationId: %s)".formatted(parentId));
+            case REMOVED_FROM_THE_ORGANIZATION ->
+                answered(
+                        owner,
+                        "removeOrganizationAdmin(input: { organizationId: %s, userId: %s })"
+                                .formatted(parentId, viewer.id()));
+        }
+    }
+
+    private static void answered(Account caller, String call) {
+        assertThat(mutationTypename(caller, call)).endsWith("Response");
+    }
+
     private String privateGameOf(GroupTestFixtures groups, String groupId) {
+        return privateGameOf(groups, groupId, owner);
+    }
+
+    private String privateGameOf(GroupTestFixtures groups, String groupId, Account player) {
         String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
         updateGame(gameId, "visibility: PRIVATE");
         assertThat(mutationTypename(
                         owner,
                         "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\", userIds: [%s] } })"
-                                .formatted(UUID.randomUUID(), gameId, owner.id())))
+                                .formatted(UUID.randomUUID(), gameId, player.id())))
                 .isEqualTo("AddGameParticipantResponse");
         assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
                 .isEqualTo("StartGameResponse");
