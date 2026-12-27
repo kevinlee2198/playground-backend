@@ -5,6 +5,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
 import com.wilton.playground.common.repository.keyset.KeysetWindows;
@@ -45,6 +46,7 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     private final PlaygroundUserRepository playgroundUserRepository;
     private final EntityManager entityManager;
+    private final AdvisoryLock advisoryLock;
     private final ApplicationEventPublisher eventPublisher;
 
     private static final String SEARCH_RANK_SQL = """
@@ -106,9 +108,11 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
     PlaygroundUserServiceImpl(
             PlaygroundUserRepository playgroundUserRepository,
             EntityManager entityManager,
+            AdvisoryLock advisoryLock,
             ApplicationEventPublisher eventPublisher) {
         this.playgroundUserRepository = playgroundUserRepository;
         this.entityManager = entityManager;
+        this.advisoryLock = advisoryLock;
         this.eventPublisher = eventPublisher;
     }
 
@@ -184,7 +188,12 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
     @Override
     @Transactional
-    public PlaygroundUser createUser(Jwt jwt) {
+    public PlaygroundUser createUserIfMissing(Jwt jwt) {
+        advisoryLock.lock(List.of("new-user:" + jwt.getSubject()));
+        return playgroundUserRepository.findByKeycloakSub(jwt.getSubject()).orElseGet(() -> createUser(jwt));
+    }
+
+    private PlaygroundUser createUser(Jwt jwt) {
         PlaygroundUser playgroundUser = new PlaygroundUser();
         playgroundUser.setKeycloakSub(jwt.getSubject());
         playgroundUser.setUsername(SecurityUtil.getPrincipalUsername(jwt));
