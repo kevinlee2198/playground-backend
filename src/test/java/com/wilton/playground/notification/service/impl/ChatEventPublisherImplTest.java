@@ -15,6 +15,7 @@ import com.wilton.playground.notification.service.dto.event.ChatRoomEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -25,6 +26,8 @@ import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionSynchronizationUtils;
+import reactor.core.publisher.Flux;
+import reactor.test.subscriber.TestSubscriber;
 
 class ChatEventPublisherImplTest {
     private static final Long ROOM_ID = 10L;
@@ -67,6 +70,18 @@ class ChatEventPublisherImplTest {
 
             assertThat(toMember).containsExactly(STARTED, MESSAGE);
             assertThat(toFormerMember).containsExactly(STARTED);
+        }
+
+        @Test
+        void aDevice_getsEveryEventAfterItsFirst_evenWhenAnotherIsSlow() {
+            Flux<ChatEvent> events = publisher.events(principal(USER_1_ID));
+            events.subscribe(TestSubscriber.builder().initialRequest(0).build());
+            List<ChatEvent> received = new ArrayList<>();
+            events.doOnNext(received::add).filter(STARTED::equals).subscribe(_ -> publisher.publish(MESSAGE));
+
+            IntStream.range(0, 300).forEach(_ -> publisher.publish(MESSAGE));
+
+            assertThat(received).hasSize(302).startsWith(STARTED, MESSAGE);
         }
     }
 
