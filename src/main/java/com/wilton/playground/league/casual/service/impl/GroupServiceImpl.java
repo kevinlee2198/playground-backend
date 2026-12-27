@@ -6,6 +6,7 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -39,9 +40,7 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
-import java.time.DateTimeException;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -304,12 +303,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     }
 
     private static void validateTimezone(String tz) {
-        if (!StringUtils.hasText(tz)) {
-            throw new InvalidTimezoneException(tz);
-        }
-        try {
-            ZoneId.of(tz);
-        } catch (DateTimeException e) {
+        if (!TimeZones.isKnown(tz)) {
             throw new InvalidTimezoneException(tz);
         }
     }

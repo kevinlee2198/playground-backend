@@ -1,6 +1,8 @@
 package com.wilton.playground.integration;
 
+import com.wilton.playground.common.util.TimeZones;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -10,6 +12,10 @@ final class LeagueTestFixtures {
 
     LeagueTestFixtures(HttpGraphQlTester admin) {
         this.admin = admin;
+    }
+
+    static LocalDateTime newYorkClockTime(Instant moment) {
+        return TimeZones.clockTimeOf(moment, "America/New_York");
     }
 
     String createOrganization(String name) {
@@ -86,9 +92,10 @@ final class LeagueTestFixtures {
         return admin.document("""
                         mutation { createScheduledGame(input: {
                           leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s",
-                          startDate: "%s", visibility: %s
+                          localStart: "%s", visibility: %s
                         }) { ... on CreateScheduledGameResponse { game { id } } } }
-                        """.formatted(leagueId, seasonId, homeTeamId, awayTeamId, startDate, visibility))
+                        """.formatted(
+                                leagueId, seasonId, homeTeamId, awayTeamId, newYorkClockTime(startDate), visibility))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

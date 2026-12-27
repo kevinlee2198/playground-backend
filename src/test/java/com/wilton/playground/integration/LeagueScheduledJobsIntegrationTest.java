@@ -561,11 +561,12 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                         mutation { createScheduledGame(input: {
                           leagueId: "%d", seasonId: "%d",
                           homeTeamId: "%d", awayTeamId: "%d",
-                          startDate: "%s"
+                          localStart: "%s"
                         }) {
                           ... on CreateScheduledGameResponse { game { id } }
                         } }
-                        """.formatted(leagueId, seasonId, homeTeamId, awayTeamId, start))
+                        """.formatted(
+                                leagueId, seasonId, homeTeamId, awayTeamId, LeagueTestFixtures.newYorkClockTime(start)))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

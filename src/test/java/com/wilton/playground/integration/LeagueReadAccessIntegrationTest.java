@@ -2,8 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -107,14 +106,14 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
                 .document("""
                         mutation { createScheduledGame(input: {
                           leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s",
-                          startDate: "%s", visibility: PUBLIC
+                          localStart: "%s", visibility: PUBLIC
                         }) { ... on CreateScheduledGameResponse { game { id } } } }
                         """.formatted(
                                 hiddenLeagueId,
                                 seasonId,
                                 createTeam(seasonId, "Reds"),
                                 createTeam(seasonId, "Blues"),
-                                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
+                                LocalDateTime.now().plusDays(3)))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

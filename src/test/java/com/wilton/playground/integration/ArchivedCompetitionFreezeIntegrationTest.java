@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
@@ -207,8 +208,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertLeagueArchived(
                 answer(
                         admin,
-                        "rescheduleGame(input: { gameId: \"%d\", newStartDate: \"%s\" })"
-                                .formatted(competition.gameId(), Instant.now().truncatedTo(ChronoUnit.SECONDS)),
+                        "rescheduleGame(input: { gameId: \"%d\", newLocalStart: \"%s\" })"
+                                .formatted(competition.gameId(), LocalDateTime.now()),
                         "rescheduleGame"),
                 competition);
         assertThat(startDate(competition.gameId())).isEqualTo(start);
@@ -685,13 +686,13 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         return """
                 {
                   leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
-                  startDate: "%s", visibility: PUBLIC
+                  localStart: "%s", visibility: PUBLIC
                 }""".formatted(
                         competition.leagueId(),
                         competition.seasonId(),
                         competition.homeTeamId(),
                         competition.awayTeamId(),
-                        Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+                        LocalDateTime.now().plusDays(3));
     }
 
     private static String forfeit(Competition competition) {

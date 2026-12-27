@@ -24,7 +24,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String NEW_START = "2030-01-01T18:00:00Z";
+    private static final Instant NEW_START = Instant.parse("2030-01-01T18:00:00Z");
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -150,7 +150,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(outcome).containsExactly("RescheduleGameResponse", "CancelGameResponse");
         assertThat(gameStatus()).isEqualTo("CANCELLED");
-        assertThat(startDate()).isEqualTo(Instant.parse(NEW_START));
+        assertThat(startDate()).isEqualTo(NEW_START);
     }
 
     @Test
@@ -367,7 +367,11 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String reschedule() {
-        return typename(coAdmin, "rescheduleGame", "gameId: \"%s\", newStartDate: \"%s\"".formatted(gameId, NEW_START));
+        return typename(
+                coAdmin,
+                "rescheduleGame",
+                "gameId: \"%s\", newLocalStart: \"%s\""
+                        .formatted(gameId, LeagueTestFixtures.newYorkClockTime(NEW_START)));
     }
 
     private String cancel() {

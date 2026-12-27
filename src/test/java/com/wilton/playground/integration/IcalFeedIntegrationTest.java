@@ -12,6 +12,7 @@ import com.wilton.playground.user.service.UserIcalTokenService;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -415,16 +416,12 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         String awayId = createTeam(seasonId, "Away");
         admin.document("""
                         mutation { createScheduledGame(input: {
-                          leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", startDate: "%s"
+                          leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s"
                         }) {
                           __typename
                         } }
                         """.formatted(
-                                leagueId,
-                                seasonId,
-                                homeId,
-                                awayId,
-                                Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
+                        leagueId, seasonId, homeId, awayId, LocalDateTime.now().plusDays(1)))
                 .execute()
                 .path("createScheduledGame.__typename")
                 .entity(String.class)

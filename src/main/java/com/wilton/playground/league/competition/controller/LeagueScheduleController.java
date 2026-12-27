@@ -130,7 +130,7 @@ class LeagueScheduleController {
     public Object rescheduleGame(
             @Argument RescheduleGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            Game game = scheduleService.rescheduleGame(input.gameId(), input.newStartDate(), principal);
+            Game game = scheduleService.rescheduleGame(input.gameId(), input.newLocalStart(), principal);
             return new RescheduleGameResponseGraphQLDto(toGameDto(game));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());

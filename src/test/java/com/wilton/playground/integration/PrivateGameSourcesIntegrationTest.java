@@ -89,7 +89,7 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
                 "finalizeGameResults(input: { id: %s })",
                 "unfinalizeGameResults(input: { id: %s })",
                 "cancelGame(input: { gameId: %s })",
-                "rescheduleGame(input: { gameId: %s, newStartDate: \"2030-01-01T18:00:00Z\" })",
+                "rescheduleGame(input: { gameId: %s, newLocalStart: \"2030-01-01T18:00\" })",
                 "confirmGameResult(input: { gameId: %s })",
                 "disputeGameResult(input: { gameId: %s })",
                 "voidGameResult(input: { gameId: %s, reason: \"x\" })"

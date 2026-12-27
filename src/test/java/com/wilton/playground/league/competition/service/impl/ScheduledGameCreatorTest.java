@@ -67,6 +67,7 @@ class ScheduledGameCreatorTest {
     private static final Long HOME_TEAM_ID = 50L;
     private static final Long AWAY_TEAM_ID = 51L;
     private static final Long GAME_ID = 300L;
+    private static final LocalDateTime LOCAL_START = LocalDateTime.parse("2026-06-01T14:00");
     private static final Instant START_DATE = Instant.parse("2026-06-01T18:00:00Z");
 
     @Mock
@@ -177,7 +178,7 @@ class ScheduledGameCreatorTest {
 
         private CreateScheduledGameRequest request(Long homeTeamId, Long awayTeamId) {
             return new CreateScheduledGameRequest(
-                    LEAGUE_ID, SEASON_ID, homeTeamId, awayTeamId, START_DATE, null, null, GameVisibility.PUBLIC);
+                    LEAGUE_ID, SEASON_ID, homeTeamId, awayTeamId, LOCAL_START, null, null, GameVisibility.PUBLIC);
         }
 
         private void stubLeagueAndSeason() {
@@ -206,7 +207,7 @@ class ScheduledGameCreatorTest {
             verify(gameParticipantService, times(2)).createTeamInstance(any(), any());
             ArgumentCaptor<CreateGameRequest> sent = ArgumentCaptor.forClass(CreateGameRequest.class);
             verify(gameService).createGame(sent.capture(), any());
-            assertThat(sent.getValue().getLocalStart()).isEqualTo(LocalDateTime.parse("2026-06-01T14:00"));
+            assertThat(sent.getValue().getLocalStart()).isEqualTo(LOCAL_START);
             assertThat(sent.getValue().getTimeZone()).isEqualTo("America/New_York");
 
             ArgumentCaptor<GameScheduledEvent> captor = ArgumentCaptor.forClass(GameScheduledEvent.class);
@@ -240,7 +241,7 @@ class ScheduledGameCreatorTest {
                     .thenReturn(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
 
             CreateScheduledGameRequest noSeasonRequest = new CreateScheduledGameRequest(
-                    LEAGUE_ID, null, HOME_TEAM_ID, AWAY_TEAM_ID, START_DATE, null, null, GameVisibility.PUBLIC);
+                    LEAGUE_ID, null, HOME_TEAM_ID, AWAY_TEAM_ID, LOCAL_START, null, null, GameVisibility.PUBLIC);
             creator.create(noSeasonRequest, principal());
 
             verify(seasonRepository, times(1)).findById(SEASON_ID);
@@ -385,7 +386,7 @@ class ScheduledGameCreatorTest {
         void teamNotInLeague_throwsInvalidScheduleInput() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             CreateScheduledGameRequest noSeasonRequest = new CreateScheduledGameRequest(
-                    LEAGUE_ID, null, HOME_TEAM_ID, AWAY_TEAM_ID, START_DATE, null, null, GameVisibility.PUBLIC);
+                    LEAGUE_ID, null, HOME_TEAM_ID, AWAY_TEAM_ID, LOCAL_START, null, null, GameVisibility.PUBLIC);
             LeagueTeam homeTeam = team(HOME_TEAM_ID, SEASON_ID);
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(homeTeam));
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, OTHER_LEAGUE_ID)));

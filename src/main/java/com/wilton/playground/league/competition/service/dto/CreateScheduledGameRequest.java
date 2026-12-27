@@ -2,7 +2,7 @@ package com.wilton.playground.league.competition.service.dto;
 
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.shared.GameVisibility;
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Objects;
 
 public record CreateScheduledGameRequest(
@@ -10,7 +10,7 @@ public record CreateScheduledGameRequest(
         Long seasonId,
         Long homeTeamId,
         Long awayTeamId,
-        Instant startDate,
+        LocalDateTime localStart,
         String description,
         Location location,
         GameVisibility visibility) {

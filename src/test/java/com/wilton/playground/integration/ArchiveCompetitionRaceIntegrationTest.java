@@ -16,6 +16,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehindThenProbe;
 import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
+import static com.wilton.playground.integration.LeagueTestFixtures.newYorkClockTime;
 import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -197,13 +198,13 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, """
                         createScheduledGame(input: {
                           leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
-                          startDate: "%s", visibility: PUBLIC
+                          localStart: "%s", visibility: PUBLIC
                         })""".formatted(
                                 competition.leagueId(),
                                 competition.seasonId(),
                                 competition.homeTeamId(),
                                 competition.awayTeamId(),
-                                aDayAgo())));
+                                newYorkClockTime(aDayAgo()))));
 
         assertThat(answer).isEqualTo("LeagueArchivedError");
         assertThat(gameRows(competition.leagueId())).isEqualTo(gamesBefore);
@@ -656,7 +657,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 transactionManager,
                 jdbcTemplate,
                 "rescheduleGame " + competition.gameId(),
-                () -> leagueScheduleService.rescheduleGame(competition.gameId(), twoDaysAgo, principal(admin)),
+                () -> leagueScheduleService.rescheduleGame(
+                        competition.gameId(), newYorkClockTime(twoDaysAgo), principal(admin)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
 
@@ -711,13 +713,13 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
             Future<String> schedule = pool.submit(() -> typename(admin, """
                     createScheduledGame(input: {
                       leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
-                      startDate: "%s", visibility: PUBLIC
+                      localStart: "%s", visibility: PUBLIC
                     })""".formatted(
                             competition.leagueId(),
                             competition.seasonId(),
                             competition.homeTeamId(),
                             competition.awayTeamId(),
-                            start)));
+                            newYorkClockTime(start))));
             season.awaitWaiterOn(GAME_INSERT);
             Future<String> archiving = pool.submit(() -> archive(competition.leagueId()));
             season.awaitWaiterOn(LEAGUE_UPDATE);
@@ -745,7 +747,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 transactionManager,
                 jdbcTemplate,
                 "rescheduleGame " + competition.gameId(),
-                () -> leagueScheduleService.rescheduleGame(competition.gameId(), newStart, principal(admin)),
+                () -> leagueScheduleService.rescheduleGame(
+                        competition.gameId(), newYorkClockTime(newStart), principal(admin)),
                 LEAGUE_UPDATE,
                 () -> archive(competition.leagueId()));
 
@@ -788,8 +791,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 LEAGUE_SHARE_LOCK,
                 () -> typename(
                         admin,
-                        "rescheduleGame(input: { gameId: \"%d\", newStartDate: \"%s\" })"
-                                .formatted(upcoming.gameId(), threeDaysAhead().plus(2, ChronoUnit.DAYS))));
+                        "rescheduleGame(input: { gameId: \"%d\", newLocalStart: \"%s\" })"
+                                .formatted(
+                                        upcoming.gameId(),
+                                        newYorkClockTime(threeDaysAhead().plus(2, ChronoUnit.DAYS)))));
 
         assertThat(answer).isEqualTo("LeagueArchivedError");
         assertThat(gameStatus(upcoming.gameId())).isEqualTo("CANCELLED");

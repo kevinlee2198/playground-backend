@@ -11,7 +11,7 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String NEW_START = "2030-01-01T18:00:00Z";
+    private static final String NEW_START = "2030-01-01T18:00";
     private static final String MISSING_GAME_ID = String.valueOf(Long.MAX_VALUE);
     private static final ParameterizedTypeReference<Map<String, Object>> ERROR_SHAPE =
             new ParameterizedTypeReference<>() {};
@@ -151,7 +151,7 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
     private Map<String, Object> reschedule(HttpGraphQlTester tester, String gameId) {
         return tester.document("""
-                        mutation { rescheduleGame(input: { gameId: "%s", newStartDate: "%s" }) {
+                        mutation { rescheduleGame(input: { gameId: "%s", newLocalStart: "%s" }) {
                           __typename
                           ... on Error { message }
                           ... on GameNotFoundError { gameId }
