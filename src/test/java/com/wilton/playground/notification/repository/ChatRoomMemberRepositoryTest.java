@@ -110,7 +110,8 @@ class ChatRoomMemberRepositoryTest extends AbstractDataJpaTest {
 
     private long insertRoom(String type, String name) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO chat_room (name, room_type) VALUES (:name, :type) RETURNING id")
+                        .createNativeQuery(
+                                "INSERT INTO chat_room (name, room_type, last_message_date) VALUES (:name, :type, now()) RETURNING id")
                         .setParameter("name", name)
                         .setParameter("type", type)
                         .getSingleResult())
@@ -119,8 +120,8 @@ class ChatRoomMemberRepositoryTest extends AbstractDataJpaTest {
 
     private void insertMember(long roomId, long userId) {
         entityManager
-                .createNativeQuery("INSERT INTO chat_room_member (chat_room_id, user_id, role) "
-                        + "VALUES (:roomId, :userId, 'MEMBER')")
+                .createNativeQuery("INSERT INTO chat_room_member (chat_room_id, user_id, role, read_date) "
+                        + "VALUES (:roomId, :userId, 'MEMBER', now())")
                 .setParameter("roomId", roomId)
                 .setParameter("userId", userId)
                 .executeUpdate();

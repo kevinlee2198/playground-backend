@@ -27,6 +27,7 @@ import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.repository.LastMessageDateRow;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
@@ -44,6 +45,7 @@ import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
@@ -73,6 +75,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
     private final PermissionService permissionService;
     private final ResourceService resourceService;
     private final FollowService followService;
+    private final EntityManager entityManager;
 
     private static final String CHAT_MESSAGE_RESOURCE_NAME = "chat-message";
 
@@ -99,7 +102,8 @@ class ChatMessageServiceImpl implements ChatMessageService {
             ChatEventPublisher chatEventPublisher,
             PermissionService permissionService,
             ResourceService resourceService,
-            FollowService followService) {
+            FollowService followService,
+            EntityManager entityManager) {
         this.chatMessageRepository = chatMessageRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
@@ -108,6 +112,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
         this.permissionService = permissionService;
         this.resourceService = resourceService;
         this.followService = followService;
+        this.entityManager = entityManager;
     }
 
     private ResourceAttributeEnricher chatRoomEnricher(Long chatRoomId) {
@@ -233,8 +238,13 @@ class ChatMessageServiceImpl implements ChatMessageService {
             resourceService.verifyAndPromote(pendingResource, savedMessage.getId());
         }
 
-        chatRoom.setLastModifiedDate(Instant.now());
-        chatRoomRepository.save(chatRoom);
+        chatMessageRepository.flush();
+        chatRoomRepository.lock(chatRoom.getId());
+        LastMessageDateRow date = chatRoomRepository.raiseLastMessageDate(chatRoom.getId(), savedMessage.getId());
+        chatMessageRepository.setDates(savedMessage.getId(), date.getCurrent());
+        chatRoomMemberRepository.readOwnMessage(
+                chatRoom.getId(), principal.id(), date.getPrevious(), date.getCurrent());
+        entityManager.refresh(savedMessage);
 
         ChatMessageSentEvent event = new ChatMessageSentEvent();
         event.setChatRoomId(chatRoom.getId());
@@ -273,9 +283,6 @@ class ChatMessageServiceImpl implements ChatMessageService {
         }
 
         TextChatMessage savedMessage = updateTextMessage(textChatMessage, textRequest);
-
-        chatRoom.setLastModifiedDate(Instant.now());
-        chatRoomRepository.save(chatRoom);
 
         ChatMessageUpdatedEvent event = new ChatMessageUpdatedEvent();
         event.setChatRoomId(chatRoom.getId());
@@ -329,8 +336,6 @@ class ChatMessageServiceImpl implements ChatMessageService {
         }
 
         ChatMessage savedMessage = chatMessageRepository.save(chatMessage);
-        chatRoom.setLastModifiedDate(Instant.now());
-        chatRoomRepository.save(chatRoom);
 
         ChatMessageDeletedEvent event = new ChatMessageDeletedEvent();
         event.setChatRoomId(chatRoom.getId());

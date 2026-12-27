@@ -30,7 +30,8 @@ class ChatMessageRepositoryTest extends AbstractDataJpaTest {
                 "INSERT INTO playground_user (id, keycloak_sub, username, locale) VALUES (?, 'live-ids-sub', 'liveids', 'en')",
                 SENDER_ID);
         roomId = jdbc.queryForObject(
-                "INSERT INTO chat_room (name, room_type) VALUES ('room', 'GROUP') RETURNING id", Long.class);
+                "INSERT INTO chat_room (name, room_type, last_message_date) VALUES ('room', 'GROUP', now()) RETURNING id",
+                Long.class);
     }
 
     @Test

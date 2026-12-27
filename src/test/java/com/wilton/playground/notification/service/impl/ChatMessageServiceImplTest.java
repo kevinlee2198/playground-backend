@@ -35,6 +35,7 @@ import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.repository.LastMessageDateRow;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendMediaChatMessageRequest;
@@ -49,6 +50,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
@@ -100,9 +102,16 @@ class ChatMessageServiceImplTest {
     @Mock
     private PlanResourcesResult plan;
 
+    @Mock
+    private EntityManager entityManager;
+
+    @Mock
+    private LastMessageDateRow lastMessageDate;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        when(chatRoomRepository.raiseLastMessageDate(any(), any())).thenReturn(lastMessageDate);
         chatMessageService = new ChatMessageServiceImpl(
                 chatMessageRepository,
                 chatRoomRepository,
@@ -111,7 +120,8 @@ class ChatMessageServiceImplTest {
                 chatEventPublisher,
                 permissionService,
                 resourceService,
-                followService);
+                followService,
+                entityManager);
     }
 
     @Nested
@@ -131,7 +141,6 @@ class ChatMessageServiceImplTest {
             when(chatMessageRepository.save(any(TextChatMessage.class))).thenReturn(savedMsg);
             when(playgroundUserRepository.getReferenceById(30L)).thenReturn(createUser(30L));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
-            when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
             SendTextChatMessageRequest request = new SendTextChatMessageRequest();
             request.setChatRoomId(1L);
@@ -339,7 +348,6 @@ class ChatMessageServiceImplTest {
                     .thenReturn(Window.from(List.of(ownerMember, senderMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(msg)).thenReturn(msg);
-            when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
             UpdateTextChatMessageRequest request = new UpdateTextChatMessageRequest();
             request.setId(100L);
@@ -415,7 +423,6 @@ class ChatMessageServiceImplTest {
                     .thenReturn(Window.from(List.of(ownerMember, senderMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(msg)).thenReturn(msg);
-            when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
             assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(30L)));
         }
@@ -432,7 +439,6 @@ class ChatMessageServiceImplTest {
                     .thenReturn(Window.from(List.of(ownerMember, senderMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(msg)).thenReturn(msg);
-            when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
             assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(10L)));
         }
@@ -451,7 +457,6 @@ class ChatMessageServiceImplTest {
                             Window.from(List.of(ownerMember, adminMember, senderMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(msg)).thenReturn(msg);
-            when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
             assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(20L)));
         }
@@ -489,7 +494,6 @@ class ChatMessageServiceImplTest {
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(msg)).thenReturn(msg);
-            when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
             assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(20L)));
         }
@@ -539,7 +543,6 @@ class ChatMessageServiceImplTest {
 
             assertThat(msg.getDeletedDate()).isEqualTo(deletedDate);
             verify(chatMessageRepository, never()).save(any());
-            verify(chatRoomRepository, never()).save(any());
             verifyNoInteractions(chatEventPublisher);
         }
 

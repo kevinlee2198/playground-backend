@@ -51,6 +51,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -95,7 +96,7 @@ class ChatRoomController {
 
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
-        Sort sort = Sort.by("lastModifiedDate").descending().and(Sort.by("id").descending());
+        Sort sort = Sort.by("lastMessageDate").descending().and(Sort.by("id").descending());
 
         Window<ChatRoom> chatRooms = chatRoomService.getChatRooms(new Scrollable(position, limit, sort), principal);
         return chatRooms.map(chatRoom -> conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
@@ -291,6 +292,15 @@ class ChatRoomController {
         } catch (AccessDeniedException e) {
             return new InsufficientRoleError(e.getMessage());
         }
+    }
+
+    @BatchMapping(typeName = "ChatRoom", field = "isRead")
+    public Map<ChatRoomGraphQLDto, Boolean> isRead(
+            List<ChatRoomGraphQLDto> chatRooms, @ContextValue PlaygroundPrincipal principal) {
+        Set<Long> roomIds = chatRooms.stream().map(ChatRoomGraphQLDto::getId).collect(Collectors.toSet());
+        Set<Long> unreadRoomIds = chatRoomService.findUnreadRoomIds(roomIds, principal.id());
+        return chatRooms.stream()
+                .collect(Collectors.toMap(Function.identity(), room -> !unreadRoomIds.contains(room.getId())));
     }
 
     @BatchMapping(typeName = "ChatRoom", field = "viewerCan")

@@ -198,7 +198,7 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
     private Long insertChatRoom(String name) {
         return ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO chat_room (name, room_type) VALUES (:name, 'GROUP') RETURNING id")
+                                "INSERT INTO chat_room (name, room_type, last_message_date) VALUES (:name, 'GROUP', now()) RETURNING id")
                         .setParameter("name", name)
                         .getSingleResult())
                 .longValue();

@@ -29,6 +29,12 @@ public interface ChatRoomService {
      */
     Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId);
 
+    /**
+     * Those of the rooms with a message the person has not read. A room they are not in is never among them, so
+     * somebody removed a moment ago still gets an answer.
+     */
+    Set<Long> findUnreadRoomIds(Set<Long> chatRoomIds, Long userId);
+
     Map<Long, ChatRoomCapabilities> capabilitiesFor(Collection<Long> chatRoomIds, PlaygroundPrincipal principal);
 
     Window<ChatRoom> getChatRooms(Scrollable scrollable, PlaygroundPrincipal principal);

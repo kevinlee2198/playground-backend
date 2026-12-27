@@ -183,6 +183,14 @@ interface ChatRoom implements Node {
     createdDate: DateTime!
     lastModifiedDate: DateTime!
     """
+    No message that you have not read. Only you can see this.
+    """
+    isRead: Boolean!
+    """
+    When somebody last wrote; before the first message, when the room was made. The order of your chats.
+    """
+    lastMessageDate: DateTime!
+    """
     What the authenticated viewer may do in this room.
     """
     viewerCan: ChatRoomViewerCan!
@@ -212,6 +220,14 @@ type DirectMessageChatRoom implements ChatRoom & Node {
     id: ID!
     createdDate: DateTime!
     lastModifiedDate: DateTime!
+    """
+    No message that you have not read. Only you can see this.
+    """
+    isRead: Boolean!
+    """
+    When somebody last wrote; before the first message, when the room was made. The order of your chats.
+    """
+    lastMessageDate: DateTime!
     viewerCan: ChatRoomViewerCan!
     members(
         first: Int
@@ -236,6 +252,14 @@ type GroupChatRoom implements ChatRoom & Node {
     name: String!
     createdDate: DateTime!
     lastModifiedDate: DateTime!
+    """
+    No message that you have not read. Only you can see this.
+    """
+    isRead: Boolean!
+    """
+    When somebody last wrote; before the first message, when the room was made. The order of your chats.
+    """
+    lastMessageDate: DateTime!
     viewerCan: ChatRoomViewerCan!
     members(
         first: Int

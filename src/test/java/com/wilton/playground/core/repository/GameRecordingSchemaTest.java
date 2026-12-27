@@ -585,6 +585,8 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
 
     private long insertChatRoom(String name) {
         return jdbc.queryForObject(
-                "INSERT INTO chat_room (name, room_type) VALUES (?, 'GROUP') RETURNING id", Long.class, name);
+                "INSERT INTO chat_room (name, room_type, last_message_date) VALUES (?, 'GROUP', now()) RETURNING id",
+                Long.class,
+                name);
     }
 }

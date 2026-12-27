@@ -6,6 +6,7 @@ public abstract class ChatRoomGraphQLDto {
     private Long id;
     private Instant createdDate;
     private Instant lastModifiedDate;
+    private Instant lastMessageDate;
 
     public Long getId() {
         return id;
@@ -29,5 +30,13 @@ public abstract class ChatRoomGraphQLDto {
 
     public void setLastModifiedDate(Instant lastModifiedDate) {
         this.lastModifiedDate = lastModifiedDate;
+    }
+
+    public Instant getLastMessageDate() {
+        return lastMessageDate;
+    }
+
+    public void setLastMessageDate(Instant lastMessageDate) {
+        this.lastMessageDate = lastMessageDate;
     }
 }

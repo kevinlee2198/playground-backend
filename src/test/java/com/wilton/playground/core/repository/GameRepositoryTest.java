@@ -516,7 +516,8 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
     private Long insertGroup(String slug) {
         Long chatRoomId = id(entityManager
-                .createNativeQuery("INSERT INTO chat_room (name, room_type) VALUES (:name, 'GROUP') RETURNING id")
+                .createNativeQuery(
+                        "INSERT INTO chat_room (name, room_type, last_message_date) VALUES (:name, 'GROUP', now()) RETURNING id")
                 .setParameter("name", slug));
         return id(entityManager
                 .createNativeQuery("INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "

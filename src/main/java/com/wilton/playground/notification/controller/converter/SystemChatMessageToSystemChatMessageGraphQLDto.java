@@ -22,12 +22,7 @@ public class SystemChatMessageToSystemChatMessageGraphQLDto
         destination.setChatRoomId(source.getRoom().getId());
         destination.setCreatedDate(source.getCreatedDate());
         if (source.getMetadata() != null) {
-            Object memberId = source.getMetadata().get("memberId");
-            if (memberId instanceof Number memberIdNum) {
-                destination.setMemberId(memberIdNum.longValue());
-            } else if (memberId instanceof String memberIdStr) {
-                destination.setMemberId(Long.parseLong(memberIdStr));
-            }
+            destination.setMemberId(source.getMetadata().get("memberId"));
         }
         return destination;
     }
@@ -38,12 +33,7 @@ public class SystemChatMessageToSystemChatMessageGraphQLDto
         destination.setChatRoomId(source.getRoom().getId());
         destination.setCreatedDate(source.getCreatedDate());
         if (source.getMetadata() != null) {
-            Object memberId = source.getMetadata().get("memberId");
-            if (memberId instanceof Number memberIdNum) {
-                destination.setMemberId(memberIdNum.longValue());
-            } else if (memberId instanceof String memberIdStr) {
-                destination.setMemberId(Long.parseLong(memberIdStr));
-            }
+            destination.setMemberId(source.getMetadata().get("memberId"));
         }
         return destination;
     }

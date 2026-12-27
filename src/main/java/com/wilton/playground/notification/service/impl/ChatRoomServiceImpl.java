@@ -167,6 +167,12 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<Long> findUnreadRoomIds(Set<Long> chatRoomIds, Long userId) {
+        return chatRoomMemberRepository.findUnreadChatRoomIds(chatRoomIds, userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, ChatRoomCapabilities> capabilitiesFor(
             Collection<Long> chatRoomIds, PlaygroundPrincipal principal) {
         Set<Long> ids = new LinkedHashSet<>(chatRoomIds);
@@ -421,6 +427,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     private ChatRoom requireAggregateChatRoom(Long chatRoomId) {
+        chatRoomRepository.lock(chatRoomId);
         ChatRoom chatRoom = chatRoomRepository
                 .findById(chatRoomId)
                 .orElseThrow(() -> new ResourceNotFoundException(CHAT_ROOM_RESOURCE_NAME, "id", chatRoomId));
@@ -467,10 +474,12 @@ class ChatRoomServiceImpl implements ChatRoomService {
     private void publishMemberSystemMessage(Long chatRoomId, Long userId, SystemChatMessageType type) {
         SystemChatMessage savedSystemMessage =
                 chatMessageRepository.save(createMemberSystemMessage(chatRoomId, userId, type));
+        Instant date = chatRoomRepository.nextMessageDate(chatRoomId, savedSystemMessage.getId());
+        chatMessageRepository.setDates(savedSystemMessage.getId(), date);
         ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
         messageEvent.setChatRoomId(chatRoomId);
         messageEvent.setChatMessageId(savedSystemMessage.getId());
-        messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
+        messageEvent.setCreatedDate(date);
         chatEventPublisher.publishAfterCommit(messageEvent);
     }
 
@@ -513,6 +522,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.ADD, principal);
 
+        chatRoomRepository.lock(chatRoomId);
         Optional<ChatRoomMember> chatRoomMemberOpt =
                 chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
         if (chatRoomMemberOpt.isPresent()) {
@@ -538,6 +548,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.REMOVE, principal);
 
+        chatRoomRepository.lock(chatRoomId);
         ChatRoomMember targetMember = chatRoomMemberRepository
                 .findByChatRoom_IdAndUser_Id(chatRoomId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
@@ -657,6 +668,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         }
         requireNotAggregate(chatRoom);
 
+        chatRoomRepository.lock(chatRoomId);
         ChatRoomMember member = chatRoomMemberRepository
                 .findByChatRoom_IdAndUser_Id(chatRoomId, principal.id())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", principal.id()));
@@ -686,7 +698,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         SystemChatMessage systemMessage = new SystemChatMessage();
         systemMessage.setRoom(chatRoomRepository.getReferenceById(chatRoomId));
         systemMessage.setSystemMessageType(type);
-        Map<String, Object> metadata = new HashMap<>();
+        Map<String, Long> metadata = new HashMap<>();
         metadata.put("memberId", userId);
         systemMessage.setMetadata(metadata);
         return systemMessage;

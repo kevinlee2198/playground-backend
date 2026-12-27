@@ -13,10 +13,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
 
 @Entity
 @Table(name = "chat_room_member", uniqueConstraints = @UniqueConstraint(columnNames = {"chat_room_id", "user_id"}))
@@ -41,6 +43,14 @@ public class ChatRoomMember extends AbstractAuditingEntity<Long> {
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private ChatRoomRole role;
+
+    @Column(name = "read_date", updatable = false)
+    private Instant readDate;
+
+    @PrePersist
+    void startReadDateAtTheRoomsCreation() {
+        readDate = chatRoom.getCreatedDate();
+    }
 
     public Long getId() {
         return id;

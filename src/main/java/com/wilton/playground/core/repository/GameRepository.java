@@ -63,8 +63,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * game (ascending id when several) → game_member → game_result → team_instance → team members and guests →
      * individual_participant → occurrence_rsvp rows of the game → score rows ({@code points_score},
      * {@code sets_score}, {@code tennis_score} and their sets) → stats rows → game_tag / game_self_removal /
-     * game_add_notice → game_invitation → game_media → game_revision (last, at commit, ascending id,
-     * {@link #raiseRevisions}). A score save locks the game's sides (ascending id) before loading them.
+     * game_add_notice → game_invitation → game_media → membership of the league or group → chat_room →
+     * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
+     * A score save locks the game's sides (ascending id) before loading them.
      * A delete of teams locks their {@code team_instance} rows the same way; the rows of the teams' members and
      * guests go after them, with the teams. A delete of individual participants locks their rows (ascending id).
      * {@code deleteGame} locks these rows right after the game, before its cascade loads them: team_instance →
