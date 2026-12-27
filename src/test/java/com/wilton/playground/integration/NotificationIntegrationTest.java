@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class NotificationIntegrationTest extends AbstractIntegrationTest {
@@ -65,68 +66,91 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class ReadNotifications {
 
-        private static final String USER1_ID = "notif-read-user1";
-        private static final String USER2_ID = "notif-read-user2";
+        private HttpGraphQlTester person;
+        private Long personId;
+
+        @BeforeEach
+        void setUp() {
+            person = authenticatedTester("notif-read-person");
+            personId = getCurrentUserId(person);
+        }
 
         @Test
-        void readNotifications_marksAsRead() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_ID);
-            provisionUser(user2);
-            Long user2InternalId = getCurrentUserId(user2);
+        void upToTheNewestShown_marksAll_alsoThoseNotLoaded_andNobodyElses() {
+            HttpGraphQlTester someoneElse = authenticatedTester("notif-read-someone-else");
+            follow("notif-read-first", getCurrentUserId(someoneElse));
+            for (int i = 0; i < 15; i++) {
+                follow("notif-read-follower-" + i, personId);
+            }
 
-            followUser(user1, user2InternalId);
+            read(newestDate(person, 10))
+                    .path("readNotifications.unreadCount")
+                    .entity(Integer.class)
+                    .isEqualTo(0);
 
-            awaitNotificationCount(user2, 1);
+            assertThat(isRead(person)).hasSize(15).containsOnly(true);
+            assertThat(isRead(someoneElse)).containsExactly(false);
+        }
 
-            String notificationId = user2.document("""
-                            query {
-                              notifications(first: 1) {
-                                edges {
-                                  node {
-                                    id
-                                  }
-                                }
+        @Test
+        void oneThatArrivesAfterTheListWasLoaded_staysUnread() {
+            follow("notif-read-shown", personId);
+            String shown = newestDate(person, 10);
+            follow("notif-read-arrives", personId);
+
+            read(shown)
+                    .path("readNotifications.unreadCount")
+                    .entity(Integer.class)
+                    .isEqualTo(1);
+
+            assertThat(isRead(person)).containsExactly(false, true);
+        }
+
+        @Test
+        void withoutSigningIn_isRefused() {
+            graphQlTester
+                    .document(
+                            "mutation { readNotifications(input: { upTo: \"2026-04-01T18:00:00Z\" }) { __typename } }")
+                    .execute()
+                    .errors()
+                    .satisfy(errors -> assertThat(errors)
+                            .singleElement()
+                            .satisfies(error ->
+                                    assertThat(error.getExtensions()).containsEntry("classification", "UNAUTHORIZED")));
+        }
+
+        private void follow(String follower, Long followeeId) {
+            HttpGraphQlTester tester = authenticatedTester(follower);
+            provisionUser(tester);
+            followUser(tester, followeeId);
+            awaitEventPublicationsDrained();
+        }
+
+        private GraphQlTester.Response read(String upTo) {
+            return person.document("""
+                            mutation {
+                              readNotifications(input: { upTo: "%s" }) {
+                                ... on ReadNotificationsResponse { unreadCount }
                               }
                             }
-                            """)
+                            """.formatted(upTo)).execute();
+        }
+
+        private String newestDate(HttpGraphQlTester tester, int loaded) {
+            return tester.document(
+                            "query { notifications(first: %d) { edges { node { createdDate } } } }".formatted(loaded))
                     .execute()
-                    .path("notifications.edges[0].node.id")
+                    .path("notifications.edges[0].node.createdDate")
                     .entity(String.class)
                     .get();
+        }
 
-            user2.document("""
-                            mutation {
-                              readNotifications(input: { ids: [%s] }) {
-                                ... on ReadNotificationsResponse {
-                                  notifications {
-                                    id
-                                    isRead
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(notificationId))
+        private List<Boolean> isRead(HttpGraphQlTester tester) {
+            return tester.document("query { notifications(first: 50) { edges { node { isRead } } } }")
                     .execute()
-                    .path("readNotifications.notifications[0].isRead")
-                    .entity(Boolean.class)
-                    .isEqualTo(true);
-
-            user2.document("""
-                            query {
-                              notifications(first: 1) {
-                                edges {
-                                  node {
-                                    isRead
-                                  }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("notifications.edges[0].node.isRead")
-                    .entity(Boolean.class)
-                    .isEqualTo(true);
+                    .path("notifications.edges[*].node.isRead")
+                    .entityList(Boolean.class)
+                    .get();
         }
     }
 

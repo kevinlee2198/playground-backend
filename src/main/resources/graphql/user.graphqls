@@ -302,11 +302,13 @@ type NotificationConnection implements Connection {
 }
 
 input ReadNotificationsInput {
-    ids: [ID!]!
+    """The createdDate of the newest one you show, unchanged: a shortened date can leave that one unread."""
+    upTo: DateTime!
 }
 
 type ReadNotificationsResponse {
-    notifications: [Notification!]!
+    """How many you have not read, now."""
+    unreadCount: Int!
 }
 
 type NotificationEvent {
@@ -352,7 +354,7 @@ union RemoveFollowerResult = RemoveFollowerResponse | SelfActionError
 union BlockUserResult = BlockUserResponse | SelfActionError | UserNotFoundError
 union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
 
-union ReadNotificationsResult = ReadNotificationsResponse | NotificationNotFoundError
+union ReadNotificationsResult = ReadNotificationsResponse | RefusedError
 
 """
 Controls who can see a user's athletic profile fields (birthDate, age, height, weight).

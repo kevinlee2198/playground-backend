@@ -7,9 +7,8 @@ import com.wilton.playground.notification.repository.NotificationRepository;
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
-import java.util.List;
+import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
@@ -48,13 +47,9 @@ class NotificationServiceImpl implements NotificationService {
 
     @Override
     @Transactional
-    public List<Notification> readNotifications(Set<Long> ids, PlaygroundPrincipal principal) {
-        var s = Scrollable.ofSize(ids.size());
-        List<Notification> notifications = notificationRepository
-                .findByIdInAndUser_Id(ids, principal.id(), s.position(), s.limit(), s.sort())
-                .getContent();
-        notifications.forEach(Notification::read);
-        notificationEventPublisher.publishAfterCommit(new NotificationEvent(principal.id(), null));
-        return notificationRepository.saveAll(notifications);
+    public void readNotifications(Instant upTo, PlaygroundPrincipal principal) {
+        if (notificationRepository.readUpTo(principal.id(), upTo) > 0) {
+            notificationEventPublisher.publishAfterCommit(new NotificationEvent(principal.id(), null));
+        }
     }
 }

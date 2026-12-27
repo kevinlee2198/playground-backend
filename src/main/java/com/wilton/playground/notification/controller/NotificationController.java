@@ -46,6 +46,7 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -96,10 +97,13 @@ class NotificationController {
     @MutationMapping
     public Object readNotifications(
             @Argument ReadNotificationsInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        List<Notification> notifications = notificationService.readNotifications(input.ids(), principal);
-        return new ReadNotificationsResponseGraphQLDto(notifications.stream()
-                .map(notification -> conversionService.convert(notification, NotificationGraphQLDto.class))
-                .toList());
+        notificationService.readNotifications(input.upTo(), principal);
+        return new ReadNotificationsResponseGraphQLDto();
+    }
+
+    @SchemaMapping(typeName = "ReadNotificationsResponse", field = "unreadCount")
+    public int unreadCount(@ContextValue PlaygroundPrincipal principal) {
+        return notificationService.countUnread(principal);
     }
 
     @BatchMapping(typeName = "NewFollowerNotification", field = "follower")

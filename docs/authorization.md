@@ -956,6 +956,8 @@ The `chatEvents` subscription delivers events for all chat rooms the user is a m
 
 Every event of `notificationEvents`, the first included, has the number of unread notifications. It counts what `notifications(...)` lists, so a block does not change it.
 
+`readNotifications` marks everything of the caller up to the date it is given. One that arrived later stays unread. Marking again changes nothing and sends no event.
+
 ### Notification Types
 
 | Type                                 | Trigger                                              |
