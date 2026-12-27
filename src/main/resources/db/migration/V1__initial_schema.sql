@@ -95,6 +95,14 @@ CREATE UNIQUE INDEX location_address_uq ON location (street, city, COALESCE(stat
 
 CREATE INDEX location_geo_idx ON location USING GIST (geo);
 
+CREATE TABLE time_zone_area
+(
+    tzid TEXT                     NOT NULL,
+    area geometry(Geometry, 4326) NOT NULL
+);
+
+CREATE INDEX time_zone_area_idx ON time_zone_area USING GIST (area);
+
 
 CREATE TABLE game
 (
@@ -525,6 +533,7 @@ CREATE TABLE notification
 );
 
 CREATE INDEX notification_user_id_idx ON notification (user_id);
+CREATE INDEX notification_unread_idx ON notification (user_id) WHERE NOT is_read;
 CREATE INDEX notification_template_idx ON notification (template);
 
 

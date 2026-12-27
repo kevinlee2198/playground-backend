@@ -34,10 +34,8 @@ class NotificationEventListener {
                 event.requests().stream().map(this::convert).toList();
         notifications = notificationRepository.saveAll(notifications);
         for (Notification notification : notifications) {
-            NotificationEvent notifEvent = new NotificationEvent();
-            notifEvent.setUserId(notification.getUser().getId());
-            notifEvent.setNotificationId(notification.getId());
-            notificationEventPublisher.publishAfterCommit(notifEvent);
+            notificationEventPublisher.publishAfterCommit(
+                    new NotificationEvent(notification.getUser().getId(), notification.getId()));
         }
     }
 

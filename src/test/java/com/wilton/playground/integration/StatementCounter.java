@@ -87,6 +87,9 @@ class StatementCounter {
     }
 
     private static String record(String sql) {
+        if (fetchesABlockOfIds(sql)) {
+            return sql;
+        }
         Statement statement = new Statement(Thread.currentThread().getName(), sql);
         Measurement measurement = CURRENT.get();
         if (measurement != null) {
@@ -94,6 +97,10 @@ class StatementCounter {
         }
         ON_EVERY_THREAD.forEach(statements -> statements.add(statement));
         return sql;
+    }
+
+    private static boolean fetchesABlockOfIds(String sql) {
+        return sql.startsWith("select nextval(");
     }
 
     @Bean

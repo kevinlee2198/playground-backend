@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.live.LiveEvents;
 import com.wilton.playground.common.shared.PlayerStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.domain.Game;
@@ -9,29 +10,22 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 import org.hibernate.Hibernate;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.function.SingletonSupplier;
 import reactor.core.publisher.Flux;
-import reactor.core.publisher.Sinks;
 
 @Service
 class GameEventPublisherImpl implements GameEventPublisher {
-    private static final Logger log = LoggerFactory.getLogger(GameEventPublisherImpl.class);
-    private static final int BUFFER_SIZE = 256;
-
-    private final ConcurrentMap<Long, SinkEntry> sinks = new ConcurrentHashMap<>();
+    private final LiveEvents<Long, GameSubscriptionEvent> liveEvents = new LiveEvents<>();
     private final GameRepository gameRepository;
 
     @Autowired
@@ -41,17 +35,7 @@ class GameEventPublisherImpl implements GameEventPublisher {
 
     @Override
     public Flux<GameSubscriptionEvent> subscribe(Long gameId) {
-        return Flux.defer(() -> join(gameId)
-                .asFlux()
-                .doFinally(_ -> leave(gameId))
-                .onBackpressureBuffer(BUFFER_SIZE, GameEventPublisherImpl::logFallenBehind));
-    }
-
-    private static void logFallenBehind(GameSubscriptionEvent event) {
-        log.warn(
-                "{} did not reach a subscriber that fell {} events behind; its subscription ended",
-                event.getClass().getSimpleName(),
-                BUFFER_SIZE);
+        return liveEvents.subscribe(gameId, new GameSubscriptionStartedEvent(gameId));
     }
 
     @Override
@@ -62,40 +46,6 @@ class GameEventPublisherImpl implements GameEventPublisher {
     @Override
     public void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends PlayerStats>> rows) {
         currentTransactionEvents().add(new GameStatsChangedEvent(gameId, category, SingletonSupplier.of(rows)));
-    }
-
-    private void emit(GameSubscriptionEvent event) {
-        SinkEntry entry = sinks.get(event.gameId());
-        if (entry == null) {
-            return;
-        }
-        Sinks.EmitResult result = emitOneAtATime(entry.sink(), event);
-        if (result.isFailure()) {
-            log.warn("{} did not reach its subscribers: {}", event.getClass().getSimpleName(), result);
-        }
-    }
-
-    private static Sinks.EmitResult emitOneAtATime(
-            Sinks.Many<GameSubscriptionEvent> sink, GameSubscriptionEvent event) {
-        synchronized (sink) {
-            return sink.tryEmitNext(event);
-        }
-    }
-
-    private Sinks.Many<GameSubscriptionEvent> join(Long gameId) {
-        return sinks.compute(gameId, (_, entry) -> {
-                    if (entry == null) {
-                        return new SinkEntry(Sinks.many().multicast().onBackpressureBuffer(BUFFER_SIZE, false), 1);
-                    }
-                    return new SinkEntry(entry.sink(), entry.subscribers() + 1);
-                })
-                .sink();
-    }
-
-    private void leave(Long gameId) {
-        sinks.compute(
-                gameId,
-                (_, entry) -> entry.subscribers() == 1 ? null : new SinkEntry(entry.sink(), entry.subscribers() - 1));
     }
 
     private TransactionEvents currentTransactionEvents() {
@@ -115,8 +65,6 @@ class GameEventPublisherImpl implements GameEventPublisher {
             game.setRevision(raised.getRevision());
         }
     }
-
-    private record SinkEntry(Sinks.Many<GameSubscriptionEvent> sink, int subscribers) {}
 
     private class TransactionEvents implements TransactionSynchronization {
         private final Set<GameSubscriptionEvent> events = new LinkedHashSet<>();
@@ -141,7 +89,7 @@ class GameEventPublisherImpl implements GameEventPublisher {
 
         @Override
         public void afterCommit() {
-            events.forEach(GameEventPublisherImpl.this::emit);
+            events.forEach(event -> liveEvents.publish(event.gameId(), event));
         }
     }
 }
