@@ -28,12 +28,12 @@ class SharedCheckConventionsTest {
     private static final String IS_NOT_NULL_AND = VALUE + "\\s*!=\\s*null\\s*&&\\s*";
 
     private static final String MISSING_PERSON =
-            "(?:SecurityUtil(?:\\.|::)getAnonymousUser" + "|SecurityConstants\\.ANONYMOUS_USER_ID)";
-
-    private static final String NEVER_NULL = "(?!" + MISSING_PERSON + ")(?:\"|-?\\d|true\\b|false\\b|new\\s|[A-Z])";
+            "(?:SecurityUtil(?:\\.getAnonymousUser\\(\\)|::getAnonymousUser)|SecurityConstants\\.ANONYMOUS_USER_ID)";
 
     private static final String CONSTANT = "(?!" + MISSING_PERSON + ")(?:\"[^\"]*\"|-?\\d[\\w.]*|true|false"
-            + "|(?:[A-Z]\\w*\\.)*[A-Z]\\w*(?:\\.(?:of|empty\\w*)\\(\\))?)";
+            + "|(?:[A-Z]\\w*\\.)*[A-Z]\\w*(?:\\.(?:of|empty\\w*)\\(\\))?)(?![\\w.(])";
+
+    private static final String NEVER_NULL = "(?:new\\s|" + CONSTANT + ")";
 
     private static final SharedCheck EMPTY = new SharedCheck(
             "CollectionUtils.isEmpty(x) for a collection or a map, StringUtils.hasLength(x) for a text"
@@ -56,9 +56,13 @@ class SharedCheckConventionsTest {
 
     private static final SharedCheck PERSON = new SharedCheck(
             "SecurityUtil.orAnonymous(principal) (com.wilton.playground.common.security)",
-            "(?:[?:]\\s*|(?:requireNonNullElse(?:Get)?|ofNullable)\\([^;]*?"
-                    + "|==\\s*null\\)\\s*\\{\\s*(?:return\\s+|\\w+\\s*=\\s*))"
-                    + MISSING_PERSON);
+            VALUE + "\\s*!=\\s*null\\s*\\?\\s*\\1(?:\\.id\\(\\))?\\s*:\\s*" + MISSING_PERSON,
+            VALUE + "\\s*==\\s*null\\s*\\?\\s*" + MISSING_PERSON + "\\s*:\\s*\\1(?:\\.id\\(\\))?(?=\\s*[;,)])",
+            "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*\\1\\s*=\\s*" + MISSING_PERSON,
+            "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*return\\s+" + MISSING_PERSON
+                    + "\\s*;\\s*\\}\\s*return\\s+\\1\\s*;",
+            "requireNonNullElse(?:Get)?\\([^,;]*,\\s*" + MISSING_PERSON,
+            "ofNullable\\(" + VALUE + "\\)\\s*\\.orElse(?:Get)?\\(" + MISSING_PERSON);
 
     private static final SharedCheck REFUSAL = new SharedCheck(
             "SecurityUtil.logDenied(log, principal, kind, id, action, outcome) (com.wilton.playground.common.security)",
@@ -139,7 +143,7 @@ class SharedCheckConventionsTest {
                     "viewer = Objects.requireNonNullElseGet(principal, SecurityUtil::getAnonymousUser);",
                     "viewer = Optional.ofNullable(principal).orElseGet(SecurityUtil::getAnonymousUser);",
                     "if (principal == null) {\n    principal = SecurityUtil.getAnonymousUser();\n}",
-                    "if (principal == null) {\n    return SecurityUtil.getAnonymousUser();\n}",
+                    "if (principal == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn principal;",
                     "Long id = principal != null ? principal.id() : SecurityConstants.ANONYMOUS_USER_ID;"
                 })
         void aMissingPersonByHandNamesTheMethod(String source) {
@@ -161,12 +165,15 @@ class SharedCheckConventionsTest {
                     "return search == null ? \"\" : search.strip();",
                     "return name == null ? \"\" : name + \" \";",
                     "return claim != null ? claim : stored;",
+                    "return claim != null ? claim : Claims.lookup(key);",
                     "if (userId == null || gameIds.isEmpty()) {",
                     "if (rule.maxTeamSize() != null && !newcomers.isEmpty()) {",
                     "if (id == null || id.length() > 4) {",
                     "if (twoPointers == null) {\n    twoPointers = new GenericShotGroup();\n}",
                     "if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {",
                     "return reader(token).orElseGet(SecurityUtil::getAnonymousUser);",
+                    "if (token == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn reader(token);",
+                    "return verified ? reader(token) : SecurityUtil.getAnonymousUser();",
                     "putPrincipalInContext(request, SecurityUtil.getAnonymousUser());"
                 })
         void ordinaryMappingAndOtherQuestionsAboutNullPass(String source) {
