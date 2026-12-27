@@ -60,8 +60,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
 
-        when(eventPublisher.events(any()))
-                .thenReturn(Flux.just(new ChatMessageSentEvent(ROOM_ID, 500L, Instant.now())));
+        when(eventPublisher.events(any())).thenReturn(Flux.just(new ChatMessageSentEvent(ROOM_ID, 500L)));
 
         Flux<ChatMessageSentEvent> result =
                 graphQlTester.document("""
@@ -69,7 +68,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                           chatEvents {
                             __typename
                             ... on ChatMessageSentEvent {
-                              createdDate
+                              chatRoomId
                             }
                           }
                         }
@@ -84,14 +83,13 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         Instant joined = Instant.parse("2026-12-16T10:00:00Z");
         var member = new ChatRoomMember();
 
-        when(eventPublisher.events(any())).thenReturn(Flux.just(new ChatRoomMemberAddedEvent(ROOM_ID, member, joined)));
+        when(eventPublisher.events(any())).thenReturn(Flux.just(new ChatRoomMemberAddedEvent(ROOM_ID, member)));
         when(conversionService.convert(member, ChatRoomMemberGraphQLDto.class))
                 .thenReturn(new ChatRoomMemberGraphQLDto(30L, 7L, ChatRoomRole.MEMBER, joined));
         stubRoomForMember(1L);
 
         StepVerifier.create(subscribe("""
-                        chatRoomId
-                        chatRoom { id }
+                        ... on ChatRoomEvent { chatRoomId chatRoom { id } }
                         ... on ChatRoomMemberAddedEvent { member { id role joinedDate } }
                         """))
                 .assertNext(response -> response.errors()
@@ -117,15 +115,14 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void chatEvents_viewerNotInTheRoom_everyEventCarriesNoRoom_andTheStreamGoesOn() {
         setAuthentication(TestConstants.principal(7L));
-        var added = new ChatRoomMemberAddedEvent(ROOM_ID, new ChatRoomMember(), Instant.now());
-        var sent = new ChatMessageSentEvent(ROOM_ID, 500L, Instant.now());
-        var removed = new ChatRoomMemberRemovedEvent(ROOM_ID, 7L, Instant.now());
+        var added = new ChatRoomMemberAddedEvent(ROOM_ID, new ChatRoomMember());
+        var sent = new ChatMessageSentEvent(ROOM_ID, 500L);
+        var removed = new ChatRoomMemberRemovedEvent(ROOM_ID, 7L);
         when(eventPublisher.events(any())).thenReturn(Flux.just(added, sent, removed));
         stubRoomForMember(1L);
 
         StepVerifier.create(subscribe("""
-                        chatRoomId
-                        chatRoom { id }
+                        ... on ChatRoomEvent { chatRoomId chatRoom { id } }
                         ... on ChatRoomMemberRemovedEvent { userId }
                         """))
                 .assertNext(response -> assertNoRoom(response, "ChatRoomMemberAddedEvent"))
@@ -140,8 +137,8 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void chatEvents_twoEventsForOneMessage_eachResolvesItsMessage() {
         setAuthentication(TestConstants.principal(1L));
-        var sent = new ChatMessageSentEvent(ROOM_ID, 500L, Instant.now());
-        var updated = new ChatMessageUpdatedEvent(ROOM_ID, 500L, Instant.now());
+        var sent = new ChatMessageSentEvent(ROOM_ID, 500L);
+        var updated = new ChatMessageUpdatedEvent(ROOM_ID, 500L);
         var message = new TextChatMessage();
         message.setId(500L);
         var messageDto = new TextChatMessageGraphQLDto();
@@ -167,8 +164,8 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void chatMessage_twoEventsForOneMessageInOneBatch_eachGetsTheMessage() {
-        var sent = new ChatMessageSentEvent(ROOM_ID, 500L, Instant.now());
-        var updated = new ChatMessageUpdatedEvent(ROOM_ID, 500L, Instant.now());
+        var sent = new ChatMessageSentEvent(ROOM_ID, 500L);
+        var updated = new ChatMessageUpdatedEvent(ROOM_ID, 500L);
         var message = new TextChatMessage();
         message.setId(500L);
         var messageDto = new TextChatMessageGraphQLDto();
@@ -204,9 +201,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         when(eventPublisher.events(any()))
-                .thenReturn(Flux.just(
-                        new ChatMessageSentEvent(10L, 500L, Instant.now()),
-                        new ChatMessageSentEvent(20L, 501L, Instant.now())));
+                .thenReturn(Flux.just(new ChatMessageSentEvent(10L, 500L), new ChatMessageSentEvent(20L, 501L)));
 
         Flux<ChatMessageSentEvent> result =
                 graphQlTester.document("""

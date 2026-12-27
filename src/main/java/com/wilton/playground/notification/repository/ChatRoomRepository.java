@@ -36,7 +36,7 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long>, JpaSp
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(
             value = "UPDATE chat_room SET last_message_date = " + NEXT_MESSAGE_DATE
-                    + ", last_modified_date = clock_timestamp() WHERE id = :id AND read_only_at IS NULL"
+                    + " WHERE id = :id AND read_only_at IS NULL"
                     + " RETURNING old.last_message_date AS \"previous\", new.last_message_date AS \"current\"",
             nativeQuery = true)
     Optional<LastMessageDateRow> raiseLastMessageDate(@Param("id") Long id, @Param("messageId") Long messageId);

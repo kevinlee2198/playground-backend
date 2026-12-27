@@ -11,7 +11,6 @@ public class DirectMessageChatRoomToDirectMessageChatRoomGraphQLDto
         DirectMessageChatRoomGraphQLDto destination = new DirectMessageChatRoomGraphQLDto();
         destination.setId(source.getId());
         destination.setCreatedDate(source.getCreatedDate());
-        destination.setLastModifiedDate(source.getLastModifiedDate());
         destination.setLastMessageDate(source.getLastMessageDate());
         return destination;
     }

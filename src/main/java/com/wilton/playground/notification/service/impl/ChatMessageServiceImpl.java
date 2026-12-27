@@ -31,7 +31,6 @@ import com.wilton.playground.notification.service.dto.SendMediaChatMessageReques
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
-import com.wilton.playground.notification.service.dto.event.ChatMessageDeletedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
 import com.wilton.playground.resource.domain.ResourceMetadata;
@@ -210,8 +209,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
                 chatRoom.getId(), principal.id(), lastMessageDate.getPrevious(), lastMessageDate.getCurrent());
         entityManager.refresh(savedMessage);
 
-        chatEventPublisher.publishAfterCommit(
-                new ChatMessageSentEvent(chatRoom.getId(), savedMessage.getId(), savedMessage.getCreatedDate()));
+        chatEventPublisher.publishAfterCommit(new ChatMessageSentEvent(chatRoom.getId(), savedMessage.getId()));
 
         log.debug("Message sent in room {}", chatRoom.getId());
         return savedMessage;
@@ -245,8 +243,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
 
         TextChatMessage savedMessage = updateTextMessage(textChatMessage, textRequest);
 
-        chatEventPublisher.publishAfterCommit(
-                new ChatMessageUpdatedEvent(chatRoom.getId(), savedMessage.getId(), savedMessage.getCreatedDate()));
+        chatEventPublisher.publishAfterCommit(new ChatMessageUpdatedEvent(chatRoom.getId(), savedMessage.getId()));
 
         return savedMessage;
     }
@@ -295,8 +292,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
 
         ChatMessage savedMessage = chatMessageRepository.save(chatMessage);
 
-        chatEventPublisher.publishAfterCommit(
-                new ChatMessageDeletedEvent(chatRoom.getId(), savedMessage.getId(), savedMessage.getCreatedDate()));
+        chatEventPublisher.publishAfterCommit(new ChatMessageUpdatedEvent(chatRoom.getId(), savedMessage.getId()));
 
         return Optional.of(savedMessage);
     }

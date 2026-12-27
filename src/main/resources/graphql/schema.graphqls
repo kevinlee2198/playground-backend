@@ -723,15 +723,16 @@ type Mutation {
 }
 
 """
-All subscriptions require authentication via the WebSocket connection_init payload.
-The server validates that the authenticated user is authorized for the requested resource
-(e.g., must be a member of the chat room for chatEvents).
+Sign in with the payload of the WebSocket's connection_init. Each subscription says who may subscribe.
 """
 type Subscription {
   """
-  Subscribe to chat events (messages sent/updated/deleted, members added/removed, rooms you read) for the current user.
-  User must be authenticated and will only receive events for chat rooms they are a part of, plus the
-  ChatRoomMemberRemovedEvent that takes them out of a room.
+  Your chats: first ChatEventsStartedEvent, then each message sent, edited or deleted, each member added or removed, and
+  each room you read. You get events of the rooms you are in, and the ChatRoomMemberRemovedEvent that takes you out of
+  one.
+  Read again what you show after every ChatEventsStartedEvent: events before it are not repeated.
+  A subscriber that falls too far behind is ended with an error; subscribe again.
+  User must be authenticated.
   """
   chatEvents: ChatEvent!
   """

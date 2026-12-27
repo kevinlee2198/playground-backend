@@ -462,22 +462,21 @@ class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     private void publishMemberAdded(Long chatRoomId, ChatRoomMember member) {
-        chatEventPublisher.publishAfterCommit(
-                new ChatRoomMemberAddedEvent(chatRoomId, member, member.getCreatedDate()));
+        chatEventPublisher.publishAfterCommit(new ChatRoomMemberAddedEvent(chatRoomId, member));
         publishMemberSystemMessage(chatRoomId, member.getUser().getId(), SystemChatMessageType.MEMBER_JOINED);
     }
 
     private void publishMemberRemoved(Long chatRoomId, Long userId) {
-        chatEventPublisher.publishAfterCommit(new ChatRoomMemberRemovedEvent(chatRoomId, userId, Instant.now()));
+        chatEventPublisher.publishAfterCommit(new ChatRoomMemberRemovedEvent(chatRoomId, userId));
         publishMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT);
     }
 
     private void publishMemberSystemMessage(Long chatRoomId, Long userId, SystemChatMessageType type) {
         SystemChatMessage savedSystemMessage =
                 chatMessageRepository.save(createMemberSystemMessage(chatRoomId, userId, type));
-        Instant date = chatRoomRepository.nextMessageDate(chatRoomId, savedSystemMessage.getId());
-        chatMessageRepository.setDates(savedSystemMessage.getId(), date);
-        chatEventPublisher.publishAfterCommit(new ChatMessageSentEvent(chatRoomId, savedSystemMessage.getId(), date));
+        chatMessageRepository.setDates(
+                savedSystemMessage.getId(), chatRoomRepository.nextMessageDate(chatRoomId, savedSystemMessage.getId()));
+        chatEventPublisher.publishAfterCommit(new ChatMessageSentEvent(chatRoomId, savedSystemMessage.getId()));
     }
 
     private ChatRoomMember addMutualFollow(ChatRoom chatRoom, Long userId, PlaygroundPrincipal principal) {
@@ -687,7 +686,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional
     public void readChatRoom(Long chatRoomId, Long messageId, PlaygroundPrincipal principal) {
         if (chatRoomMemberRepository.readUpTo(chatRoomId, messageId, principal.id()) > 0) {
-            chatEventPublisher.publishAfterCommit(new ChatRoomReadEvent(chatRoomId, principal.id(), Instant.now()));
+            chatEventPublisher.publishAfterCommit(new ChatRoomReadEvent(chatRoomId, principal.id()));
         } else if (!chatMessageRepository.existsByIdAndRoom_IdAndRoom_Members_User_Id(
                 messageId, chatRoomId, principal.id())) {
             throw new ResourceNotFoundException("chat-message", "id", messageId);

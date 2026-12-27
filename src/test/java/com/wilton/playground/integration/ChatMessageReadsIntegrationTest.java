@@ -20,17 +20,25 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import dev.cerbos.api.v1.engine.Engine.PlanResourcesFilter.Expression;
 import dev.cerbos.api.v1.engine.Engine.PlanResourcesFilter.Expression.Operand;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.stream.Collectors;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import reactor.core.Disposable;
+import reactor.core.Disposables;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.annotation.JsonNaming;
 
@@ -186,6 +194,77 @@ class ChatMessageReadsIntegrationTest extends AbstractIntegrationTest {
                                 .addOperands(
                                         Operand.newBuilder().setVariable("request.resource.attr.chat_room_member_ids")))
                         .build());
+    }
+
+    @Test
+    void oneText_costsAtMostTenStatementsPerDevice_andNoPolicyCall() {
+        Caller sam = caller("reads-sam");
+        Caller kim = friendOf(sam, "reads-kim");
+        Long room = createRoom(sam, kim);
+        Long first = sendText(sam, room, null);
+        String shownInTheChat = """
+                chatRoomId
+                chatRoom {
+                  id isRead lastMessageDate
+                  lastMessage { createdDate ... on UserChatMessage { user { id displayName } deletedDate } }
+                  members(first: 10) { edges { node { user { id displayName } } } }
+                }
+                chatMessage {
+                  id createdDate
+                  ... on UserChatMessage {
+                    user { id firstName lastName displayName } updatedDate deletedDate
+                    replyTo { id deletedDate user { displayName } ... on TextChatMessage { content } }
+                  }
+                  ... on TextChatMessage { content }
+                }
+                """;
+
+        Cost ofAText = costOfFourMoreDevices(shownInTheChat, kim, () -> sendText(sam, room, null));
+        Cost ofAReply = costOfFourMoreDevices(shownInTheChat, kim, () -> sendText(sam, room, first));
+        Cost onAnotherPage = costOfFourMoreDevices("unreadChatRoomCount", kim, () -> sendText(sam, room, null));
+
+        assertThat(ofAText.statements()).isPositive().isLessThanOrEqualTo(4 * 10);
+        assertThat(ofAText.policyCalls()).isZero();
+        assertThat(ofAReply).isEqualTo(new Cost(ofAText.statements() + 4, 0));
+        assertThat(onAnotherPage).isEqualTo(new Cost(4, 0));
+    }
+
+    private Cost costOfFourMoreDevices(String selection, Caller viewer, Runnable change) {
+        Cost ofOne = costWithDevices(1, selection, viewer, change);
+        Cost ofFive = costWithDevices(5, selection, viewer, change);
+        return new Cost(ofFive.statements() - ofOne.statements(), ofFive.policyCalls() - ofOne.policyCalls());
+    }
+
+    private Cost costWithDevices(int count, String selection, Caller viewer, Runnable change) {
+        Disposable.Composite subscriptions = Disposables.composite();
+        try {
+            List<BlockingQueue<GraphQlTester.Response>> devices = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                BlockingQueue<GraphQlTester.Response> events = new LinkedBlockingQueue<>();
+                subscriptions.add(authenticatedWsTester(viewer.sub())
+                        .document("subscription { chatEvents { ... on ChatMessageEvent { %s } } }".formatted(selection))
+                        .executeSubscription()
+                        .toFlux()
+                        .subscribe(events::add));
+                devices.add(events);
+            }
+            devices.forEach(ChatMessageReadsIntegrationTest::awaitNext);
+            clearInvocations(permissionService);
+            StatementCounter.Statements statements = StatementCounter.statementsOnEveryThread(() -> {
+                change.run();
+                devices.forEach(ChatMessageReadsIntegrationTest::awaitNext);
+                awaitEventPublicationsDrained();
+            });
+            return new Cost(
+                    statements.count(),
+                    mockingDetails(permissionService).getInvocations().size());
+        } finally {
+            subscriptions.dispose();
+        }
+    }
+
+    private static void awaitNext(BlockingQueue<GraphQlTester.Response> events) {
+        Awaitility.await().until(events::poll, Objects::nonNull).errors().verify();
     }
 
     private boolean policyLetsRead(Caller person, Long message, Long room, Caller author) {

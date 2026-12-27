@@ -43,14 +43,6 @@ import com.wilton.playground.notification.controller.dto.NewFollowerNotification
 import com.wilton.playground.notification.controller.dto.RsvpWaitlistPromotedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
-import com.wilton.playground.notification.service.dto.event.ChatEvent;
-import com.wilton.playground.notification.service.dto.event.ChatMessageDeletedEvent;
-import com.wilton.playground.notification.service.dto.event.ChatMessageEvent;
-import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
-import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
-import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
-import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
-import com.wilton.playground.notification.service.dto.event.ChatRoomReadEvent;
 import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import graphql.ExecutionInput;
@@ -223,38 +215,6 @@ class GraphQLConfig {
                                 case GameStatsChangedEventGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameStatsChangedEvent");
                                 case null, default -> null;
-                            };
-                        }))
-                .type(
-                        "ChatEvent",
-                        typeWiring -> typeWiring.typeResolver(env -> {
-                            ChatEvent event = env.getObject();
-                            return switch (event) {
-                                case ChatMessageSentEvent ignored ->
-                                    env.getSchema().getObjectType("ChatMessageSentEvent");
-                                case ChatMessageUpdatedEvent ignored ->
-                                    env.getSchema().getObjectType("ChatMessageUpdatedEvent");
-                                case ChatMessageDeletedEvent ignored ->
-                                    env.getSchema().getObjectType("ChatMessageDeletedEvent");
-                                case ChatRoomMemberAddedEvent ignored ->
-                                    env.getSchema().getObjectType("ChatRoomMemberAddedEvent");
-                                case ChatRoomMemberRemovedEvent ignored ->
-                                    env.getSchema().getObjectType("ChatRoomMemberRemovedEvent");
-                                case ChatRoomReadEvent ignored ->
-                                    env.getSchema().getObjectType("ChatRoomReadEvent");
-                            };
-                        }))
-                .type(
-                        "ChatMessageEvent",
-                        typeWiring -> typeWiring.typeResolver(env -> {
-                            ChatMessageEvent event = env.getObject();
-                            return switch (event) {
-                                case ChatMessageSentEvent ignored ->
-                                    env.getSchema().getObjectType("ChatMessageSentEvent");
-                                case ChatMessageUpdatedEvent ignored ->
-                                    env.getSchema().getObjectType("ChatMessageUpdatedEvent");
-                                case ChatMessageDeletedEvent ignored ->
-                                    env.getSchema().getObjectType("ChatMessageDeletedEvent");
                             };
                         }))
                 .type(

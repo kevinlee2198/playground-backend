@@ -10,6 +10,7 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import java.util.HashMap;
 import java.util.List;
@@ -62,16 +63,16 @@ class ChatSubscriptionController {
         return conversionService.convert(event.member(), ChatRoomMemberGraphQLDto.class);
     }
 
-    @BatchMapping(typeName = "ChatEvent", field = "chatRoom")
-    public Map<ChatEvent, ChatRoomGraphQLDto> chatRoom(
-            List<ChatEvent> chatEvents, @ContextValue PlaygroundPrincipal principal) {
-        Set<Long> chatRoomIds = chatEvents.stream().map(ChatEvent::chatRoomId).collect(Collectors.toSet());
+    @BatchMapping(typeName = "ChatRoomEvent", field = "chatRoom")
+    public Map<ChatRoomEvent, ChatRoomGraphQLDto> chatRoom(
+            List<ChatRoomEvent> events, @ContextValue PlaygroundPrincipal principal) {
+        Set<Long> chatRoomIds = events.stream().map(ChatRoomEvent::chatRoomId).collect(Collectors.toSet());
         Map<Long, ChatRoom> roomsById = chatRoomService.findRoomsWhereMember(chatRoomIds, principal.id());
-        Map<ChatEvent, ChatRoomGraphQLDto> response = new HashMap<>();
-        for (ChatEvent chatEvent : chatEvents) {
-            ChatRoom chatRoom = roomsById.get(chatEvent.chatRoomId());
+        Map<ChatRoomEvent, ChatRoomGraphQLDto> response = new HashMap<>();
+        for (ChatRoomEvent event : events) {
+            ChatRoom chatRoom = roomsById.get(event.chatRoomId());
             if (chatRoom != null) {
-                response.put(chatEvent, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
+                response.put(event, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
             }
         }
         return response;

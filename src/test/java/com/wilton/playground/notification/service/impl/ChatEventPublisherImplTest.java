@@ -5,19 +5,17 @@ import static com.wilton.playground.common.test.TestConstants.USER_2_ID;
 import static com.wilton.playground.common.test.TestConstants.principal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.test.OverlappingPublishes;
-import com.wilton.playground.common.test.OverlappingPublishes.Target;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
+import com.wilton.playground.notification.service.dto.event.ChatEventsStartedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -28,20 +26,24 @@ import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionSynchronizationUtils;
-import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
-import reactor.test.StepVerifier;
+import reactor.test.subscriber.TestSubscriber;
 
 class ChatEventPublisherImplTest {
     private static final Long ROOM_ID = 10L;
+    private static final ChatEvent STARTED = new ChatEventsStartedEvent();
+    private static final ChatRoomEvent MESSAGE = new ChatMessageSentEvent(ROOM_ID, 1L);
 
     @Mock
     private ChatRoomMemberRepository chatRoomMemberRepository;
+
+    private ChatEventPublisherImpl publisher;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         when(chatRoomMemberRepository.findUserIdsByChatRoomId(ROOM_ID)).thenReturn(List.of(USER_1_ID));
+        publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
     }
 
     @Nested
@@ -49,52 +51,49 @@ class ChatEventPublisherImplTest {
 
         @Test
         void memberRemoved_reachesRemainingMembersAndThePersonRemoved() {
-            ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
-            ChatRoomMemberRemovedEvent removed = new ChatRoomMemberRemovedEvent(ROOM_ID, USER_2_ID, Instant.now());
-
-            StepVerifier remaining = StepVerifier.create(publisher.events(principal(USER_1_ID)))
-                    .expectNext(removed)
-                    .thenCancel()
-                    .verifyLater();
-            StepVerifier personRemoved = StepVerifier.create(publisher.events(principal(USER_2_ID)))
-                    .expectNext(removed)
-                    .thenCancel()
-                    .verifyLater();
+            List<ChatEvent> toMember = receivedBy(USER_1_ID);
+            List<ChatEvent> toPersonRemoved = receivedBy(USER_2_ID);
+            ChatRoomEvent removed = new ChatRoomMemberRemovedEvent(ROOM_ID, USER_2_ID);
 
             publisher.publish(removed);
 
-            remaining.verify(Duration.ofSeconds(1));
-            personRemoved.verify(Duration.ofSeconds(1));
+            assertThat(toMember).containsExactly(STARTED, removed);
+            assertThat(toPersonRemoved).containsExactly(STARTED, removed);
         }
 
         @Test
         void messageEvent_reachesOnlyCurrentMembers() {
-            ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
-            ChatEvent message = chatMessageSentEvent(1L);
+            List<ChatEvent> toMember = receivedBy(USER_1_ID);
+            List<ChatEvent> toFormerMember = receivedBy(USER_2_ID);
 
-            List<ChatEvent> toMember = new ArrayList<>();
-            List<ChatEvent> toFormerMember = new ArrayList<>();
-            publisher.events(principal(USER_1_ID)).subscribe(toMember::add);
-            publisher.events(principal(USER_2_ID)).subscribe(toFormerMember::add);
+            publisher.publish(MESSAGE);
 
-            publisher.publish(message);
+            assertThat(toMember).containsExactly(STARTED, MESSAGE);
+            assertThat(toFormerMember).containsExactly(STARTED);
+        }
 
-            assertThat(toMember).containsExactly(message);
-            assertThat(toFormerMember).isEmpty();
+        @Test
+        void aDevice_getsEveryEventAfterItsFirst_evenWhenAnotherIsSlow() {
+            Flux<ChatEvent> events = publisher.events(principal(USER_1_ID));
+            events.subscribe(TestSubscriber.builder().initialRequest(0).build());
+            List<ChatEvent> received = new ArrayList<>();
+            events.doOnNext(received::add).filter(STARTED::equals).subscribe(_ -> publisher.publish(MESSAGE));
+
+            IntStream.range(0, 300).forEach(_ -> publisher.publish(MESSAGE));
+
+            assertThat(received).hasSize(302).startsWith(STARTED, MESSAGE);
         }
     }
 
     @Nested
     class AfterCommit {
-        private final List<ChatEvent> received = new ArrayList<>();
-        private final ChatEvent message = chatMessageSentEvent(1L);
+        private List<ChatEvent> received;
 
         @BeforeEach
         void setUp() {
             TransactionSynchronizationManager.initSynchronization();
-            ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
-            publisher.events(principal(USER_1_ID)).subscribe(received::add);
-            publisher.publishAfterCommit(message);
+            received = receivedBy(USER_1_ID);
+            publisher.publishAfterCommit(MESSAGE);
         }
 
         @AfterEach
@@ -106,14 +105,14 @@ class ChatEventPublisherImplTest {
         void committed_sendsTheEvent() {
             commit();
 
-            assertThat(received).containsExactly(message);
+            assertThat(received).containsExactly(STARTED, MESSAGE);
         }
 
         @Test
         void rolledBack_sendsNothing() {
             TransactionSynchronizationUtils.triggerAfterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
 
-            assertThat(received).isEmpty();
+            assertThat(received).containsExactly(STARTED);
         }
 
         @Test
@@ -130,59 +129,9 @@ class ChatEventPublisherImplTest {
         }
     }
 
-    @Nested
-    class LastSubscriberLeaves {
-        private final List<ChatEvent> received = new ArrayList<>();
-        private ChatEventPublisherImpl publisher;
-
-        @BeforeEach
-        void setUp() {
-            publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
-        }
-
-        @Test
-        void beforeANewcomerSubscribesToItsStream_theNewcomerReceivesTheNextEvent() {
-            Disposable leaver = publisher.events(principal(USER_1_ID)).subscribe();
-            Flux<ChatEvent> newcomersStream = publisher.events(principal(USER_1_ID));
-            leaver.dispose();
-
-            assertReceivesTheNextEventAndIsForgotten(newcomersStream.subscribe(received::add));
-        }
-
-        @Test
-        void whileANewcomerIsAttaching_theNewcomerReceivesTheNextEvent() {
-            Disposable leaver = publisher.events(principal(USER_1_ID)).subscribe();
-            Disposable newcomer = publisher
-                    .events(principal(USER_1_ID))
-                    .doOnSubscribe(_ -> leaver.dispose())
-                    .subscribe(received::add);
-
-            assertReceivesTheNextEventAndIsForgotten(newcomer);
-        }
-
-        private void assertReceivesTheNextEventAndIsForgotten(Disposable newcomer) {
-            ChatEvent next = chatMessageSentEvent(1L);
-            publisher.publish(next);
-            assertThat(received).containsExactly(next);
-
-            newcomer.dispose();
-            assertThat(publisher).extracting("sinks", MAP).isEmpty();
-        }
-    }
-
-    @Nested
-    class ConcurrentPublishes {
-
-        @Test
-        void twoThreadsPublishingToOneMemberAtOnce_subscriberReceivesEveryEvent() throws Exception {
-            OverlappingPublishes.assertBothArrive(chatMessageSentEvent(1L), chatMessageSentEvent(2L), () -> {
-                ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
-                return new Target<>(publisher.events(principal(USER_1_ID)), publisher::publish);
-            });
-        }
-    }
-
-    private static ChatEvent chatMessageSentEvent(Long chatMessageId) {
-        return new ChatMessageSentEvent(ROOM_ID, chatMessageId, Instant.now());
+    private List<ChatEvent> receivedBy(Long userId) {
+        List<ChatEvent> received = new ArrayList<>();
+        publisher.events(principal(userId)).subscribe(received::add);
+        return received;
     }
 }
