@@ -228,8 +228,8 @@ class FollowServiceImpl implements FollowService {
     }
 
     @Override
-    public boolean areMutualFollows(Long userId1, Long userId2) {
-        return isFollowing(userId1, userId2) && isFollowing(userId2, userId1);
+    public Set<Long> filterMutualFollows(Long viewerId, Set<Long> userIds) {
+        return filterFollowers(viewerId, filterFollowing(viewerId, userIds));
     }
 
     @Override

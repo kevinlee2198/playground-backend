@@ -950,16 +950,13 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                                 textMessage: { chatRoomId: %s, content: "Hello!" }
                               }) {
                                 __typename
-                                ... on MutualFollowRequiredError {
-                                  message
-                                }
                               }
                             }
                             """.formatted(chatRoomId))
                     .execute()
                     .path("sendChatMessage.__typename")
                     .entity(String.class)
-                    .isEqualTo("MutualFollowRequiredError");
+                    .isEqualTo("RefusedError");
         }
 
         @Test

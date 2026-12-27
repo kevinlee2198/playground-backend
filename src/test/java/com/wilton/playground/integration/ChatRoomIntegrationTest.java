@@ -252,33 +252,6 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void ownerCannotLeave_returnsOwnerCannotLeaveError() {
-            HttpGraphQlTester owner = authenticatedTester(OWNER_SUB + "-leave");
-            HttpGraphQlTester member1 = authenticatedTester(MEMBER1_SUB + "-leave");
-            provisionUser(member1);
-            Long member1Id = getCurrentUserId(member1);
-
-            makeMutualFollows(owner, member1);
-
-            String chatRoomId = createGroupChatAndGetId(owner, "Leave Group", member1Id);
-
-            owner.document("""
-                            mutation {
-                              leaveChatRoom(input: { chatRoomId: %s }) {
-                                __typename
-                                ... on OwnerCannotLeaveError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(chatRoomId))
-                    .execute()
-                    .path("leaveChatRoom.__typename")
-                    .entity(String.class)
-                    .isEqualTo("OwnerCannotLeaveError");
-        }
-
-        @Test
         void renameChatRoom_updatesName() {
             HttpGraphQlTester owner = authenticatedTester(OWNER_SUB + "-rename");
             HttpGraphQlTester member1 = authenticatedTester(MEMBER1_SUB + "-rename");

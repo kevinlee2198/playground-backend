@@ -148,7 +148,8 @@ class ChatMessageReadsIntegrationTest extends AbstractIntegrationTest {
                 room, people.get("ADMIN").id(), ChatRoomRole.ADMIN, ArchiveRaceSupport.principal(owner));
         Long message = sendText(removedAuthor, room, null);
         chatRoomService.removeChatRoomMember(room, removedAuthor.id(), ArchiveRaceSupport.principal(owner));
-        sendText(owner, roomOfEveryone, message);
+        Long reply = sendText(owner, roomOfEveryone, null);
+        jdbcTemplate.update("UPDATE chat_message SET reply_to_id = ? WHERE id = ?", message, reply);
 
         Map<String, Boolean> byThePolicy = new LinkedHashMap<>();
         Map<String, Boolean> asReplyTo = new LinkedHashMap<>();

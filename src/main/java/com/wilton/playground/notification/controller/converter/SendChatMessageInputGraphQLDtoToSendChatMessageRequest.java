@@ -20,6 +20,7 @@ public class SendChatMessageInputGraphQLDtoToSendChatMessageRequest
 
     private SendMediaChatMessageRequest convertMediaMessage(SendMediaChatMessageInputGraphQLDto source) {
         SendMediaChatMessageRequest request = new SendMediaChatMessageRequest();
+        request.setRequestId(source.requestId());
         request.setChatRoomId(source.chatRoomId());
         request.setReplyToId(source.replyToId());
         request.setResourceId(source.resourceId());

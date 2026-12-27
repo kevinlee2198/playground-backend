@@ -8,6 +8,10 @@ public class ChatRoomMemberToChatRoomMemberGraphQLDto implements Converter<ChatR
     @Override
     public ChatRoomMemberGraphQLDto convert(ChatRoomMember source) {
         return new ChatRoomMemberGraphQLDto(
-                source.getId(), source.getUser().getId(), source.getRole(), source.getCreatedDate());
+                source.getId(),
+                source.getChatRoom().getId(),
+                source.getUser().getId(),
+                source.getRole(),
+                source.getCreatedDate());
     }
 }

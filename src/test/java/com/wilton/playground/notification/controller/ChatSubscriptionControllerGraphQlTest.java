@@ -85,7 +85,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(eventPublisher.events(any())).thenReturn(Flux.just(new ChatRoomMemberAddedEvent(ROOM_ID, member)));
         when(conversionService.convert(member, ChatRoomMemberGraphQLDto.class))
-                .thenReturn(new ChatRoomMemberGraphQLDto(30L, 7L, ChatRoomRole.MEMBER, joined));
+                .thenReturn(new ChatRoomMemberGraphQLDto(30L, ROOM_ID, 7L, ChatRoomRole.MEMBER, joined));
         stubRoomForMember(1L);
 
         StepVerifier.create(subscribe("""

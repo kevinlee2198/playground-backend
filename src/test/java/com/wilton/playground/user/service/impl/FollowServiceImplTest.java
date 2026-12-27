@@ -590,19 +590,18 @@ class FollowServiceImplTest {
         }
 
         @Test
-        void areMutualFollows_bothDirections() {
-            when(followRepository.existsByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(true);
-            when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(true);
+        void filterMutualFollows_returnsOnlyThoseWhoFollowInBothDirections() {
+            Follow followed = createFollow(10L, 1L);
+            Follow followedToo = createFollow(10L, 2L);
+            Follow followsBack = createFollow(1L, 10L);
+            when(followRepository.findByFollower_IdAndFollowing_IdIn(10L, Set.of(1L, 2L, 3L)))
+                    .thenReturn(List.of(followed, followedToo));
+            when(followRepository.findByFollowing_IdAndFollower_IdIn(10L, Set.of(1L, 2L)))
+                    .thenReturn(List.of(followsBack));
 
-            assertThat(followService.areMutualFollows(1L, 2L)).isTrue();
-        }
+            Set<Long> result = followService.filterMutualFollows(10L, Set.of(1L, 2L, 3L));
 
-        @Test
-        void areMutualFollows_oneDirection_returnsFalse() {
-            when(followRepository.existsByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(true);
-            when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(false);
-
-            assertThat(followService.areMutualFollows(1L, 2L)).isFalse();
+            assertThat(result).containsExactly(1L);
         }
     }
 

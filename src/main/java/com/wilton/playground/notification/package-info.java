@@ -5,8 +5,6 @@
             "user :: service",
             "user :: repository",
             "user :: dto",
-            "user :: exception",
-            "user :: dto.error",
             "user :: service.dto.event",
             "core :: domain",
             "core :: service",
@@ -16,7 +14,6 @@
             "core :: service.dto.event",
             "resource :: domain",
             "resource :: dto",
-            "resource :: dto.error",
             "resource :: service"
         })
 package com.wilton.playground.notification;

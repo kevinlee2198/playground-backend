@@ -1,3 +1,6 @@
 package com.wilton.playground.notification.controller.dto;
 
-public record UpdateTextChatMessageInputGraphQLDto(Long id, String content) {}
+import jakarta.validation.constraints.Size;
+
+public record UpdateTextChatMessageInputGraphQLDto(
+        Long id, @Size(max = 5000) String content) {}

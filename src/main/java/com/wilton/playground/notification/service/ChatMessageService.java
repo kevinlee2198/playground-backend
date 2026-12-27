@@ -28,7 +28,9 @@ public interface ChatMessageService {
 
     ChatMessage sendChatMessage(SendChatMessageRequest request, PlaygroundPrincipal principal);
 
+    Optional<ChatMessage> findSentMessage(SendChatMessageRequest request, PlaygroundPrincipal principal);
+
     ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal);
 
-    Optional<ChatMessage> deleteMessage(Long id, PlaygroundPrincipal principal);
+    void deleteMessage(Long id, PlaygroundPrincipal principal);
 }

@@ -169,8 +169,8 @@ class GameActionsImplTest {
         game(OTHER_GAME_ID, GameStatus.IN_PROGRESS);
         Set<GameQuestion> questions = Stream.concat(
                         Stream.of(GAME_ID, OTHER_GAME_ID)
-                                .flatMap(gameId ->
-                                        Stream.of(Action.values()).map(action -> GameQuestion.ofGame(gameId, action))),
+                                .flatMap(gameId -> GameQuestion.ACTIONS_ON_A_GAME.stream()
+                                        .map(action -> GameQuestion.ofGame(gameId, action))),
                         Stream.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID)))
                 .collect(Collectors.toSet());
 

@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.FieldSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class GameRulesTest {
@@ -72,7 +73,17 @@ class GameRulesTest {
 
         @Test
         void everyAction_hasARule() {
-            assertThat(GameRules.GAME_RULES).containsOnlyKeys(Action.values());
+            assertThat(GameRules.GAME_RULES).containsOnlyKeys(GameQuestion.ACTIONS_ON_A_GAME);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Action.class)
+        void aGameCanBeAskedAbout_exactlyWhatItHasARuleFor(Action action) {
+            if (GameRules.GAME_RULES.containsKey(action)) {
+                assertThat(GameQuestion.ofGame(GAME_ID, action).action()).isEqualTo(action);
+            } else {
+                assertThatIllegalArgumentException().isThrownBy(() -> GameQuestion.ofGame(GAME_ID, action));
+            }
         }
 
         @ParameterizedTest
@@ -90,8 +101,12 @@ class GameRulesTest {
     @Nested
     class PossibleNow {
 
+        static Stream<Action> everyActionButJoin() {
+            return GameQuestion.ACTIONS_ON_A_GAME.stream().filter(action -> action != Action.JOIN);
+        }
+
         static Stream<Arguments> everyActionInEveryStatus() {
-            return Stream.of(Action.values())
+            return GameQuestion.ACTIONS_ON_A_GAME.stream()
                     .flatMap(action -> Stream.of(GameStatus.values()).map(status -> Arguments.of(action, status)));
         }
 
@@ -118,7 +133,7 @@ class GameRulesTest {
         }
 
         @ParameterizedTest
-        @EnumSource(value = Action.class, mode = EnumSource.Mode.EXCLUDE, names = "JOIN")
+        @MethodSource("everyActionButJoin")
         void whenOnlyOthersPlay_theViewerCannotLeaveOrEnterTheirOwnStatistics(Action action) {
             GameStatus status = POSSIBLE_WHEN.get(action).iterator().next();
             GameState othersPlay =
@@ -194,7 +209,7 @@ class GameRulesTest {
     class WhenArchived {
 
         @ParameterizedTest
-        @EnumSource(Action.class)
+        @FieldSource("com.wilton.playground.core.service.GameQuestion#ACTIONS_ON_A_GAME")
         void everythingIsRefused_butEditorsAndMedia(Action action) {
             assertThat(GameWriteGate.isRefusedWhenArchived(
                             GameRules.GAME_RULES.get(action).write(), GameStatus.SCHEDULED))

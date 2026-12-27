@@ -3,6 +3,7 @@ package com.wilton.playground.notification.repository;
 import com.wilton.playground.notification.domain.ChatRoom;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,6 +13,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long>, JpaSpecificationExecutor<ChatRoom> {
+    Optional<ChatRoom> findByCreatedByAndRequestId(Long createdBy, UUID requestId);
+
     /**
      * The date of the room's next line, at least one millisecond after every line that can be seen: clients compare
      * dates in milliseconds. The message being dated, {@code :messageId}, is left out.

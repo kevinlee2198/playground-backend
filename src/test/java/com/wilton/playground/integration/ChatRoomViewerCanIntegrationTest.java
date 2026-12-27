@@ -26,7 +26,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupRoomOwner_trueFlagsSucceed_leaveFalseIsOwnerCannotLeave() {
+    void groupRoomOwner_trueFlagsSucceed_leaveFalseIsRefused() {
         HttpGraphQlTester owner = provisionedTester("vc-par-owner");
         HttpGraphQlTester member = provisionedTester("vc-par-member");
         HttpGraphQlTester candidate = provisionedTester("vc-par-candidate");
@@ -43,7 +43,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
         assertThat(renameRoom(owner, roomId)).isEqualTo("RenameChatRoomResponse");
         assertThat(updateRole(owner, roomId, memberId, "ADMIN")).isEqualTo("UpdateChatRoomMemberRoleResponse");
         assertThat(removeMember(owner, roomId, candidateId)).isEqualTo("RemoveChatRoomMemberResponse");
-        assertThat(leave(owner, roomId)).isEqualTo("OwnerCannotLeaveError");
+        assertThat(leave(owner, roomId)).isEqualTo("RefusedError");
     }
 
     @Test
@@ -112,7 +112,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("UnfollowUserResponse");
 
         assertThat(viewerCan(alice, roomId)).isEqualTo(flags(false, false, false, false, false, false));
-        assertThat(sendMessage(alice, roomId)).isEqualTo("MutualFollowRequiredError");
+        assertThat(sendMessage(alice, roomId)).isEqualTo("RefusedError");
     }
 
     @Test
@@ -136,7 +136,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         awaitSendMessageFalse(admin, roomId);
         assertThat(viewerCan(admin, roomId)).isEqualTo(flags(false, false, false, false, false, false));
-        assertThat(sendMessage(admin, roomId)).isEqualTo("ChatRoomReadOnlyError");
+        assertThat(sendMessage(admin, roomId)).isEqualTo("RefusedError");
     }
 
     @Test
@@ -166,7 +166,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         awaitSendMessageFalse(admin, roomId);
         assertThat(viewerCan(admin, roomId)).isEqualTo(flags(false, false, false, false, false, false));
-        assertThat(sendMessage(admin, roomId)).isEqualTo("ChatRoomReadOnlyError");
+        assertThat(sendMessage(admin, roomId)).isEqualTo("RefusedError");
     }
 
     @Test

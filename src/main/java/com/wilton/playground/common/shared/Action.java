@@ -15,5 +15,10 @@ public enum Action {
     ADD_MEDIA,
     MODERATE_MEDIA,
     JOIN,
-    LEAVE
+    LEAVE,
+    SEND_MESSAGE,
+    ADD_MEMBER,
+    MODERATE_MESSAGES,
+    REMOVE,
+    CHANGE_ROLE
 }

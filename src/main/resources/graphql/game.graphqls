@@ -458,32 +458,6 @@ type ViewerFollowingUsers {
   nodes: [User!]!
 }
 
-"""
-Something a person may do. can(action) says whether the viewer may do it right now: a hint for showing a button. It
-protects nothing; the check when the action runs does.
-"""
-enum Action {
-  UPDATE
-  DELETE
-  START
-  END
-  FINALIZE_RESULTS
-  UNFINALIZE_RESULTS
-  MANAGE_EDITORS
-  INVITE
-  ADD_PARTICIPANTS
-  """The statistics of every player."""
-  ENTER_STATS
-  """The viewer's own statistics."""
-  ENTER_OWN_STATS
-  ADD_MEDIA
-  """Delete media that someone else added."""
-  MODERATE_MEDIA
-  """Game: a singles game. TeamInstance: this team."""
-  JOIN
-  LEAVE
-}
-
 extend type Game {
   """Whether the viewer may do this to the game right now. False for a visitor."""
   can(action: Action!): Boolean!

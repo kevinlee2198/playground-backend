@@ -71,7 +71,7 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void leagueMember_leavingLeagueChatRoomManually_returnsManagedChatRoomError() {
+    void leagueMember_leavingLeagueChatRoomManually_isRefused() {
         HttpGraphQlTester admin = authenticatedTester("managed-admin");
         provisionUser(admin);
         Long leagueId = createLeague(admin, "Managed League");
@@ -89,7 +89,7 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("leaveChatRoom.__typename")
                 .entity(String.class)
-                .isEqualTo("ManagedChatRoomError");
+                .isEqualTo("RefusedError");
         assertThat(chatRole(chatRoomId, memberId)).isEqualTo("MEMBER");
 
         awaitNoIncompletePublications();

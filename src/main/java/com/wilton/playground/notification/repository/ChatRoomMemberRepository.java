@@ -18,6 +18,8 @@ import org.springframework.data.repository.query.Param;
 public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, Long> {
     Optional<ChatRoomMember> findByChatRoom_IdAndUser_Id(Long chatRoomId, Long userId);
 
+    List<ChatRoomMember> findByChatRoom_IdAndUser_IdIn(Long chatRoomId, Set<Long> userIds);
+
     boolean existsByChatRoom_IdAndUser_Id(Long chatRoomId, Long userId);
 
     Window<ChatRoomMember> findByChatRoom_Id(Long chatRoomId, ScrollPosition position, Limit limit, Sort sort);

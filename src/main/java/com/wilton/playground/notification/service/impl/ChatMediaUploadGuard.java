@@ -7,10 +7,13 @@ import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatActions;
+import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
@@ -26,20 +29,22 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
     private static final Logger log = LoggerFactory.getLogger(ChatMediaUploadGuard.class);
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
-    private static final String CHAT_MESSAGE_RESOURCE_NAME = "chat-message";
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final PermissionService permissionService;
+    private final ChatActions chatActions;
 
     @Autowired
     ChatMediaUploadGuard(
             ChatRoomRepository chatRoomRepository,
             ChatRoomMemberRepository chatRoomMemberRepository,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            ChatActions chatActions) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.permissionService = permissionService;
+        this.chatActions = chatActions;
     }
 
     @Override
@@ -53,32 +58,19 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
         if (found.isEmpty()) {
             return new UploadTargetDecision.NotFound();
         }
-        ChatRoom chatRoom = found.get();
-        ResourceAttributeEnricher membership = loadMembership(chatRoom.getId());
-
         if (!SecurityUtil.canUserPerformAction(
                 permissionService,
                 principal,
                 CHAT_ROOM_RESOURCE_NAME,
-                chatRoom,
+                found.get(),
                 PlaygroundResourceAction.READ,
-                membership)) {
+                loadMembership(targetId))) {
             SecurityUtil.logDenied(
                     log, principal, CHAT_ROOM_RESOURCE_NAME, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
             return new UploadTargetDecision.NotFound();
         }
-        if (!SecurityUtil.canUserPerformAction(
-                permissionService,
-                principal,
-                CHAT_MESSAGE_RESOURCE_NAME,
-                chatRoom,
-                PlaygroundResourceAction.SEND,
-                membership)) {
-            SecurityUtil.logDenied(
-                    log, principal, CHAT_ROOM_RESOURCE_NAME, targetId, PlaygroundResourceAction.SEND, "DENIED");
-            return new UploadTargetDecision.Denied();
-        }
-        if (chatRoom.getReadOnlyAt() != null) {
+        ChatQuestion send = ChatQuestion.ofChat(targetId, Action.SEND_MESSAGE);
+        if (!chatActions.can(Set.of(send), principal).get(send)) {
             return new UploadTargetDecision.Unavailable();
         }
         return new UploadTargetDecision.Allowed();

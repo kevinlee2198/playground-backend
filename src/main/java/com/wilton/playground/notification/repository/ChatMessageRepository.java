@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -20,6 +21,11 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     Window<ChatMessage> findByRoom_Id(Long roomId, ScrollPosition position, Limit limit, Sort sort);
 
     List<ChatMessage> findByIdInAndRoom_Members_User_Id(Collection<Long> ids, Long userId);
+
+    Optional<ChatMessage> findByIdAndRoom_Id(Long id, Long roomId);
+
+    Optional<ChatMessage> findByCreatedByAndRequestIdAndRoom_IdAndRoom_Members_User_Id(
+            Long createdBy, UUID requestId, Long roomId, Long userId);
 
     boolean existsByIdAndRoom_IdAndRoom_Members_User_Id(Long id, Long roomId, Long userId);
 

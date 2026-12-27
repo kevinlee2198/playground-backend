@@ -137,17 +137,6 @@ final class UploadTestFixtures {
                 .get();
     }
 
-    String rejectionReason(HttpGraphQlTester t, String field, String inputLiteral) {
-        return t.document("mutation { %s(input: { %s }) { ... on UploadRejectedError { reason } } }"
-                        .formatted(field, inputLiteral))
-                .execute()
-                .errors()
-                .verify()
-                .path(field + ".reason")
-                .entity(String.class)
-                .get();
-    }
-
     void assertInternalError(HttpGraphQlTester t, String field, String inputLiteral) {
         t.document("mutation { %s(input: { %s }) { __typename } }".formatted(field, inputLiteral))
                 .execute()

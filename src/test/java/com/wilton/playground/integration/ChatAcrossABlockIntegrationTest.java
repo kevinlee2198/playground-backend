@@ -62,21 +62,19 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
     }
 
     @Test
-    void aDirectRoom_staysListedAndReadable_butTakesNoMessage_whoeverBlocked() {
-        roomId = viewer.tester()
-                .document("""
-                        mutation { createDirectMessage(input: { userId: %s }) {
-                          ... on CreateDirectMessageResponse { chatRoom { id } }
-                        } }
-                        """.formatted(other.id()))
-                .execute()
-                .path("createDirectMessage.chatRoom.id")
-                .entity(String.class)
-                .get();
-        sendText(other, "Before", null);
+    void anExistingDirectChat_opensAcrossABlock_andCannotBeWrittenIn() {
+        roomId = openDirectChat(viewer, other);
+        String messageId = sendText(other, "Before", null);
 
         block(viewer, other);
 
+        assertThat(mutationTypename(
+                        other,
+                        "updateChatMessage(input: { textMessage: { id: %s, content: \"After\" } })"
+                                .formatted(messageId)))
+                .isEqualTo("RefusedError");
+        assertThat(openDirectChat(viewer, other)).isEqualTo(roomId);
+        assertThat(openDirectChat(other, viewer)).isEqualTo(roomId);
         for (Account reader : List.of(viewer, other)) {
             rooms(reader)
                     .path("chatRooms.edges[*].node.id")
@@ -90,7 +88,7 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
                             reader,
                             "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"After\" } })"
                                     .formatted(roomId)))
-                    .isEqualTo("MutualFollowRequiredError");
+                    .isEqualTo("RefusedError");
         }
     }
 
@@ -148,6 +146,19 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
 
     private GraphQlTester.Response messages(Account reader) {
         return reader.tester().document(MESSAGES.formatted(roomId)).execute();
+    }
+
+    private static String openDirectChat(Account opener, Account person) {
+        return opener.tester()
+                .document("""
+                        mutation { createDirectMessage(input: { userId: %s }) {
+                          ... on CreateDirectMessageResponse { chatRoom { id } }
+                        } }
+                        """.formatted(person.id()))
+                .execute()
+                .path("createDirectMessage.chatRoom.id")
+                .entity(String.class)
+                .get();
     }
 
     private String sendText(Account sender, String content, String replyToId) {

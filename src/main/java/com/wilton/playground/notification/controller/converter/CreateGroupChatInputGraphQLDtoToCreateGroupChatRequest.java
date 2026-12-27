@@ -9,6 +9,7 @@ public class CreateGroupChatInputGraphQLDtoToCreateGroupChatRequest
     @Override
     public CreateGroupChatRequest convert(CreateGroupChatInputGraphQLDto source) {
         CreateGroupChatRequest destination = new CreateGroupChatRequest();
+        destination.setRequestId(source.requestId());
         destination.setName(source.name());
         destination.setMembers(source.userIds());
         return destination;

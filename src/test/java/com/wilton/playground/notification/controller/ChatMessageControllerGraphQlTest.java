@@ -6,8 +6,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.InputNotAcceptedException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
@@ -19,19 +17,16 @@ import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
-import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -172,11 +167,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                                   content
                                 }
                               }
-                            }
-                            ... on ChatRoomNotFoundError {
-                              message
-                            }
-                          }
+                            }                          }
                         }
                         """)
                 .execute()
@@ -216,11 +207,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                                   caption
                                 }
                               }
-                            }
-                            ... on ChatRoomNotFoundError {
-                              message
-                            }
-                          }
+                            }                          }
                         }
                         """)
                 .execute()
@@ -230,109 +217,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("sendChatMessage.chatMessage.caption")
                 .entity(String.class)
                 .isEqualTo("A photo");
-    }
-
-    @Test
-    void sendChatMessage_returnsError_chatRoomNotFound() {
-        var principal = TestConstants.principal(4L);
-        setAuthentication(principal);
-
-        when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
-        when(chatMessageService.sendChatMessage(any(), any()))
-                .thenThrow(new ResourceNotFoundException("chat-room", "id", 999L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          sendChatMessage(input: { textMessage: { chatRoomId: 999, content: "Hello!" } }) {
-                            ... on SendChatMessageResponse {
-                              chatMessage {
-                                ... on TextChatMessage {
-                                  id
-                                }
-                              }
-                            }
-                            ... on ChatRoomNotFoundError {
-                              message
-                              chatRoomId
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("sendChatMessage.chatRoomId")
-                .entity(String.class)
-                .isEqualTo("999");
-    }
-
-    @Test
-    void sendChatMessage_resourceMissing_returnsResourceNotFoundError() {
-        var principal = TestConstants.principal(4L);
-        setAuthentication(principal);
-
-        when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
-        when(chatMessageService.sendChatMessage(any(), any()))
-                .thenThrow(new ResourceNotFoundException(ResourceService.RESOURCE_NAME, "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          sendChatMessage(input: { mediaMessage: { chatRoomId: 1, resourceId: 99 } }) {
-                            __typename
-                            ... on Error {
-                              message
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .errors()
-                .verify()
-                .path("sendChatMessage.__typename")
-                .entity(String.class)
-                .isEqualTo("ResourceNotFoundError");
-    }
-
-    @Test
-    void sendMedia_ofAnotherFormat_isUploadRejectedError_contentMismatch() {
-        assertUploadRejected(new InputNotAcceptedException(), "CONTENT_MISMATCH", "This file can't be uploaded here.");
-    }
-
-    @Test
-    void sendMedia_thatNeverArrived_isUploadRejectedError_notUploaded() {
-        assertUploadRejected(new UploadNotArrivedException(), "NOT_UPLOADED", "The file has not been uploaded yet.");
-    }
-
-    private void assertUploadRejected(RuntimeException thrown, String reason, String message) {
-        setAuthentication(TestConstants.principal(4L));
-
-        when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
-        when(chatMessageService.sendChatMessage(any(), any())).thenThrow(thrown);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          sendChatMessage(input: { mediaMessage: { chatRoomId: 1, resourceId: 99 } }) {
-                            __typename
-                            ... on UploadRejectedError {
-                              message
-                              reason
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .errors()
-                .verify()
-                .path("sendChatMessage.__typename")
-                .entity(String.class)
-                .isEqualTo("UploadRejectedError")
-                .path("sendChatMessage.reason")
-                .entity(String.class)
-                .isEqualTo(reason)
-                .path("sendChatMessage.message")
-                .entity(String.class)
-                .isEqualTo(message);
     }
 
     @Test
@@ -364,11 +248,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                                   content
                                 }
                               }
-                            }
-                            ... on MessageNotEditableError {
-                              message
-                            }
-                          }
+                            }                          }
                         }
                         """)
                 .execute()
@@ -378,39 +258,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("updateChatMessage.chatMessage.content")
                 .entity(String.class)
                 .isEqualTo("Updated content");
-    }
-
-    @Test
-    void updateChatMessage_returnsError_messageNotEditable() {
-        var principal = TestConstants.principal(6L);
-        setAuthentication(principal);
-
-        when(conversionService.convert(any(), eq(UpdateChatMessageRequest.class)))
-                .thenReturn(null);
-        when(chatMessageService.updateChatMessage(any(), any()))
-                .thenThrow(new MessageNotEditableException("Message is no longer editable"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          updateChatMessage(input: { textMessage: { id: 1, content: "Too late" } }) {
-                            ... on UpdateChatMessageResponse {
-                              chatMessage {
-                                ... on TextChatMessage {
-                                  id
-                                }
-                              }
-                            }
-                            ... on MessageNotEditableError {
-                              message
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("updateChatMessage.message")
-                .entity(String.class)
-                .isEqualTo("Message is no longer editable");
     }
 
     @Test
@@ -505,19 +352,13 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);
 
-        when(chatMessageService.deleteMessage(eq(5L), any())).thenReturn(Optional.empty());
-
         graphQlTester
                 .document("""
                         mutation {
                           deleteChatMessage(input: { id: 5 }) {
                             ... on DeleteChatMessageResponse {
                               id
-                            }
-                            ... on ChatMessageNotFoundError {
-                              message
-                            }
-                          }
+                            }                          }
                         }
                         """)
                 .execute()

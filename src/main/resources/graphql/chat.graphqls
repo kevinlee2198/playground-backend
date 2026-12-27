@@ -151,6 +151,10 @@ type ChatRoomMember implements HasUser & Node {
     user: User!
     role: ChatRoomRole!
     joinedDate: DateTime!
+    """
+    Whether the viewer may do this to the member right now. Only REMOVE and CHANGE_ROLE can be asked about a member.
+    """
+    can(action: Action!): Boolean!
 }
 
 type ChatRoomMemberEdge implements Edge{
@@ -198,6 +202,11 @@ interface ChatRoom implements Node {
     """
     viewerCan: ChatRoomViewerCan!
     """
+    Whether the viewer may do this in the chat right now. Only SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES and LEAVE
+    can be asked about a chat.
+    """
+    can(action: Action!): Boolean!
+    """
     Members of the room
     """
     members(
@@ -235,6 +244,11 @@ type DirectMessageChatRoom implements ChatRoom & Node {
     """
     lastMessage: ChatMessage
     viewerCan: ChatRoomViewerCan!
+    """
+    Whether the viewer may do this in the chat right now. Only SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES and LEAVE
+    can be asked about a chat.
+    """
+    can(action: Action!): Boolean!
     members(
         first: Int
         after: String
@@ -270,6 +284,11 @@ type GroupChatRoom implements ChatRoom & Node {
     """
     lastMessage: ChatMessage
     viewerCan: ChatRoomViewerCan!
+    """
+    Whether the viewer may do this in the chat right now. Only SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES and LEAVE
+    can be asked about a chat.
+    """
+    can(action: Action!): Boolean!
     members(
         first: Int
         after: String
@@ -307,7 +326,11 @@ type CreateDirectMessageResponse {
 }
 
 input CreateGroupChatInput {
+    """Made by the app when the form opens. Sending it again returns the chat that was created the first time."""
+    requestId: ID
+    """At most 100 characters; more is rejected with a BAD_REQUEST error."""
     name: String!
+    """At most 100 ids; more is rejected with a BAD_REQUEST error."""
     userIds: [ID!]!
 }
 
@@ -322,6 +345,17 @@ input AddChatRoomMemberInput {
 
 type AddChatRoomMemberResponse {
     member: ChatRoomMember!
+}
+
+input AddChatRoomMembersInput {
+    chatRoomId: ID!
+    """At most 100 ids; more is rejected with a BAD_REQUEST error."""
+    userIds: [ID!]!
+}
+
+type AddChatRoomMembersResponse {
+    """Everybody in userIds, also those who were in the chat before."""
+    members: [ChatRoomMember!]!
 }
 
 input RemoveChatRoomMemberInput {
@@ -339,8 +373,12 @@ type SendChatMessageResponse {
 }
 
 input SendTextChatMessageInput {
+    """Made by the app for one message. Sending it again returns the message that was sent the first time."""
+    requestId: ID
     chatRoomId: ID!
+    """At most 5000 characters; more is rejected with a BAD_REQUEST error."""
     content: String!
+    """A message that a person sent in the same chat."""
     replyToId: ID
 }
 
@@ -351,12 +389,19 @@ Sending the message also confirms the resource (transitions it to PERMANENT) —
 do NOT call confirmUpload separately for chat media.
 """
 input SendMediaChatMessageInput {
+    """
+    Made by the app for one message. Sending it again returns the message that was sent the first time, also with
+    another resourceId.
+    """
+    requestId: ID
     chatRoomId: ID!
     """
     The resource ID returned from requestUpload.
     """
     resourceId: ID!
+    """At most 5000 characters; more is rejected with a BAD_REQUEST error."""
     caption: String
+    """A message that a person sent in the same chat."""
     replyToId: ID
 }
 
@@ -371,6 +416,7 @@ input SendChatMessageInput @oneOf {
 
 input UpdateTextChatMessageInput {
     id: ID!
+    """At most 5000 characters; more is rejected with a BAD_REQUEST error."""
     content: String!
 }
 
@@ -544,6 +590,7 @@ type ChatRoomMemberRemovedEvent implements ChatRoomEvent & ChatEvent {
 
 input RenameChatRoomInput {
     chatRoomId: ID!
+    """At most 100 characters; more is rejected with a BAD_REQUEST error."""
     name: String!
 }
 
@@ -572,14 +619,15 @@ type UpdateChatRoomMemberRoleResponse {
     previousOwner: ChatRoomMember
 }
 
-union CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError | MutualFollowRequiredError
-union CreateGroupChatResult = CreateGroupChatResponse | EmptyChatRoomError | MutualFollowRequiredError
-union AddChatRoomMemberResult = AddChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | MutualFollowRequiredError
-union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | CannotRemoveOwnerError | InsufficientRoleError
-union RenameChatRoomResult = RenameChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError
-union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | InvalidRoleTransitionError
-union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | OwnerCannotLeaveError
-union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError | MutualFollowRequiredError | ChatRoomReadOnlyError | ResourceNotFoundError | UploadRejectedError
-union UpdateChatMessageResult = UpdateChatMessageResponse | ChatMessageNotFoundError | MessageNotEditableError
-union DeleteChatMessageResult = DeleteChatMessageResponse | ChatMessageNotFoundError
+union CreateDirectMessageResult = CreateDirectMessageResponse | RefusedError
+union CreateGroupChatResult = CreateGroupChatResponse | RefusedError
+union AddChatRoomMemberResult = AddChatRoomMemberResponse | RefusedError
+union AddChatRoomMembersResult = AddChatRoomMembersResponse | RefusedError
+union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | RefusedError
+union RenameChatRoomResult = RenameChatRoomResponse | RefusedError
+union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | RefusedError
+union LeaveChatRoomResult = LeaveChatRoomResponse | RefusedError
+union SendChatMessageResult = SendChatMessageResponse | RefusedError | InputError | UploadRejectedError
+union UpdateChatMessageResult = UpdateChatMessageResponse | RefusedError
+union DeleteChatMessageResult = DeleteChatMessageResponse | RefusedError
 union ReadChatRoomResult = ReadChatRoomResponse | RefusedError

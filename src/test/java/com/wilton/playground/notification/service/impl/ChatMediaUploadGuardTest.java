@@ -1,11 +1,10 @@
 package com.wilton.playground.notification.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -17,16 +16,18 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatActions;
+import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,12 +57,16 @@ class ChatMediaUploadGuardTest {
     @Mock
     private PermissionService permissionService;
 
+    @Mock
+    private ChatActions chatActions;
+
     private ChatMediaUploadGuard guard;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        guard = new ChatMediaUploadGuard(chatRoomRepository, chatRoomMemberRepository, permissionService);
+        guard = new ChatMediaUploadGuard(chatRoomRepository, chatRoomMemberRepository, permissionService, chatActions);
+        maySend(false);
     }
 
     @Test
@@ -77,69 +82,39 @@ class ChatMediaUploadGuardTest {
     }
 
     @Test
-    void nonMember_isNotFound_beforeReadOnlyCheck() {
-        stubRoom(Instant.now());
-        stubPermissions(false, false);
+    void whoMayNotReadTheChat_isToldItIsNotThere_andTheRulesAreNotAsked() {
+        stubRoom(false);
 
         assertThat(check()).isEqualTo(new UploadTargetDecision.NotFound());
+        verifyNoInteractions(chatActions);
     }
 
     @Test
-    void sendDenied_isDenied() {
-        stubRoom(null);
-        stubPermissions(true, false);
-
-        assertThat(check()).isEqualTo(new UploadTargetDecision.Denied());
-    }
-
-    @Test
-    void sendDenied_onReadOnlyRoom_isDenied_notUnavailable() {
-        stubRoom(Instant.now());
-        stubPermissions(true, false);
-
-        assertThat(check()).isEqualTo(new UploadTargetDecision.Denied());
-    }
-
-    @Test
-    void readOnlyRoom_isUnavailable() {
-        stubRoom(Instant.now());
-        stubPermissions(true, true);
+    void whereNoMessageMayBeSent_isUnavailable() {
+        stubRoom(true);
 
         assertThat(check()).isEqualTo(new UploadTargetDecision.Unavailable());
     }
 
     @Test
-    void member_isAllowed() {
-        stubRoom(null);
-        stubPermissions(true, true);
+    void whereAMessageMayBeSent_isAllowed() {
+        stubRoom(true);
+        maySend(true);
 
         assertThat(check()).isEqualTo(new UploadTargetDecision.Allowed());
     }
 
     @Test
-    void readChecksChatRoom_sendChecksChatMessage() {
-        stubRoom(null);
-        stubPermissions(true, true);
+    void reading_isAskedOfThePolicy_withTheMembers() {
+        stubRoom(true);
 
         check();
 
-        assertThat(checkedResources())
-                .extracting(r -> r.getResource().getKind(), PermissionActionsOnResource::getResourceActions)
-                .containsExactly(
-                        tuple("chat-room", Set.of(PlaygroundResourceAction.READ)),
-                        tuple("chat-message", Set.of(PlaygroundResourceAction.SEND)));
-    }
-
-    @Test
-    void memberList_isLoadedOnce_andReachesBothChecks() {
-        stubRoom(null);
-        stubPermissions(true, true);
-
-        check();
-
-        verify(chatRoomMemberRepository, times(1)).findByChatRoom_Id(eq(ROOM_ID), any(), any(), any());
-        assertThat(checkedResources())
-                .allSatisfy(r -> assertThat(r.getResource().getAttributes()).containsKey("chat_room_member_ids"));
+        ArgumentCaptor<PermissionActionsOnResource> asked = ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+        verify(permissionService).hasPermission(any(PermissionPrincipal.class), asked.capture());
+        assertThat(asked.getValue().getResource().getKind()).isEqualTo("chat-room");
+        assertThat(asked.getValue().getResourceActions()).containsExactly(PlaygroundResourceAction.READ);
+        assertThat(asked.getValue().getResource().getAttributes()).containsKey("chat_room_member_ids");
     }
 
     @Nested
@@ -147,26 +122,15 @@ class ChatMediaUploadGuardTest {
 
         @Test
         void nonMember_logsReadNotFound() {
-            stubRoom(null);
-            stubPermissions(false, false);
+            stubRoom(false);
 
             assertThat(warningsDuringCheck())
                     .containsExactly("authz_denied principalId=1 kind=chat-room id=9 action=READ outcome=NOT_FOUND");
         }
 
         @Test
-        void sendDenied_logsSendDenied() {
-            stubRoom(null);
-            stubPermissions(true, false);
-
-            assertThat(warningsDuringCheck())
-                    .containsExactly("authz_denied principalId=1 kind=chat-room id=9 action=SEND outcome=DENIED");
-        }
-
-        @Test
-        void readOnlyRoom_isNotADenial_andIsNotLogged() {
-            stubRoom(Instant.now());
-            stubPermissions(true, true);
+        void whereNoMessageMayBeSent_isNotADenial_andIsNotLogged() {
+            stubRoom(true);
 
             assertThat(warningsDuringCheck()).isEmpty();
         }
@@ -192,16 +156,14 @@ class ChatMediaUploadGuardTest {
         return guard.check(UploadPurpose.CHAT_MEDIA, ROOM_ID, principal);
     }
 
-    private List<PermissionActionsOnResource> checkedResources() {
-        ArgumentCaptor<PermissionActionsOnResource> captor = ArgumentCaptor.forClass(PermissionActionsOnResource.class);
-        verify(permissionService, times(2)).hasPermission(any(PermissionPrincipal.class), captor.capture());
-        return captor.getAllValues();
+    private void maySend(boolean allowed) {
+        ChatQuestion send = ChatQuestion.ofChat(ROOM_ID, Action.SEND_MESSAGE);
+        when(chatActions.can(Set.of(send), principal)).thenReturn(Map.of(send, allowed));
     }
 
-    private void stubRoom(Instant readOnlyAt) {
+    private void stubRoom(boolean canRead) {
         GroupChatRoom room = new GroupChatRoom();
         room.setId(ROOM_ID);
-        room.setReadOnlyAt(readOnlyAt);
         when(chatRoomRepository.findById(ROOM_ID)).thenReturn(Optional.of(room));
 
         PlaygroundUser user = new PlaygroundUser();
@@ -211,10 +173,7 @@ class ChatMediaUploadGuardTest {
         member.setRole(ChatRoomRole.MEMBER);
         when(chatRoomMemberRepository.findByChatRoom_Id(eq(ROOM_ID), any(), any(), any()))
                 .thenReturn(Window.from(List.of(member), p -> ScrollPosition.offset()));
-    }
-
-    private void stubPermissions(boolean canRead, boolean canSend) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(PlaygroundResourceAction.READ, canRead, PlaygroundResourceAction.SEND, canSend));
+                .thenReturn(Map.of(PlaygroundResourceAction.READ, canRead));
     }
 }

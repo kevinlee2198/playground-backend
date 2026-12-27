@@ -22,6 +22,7 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.statistic.domain.StatSheet;
@@ -43,7 +44,10 @@ class RefusalConventionsTest {
             .importPackages("com.wilton.playground");
 
     private static final Set<String> CONVERTED_PACKAGES = Set.of(
-            "com.wilton.playground.core.", "com.wilton.playground.resource.", "com.wilton.playground.statistic.");
+            "com.wilton.playground.core.",
+            "com.wilton.playground.notification.",
+            "com.wilton.playground.resource.",
+            "com.wilton.playground.statistic.");
 
     private static final Set<String> CONVERTED_CLASSES_ELSEWHERE = Set.of(
             GameStatus.class.getName(),
@@ -58,6 +62,9 @@ class RefusalConventionsTest {
                     "a query: the app asked for the distance order without a place"),
             entry(
                     "GameQuestion.<init> creates IllegalArgumentException",
+                    "a query: a nonsense question is a bug of ours"),
+            entry(
+                    "ChatQuestion.<init> creates IllegalArgumentException",
                     "a query: a nonsense question is a bug of ours"),
             entry(
                     "GameActionsImpl.require creates IllegalArgumentException",
@@ -89,6 +96,9 @@ class RefusalConventionsTest {
             entry(
                     "RosterResources.assertAllPermitted creates IllegalArgumentException",
                     "a caller that checks nothing would pass as permitted"),
+            entry(
+                    "ChatRoomServiceImpl.lockAggregateChatRoom creates IllegalArgumentException",
+                    "only the chat of a league or a group follows its members"),
             entry(
                     "ResourceServiceImpl.verifyAndPromote creates IllegalStateException",
                     "the type of an upload was checked before it was saved"),
@@ -129,7 +139,11 @@ class RefusalConventionsTest {
     @Test
     void theScopeIsThePackages_andTheClassesElsewhere_andHoldsTheBodiesOfTheStatuses() {
         assertThat(convertedClasses().map(JavaClass::getName))
-                .contains(GameWriteGate.class.getName(), ResourceService.class.getName(), StatSheet.class.getName())
+                .contains(
+                        GameWriteGate.class.getName(),
+                        ChatRoomService.class.getName(),
+                        ResourceService.class.getName(),
+                        StatSheet.class.getName())
                 .containsAll(CONVERTED_CLASSES_ELSEWHERE);
         assertThat(convertedClasses()
                         .filter(type ->

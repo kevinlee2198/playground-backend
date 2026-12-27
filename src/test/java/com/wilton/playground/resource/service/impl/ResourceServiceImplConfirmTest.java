@@ -25,7 +25,6 @@ import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
-import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
@@ -130,7 +129,7 @@ class ResourceServiceImplConfirmTest {
     private static void assertNotFound(Throwable thrown, Long id) {
         assertThat(thrown).isInstanceOf(ResourceNotFoundException.class);
         ResourceNotFoundException e = (ResourceNotFoundException) thrown;
-        assertThat(e.getResourceName()).isEqualTo(ResourceService.RESOURCE_NAME).isEqualTo("resource_metadata");
+        assertThat(e.getResourceName()).isEqualTo("resource_metadata");
         assertThat(e.getFieldName()).isEqualTo("id");
         assertThat(e.getFieldValue()).isEqualTo(id);
     }

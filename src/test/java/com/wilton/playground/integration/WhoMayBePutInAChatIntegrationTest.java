@@ -2,9 +2,11 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.user.service.FollowService;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,15 +15,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 
 class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
 
-    private static final String REFUSED = "MutualFollowRequiredError";
+    private static final String REFUSED = "RefusedError";
 
     private enum Way {
         DIRECT_CHAT("CreateDirectMessageResponse"),
         NEW_GROUP("CreateGroupChatResponse"),
-        ADD_TO_GROUP("AddChatRoomMemberResponse");
+        ADD_TO_GROUP("AddChatRoomMemberResponse"),
+        ADD_WITH_A_FRIEND("AddChatRoomMembersResponse");
 
         private final String success;
 
@@ -29,6 +34,8 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
             this.success = success;
         }
     }
+
+    private static final Set<Way> INTO_THE_EXISTING_ROOM = Set.of(Way.ADD_TO_GROUP, Way.ADD_WITH_A_FRIEND);
 
     private enum Relation {
         MUTUAL_FOLLOW,
@@ -41,16 +48,22 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
         BLOCKED_THE_CHOOSER
     }
 
+    @Autowired
+    private FollowService followService;
+
     private Account chooser;
     private Account friend;
+    private Account secondFriend;
     private Account other;
 
     @BeforeEach
-    void aChooserWithAFriend() {
+    void aChooserWithTwoFriends() {
         chooser = account("wmc-chooser");
         friend = account("wmc-friend");
+        secondFriend = account("wmc-second-friend");
         other = account("wmc-other");
         followEachOther(chooser, friend);
+        followEachOther(chooser, secondFriend);
     }
 
     static Stream<Arguments> everyWayAndRelation() {
@@ -62,7 +75,6 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
     private static String expectedAnswer(Way way, Relation relation) {
         return switch (relation) {
             case MUTUAL_FOLLOW, MUTUAL_FOLLOW_OF_A_PRIVATE_ACCOUNT -> way.success;
-            case BLOCKED_BY_THE_CHOOSER, BLOCKED_THE_CHOOSER -> way == Way.DIRECT_CHAT ? "UserBlockedError" : REFUSED;
             default -> REFUSED;
         };
     }
@@ -78,13 +90,14 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
 
         assertThat(answer).isEqualTo(expected);
         assertThat(roomsOf(other)).isEqualTo(allowed ? 1 : 0);
-        assertThat(allRooms()).isEqualTo(allowed && way != Way.ADD_TO_GROUP ? 2 : 1);
+        assertThat(roomsOf(secondFriend)).isEqualTo(allowed && way == Way.ADD_WITH_A_FRIEND ? 1 : 0);
+        assertThat(allRooms()).isEqualTo(allowed && !INTO_THE_EXISTING_ROOM.contains(way) ? 2 : 1);
     }
 
     @ParameterizedTest
     @EnumSource(
             value = Way.class,
-            names = {"DIRECT_CHAT", "ADD_TO_GROUP"})
+            names = {"DIRECT_CHAT", "ADD_TO_GROUP", "ADD_WITH_A_FRIEND"})
     void someoneAlreadyInTheChat_isAnsweredWithIt_evenAfterTheFollowEnded(Way way) {
         followEachOther(chooser, other);
         String existingRoom = createGroup(friend);
@@ -104,6 +117,45 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
         assertThat(typename(chooser, call(way, existingRoom, new Account(null, nativeId()))))
                 .isEqualTo(REFUSED);
         assertThat(allRooms()).isEqualTo(1);
+        assertThat(roomsOf(secondFriend)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aDirectChatWithOneself_isRefused(boolean hasAnotherDirectChat) {
+        if (hasAnotherDirectChat) {
+            openDirectChat(chooser, friend);
+        }
+
+        assertThat(typename(chooser, call(Way.DIRECT_CHAT, null, chooser))).isEqualTo(REFUSED);
+        assertThat(allRooms()).isEqualTo(hasAnotherDirectChat ? 1 : 0);
+    }
+
+    @Test
+    void twoPeopleWhoOpenTheirFirstDirectChatAtOnce_areInTheSameChat() throws Exception {
+        List<String> chats;
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                transactionManager,
+                jdbcTemplate,
+                "Person " + friend.id(),
+                () -> jdbcTemplate.queryForObject(
+                        "select id from playground_user where id = ? for update", Long.class, friend.id()))) {
+            chats = gate.runInQueueOrder(() -> openDirectChat(chooser, friend), () -> openDirectChat(friend, chooser));
+        }
+
+        assertThat(chats.get(1)).isEqualTo(chats.get(0));
+        assertThat(allRooms()).isEqualTo(1);
+    }
+
+    @Test
+    void aFirstDirectChat_thatWaitsForABlock_isRefused() throws Exception {
+        String answer = waiterBehind(
+                "block",
+                () -> followService.blockUser(chooser.id(), friend.principal()),
+                () -> typename(chooser, call(Way.DIRECT_CHAT, null, friend)));
+
+        assertThat(answer).isEqualTo(REFUSED);
+        assertThat(allRooms()).isZero();
     }
 
     @Test
@@ -114,8 +166,8 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void aNewGroup_withNobodyButTheCreator_isRefusedAsEmpty() {
-        assertThat(typename(chooser, createGroupCall(chooser))).isEqualTo("EmptyChatRoomError");
+    void aNewGroup_withNobodyButTheCreator_isRefused() {
+        assertThat(typename(chooser, createGroupCall(chooser))).isEqualTo(REFUSED);
         assertThat(allRooms()).isZero();
     }
 
@@ -182,6 +234,9 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
             case NEW_GROUP -> createGroupCall(friend, person);
             case ADD_TO_GROUP ->
                 "addChatRoomMember(input: { chatRoomId: %s, userId: %s })".formatted(existingRoom, person.id());
+            case ADD_WITH_A_FRIEND ->
+                "addChatRoomMembers(input: { chatRoomId: %s, userIds: [%s, %s] })"
+                        .formatted(existingRoom, secondFriend.id(), person.id());
         };
     }
 
@@ -195,6 +250,12 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
                 mutation(chooser, createGroupCall(people), "... on CreateGroupChatResponse { chatRoom { id } }");
         assertThat(created.get("__typename")).isEqualTo("CreateGroupChatResponse");
         return (String) ((Map<?, ?>) created.get("chatRoom")).get("id");
+    }
+
+    private String openDirectChat(Account opener, Account person) {
+        Map<String, Object> opened = mutation(
+                opener, call(Way.DIRECT_CHAT, null, person), "... on CreateDirectMessageResponse { chatRoom { id } }");
+        return (String) ((Map<?, ?>) opened.get("chatRoom")).get("id");
     }
 
     private static String typename(Account caller, String call) {
