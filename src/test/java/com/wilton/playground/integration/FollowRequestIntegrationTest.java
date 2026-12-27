@@ -351,7 +351,7 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void cancelFollowRequest_removesTargetsUnreadNotification() {
+        void cancelFollowRequest_removesTargetsNotification() {
             HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
             HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
             provisionUser(userA);

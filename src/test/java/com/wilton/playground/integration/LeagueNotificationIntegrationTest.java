@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -26,7 +25,6 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import reactor.core.Disposable;
-import reactor.core.Disposables;
 
 class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
@@ -51,8 +49,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
             """;
 
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
-
-    private static final int SESSIONS = 20;
 
     @Autowired
     private EntityManagerFactory emf;
@@ -170,6 +166,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                         """)
                 .executeSubscription()
                 .toFlux()
+                .skip(1)
                 .map(response -> response.path("notificationEvents.notification")
                         .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                         .get())
@@ -210,6 +207,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                         """)
                 .executeSubscription()
                 .toFlux()
+                .skip(1)
                 .map(response -> response.path("notificationEvents.notification")
                         .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                         .get())
@@ -327,6 +325,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                         """)
                 .executeSubscription()
                 .toFlux()
+                .skip(1)
                 .map(response -> response.path("notificationEvents.notification")
                         .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                         .get())
@@ -348,43 +347,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(archived.get("leagueName")).isEqualTo("Archive League");
         assertThat(archived.get("cancelledGameCount")).isEqualTo(0);
         assertThat(id(archived, "archivedBy")).isEqualTo(String.valueOf(adminId));
-    }
-
-    @Test
-    void notificationEventsSubscribers_eachWithTwoBufferedNotifications_allReceiveBoth() {
-        HttpGraphQlTester admin = provisionedTester("n-burst-admin");
-        for (int i = 0; i < SESSIONS; i++) {
-            Long leagueId = createLeague(admin, "Burst League " + i);
-            HttpGraphQlTester member = provisionedTester("n-burst-member-" + i);
-            acceptInvitation(member, sendInvitation(admin, leagueId, getCurrentUserId(member)));
-        }
-        awaitNoIncompletePublications();
-
-        Map<Integer, List<String>> received = new TreeMap<>();
-        Disposable.Composite subscriptions = Disposables.composite();
-        for (int i = 0; i < SESSIONS; i++) {
-            List<String> typenames = new CopyOnWriteArrayList<>();
-            received.put(i, typenames);
-            subscriptions.add(authenticatedWsTester("n-burst-member-" + i)
-                    .document("subscription { notificationEvents { notification { __typename } } }")
-                    .executeSubscription()
-                    .toFlux()
-                    .map(response -> response.path("notificationEvents.notification.__typename")
-                            .entity(String.class)
-                            .get())
-                    .subscribe(typenames::add));
-        }
-
-        Awaitility.await()
-                .atMost(Duration.ofSeconds(10))
-                .pollInterval(Duration.ofMillis(100))
-                .untilAsserted(() -> assertThat(received)
-                        .as("sessions missing a push (index -> typenames received)")
-                        .allSatisfy((index, typenames) -> assertThat(typenames).hasSizeGreaterThanOrEqualTo(2)));
-        subscriptions.dispose();
-        received.forEach((index, typenames) -> assertThat(typenames)
-                .as("session %d", index)
-                .containsExactlyInAnyOrder("InvitationReceivedNotification", "LeagueMemberAddedNotification"));
     }
 
     @Test
@@ -698,6 +660,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                         """)
                 .executeSubscription()
                 .toFlux()
+                .skip(1)
                 .map(response -> response.path("notificationEvents.notification")
                         .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                         .get())

@@ -707,7 +707,9 @@ type Subscription {
   """
   chatEvents: ChatEvent!
   """
-  Subscribe to notification events for the current user.
+  Your notifications: first the number you have not read, then again each time it changes.
+  What arrived while you were not subscribed is in the first number and is not sent again.
+  A subscriber that falls too far behind is ended with an error; subscribe again.
   User must be authenticated.
   """
   notificationEvents: NotificationEvent!

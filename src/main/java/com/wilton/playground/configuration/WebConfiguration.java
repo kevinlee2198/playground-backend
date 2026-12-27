@@ -68,7 +68,6 @@ import com.wilton.playground.notification.controller.converter.ChatRoomMemberToC
 import com.wilton.playground.notification.controller.converter.ChatRoomToChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.converter.CreateDirectMessageInputGraphQLDtoToCreateDirectMessageRequest;
 import com.wilton.playground.notification.controller.converter.CreateGroupChatInputGraphQLDtoToCreateGroupChatRequest;
-import com.wilton.playground.notification.controller.converter.NotificationEventToNotificationEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.NotificationToNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.converter.SendChatMessageInputGraphQLDtoToSendChatMessageRequest;
 import com.wilton.playground.notification.controller.converter.UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest;
@@ -180,7 +179,6 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new LocationInputGraphQlDtoToLocation());
         registry.addConverter(new LocationToLocationGraphQLDto());
         registry.addConverter(new LogGameInputGraphQLDtoToLogGameRequest());
-        registry.addConverter(new NotificationEventToNotificationEventGraphQLDto());
         registry.addConverter(new NotificationToNotificationGraphQLDto());
         registry.addConverter(new PickleballGameMetadataToPickleballGameMetadataGraphQLDto());
         registry.addConverter(new PickleballStatsToPickleballStatsGraphQLDto());

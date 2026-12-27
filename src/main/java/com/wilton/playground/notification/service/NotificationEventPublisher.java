@@ -1,13 +1,12 @@
 package com.wilton.playground.notification.service;
 
-import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import reactor.core.publisher.Flux;
 
 public interface NotificationEventPublisher {
-    Flux<NotificationEvent> events(PlaygroundPrincipal principal);
+    Flux<NotificationEvent> subscribe(Long userId);
 
     void publish(NotificationEvent event);
 

@@ -10,6 +10,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.repository.NotificationRepository;
+import com.wilton.playground.notification.service.NotificationEventPublisher;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,10 +30,13 @@ class NotificationServiceImplTest {
     @Mock
     private NotificationRepository notificationRepository;
 
+    @Mock
+    private NotificationEventPublisher notificationEventPublisher;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new NotificationServiceImpl(notificationRepository);
+        service = new NotificationServiceImpl(notificationRepository, notificationEventPublisher);
     }
 
     @Nested

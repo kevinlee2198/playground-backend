@@ -36,18 +36,36 @@ class NotificationRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class DeleteUnreadFollowRequestReceivedNotifications {
+    class CountUnread {
 
         @Test
-        void deletesOnlyTheUnreadRequestNotificationForThePair() {
+        void countsThePersonsUnreadOnes() {
+            insertNotification(TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, Map.of());
+            insertNotification(TARGET_ID, NotificationTemplate.GAME_STARTED, false, Map.of());
+            insertNotification(TARGET_ID, NotificationTemplate.GAME_STARTED, true, Map.of());
+            insertNotification(OTHER_TARGET_ID, NotificationTemplate.GAME_STARTED, false, Map.of());
+            entityManager.flush();
+
+            assertThat(notificationRepository.countByUser_IdAndIsReadFalse(TARGET_ID))
+                    .isEqualTo(2);
+            assertThat(notificationRepository.countByUser_IdAndIsReadFalse(REQUESTER_ID))
+                    .isZero();
+        }
+    }
+
+    @Nested
+    class DeleteFollowRequestReceivedNotifications {
+
+        @Test
+        void deletesTheRequestNotificationsForThePair_readOrNot() {
             insertNotification(
                     TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(REQUESTER_ID));
+            insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, true, requestTokens(REQUESTER_ID));
             Long otherRequester = insertNotification(
                     TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(OTHER_REQUESTER_ID));
             Long otherTarget = insertNotification(
                     OTHER_TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(REQUESTER_ID));
-            Long alreadyRead = insertNotification(
-                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, true, requestTokens(REQUESTER_ID));
             Long otherTemplate = insertNotification(
                     TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, requestTokens(REQUESTER_ID));
             Long withoutRequester = insertNotification(
@@ -57,16 +75,12 @@ class NotificationRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            notificationRepository.deleteUnreadFollowRequestReceivedNotifications(TARGET_ID, REQUESTER_ID);
+            assertThat(notificationRepository.deleteFollowRequestReceivedNotifications(TARGET_ID, REQUESTER_ID))
+                    .isEqualTo(2);
 
             assertThat(remainingIds())
                     .containsExactlyInAnyOrder(
-                            otherRequester,
-                            otherTarget,
-                            alreadyRead,
-                            otherTemplate,
-                            withoutRequester,
-                            nonNumericRequester);
+                            otherRequester, otherTarget, otherTemplate, withoutRequester, nonNumericRequester);
         }
     }
 
