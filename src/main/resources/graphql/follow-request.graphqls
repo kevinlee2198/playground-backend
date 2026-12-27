@@ -47,13 +47,8 @@ type CancelFollowRequestResponse implements DeleteResponse {
 }
 
 type FollowRequestSentResponse {
-    """Returned when the target has a private profile and a follow request was created."""
+    """The request to follow someone whose profile is private: the one just sent, or the one that was still waiting."""
     followRequest: FollowRequest!
-}
-
-type FollowRequestNotFoundError implements Error {
-    message: String!
-    requestId: ID!
 }
 
 type FollowRequestAlreadyExistsError implements Error {
@@ -61,6 +56,6 @@ type FollowRequestAlreadyExistsError implements Error {
     requestId: ID!
 }
 
-union ApproveFollowRequestResult = ApproveFollowRequestResponse | FollowRequestNotFoundError
-union DeclineFollowRequestResult = DeclineFollowRequestResponse | FollowRequestNotFoundError
-union CancelFollowRequestResult = CancelFollowRequestResponse | FollowRequestNotFoundError
+union ApproveFollowRequestResult = ApproveFollowRequestResponse | RefusedError
+union DeclineFollowRequestResult = DeclineFollowRequestResponse | RefusedError
+union CancelFollowRequestResult = CancelFollowRequestResponse | RefusedError

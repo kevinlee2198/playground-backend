@@ -26,8 +26,6 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.statistic.domain.StatSheet;
-import com.wilton.playground.user.service.IcalTokenRateLimiter;
-import com.wilton.playground.user.service.UserPreferencesService;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,14 +45,11 @@ class RefusalConventionsTest {
             "com.wilton.playground.core.",
             "com.wilton.playground.notification.",
             "com.wilton.playground.resource.",
-            "com.wilton.playground.statistic.");
+            "com.wilton.playground.statistic.",
+            "com.wilton.playground.user.");
 
     private static final Set<String> CONVERTED_CLASSES_ELSEWHERE = Set.of(
-            GameStatus.class.getName(),
-            IcalTokenRateLimiter.class.getName(),
-            UserPreferencesService.class.getName(),
-            "com.wilton.playground.league.competition.service.impl.GameResultServiceImpl",
-            "com.wilton.playground.user.controller.UserIcalTokenController");
+            GameStatus.class.getName(), "com.wilton.playground.league.competition.service.impl.GameResultServiceImpl");
 
     private static final Map<String, String> REPORTS_OF_OUR_OWN_BUGS = Map.ofEntries(
             entry(
@@ -128,7 +123,14 @@ class RefusalConventionsTest {
                     "the schema lets no other field through: one is missing in the sheet"),
             entry(
                     "StatisticSaver.save creates IllegalStateException",
-                    "the request id was taken twice, but no save with it is stored"));
+                    "the request id was taken twice, but no save with it is stored"),
+            entry(
+                    "UserIcalTokenServiceImpl.getOrCreateIcalToken creates IllegalStateException",
+                    "a token is stored right before it is read"),
+            entry(
+                    "HiddenUsers.<init> creates IllegalStateException",
+                    "the server does not start: the key for the handles is too short"),
+            entry("HiddenUsers.handle creates IllegalStateException", "every Java has the algorithm for the handles"));
 
     private static final Set<Class<?>> INTERNAL_FAULTS =
             Set.of(GameParentLockMismatchException.class, UploadNotArrivedException.class);

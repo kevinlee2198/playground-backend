@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -109,6 +111,11 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(owner.username()))
                     .execute()
+                    .errors()
+                    .satisfy(errors -> assertThat(errors)
+                            .singleElement()
+                            .extracting(ResponseError::getErrorType)
+                            .isEqualTo(ErrorType.NOT_FOUND))
                     .path("user")
                     .valueIsNull();
 

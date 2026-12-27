@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -23,6 +24,7 @@ public interface FollowRepository extends JpaRepository<Follow, Long>, JpaSpecif
                         .scroll(scrollable.position()));
     }
 
+    @EntityGraph(attributePaths = "following")
     Optional<Follow> findByFollower_IdAndFollowing_Id(Long followerId, Long followingId);
 
     boolean existsByFollower_IdAndFollowing_Id(Long followerId, Long followingId);

@@ -199,8 +199,10 @@ type FollowUserResponse {
 }
 
 type UnfollowUserResponse {
-    """The unfollowed user with updated counts and follow state."""
-    user: User!
+    """The ID of the person who is no longer followed."""
+    userId: ID!
+    """The unfollowed user with updated counts and follow state. Null when nobody was unfollowed."""
+    user: User
     """Whether the unfollow broke a mutual follow (the other user still follows the caller)."""
     wasMutualFollow: Boolean!
 }
@@ -346,13 +348,13 @@ type UpdateUserResponse {
     user: CurrentUser!
 }
 
-union UpdateUserResult = UpdateUserResponse | InvalidInputError
+union UpdateUserResult = UpdateUserResponse | RefusedError | InvalidInputError
 
-union FollowUserResult = FollowUserResponse | FollowRequestSentResponse | FollowRequestAlreadyExistsError | UserNotFoundError | SelfActionError | UserBlockedError
-union UnfollowUserResult = UnfollowUserResponse | SelfActionError | UserNotFoundError
-union RemoveFollowerResult = RemoveFollowerResponse | SelfActionError
-union BlockUserResult = BlockUserResponse | SelfActionError | UserNotFoundError
-union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
+union FollowUserResult = FollowUserResponse | FollowRequestSentResponse | RefusedError | FollowRequestAlreadyExistsError
+union UnfollowUserResult = UnfollowUserResponse | RefusedError
+union RemoveFollowerResult = RemoveFollowerResponse | RefusedError
+union BlockUserResult = BlockUserResponse | RefusedError
+union UnblockUserResult = UnblockUserResponse | RefusedError
 
 union ReadNotificationsResult = ReadNotificationsResponse | RefusedError
 
@@ -373,6 +375,7 @@ input UpdateAthleticProfileInput {
   birthDate: Date
   height: Float
   weight: Float
+  """Omit to leave unchanged. Cannot be set to null."""
   athleticProfileVisibility: AthleticProfileVisibility
 }
 
@@ -380,4 +383,4 @@ type UpdateAthleticProfileResponse {
   user: CurrentUser!
 }
 
-union UpdateAthleticProfileResult = UpdateAthleticProfileResponse | UserNotFoundError
+union UpdateAthleticProfileResult = UpdateAthleticProfileResponse | RefusedError

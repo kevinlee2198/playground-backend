@@ -307,34 +307,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class SelfFollow {
-
-        private static final String USER_SUB = "follow-self-user";
-
-        @Test
-        void selfFollow_returnsSelfActionError() {
-            HttpGraphQlTester user = authenticatedTester(USER_SUB);
-            provisionUser(user);
-            Long userId = getCurrentUserId(user);
-
-            user.document("""
-                            mutation {
-                              followUser(input: { userId: %d }) {
-                                __typename
-                                ... on SelfActionError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(userId))
-                    .execute()
-                    .path("followUser.__typename")
-                    .entity(String.class)
-                    .isEqualTo("SelfActionError");
-        }
-    }
-
-    @Nested
     class Blocking {
 
         private static final String USER1_SUB = "follow-blk-user1";
@@ -391,41 +363,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(0);
-        }
-
-        @Test
-        void cannotFollowBlockedUser_returnsUserBlockedError() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-cf");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-cf");
-            provisionUser(user2);
-            Long user1Id = getCurrentUserId(user1);
-            Long user2Id = getCurrentUserId(user2);
-
-            user1.document("""
-                            mutation {
-                              blockUser(input: { userId: %d }) {
-                                ... on BlockUserResponse { userId }
-                              }
-                            }
-                            """.formatted(user2Id))
-                    .execute()
-                    .path("blockUser.userId")
-                    .hasValue();
-
-            user2.document("""
-                            mutation {
-                              followUser(input: { userId: %d }) {
-                                __typename
-                                ... on UserBlockedError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(user1Id))
-                    .execute()
-                    .path("followUser.__typename")
-                    .entity(String.class)
-                    .isEqualTo("UserBlockedError");
         }
 
         @Test

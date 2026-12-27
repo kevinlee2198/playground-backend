@@ -2,9 +2,15 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import graphql.ErrorClassification;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.GraphQlResponse;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class UserIntegrationTest extends AbstractIntegrationTest {
@@ -103,6 +109,43 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("uniquename");
         }
+
+        @Test
+        void someoneInABlock_isAnsweredLikeAMissingPerson() {
+            HttpGraphQlTester viewer = authenticatedTester(USER1_ID + "-bl");
+            HttpGraphQlTester blocked = authenticatedTester(USER2_ID + "-blocked", "user-query-blocked");
+            HttpGraphQlTester blocking = authenticatedTester(USER2_ID + "-blocking", "user-query-blocking");
+            Long blockedId = getCurrentUserId(blocked);
+            Long blockingId = getCurrentUserId(blocking);
+            block(viewer, blocked);
+            block(blocking, viewer);
+            Answer missingById = answer(viewer, "id", Long.MAX_VALUE);
+            Answer missingByUsername = answer(viewer, "username", "user-query-nobody");
+
+            assertThat(missingById.errorType()).isEqualTo(ErrorType.NOT_FOUND);
+            assertThat(answer(viewer, "id", blockedId)).isEqualTo(missingById);
+            assertThat(answer(viewer, "id", blockingId)).isEqualTo(missingById);
+            assertThat(answer(viewer, "username", "user-query-blocked")).isEqualTo(missingByUsername);
+            assertThat(answer(viewer, "username", "user-query-blocking")).isEqualTo(missingByUsername);
+        }
+
+        private record Answer(
+                Object data, ErrorClassification errorType, String message, String path, Map<String, Object> details) {}
+
+        private Answer answer(HttpGraphQlTester viewer, String by, Object value) {
+            GraphQlResponse response = viewer.document(
+                            "query { user(input: { %s: \"%s\" }) { id username } }".formatted(by, value))
+                    .execute()
+                    .returnResponse();
+            assertThat(response.getErrors()).hasSize(1);
+            ResponseError error = response.getErrors().getFirst();
+            return new Answer(
+                    response.getData(),
+                    error.getErrorType(),
+                    error.getMessage(),
+                    error.getPath(),
+                    extensionsWithoutReference(error.getExtensions()));
+        }
     }
 
     @Nested
@@ -153,6 +196,57 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("New Display Name");
         }
+
+        @Test
+        void nullDisplayName_isRefused_andNothingChanges() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-null", "nullname");
+            Map<String, Object> before = profile(tester);
+
+            assertRefusedError(tester.document("""
+                            mutation {
+                              updateUser(input: { displayName: null, biography: "Not saved" }) { __typename }
+                            }
+                            """).execute());
+
+            assertThat(profile(tester)).isEqualTo(before);
+        }
+    }
+
+    @Nested
+    class UpdateAthleticProfile {
+
+        @Test
+        void nullVisibility_isRefused_andNothingChanges() {
+            HttpGraphQlTester tester = authenticatedTester("user-athletic-null");
+            Map<String, Object> before = profile(tester);
+
+            assertRefusedError(tester.document("""
+                            mutation {
+                              updateAthleticProfile(input: { athleticProfileVisibility: null, height: 180.5 }) {
+                                __typename
+                              }
+                            }
+                            """).execute());
+
+            assertThat(profile(tester)).isEqualTo(before);
+        }
+    }
+
+    private static Map<String, Object> profile(HttpGraphQlTester tester) {
+        return tester.document("query { me { displayName biography height athleticProfileVisibility } }")
+                .execute()
+                .path("me")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+    }
+
+    private void block(HttpGraphQlTester blocker, HttpGraphQlTester blocked) {
+        blocker.document("mutation { blockUser(input: { userId: %d }) { __typename } }"
+                        .formatted(getCurrentUserId(blocked)))
+                .execute()
+                .path("blockUser.__typename")
+                .entity(String.class)
+                .isEqualTo("BlockUserResponse");
     }
 
     @Nested
@@ -227,15 +321,6 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                     username, username, username + "@test.example.com", false, firstName, "Richardson");
             provisionUser(tester);
             return tester;
-        }
-
-        private void block(HttpGraphQlTester blocker, HttpGraphQlTester blocked) {
-            blocker.document("mutation { blockUser(input: { userId: %d }) { __typename } }"
-                            .formatted(getCurrentUserId(blocked)))
-                    .execute()
-                    .path("blockUser.__typename")
-                    .entity(String.class)
-                    .isEqualTo("BlockUserResponse");
         }
 
         private List<String> search(HttpGraphQlTester viewer, String query) {

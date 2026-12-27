@@ -1,7 +1,7 @@
 package com.wilton.playground.user.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.user.domain.Follow;
@@ -9,7 +9,6 @@ import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserBlock;
-import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.FollowSpecifications;
@@ -76,9 +75,7 @@ class FollowServiceImpl implements FollowService {
     @Override
     @Transactional
     public FollowUserResult followUser(Long targetUserId, PlaygroundPrincipal principal) {
-        if (principal.id().equals(targetUserId)) {
-            throw new SelfActionException("Cannot follow yourself");
-        }
+        requireSomeoneElse(targetUserId, principal);
 
         PlaygroundUser principalUser = playgroundUserService.getUserStrict(principal.id(), principal);
         PlaygroundUser targetUser = playgroundUserService.getUserStrict(targetUserId, principal);
@@ -102,7 +99,7 @@ class FollowServiceImpl implements FollowService {
             Optional<FollowRequest> existingRequest =
                     followRequestRepository.findByRequester_IdAndTarget_Id(principal.id(), targetUserId);
             if (existingRequest.isPresent()) {
-                return new FollowUserResult.RequestAlreadyExists(existingRequest.get());
+                return new FollowUserResult.RequestSent(existingRequest.get());
             }
 
             return new FollowUserResult.RequestSent(followRequestService.create(principalUser, targetUser));
@@ -121,11 +118,7 @@ class FollowServiceImpl implements FollowService {
     @Override
     @Transactional
     public Optional<UnfollowResult> unfollowUser(Long targetUserId, PlaygroundPrincipal principal) {
-        if (principal.id().equals(targetUserId)) {
-            throw new SelfActionException("Cannot unfollow yourself");
-        }
-
-        playgroundUserService.getUserStrict(targetUserId, principal);
+        requireSomeoneElse(targetUserId, principal);
         userPairLock.lock(principal.id(), targetUserId);
 
         Optional<Follow> followOptional =
@@ -145,9 +138,7 @@ class FollowServiceImpl implements FollowService {
     @Override
     @Transactional
     public Optional<Follow> removeFollower(Long followerUserId, PlaygroundPrincipal principal) {
-        if (principal.id().equals(followerUserId)) {
-            throw new SelfActionException("Cannot remove yourself as a follower");
-        }
+        requireSomeoneElse(followerUserId, principal);
         userPairLock.lock(followerUserId, principal.id());
 
         Optional<Follow> followOptional =
@@ -235,9 +226,7 @@ class FollowServiceImpl implements FollowService {
     @Override
     @Transactional
     public UserBlock blockUser(Long targetUserId, PlaygroundPrincipal principal) {
-        if (principal.id().equals(targetUserId)) {
-            throw new SelfActionException("Cannot block yourself");
-        }
+        requireSomeoneElse(targetUserId, principal);
 
         PlaygroundUser targetUser = playgroundUserService.getUserStrict(targetUserId, principal);
         userPairLock.lock(principal.id(), targetUserId);
@@ -265,13 +254,22 @@ class FollowServiceImpl implements FollowService {
     @Override
     @Transactional
     public void unblockUser(Long targetUserId, PlaygroundPrincipal principal) {
+        requireSomeoneElse(targetUserId, principal);
         userPairLock.lock(principal.id(), targetUserId);
-        UserBlock userBlock = userBlockRepository
-                .findByBlocker_IdAndBlocked_Id(principal.id(), targetUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("blocked_user", "userId", targetUserId));
 
-        userBlockRepository.delete(userBlock);
+        Optional<UserBlock> existing = userBlockRepository.findByBlocker_IdAndBlocked_Id(principal.id(), targetUserId);
+        if (existing.isEmpty()) {
+            return;
+        }
+
+        userBlockRepository.delete(existing.get());
         log.debug("Unblocked an account");
+    }
+
+    private static void requireSomeoneElse(Long userId, PlaygroundPrincipal principal) {
+        if (principal.id().equals(userId)) {
+            throw new InvalidRequestException();
+        }
     }
 
     @Override

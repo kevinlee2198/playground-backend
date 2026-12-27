@@ -19,8 +19,6 @@ public interface FollowService {
         record InstantFollow(Follow follow) implements FollowUserResult {}
 
         record RequestSent(FollowRequest followRequest) implements FollowUserResult {}
-
-        record RequestAlreadyExists(FollowRequest followRequest) implements FollowUserResult {}
     }
 
     FollowUserResult followUser(Long targetUserId, PlaygroundPrincipal principal);

@@ -2,9 +2,8 @@ package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.api.HasUserGraphQLDto;
-import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.NullNotAllowedException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
@@ -61,7 +60,7 @@ class UserController {
                 ? playgroundUserService.getUserStrict(input.id(), principal)
                 : playgroundUserService.getUserByUsernameStrict(input.username(), principal);
         if (blockedUserContext != null && blockedUserContext.isBlocked(user.getId())) {
-            return null;
+            throw new ResourceNotFoundException("user", "id", user.getId());
         }
         return conversionService.convert(user, UserGraphQLDto.class);
     }
@@ -77,19 +76,14 @@ class UserController {
     @MutationMapping
     public Object updateUser(
             @Argument UpdateUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            UpdateUserRequest request = conversionService.convert(input, UpdateUserRequest.class);
-            PlaygroundUser user = playgroundUserService.updateUser(request, principal);
-            return new UpdateUserResponseGraphQLDto(toCurrentUserDto(user, principal.email()));
-        } catch (NullNotAllowedException e) {
-            return new InvalidInputError(
-                    InvalidInputError.messageFor("NULL_NOT_ALLOWED"), e.getField(), "NULL_NOT_ALLOWED");
-        }
+        UpdateUserRequest request = conversionService.convert(input, UpdateUserRequest.class);
+        PlaygroundUser user = playgroundUserService.updateUser(request, principal);
+        return new UpdateUserResponseGraphQLDto(toCurrentUserDto(user, principal.email()));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public UpdateAthleticProfileResponseGraphQLDto updateAthleticProfile(
+    public Object updateAthleticProfile(
             @Argument UpdateAthleticProfileInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         UpdateAthleticProfileRequest request = conversionService.convert(input, UpdateAthleticProfileRequest.class);
