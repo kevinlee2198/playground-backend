@@ -89,7 +89,7 @@ class PlaygroundUserServiceImplTest {
 
             assertThat(service.createUserIfMissing(jwt)).isSameAs(existing);
             verify(playgroundUserRepository, never()).save(any());
-            verify(playgroundUserRepository, never()).releaseUsernameHeldByAnother(any(), any(), any());
+            verify(playgroundUserRepository, never()).releaseUsernameHeldByAnother(any(), any(), any(), any());
             verifyNoInteractions(eventPublisher);
         }
     }
@@ -154,7 +154,7 @@ class PlaygroundUserServiceImplTest {
 
             sync();
 
-            verify(playgroundUserRepository, never()).releaseUsernameHeldByAnother(any(), any(), any());
+            verify(playgroundUserRepository, never()).releaseUsernameHeldByAnother(any(), any(), any(), any());
         }
 
         @Test

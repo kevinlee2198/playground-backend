@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -202,11 +203,16 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
         playgroundUser.setLastName(SecurityUtil.getPrincipalLastName(jwt));
         playgroundUser.setDisplayName(playgroundUser.getUsername());
 
-        playgroundUserRepository.releaseUsernameHeldByAnother(
-                playgroundUser.getUsername(), jwt.getSubject(), jwt.getIssuedAt());
+        releaseUsernameHeldByAnother(playgroundUser.getUsername(), jwt);
         PlaygroundUser saved = playgroundUserRepository.save(playgroundUser);
         eventPublisher.publishEvent(new UserCreatedApplicationEvent(saved.getId()));
         return saved;
+    }
+
+    private void releaseUsernameHeldByAnother(String username, Jwt jwt) {
+        String placeholder = "former-" + UUID.randomUUID().toString().substring(0, 8);
+        playgroundUserRepository.releaseUsernameHeldByAnother(
+                username, jwt.getSubject(), jwt.getIssuedAt(), placeholder);
     }
 
     @Override
@@ -223,7 +229,7 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
         try {
             if (!Objects.equals(username, user.getUsername())) {
-                playgroundUserRepository.releaseUsernameHeldByAnother(username, jwt.getSubject(), jwt.getIssuedAt());
+                releaseUsernameHeldByAnother(username, jwt);
                 if (playgroundUserRepository.existsByUsernameAndIdNot(username, user.getId())) {
                     log.debug("The username of the token belongs to another user; keeping the stored one");
                     username = user.getUsername();

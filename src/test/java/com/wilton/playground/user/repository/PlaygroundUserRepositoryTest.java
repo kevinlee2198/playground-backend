@@ -36,11 +36,11 @@ class PlaygroundUserRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void anotherSubjectWithATokenAsNewAsTheLastChange_leavesAPlaceholder_andTheDateOfTheLastChange() {
-            users.releaseUsernameHeldByAnother("the_name", "other", lastChange);
+            users.releaseUsernameHeldByAnother("the_name", "other", lastChange, "former-1a2b3c4d");
 
             entityManager.clear();
             PlaygroundUser holder = users.findById(holderId).orElseThrow();
-            assertThat(holder.getUsername()).isEqualTo("former-" + holderId);
+            assertThat(holder.getUsername()).isEqualTo("former-1a2b3c4d");
             assertThat(holder.getLastModifiedDate()).isEqualTo(lastChange);
         }
 
@@ -65,7 +65,7 @@ class PlaygroundUserRepositoryTest extends AbstractDataJpaTest {
         }
 
         private void assertKept(String username, String keycloakSub, Instant issuedAt) {
-            users.releaseUsernameHeldByAnother(username, keycloakSub, issuedAt);
+            users.releaseUsernameHeldByAnother(username, keycloakSub, issuedAt, "former-1a2b3c4d");
 
             entityManager.clear();
             assertThat(users.findById(holderId).orElseThrow().getUsername()).isEqualTo("the_name");

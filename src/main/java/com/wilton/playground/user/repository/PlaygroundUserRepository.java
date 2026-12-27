@@ -25,12 +25,13 @@ public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, 
 
     @Transactional
     @Modifying
-    @Query("update PlaygroundUser u set u.username = concat('former-', cast(u.id as string))"
+    @Query("update PlaygroundUser u set u.username = :placeholder"
             + " where u.username = :username and u.keycloakSub <> :keycloakSub and u.lastModifiedDate <= :issuedAt")
     void releaseUsernameHeldByAnother(
             @Param("username") String username,
             @Param("keycloakSub") String keycloakSub,
-            @Param("issuedAt") Instant issuedAt);
+            @Param("issuedAt") Instant issuedAt,
+            @Param("placeholder") String placeholder);
 
     @Transactional
     @Modifying

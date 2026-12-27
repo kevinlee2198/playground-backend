@@ -97,7 +97,7 @@ class ReusedUsernameIntegrationTest extends AbstractIntegrationTest {
         }
 
         assertThat(jdbcTemplate.queryForList("select username from playground_user order by id", String.class))
-                .isEqualTo(List.of("former-" + earlierId, NAME));
+                .isEqualTo(List.of(placeholder(), NAME));
     }
 
     private void createNewcomer() {
@@ -111,7 +111,14 @@ class ReusedUsernameIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Map<String, String> earlierWithoutTheName() {
-        return profile(earlierId, "former-" + earlierId, NAME);
+        return profile(earlierId, placeholder(), NAME);
+    }
+
+    private String placeholder() {
+        String username = jdbcTemplate.queryForObject(
+                "select username from playground_user where id = ?", String.class, earlierId);
+        assertThat(username).startsWith("former-");
+        return username;
     }
 
     private Map<String, String> ownerOfTheEarlierGame(HttpGraphQlTester viewer) {
