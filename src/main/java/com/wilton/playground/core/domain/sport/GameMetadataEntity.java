@@ -8,7 +8,8 @@ public sealed interface GameMetadataEntity
                 FootballGameMetadata,
                 PickleballGameMetadata,
                 BaseballGameMetadata,
-                VolleyballGameMetadata {
+                VolleyballGameMetadata,
+                SoccerGameMetadata {
 
     Long getId();
 

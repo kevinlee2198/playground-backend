@@ -1030,6 +1030,20 @@ CREATE TABLE volleyball_game_metadata (
         FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
 
+CREATE TABLE soccer_game_metadata
+(
+    game_id            BIGINT PRIMARY KEY,
+    format             TEXT NOT NULL,
+    periods            INTEGER,
+    minutes_per_period INTEGER,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_soccer_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
 CREATE SEQUENCE points_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE points_score

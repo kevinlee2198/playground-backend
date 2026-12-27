@@ -13,6 +13,8 @@ import com.wilton.playground.core.domain.sport.FootballGameMetadata;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
+import com.wilton.playground.core.domain.sport.SoccerFormat;
+import com.wilton.playground.core.domain.sport.SoccerGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
@@ -21,6 +23,7 @@ import com.wilton.playground.core.repository.sport.baseball.BaseballGameMetadata
 import com.wilton.playground.core.repository.sport.basketball.BasketballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.football.FootballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.pickleball.PickleballGameMetadataRepository;
+import com.wilton.playground.core.repository.sport.soccer.SoccerGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.tennis.TennisGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.volleyball.VolleyballGameMetadataRepository;
 import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
@@ -28,6 +31,7 @@ import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataReques
 import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.SoccerGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import java.util.ArrayList;
@@ -57,6 +61,9 @@ class ParticipationRuleTest {
     @Mock
     private VolleyballGameMetadataRepository volleyballGameMetadataRepository;
 
+    @Mock
+    private SoccerGameMetadataRepository soccerGameMetadataRepository;
+
     private GameMetadataServiceImpl gameMetadataService;
 
     @BeforeEach
@@ -73,13 +80,15 @@ class ParticipationRuleTest {
                 .thenAnswer(inv -> inv.getArgument(0));
         when(volleyballGameMetadataRepository.save(any(VolleyballGameMetadata.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
+        when(soccerGameMetadataRepository.save(any(SoccerGameMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
         gameMetadataService = new GameMetadataServiceImpl(
                 baseballGameMetadataRepository,
                 basketballGameMetadataRepository,
                 tennisGameMetadataRepository,
                 footballGameMetadataRepository,
                 pickleballGameMetadataRepository,
-                volleyballGameMetadataRepository);
+                volleyballGameMetadataRepository,
+                soccerGameMetadataRepository);
     }
 
     @Test
@@ -100,6 +109,9 @@ class ParticipationRuleTest {
         for (VolleyballFormat format : VolleyballFormat.values()) {
             requests.add(new VolleyballGameMetadataRequest(format, null, null, null, null));
         }
+        for (SoccerFormat format : SoccerFormat.values()) {
+            requests.add(new SoccerGameMetadataRequest(format, null, null));
+        }
         requests.add(new BaseballGameMetadataRequest(null));
 
         assertThat(requests)
@@ -108,6 +120,7 @@ class ParticipationRuleTest {
                         + BasketballFormat.values().length
                         + FootballFormat.values().length
                         + VolleyballFormat.values().length
+                        + SoccerFormat.values().length
                         + 1);
         for (GameMetadataRequest request : requests) {
             GameMetadataEntity stored = gameMetadataService.createGameMetadata(new Game(), request);

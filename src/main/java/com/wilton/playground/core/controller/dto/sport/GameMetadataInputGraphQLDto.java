@@ -10,10 +10,11 @@ public record GameMetadataInputGraphQLDto(
         GameMetadataUpdate.Tennis tennis,
         GameMetadataUpdate.Football football,
         GameMetadataUpdate.Pickleball pickleball,
-        GameMetadataUpdate.Volleyball volleyball) {
+        GameMetadataUpdate.Volleyball volleyball,
+        GameMetadataUpdate.Soccer soccer) {
 
     public GameMetadataUpdate metadata() {
-        return Stream.<GameMetadataUpdate>of(baseball, basketball, tennis, football, pickleball, volleyball)
+        return Stream.<GameMetadataUpdate>of(baseball, basketball, tennis, football, pickleball, volleyball, soccer)
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElseThrow();

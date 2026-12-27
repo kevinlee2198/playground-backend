@@ -31,7 +31,7 @@ class GameSeriesConvertersTest {
             new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4);
 
     private static final GameSportInputGraphQLDto BASKETBALL_INPUT =
-            new GameSportInputGraphQLDto(null, BASKETBALL, null, null, null, null);
+            new GameSportInputGraphQLDto(null, BASKETBALL, null, null, null, null, null);
 
     @Nested
     class CreateInput {

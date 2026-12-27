@@ -16,6 +16,7 @@ import com.wilton.playground.core.domain.ParticipationType;
     @JsonSubTypes.Type(value = PickleballGameMetadataRequest.class, name = "PICKLEBALL"),
     @JsonSubTypes.Type(value = BaseballGameMetadataRequest.class, name = "BASEBALL"),
     @JsonSubTypes.Type(value = VolleyballGameMetadataRequest.class, name = "VOLLEYBALL"),
+    @JsonSubTypes.Type(value = SoccerGameMetadataRequest.class, name = "SOCCER"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public sealed interface GameMetadataRequest
@@ -24,7 +25,8 @@ public sealed interface GameMetadataRequest
                 FootballGameMetadataRequest,
                 PickleballGameMetadataRequest,
                 BaseballGameMetadataRequest,
-                VolleyballGameMetadataRequest {
+                VolleyballGameMetadataRequest,
+                SoccerGameMetadataRequest {
 
     SportType sportType();
 

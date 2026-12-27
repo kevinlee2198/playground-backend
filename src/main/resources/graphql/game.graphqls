@@ -98,11 +98,18 @@ enum SportType {
   TENNIS
   PICKLEBALL
   VOLLEYBALL
+  SOCCER
 }
 
 enum VolleyballFormat {
   INDOOR
   BEACH
+}
+
+enum SoccerFormat {
+  FIVE_ON_FIVE
+  SEVEN_ON_SEVEN
+  ELEVEN_ON_ELEVEN
 }
 
 enum BasketballFormat {
@@ -135,7 +142,7 @@ Sport-specific game configuration and rules.
 Clients branch on Game.sportType and use inline fragments for sport-specific fields.
 A setting is null when nobody chose it.
 """
-union GameMetadata = BaseballGameMetadata | BasketballGameMetadata | TennisGameMetadata | FootballGameMetadata | PickleballGameMetadata | VolleyballGameMetadata
+union GameMetadata = BaseballGameMetadata | BasketballGameMetadata | TennisGameMetadata | FootballGameMetadata | PickleballGameMetadata | VolleyballGameMetadata | SoccerGameMetadata
 
 type BaseballGameMetadata {
   """
@@ -198,6 +205,18 @@ type VolleyballGameMetadata {
   pointsPerSet: Int
   pointsPerFinalSet: Int
   winByTwo: Boolean
+}
+
+type SoccerGameMetadata {
+  format: SoccerFormat!
+  """
+  Number of periods (e.g. 2 for halves)
+  """
+  periods: Int
+  """
+  How long each period lasts
+  """
+  minutesPerPeriod: Int
 }
 
 """A side's score. Its type is the kind of result the sport has."""
@@ -770,6 +789,17 @@ input VolleyballGameMetadataInput {
   winByTwo: Boolean
 }
 
+input CreateSoccerGameMetadataInput {
+  format: SoccerFormat!
+  periods: Int
+  minutesPerPeriod: Int
+}
+
+input SoccerGameMetadataInput {
+  periods: Int
+  minutesPerPeriod: Int
+}
+
 """A sport with its format and the rules it is played by. Exactly one sport."""
 input GameSportInput @oneOf {
   baseball: CreateBaseballGameMetadataInput
@@ -778,6 +808,7 @@ input GameSportInput @oneOf {
   tennis: CreateTennisGameMetadataInput
   pickleball: CreatePickleballGameMetadataInput
   volleyball: CreateVolleyballGameMetadataInput
+  soccer: CreateSoccerGameMetadataInput
 }
 
 input CreateGameInput {
@@ -885,6 +916,7 @@ input GameMetadataInput @oneOf {
   football: FootballGameMetadataInput
   pickleball: PickleballGameMetadataInput
   volleyball: VolleyballGameMetadataInput
+  soccer: SoccerGameMetadataInput
 }
 
 input SaveGameScoreInput {

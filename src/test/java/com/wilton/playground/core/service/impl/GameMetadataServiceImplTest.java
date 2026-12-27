@@ -4,6 +4,7 @@ import static com.wilton.playground.common.shared.SportType.BASEBALL;
 import static com.wilton.playground.common.shared.SportType.BASKETBALL;
 import static com.wilton.playground.common.shared.SportType.FOOTBALL;
 import static com.wilton.playground.common.shared.SportType.PICKLEBALL;
+import static com.wilton.playground.common.shared.SportType.SOCCER;
 import static com.wilton.playground.common.shared.SportType.TENNIS;
 import static com.wilton.playground.common.shared.SportType.VOLLEYBALL;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +24,8 @@ import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.domain.sport.PickleballFormat;
 import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
 import com.wilton.playground.core.domain.sport.PickleballScoringType;
+import com.wilton.playground.core.domain.sport.SoccerFormat;
+import com.wilton.playground.core.domain.sport.SoccerGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
@@ -31,6 +34,7 @@ import com.wilton.playground.core.repository.sport.baseball.BaseballGameMetadata
 import com.wilton.playground.core.repository.sport.basketball.BasketballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.football.FootballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.pickleball.PickleballGameMetadataRepository;
+import com.wilton.playground.core.repository.sport.soccer.SoccerGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.tennis.TennisGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.volleyball.VolleyballGameMetadataRepository;
 import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
@@ -64,6 +68,9 @@ class GameMetadataServiceImplTest {
     @Mock
     private VolleyballGameMetadataRepository volleyballGameMetadataRepository;
 
+    @Mock
+    private SoccerGameMetadataRepository soccerGameMetadataRepository;
+
     private final Game game = new Game();
     private GameMetadataServiceImpl service;
 
@@ -77,7 +84,8 @@ class GameMetadataServiceImplTest {
                 tennisGameMetadataRepository,
                 footballGameMetadataRepository,
                 pickleballGameMetadataRepository,
-                volleyballGameMetadataRepository);
+                volleyballGameMetadataRepository,
+                soccerGameMetadataRepository);
     }
 
     @Nested
@@ -98,7 +106,9 @@ class GameMetadataServiceImplTest {
                 new GameMetadataUpdate.Volleyball(ofNullable(5), omitted(), omitted(), omitted()),
                 new GameMetadataUpdate.Volleyball(omitted(), ofNullable(25), omitted(), omitted()),
                 new GameMetadataUpdate.Volleyball(omitted(), omitted(), ofNullable(15), omitted()),
-                new GameMetadataUpdate.Volleyball(omitted(), omitted(), omitted(), ofNullable(true))
+                new GameMetadataUpdate.Volleyball(omitted(), omitted(), omitted(), ofNullable(true)),
+                new GameMetadataUpdate.Soccer(ofNullable(2), omitted()),
+                new GameMetadataUpdate.Soccer(omitted(), ofNullable(25))
             };
         }
 
@@ -140,7 +150,9 @@ class GameMetadataServiceImplTest {
                 arguments(
                         VOLLEYBALL,
                         "winByTwo",
-                        new GameMetadataUpdate.Volleyball(omitted(), omitted(), omitted(), ofNullable(null)))
+                        new GameMetadataUpdate.Volleyball(omitted(), omitted(), omitted(), ofNullable(null))),
+                arguments(SOCCER, "periods", new GameMetadataUpdate.Soccer(ofNullable(null), omitted())),
+                arguments(SOCCER, "minutesPerPeriod", new GameMetadataUpdate.Soccer(omitted(), ofNullable(null)))
             };
         }
 
@@ -152,6 +164,7 @@ class GameMetadataServiceImplTest {
             when(footballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(new FootballGameMetadata()));
             when(pickleballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(new PickleballGameMetadata()));
             when(volleyballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(new VolleyballGameMetadata()));
+            when(soccerGameMetadataRepository.findById(1L)).thenReturn(Optional.of(new SoccerGameMetadata()));
         }
 
         @ParameterizedTest
@@ -216,6 +229,12 @@ class GameMetadataServiceImplTest {
             volleyball.setPointsPerFinalSet(15);
             volleyball.setWinByTwo(true);
             when(volleyballGameMetadataRepository.findById(1L)).thenReturn(Optional.of(volleyball));
+
+            SoccerGameMetadata soccer = new SoccerGameMetadata();
+            soccer.setFormat(SoccerFormat.SEVEN_ON_SEVEN);
+            soccer.setPeriods(2);
+            soccer.setMinutesPerPeriod(25);
+            when(soccerGameMetadataRepository.findById(1L)).thenReturn(Optional.of(soccer));
         }
 
         @Test

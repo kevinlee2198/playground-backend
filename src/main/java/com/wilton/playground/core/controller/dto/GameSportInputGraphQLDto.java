@@ -5,6 +5,7 @@ import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataReques
 import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.SoccerGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import java.util.Objects;
@@ -16,10 +17,11 @@ public record GameSportInputGraphQLDto(
         FootballGameMetadataRequest football,
         TennisGameMetadataRequest tennis,
         PickleballGameMetadataRequest pickleball,
-        VolleyballGameMetadataRequest volleyball) {
+        VolleyballGameMetadataRequest volleyball,
+        SoccerGameMetadataRequest soccer) {
 
     public GameMetadataRequest metadata() {
-        return Stream.<GameMetadataRequest>of(baseball, basketball, football, tennis, pickleball, volleyball)
+        return Stream.<GameMetadataRequest>of(baseball, basketball, football, tennis, pickleball, volleyball, soccer)
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElseThrow();

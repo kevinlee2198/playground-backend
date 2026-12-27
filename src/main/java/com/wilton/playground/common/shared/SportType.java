@@ -6,7 +6,8 @@ public enum SportType {
     FOOTBALL(ScoreKind.POINTS),
     TENNIS(ScoreKind.TENNIS),
     PICKLEBALL(ScoreKind.SETS),
-    VOLLEYBALL(ScoreKind.SETS);
+    VOLLEYBALL(ScoreKind.SETS),
+    SOCCER(ScoreKind.POINTS);
 
     private final ScoreKind scoreKind;
 
