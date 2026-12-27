@@ -3,6 +3,8 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
+import com.wilton.playground.notification.service.NotificationEventPublisher;
+import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
@@ -28,6 +31,9 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String PERSON = "ne-person";
     private static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
+
+    @Autowired
+    private NotificationEventPublisher notificationEventPublisher;
 
     private HttpGraphQlTester person;
     private Long personId;
@@ -53,6 +59,20 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
 
             followUser(person, someoneElseId);
             assertThat(someoneElse.next()).isEqualTo(new Event(1, personId));
+        }
+    }
+
+    @Test
+    void someoneElsesNotification_isNotInTheEvent() {
+        Long someoneElseId = getCurrentUserId(authenticatedTester("ne-someone-else"));
+        follow("ne-not-yours");
+        Long notificationId = Long.valueOf(unreadIds().getFirst());
+        try (Device someoneElse = connect("ne-someone-else")) {
+            someoneElse.next();
+
+            notificationEventPublisher.publish(new NotificationEvent(someoneElseId, notificationId));
+
+            assertThat(someoneElse.next()).isEqualTo(new Event(0, null));
         }
     }
 
@@ -212,6 +232,17 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
             assertThat(listenedTo.count() - alone.count())
                     .as("%s%nwithout a device: %s", listenedTo, alone)
                     .isEqualTo(2 * 3);
+            assertThat(threadsOf(listenedTo, "select count(n1_0.id) from notification "))
+                    .as("the number is not read on the thread that publishes")
+                    .hasSize(2)
+                    .doesNotContainAnyElementsOf(threadsOf(listenedTo, "insert into notification "));
+        }
+
+        private List<String> threadsOf(Statements statements, String beginning) {
+            return statements.statements().stream()
+                    .filter(statement -> statement.sql().startsWith(beginning))
+                    .map(StatementCounter.Statement::thread)
+                    .toList();
         }
 
         @Test
