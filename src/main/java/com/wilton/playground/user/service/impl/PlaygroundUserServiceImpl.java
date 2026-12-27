@@ -203,6 +203,8 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
         playgroundUser.setLastName(SecurityUtil.getPrincipalLastName(jwt));
         playgroundUser.setDisplayName(playgroundUser.getUsername());
 
+        playgroundUserRepository.releaseUsernameHeldByAnother(
+                playgroundUser.getUsername(), jwt.getSubject(), jwt.getIssuedAt());
         PlaygroundUser saved = playgroundUserRepository.save(playgroundUser);
         eventPublisher.publishEvent(new UserCreatedApplicationEvent(saved.getId()));
         return saved;
@@ -221,10 +223,12 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
         String lastName = claimOrStored(SecurityUtil.getPrincipalLastName(jwt), user.getLastName());
 
         try {
-            if (!Objects.equals(username, user.getUsername())
-                    && playgroundUserRepository.existsByUsernameAndIdNot(username, user.getId())) {
-                log.debug("The username of the token belongs to another user; keeping the stored one");
-                username = user.getUsername();
+            if (!Objects.equals(username, user.getUsername())) {
+                playgroundUserRepository.releaseUsernameHeldByAnother(username, jwt.getSubject(), jwt.getIssuedAt());
+                if (playgroundUserRepository.existsByUsernameAndIdNot(username, user.getId())) {
+                    log.debug("The username of the token belongs to another user; keeping the stored one");
+                    username = user.getUsername();
+                }
             }
             if (Objects.equals(username, user.getUsername())
                     && Objects.equals(email, user.getEmail())

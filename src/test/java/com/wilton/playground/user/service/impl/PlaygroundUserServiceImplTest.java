@@ -89,6 +89,7 @@ class PlaygroundUserServiceImplTest {
 
             assertThat(service.createUserIfMissing(jwt)).isSameAs(existing);
             verify(playgroundUserRepository, never()).save(any());
+            verify(playgroundUserRepository, never()).releaseUsernameHeldByAnother(any(), any(), any());
             verifyNoInteractions(eventPublisher);
         }
     }
@@ -145,6 +146,15 @@ class PlaygroundUserServiceImplTest {
                     .updateTokenFields(USER_ID, "new-username", "new@example.com", "NewFirst", "NewLast");
             assertProfile(synced, "new-username", "new@example.com", "NewFirst", "NewLast");
             assertThat(synced.getDisplayName()).isEqualTo("Chosen");
+        }
+
+        @Test
+        void onlyTheNamesDiffer_takesNoUsernameFromAnybody() {
+            claims.put("given_name", "NewFirst");
+
+            sync();
+
+            verify(playgroundUserRepository, never()).releaseUsernameHeldByAnother(any(), any(), any());
         }
 
         @Test
