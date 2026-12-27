@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.function.Function;
 import org.springframework.data.domain.KeysetScrollPosition;
 import org.springframework.data.domain.Sort;
+import org.springframework.util.CollectionUtils;
 
 /**
  * Configuration for keyset-based pagination on a specific entity type.
@@ -79,7 +80,7 @@ import org.springframework.data.domain.Sort;
  */
 public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> columns) {
     public KeysetConfig {
-        if (columns == null || columns.isEmpty()) {
+        if (CollectionUtils.isEmpty(columns)) {
             throw new IllegalArgumentException("At least one keyset column is required");
         }
         columns = List.copyOf(columns);

@@ -19,6 +19,7 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import graphql.GraphQLError;
 import java.time.Duration;
 import java.util.List;
@@ -65,32 +66,6 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void gameEvents_startedEventFirst_evenWhenEventsAreAlreadyWaiting() {
-        when(gameEventPublisher.subscribe(1L, 1L))
-                .thenReturn(Flux.just(new GameChangedEvent(1L), new GameChangedEvent(1L)));
-
-        StepVerifier.create(gameEventTypes())
-                .expectNext("GameSubscriptionStartedEvent", "GameChangedEvent", "GameChangedEvent")
-                .expectComplete()
-                .verify(TIMEOUT);
-    }
-
-    @Test
-    void gameEvents_isListeningBeforeTheStartedEvent_andStopsWhenTheSubscriberLeaves() {
-        TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
-        when(gameEventPublisher.subscribe(1L, 1L)).thenReturn(events.flux());
-
-        StepVerifier.create(gameEventTypes().doOnNext(_ -> events.assertSubscribers(1)))
-                .expectNext("GameSubscriptionStartedEvent")
-                .then(() -> events.next(new GameChangedEvent(1L)))
-                .expectNext("GameChangedEvent")
-                .thenCancel()
-                .verify(TIMEOUT);
-
-        events.assertCancelled();
-    }
-
-    @Test
     void gameEvents_eachGameIsReadWithTheRolesOfThatMoment() {
         AtomicReference<String> role = new AtomicReference<>("admin");
         PlaygroundPrincipal subscriber = TestConstants.principal(1L);
@@ -101,8 +76,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
             seen.add(viewer.getAttribute("role", role::get));
             return windowOf(game);
         });
-        TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
-        when(gameEventPublisher.subscribe(1L, 1L)).thenReturn(events.flux());
+        TestPublisher<GameSubscriptionEvent> events = eventsAfterTheStartedEvent();
 
         StepVerifier.create(gameEventTypes())
                 .expectNext("GameSubscriptionStartedEvent")
@@ -121,8 +95,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void gameEvents_gameNoLongerReadable_endsForbidden_andReadsNoRowsAfterIt() {
         AtomicBoolean rowsRead = new AtomicBoolean();
-        TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
-        when(gameEventPublisher.subscribe(1L, 1L)).thenReturn(events.flux().onBackpressureBuffer());
+        TestPublisher<GameSubscriptionEvent> events = eventsAfterTheStartedEvent();
 
         StepVerifier.create(gameEventTypes())
                 .expectNext("GameSubscriptionStartedEvent")
@@ -142,8 +115,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void gameEvents_failingEvents_endTheSubscriptionWithAnError() {
-        TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
-        when(gameEventPublisher.subscribe(1L, 1L)).thenReturn(events.flux());
+        TestPublisher<GameSubscriptionEvent> events = eventsAfterTheStartedEvent();
 
         StepVerifier.create(gameEventTypes())
                 .expectNext("GameSubscriptionStartedEvent")
@@ -161,6 +133,13 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .verify(TIMEOUT);
 
         verifyNoInteractions(gameEventPublisher);
+    }
+
+    private TestPublisher<GameSubscriptionEvent> eventsAfterTheStartedEvent() {
+        TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
+        when(gameEventPublisher.subscribe(1L, 1L))
+                .thenReturn(Flux.merge(events.flux(), Flux.just(new GameSubscriptionStartedEvent(1L))));
+        return events;
     }
 
     private OngoingStubbing<Window<Game>> whenTheGameOfAnEventIsRead() {

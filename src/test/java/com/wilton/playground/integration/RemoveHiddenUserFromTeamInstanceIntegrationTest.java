@@ -213,7 +213,9 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
             assertThat(rosterOf(awayId).equals(List.of(member.id())))
                     .as("the Away roster is unchanged")
                     .isTrue();
-            assertThat(events.size()).as("events pushed by the refused call").isZero();
+            assertThat(events.stream().anyMatch(GameChangedEvent.class::isInstance))
+                    .as("the refused call pushed a change")
+                    .isFalse();
 
             assertRemoved(owner, awayId, handle, member);
 

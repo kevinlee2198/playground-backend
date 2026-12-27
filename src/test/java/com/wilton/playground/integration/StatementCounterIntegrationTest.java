@@ -3,8 +3,10 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.StatementCounter.preparedStatements;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -12,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -31,6 +34,18 @@ class StatementCounterIntegrationTest extends AbstractIntegrationTest {
 
             assertThat(statements.count()).as("%s", statements).isOne();
         }
+    }
+
+    @Test
+    void countsASaveTheSame_whetherOrNotItFetchesTheNextBlockOfIds() {
+        int moreThanABlockOfIds = 51;
+
+        List<Statements> saves = IntStream.range(0, moreThanABlockOfIds)
+                .mapToObj(number ->
+                        preparedStatements(() -> users.save(TestConstants.playgroundUser(null, "sc-saved-" + number))))
+                .toList();
+
+        assertThat(saves).allSatisfy(save -> assertThat(save.count()).isOne());
     }
 
     @Test

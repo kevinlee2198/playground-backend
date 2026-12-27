@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 @Component
 public class RruleValidator {
@@ -52,7 +53,7 @@ public class RruleValidator {
     }
 
     public RruleSubset parse(String rrule) {
-        if (rrule == null || rrule.isBlank()) {
+        if (!StringUtils.hasText(rrule)) {
             throw new RRuleInvalidException(String.valueOf(rrule), "rule must not be blank");
         }
 

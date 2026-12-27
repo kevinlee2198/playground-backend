@@ -5,6 +5,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import java.text.Normalizer;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +33,7 @@ class SlugGenerationServiceImpl implements SlugGenerationService {
     public String generateSlug(String requestedName, OwnerType ownerType, SlugAvailabilityChecker checker) {
         String base = slugify(requestedName);
         if (base.isEmpty()) {
-            throw new SlugUnavailableException(requestedName == null ? "" : requestedName, ownerType.name());
+            throw new SlugUnavailableException(Objects.requireNonNullElse(requestedName, ""), ownerType.name());
         }
 
         if (RESERVED_SLUGS.contains(base)) {

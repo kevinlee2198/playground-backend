@@ -80,10 +80,6 @@ class GameContextLeagueContributor {
                 leagueIds.add(game.getLeagueId());
             }
         }
-        return leagueService.findReadableByIds(leagueIds, effective(principal));
-    }
-
-    private static PlaygroundPrincipal effective(PlaygroundPrincipal principal) {
-        return principal != null ? principal : SecurityUtil.getAnonymousUser();
+        return leagueService.findReadableByIds(leagueIds, SecurityUtil.orAnonymous(principal));
     }
 }

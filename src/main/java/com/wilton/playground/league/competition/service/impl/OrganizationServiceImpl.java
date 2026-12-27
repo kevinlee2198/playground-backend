@@ -37,6 +37,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 class OrganizationServiceImpl implements OrganizationService {
@@ -214,7 +215,7 @@ class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional(readOnly = true)
     public Optional<Organization> resolveByIdOrSlug(String idOrSlug) {
-        if (idOrSlug == null || idOrSlug.isBlank()) {
+        if (!StringUtils.hasText(idOrSlug)) {
             return Optional.empty();
         }
         Optional<Organization> byId = parseLong(idOrSlug).flatMap(organizationRepository::findById);
@@ -241,7 +242,7 @@ class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional(readOnly = true)
     public Window<Organization> searchOrganizations(String nameContains, Scrollable scrollable) {
-        if (nameContains == null || nameContains.isBlank()) {
+        if (!StringUtils.hasText(nameContains)) {
             return organizationRepository.findByArchivedAtIsNull(
                     scrollable.position(), scrollable.limit(), scrollable.sort());
         }

@@ -88,7 +88,8 @@ class StandingRsvpController {
         for (GameSeriesGraphQLDto source : sources) {
             seriesIds.add(source.getId());
         }
-        Map<Long, StandingRsvp> mine = standingRsvpService.findMineForSeries(seriesIds, effective(principal));
+        Map<Long, StandingRsvp> mine =
+                standingRsvpService.findMineForSeries(seriesIds, SecurityUtil.orAnonymous(principal));
         Map<GameSeriesGraphQLDto, StandingRsvpGraphQLDto> result = new HashMap<>();
         for (GameSeriesGraphQLDto source : sources) {
             StandingRsvp standing = mine.get(source.getId());
@@ -111,7 +112,8 @@ class StandingRsvpController {
         for (StandingRsvpGraphQLDto source : sources) {
             seriesIds.add(source.seriesId());
         }
-        Map<Long, GameSeries> readable = gameSeriesService.findReadableByIds(seriesIds, effective(principal));
+        Map<Long, GameSeries> readable =
+                gameSeriesService.findReadableByIds(seriesIds, SecurityUtil.orAnonymous(principal));
         Map<StandingRsvpGraphQLDto, GameSeriesGraphQLDto> result = new HashMap<>();
         for (StandingRsvpGraphQLDto source : sources) {
             GameSeries series = readable.get(source.seriesId());
@@ -122,9 +124,5 @@ class StandingRsvpController {
 
     private StandingRsvpGraphQLDto toDto(StandingRsvp standing) {
         return conversionService.convert(standing, StandingRsvpGraphQLDto.class);
-    }
-
-    private static PlaygroundPrincipal effective(PlaygroundPrincipal principal) {
-        return principal != null ? principal : SecurityUtil.getAnonymousUser();
     }
 }

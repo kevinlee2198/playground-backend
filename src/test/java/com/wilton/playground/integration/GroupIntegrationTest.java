@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.hibernate.SessionFactory;
 import org.hibernate.StatelessSession;
@@ -111,7 +112,7 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void nonMember_groupRead_returnsNull_memberOnlyGate() {
+    void groupRead_nonMemberGetsNull_visitorIsAskedToSignIn() {
         HttpGraphQlTester admin = authenticatedTester("gate-admin");
         provisionUser(admin);
         String groupIdStr = createGroup(admin, "Gated Group");
@@ -122,13 +123,18 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                         query { group(idOrSlug: "%s") { id } }
                         """.formatted(groupIdStr)).execute().path("group").valueIsNull();
 
-        graphQlTester
-                .document("""
-                        query { group(idOrSlug: "%s") { id } }
-                        """.formatted(groupIdStr))
-                .execute()
-                .path("group")
-                .valueIsNull();
+        for (String idOrSlug : List.of(groupIdStr, "no-such-group")) {
+            graphQlTester
+                    .document("""
+                            query { group(idOrSlug: "%s") { id } }
+                            """.formatted(idOrSlug))
+                    .execute()
+                    .errors()
+                    .expect(error -> "UNAUTHORIZED".equals(error.getExtensions().get("classification")))
+                    .verify()
+                    .path("group")
+                    .valueIsNull();
+        }
 
         admin.document("""
                         query { group(idOrSlug: "%s") { id slug } }

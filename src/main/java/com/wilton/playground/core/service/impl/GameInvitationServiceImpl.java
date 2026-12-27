@@ -43,6 +43,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 @Service
 class GameInvitationServiceImpl implements GameInvitationService {
@@ -275,7 +276,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
     @Override
     @Transactional(readOnly = true)
     public List<GameInvitation> getInvitationsByIds(Set<Long> ids) {
-        if (ids == null || ids.isEmpty()) {
+        if (CollectionUtils.isEmpty(ids)) {
             return List.of();
         }
         return gameInvitationRepository.findAllById(ids);

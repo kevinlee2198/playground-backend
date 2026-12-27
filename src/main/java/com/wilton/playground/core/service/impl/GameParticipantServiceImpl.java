@@ -65,6 +65,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 @Service
 class GameParticipantServiceImpl implements GameParticipantService {
@@ -265,7 +266,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private static GuestParticipant newGuest(String displayName, Long addedByUserId, GuestSource source) {
-        if (displayName == null || displayName.isBlank()) {
+        if (!StringUtils.hasText(displayName)) {
             throw new InputNotAcceptedException();
         }
         String name = displayName.strip();
