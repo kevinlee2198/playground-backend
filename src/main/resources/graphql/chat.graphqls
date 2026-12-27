@@ -305,7 +305,7 @@ type CreateDirectMessageResponse {
 }
 
 input CreateGroupChatInput {
-    """Made by the app when the form opens. Sending it again returns the chat that was created the first time."""
+    """Made by the app. Sending it again returns the chat that was created the first time."""
     requestId: ID!
     """At most 100 characters; more is rejected with a BAD_REQUEST error."""
     name: String!
