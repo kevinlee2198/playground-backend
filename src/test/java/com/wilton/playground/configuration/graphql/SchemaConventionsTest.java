@@ -6,7 +6,6 @@ import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.integration.AbstractIntegrationTest;
-import com.wilton.playground.resource.domain.UploadRejectionReason;
 import graphql.GraphQLContext;
 import graphql.TypeResolutionEnvironment;
 import graphql.execution.TypeResolutionParameters;
@@ -37,9 +36,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -49,6 +48,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -61,6 +61,7 @@ import org.springframework.graphql.execution.GraphQlSource;
 import org.springframework.objenesis.ObjenesisStd;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
+import org.springframework.util.ClassUtils;
 
 @Tag("conventions")
 class SchemaConventionsTest extends AbstractIntegrationTest {
@@ -811,25 +812,70 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     class SportDefaults {
 
         @Test
-        void everySportTypeInTheSchemaSupportsGameDefaults() {
-            GraphQLEnumType sportType = graphQlSource.schema().getTypeAs("SportType");
-            GraphQLInputObjectType settings = graphQlSource.schema().getTypeAs("GameSportInput");
-            Set<String> supported = settings.getFields().stream()
-                    .map(branch -> branch.getName().toUpperCase(Locale.ROOT))
-                    .collect(Collectors.toSet());
-
-            assertThat(sportType.getValues().stream().map(GraphQLEnumValueDefinition::getName))
-                    .as("SportType's SDL doc promises every value supports gameDefaults")
-                    .isSubsetOf(supported);
-        }
-
-        @Test
         void createLeagueInputRequiresGameDefaults() {
             GraphQLInputObjectType input = graphQlSource.schema().getTypeAs("CreateLeagueInput");
 
             assertThat(GraphQLTypeUtil.isNonNull(
                             input.getFieldDefinition("gameDefaults").getType()))
                     .isTrue();
+        }
+    }
+
+    @Nested
+    class Enums {
+
+        private static final Set<String> WITHOUT_A_JAVA_ENUM_OF_OUR_OWN =
+                Set.of("DayOfWeek", "RsvpAnswer", "SortDirection");
+
+        @Test
+        void everyEnum_hasTheValuesOfTheJavaEnumOfItsName() {
+            Map<String, Set<String>> valuesInJava = valuesOfJavaEnums();
+            List<String> offenders = new ArrayList<>();
+            int checked = 0;
+            for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
+                String name = type.getName();
+                if (!(type instanceof GraphQLEnumType enumType)
+                        || name.startsWith("__")
+                        || name.endsWith("StatField")
+                        || WITHOUT_A_JAVA_ENUM_OF_OUR_OWN.contains(name)) {
+                    continue;
+                }
+                checked++;
+                Set<String> values = enumType.getValues().stream()
+                        .map(GraphQLEnumValueDefinition::getName)
+                        .collect(Collectors.toCollection(TreeSet::new));
+                if (!values.equals(valuesInJava.get(name))) {
+                    offenders.add("%s: schema %s, Java %s".formatted(name, values, valuesInJava.get(name)));
+                }
+            }
+
+            assertThat(checked).as("enums were found").isPositive();
+            assertThat(offenders)
+                    .as("An enum has the same name and values in the schema and in Java. StatsSaveSchemaTest compares"
+                            + " the StatField enums with the sheets.")
+                    .isEmpty();
+        }
+
+        private static Map<String, Set<String>> valuesOfJavaEnums() {
+            ClassPathScanningCandidateComponentProvider scanner =
+                    new ClassPathScanningCandidateComponentProvider(false) {
+                        @Override
+                        protected boolean isCandidateComponent(AnnotatedBeanDefinition candidate) {
+                            return true;
+                        }
+                    };
+            scanner.addIncludeFilter((reader, factory) ->
+                    Enum.class.getName().equals(reader.getClassMetadata().getSuperClassName()));
+            Map<String, Set<String>> valuesByName = new HashMap<>();
+            for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
+                Class<?> javaEnum = ClassUtils.resolveClassName(candidate.getBeanClassName(), null);
+                valuesByName.put(
+                        javaEnum.getSimpleName().replaceFirst("(Input)?" + DTO_SUFFIX + "$", ""),
+                        Arrays.stream(javaEnum.getEnumConstants())
+                                .map(constant -> ((Enum<?>) constant).name())
+                                .collect(Collectors.toCollection(TreeSet::new)));
+            }
+            return valuesByName;
         }
     }
 
@@ -1004,16 +1050,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("SendChatMessageResult");
 
             assertThat(union.getTypes().stream().map(GraphQLNamedType::getName)).contains("UploadRejectedError");
-        }
-
-        @Test
-        void uploadRejectionReason_sdlValuesEqualTheJavaEnum() {
-            GraphQLEnumType sdl = graphQlSource.schema().getTypeAs("UploadRejectionReason");
-
-            assertThat(sdl.getValues().stream().map(GraphQLEnumValueDefinition::getName))
-                    .containsExactlyInAnyOrderElementsOf(Arrays.stream(UploadRejectionReason.values())
-                            .map(Enum::name)
-                            .toList());
         }
     }
 

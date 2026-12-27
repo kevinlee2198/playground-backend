@@ -9,12 +9,12 @@ import com.wilton.playground.core.controller.dto.sport.GameMetadataInputGraphQLD
 import com.wilton.playground.integration.AbstractIntegrationTest;
 import graphql.schema.GraphQLInputObjectField;
 import graphql.schema.GraphQLInputObjectType;
+import graphql.schema.GraphQLTypeUtil;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ResolvableType;
 import org.springframework.graphql.execution.GraphQlSource;
 
 @Tag("conventions")
@@ -54,19 +55,20 @@ class SportInputSchemaTest extends AbstractIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("sportInputs")
-    void everySettingOfTheSchema_isReadByTheRecordOfItsSport(String typeName, Class<?> record) {
-        assertThat(settingsBySportInJava(record))
-                .containsExactlyInAnyOrderEntriesOf(settingsBySportInTheSchema(typeName));
+    void everySetting_hasTheTypeOfTheRecordOfItsSport_andOnlyTheFormatIsRequired(String typeName, Class<?> record) {
+        assertThat(settingsBySportInTheSchema(typeName))
+                .containsExactlyInAnyOrderEntriesOf(settingsBySportInJava(record));
     }
 
-    private Map<String, Set<String>> settingsBySportInTheSchema(String typeName) {
+    private Map<String, Map<String, String>> settingsBySportInTheSchema(String typeName) {
         return inputType(typeName).getFieldDefinitions().stream()
                 .collect(Collectors.toMap(
                         GraphQLInputObjectField::getName,
                         sport -> ((GraphQLInputObjectType) sport.getType())
                                 .getFieldDefinitions().stream()
-                                        .map(GraphQLInputObjectField::getName)
-                                        .collect(Collectors.toSet())));
+                                        .collect(Collectors.toMap(
+                                                GraphQLInputObjectField::getName,
+                                                setting -> GraphQLTypeUtil.simplePrint(setting.getType())))));
     }
 
     private GraphQLInputObjectType inputType(String typeName) {
@@ -76,12 +78,19 @@ class SportInputSchemaTest extends AbstractIntegrationTest {
         return type;
     }
 
-    private static Map<String, Set<String>> settingsBySportInJava(Class<?> record) {
+    private static Map<String, Map<String, String>> settingsBySportInJava(Class<?> record) {
         return Arrays.stream(record.getRecordComponents())
                 .collect(Collectors.toMap(
                         RecordComponent::getName,
                         sport -> Arrays.stream(sport.getType().getRecordComponents())
-                                .map(RecordComponent::getName)
-                                .collect(Collectors.toSet())));
+                                .collect(Collectors.toMap(
+                                        RecordComponent::getName, SportInputSchemaTest::typeInTheSchema))));
+    }
+
+    private static String typeInTheSchema(RecordComponent setting) {
+        ResolvableType declared = ResolvableType.forType(setting.getGenericType());
+        Class<?> type = declared.hasGenerics() ? declared.resolveGeneric() : declared.resolve();
+        String name = type == Integer.class ? "Int" : type.getSimpleName();
+        return setting.getName().equals("format") ? name + "!" : name;
     }
 }
