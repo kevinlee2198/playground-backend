@@ -59,9 +59,9 @@ class OperationAccessConventionsTest {
                 .filteredOn(name -> isOpen(name) && !OPEN_ON_PURPOSE.containsKey(name))
                 .filteredOn(name -> !TO_BE_DECIDED.containsKey(name))
                 .as(
-                        "Visitors who are not signed in can call these. Put @PreAuthorize(\"%1$s\") on the method, or"
-                                + " \"%1$s and ...\" for a stricter rule. If visitors need it, add it with the reason to"
-                                + " OPEN_ON_PURPOSE in %2$s, and let the service decide what a visitor sees",
+                        "Visitors who are not signed in can call these. Put @PreAuthorize(\"%s\") on the method, exactly"
+                                + " so; a stricter rule belongs in the service. If visitors need it, add it with the reason"
+                                + " to OPEN_ON_PURPOSE in %s, and let the service decide what a visitor sees",
                         SIGNED_IN, OperationAccessConventionsTest.class.getSimpleName())
                 .isEmpty();
     }
@@ -81,7 +81,7 @@ class OperationAccessConventionsTest {
 
     private static boolean asksForASignedInPerson(Method method) {
         PreAuthorize rule = AnnotatedElementUtils.findMergedAnnotation(method, PreAuthorize.class);
-        return rule != null && (rule.value().equals(SIGNED_IN) || rule.value().startsWith(SIGNED_IN + " and "));
+        return rule != null && rule.value().equals(SIGNED_IN);
     }
 
     private static Map<String, Method> operations() {
