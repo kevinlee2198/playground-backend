@@ -6,7 +6,6 @@ import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
 
@@ -30,5 +29,5 @@ public interface ChatMessageService {
 
     ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal);
 
-    Optional<ChatMessage> deleteMessage(Long id, PlaygroundPrincipal principal);
+    void deleteMessage(Long id, PlaygroundPrincipal principal);
 }

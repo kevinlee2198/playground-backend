@@ -3,7 +3,9 @@ package com.wilton.playground.notification.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -26,10 +28,6 @@ import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
 import com.wilton.playground.notification.domain.SystemChatMessageType;
-import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
-import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
-import com.wilton.playground.notification.exception.ManagedChatRoomException;
-import com.wilton.playground.notification.exception.OwnerCannotLeaveException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -44,9 +42,9 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomReadEvent;
-import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.UserPairLock;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -83,6 +81,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     private final ChatMessageRepository chatMessageRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final FollowService followService;
+    private final UserPairLock userPairLock;
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
     private final EntityManager entityManager;
@@ -112,6 +111,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
             ChatMessageRepository chatMessageRepository,
             PlaygroundUserRepository playgroundUserRepository,
             FollowService followService,
+            UserPairLock userPairLock,
             ChatEventPublisher chatEventPublisher,
             PermissionService permissionService,
             EntityManager entityManager) {
@@ -121,6 +121,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         this.chatMessageRepository = chatMessageRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.followService = followService;
+        this.userPairLock = userPairLock;
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
         this.entityManager = entityManager;
@@ -329,10 +330,11 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
         Long otherUserId = request.getUserId();
 
-        if (followService.isEitherUserBlocked(principal.id(), otherUserId)) {
-            throw new AccessDeniedException("Cannot create direct message: one of the users has blocked the other");
+        if (otherUserId.equals(principal.id())) {
+            throw new InvalidRequestException();
         }
 
+        userPairLock.lock(principal.id(), otherUserId);
         Optional<DirectMessageChatRoom> existingDm = findDirectMessageBetweenUsers(principal.id(), otherUserId);
         if (existingDm.isPresent()) {
             return existingDm.get();
@@ -356,7 +358,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         Set<Long> usersToAdd = new HashSet<>(request.getMembers());
         usersToAdd.remove(principal.id());
         if (usersToAdd.isEmpty()) {
-            throw new IllegalArgumentException("Cannot create empty chat room");
+            throw new InvalidRequestException();
         }
 
         GroupChatRoom chatRoom = new GroupChatRoom();
@@ -454,10 +456,9 @@ class ChatRoomServiceImpl implements ChatRoomService {
         return chatRoom instanceof LeagueChatRoom || chatRoom instanceof CasualGroupChatRoom;
     }
 
-    private void requireNotAggregate(ChatRoom chatRoom) {
-        if (isAggregateChatRoom(chatRoom)) {
-            throw new ManagedChatRoomException(
-                    "Members of this chat room are managed automatically and cannot be changed manually");
+    private static void requireGroupChat(ChatRoom chatRoom) {
+        if (!(chatRoom instanceof GroupChatRoom)) {
+            throw new WrongStateException();
         }
     }
 
@@ -481,7 +482,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
     private ChatRoomMember addMutualFollow(ChatRoom chatRoom, Long userId, PlaygroundPrincipal principal) {
         if (!followService.areMutualFollows(principal.id(), userId)) {
-            throw new MutualFollowRequiredException("Both users must follow each other to be put in a chat");
+            throw new WrongStateException();
         }
         return createChatRoomMember(chatRoom, ChatRoomRole.MEMBER, userId);
     }
@@ -511,10 +512,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     public ChatRoomMember addChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new DirectMessageNotAllowedException("Cannot add members to a direct message chat room");
-        }
-        requireNotAggregate(chatRoom);
+        requireGroupChat(chatRoom);
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.ADD, principal);
 
@@ -537,10 +535,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     public Optional<ChatRoomMember> removeChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new DirectMessageNotAllowedException("Cannot remove members from a direct message chat room");
-        }
-        requireNotAggregate(chatRoom);
+        requireGroupChat(chatRoom);
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.REMOVE, principal);
 
@@ -561,7 +556,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         }
 
         if (targetMember.getRole() == ChatRoomRole.OWNER) {
-            throw new IllegalArgumentException("The Owner cannot be removed. Transfer ownership or delete the room.");
+            throw new WrongStateException();
         }
 
         chatRoomMemberRepository.deleteById(targetMember.getId());
@@ -576,10 +571,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     public ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new DirectMessageNotAllowedException("Cannot rename a direct message chat room");
-        }
-        requireNotAggregate(chatRoom);
+        requireGroupChat(chatRoom);
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.UPDATE, principal);
 
@@ -593,47 +585,26 @@ class ChatRoomServiceImpl implements ChatRoomService {
             Long chatRoomId, Long userId, ChatRoomRole newRole, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new DirectMessageNotAllowedException(
-                    "Role management is not applicable to direct message chat rooms");
-        }
-        requireNotAggregate(chatRoom);
+        requireGroupChat(chatRoom);
 
         ChatRoomMember target = chatRoomMemberRepository
                 .findByChatRoom_IdAndUser_Id(chatRoomId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
 
-        ChatRoomRole currentRole = target.getRole();
-        if (currentRole == newRole) {
-            throw new InvalidRoleTransitionException("Member already has role " + newRole, currentRole, newRole);
-        }
-
         PlaygroundResourceAction action =
                 switch (newRole) {
-                    case ADMIN -> {
-                        if (currentRole != ChatRoomRole.MEMBER) {
-                            throw new InvalidRoleTransitionException(
-                                    "Only Members can be promoted to Admin", currentRole, newRole);
-                        }
-                        yield PlaygroundResourceAction.PROMOTE;
-                    }
-                    case MEMBER -> {
-                        if (currentRole != ChatRoomRole.ADMIN) {
-                            throw new InvalidRoleTransitionException(
-                                    "Only Admins can be demoted to Member", currentRole, newRole);
-                        }
-                        yield PlaygroundResourceAction.DEMOTE;
-                    }
-                    case OWNER -> {
-                        if (userId.equals(principal.id())) {
-                            throw new InvalidRoleTransitionException(
-                                    "Cannot transfer ownership to yourself", currentRole, newRole);
-                        }
-                        yield PlaygroundResourceAction.TRANSFER;
-                    }
+                    case ADMIN -> PlaygroundResourceAction.PROMOTE;
+                    case MEMBER -> PlaygroundResourceAction.DEMOTE;
+                    case OWNER -> PlaygroundResourceAction.TRANSFER;
                 };
-
         checkChatRoomPermission(chatRoom, action, principal);
+
+        if (target.getRole() == newRole) {
+            return new UpdateChatRoomMemberRoleResult(target, null);
+        }
+        if (target.getRole() == ChatRoomRole.OWNER) {
+            throw new WrongStateException();
+        }
 
         ChatRoomMember previousOwner = null;
 
@@ -660,10 +631,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     public void leaveChatRoom(Long chatRoomId, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        if (chatRoom instanceof DirectMessageChatRoom) {
-            throw new DirectMessageNotAllowedException("Cannot leave a direct message chat room");
-        }
-        requireNotAggregate(chatRoom);
+        requireGroupChat(chatRoom);
 
         chatRoomRepository.lock(chatRoomId);
         ChatRoomMember member = chatRoomMemberRepository
@@ -672,8 +640,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         entityManager.refresh(member, LockModeType.PESSIMISTIC_WRITE);
 
         if (member.getRole() == ChatRoomRole.OWNER) {
-            throw new OwnerCannotLeaveException(
-                    "The Owner cannot leave without first transferring ownership to another member");
+            throw new WrongStateException();
         }
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.LEAVE, principal);

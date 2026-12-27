@@ -43,7 +43,10 @@ class RefusalConventionsTest {
             .importPackages("com.wilton.playground");
 
     private static final Set<String> CONVERTED_PACKAGES = Set.of(
-            "com.wilton.playground.core.", "com.wilton.playground.resource.", "com.wilton.playground.statistic.");
+            "com.wilton.playground.core.",
+            "com.wilton.playground.notification.",
+            "com.wilton.playground.resource.",
+            "com.wilton.playground.statistic.");
 
     private static final Set<String> CONVERTED_CLASSES_ELSEWHERE = Set.of(
             GameStatus.class.getName(),
@@ -89,6 +92,9 @@ class RefusalConventionsTest {
             entry(
                     "RosterResources.assertAllPermitted creates IllegalArgumentException",
                     "a caller that checks nothing would pass as permitted"),
+            entry(
+                    "ChatRoomServiceImpl.lockAggregateChatRoom creates IllegalArgumentException",
+                    "only the chat of a league or a group follows its members"),
             entry(
                     "ResourceServiceImpl.verifyAndPromote creates IllegalStateException",
                     "the type of an upload was checked before it was saved"),

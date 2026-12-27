@@ -390,14 +390,19 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 
 **Service-layer restrictions** (not expressible in Cerbos policy alone):
 
-- **Mutual follow required for DM creation**: `createDirectMessage` requires the two users to be mutual follows — returns `MutualFollowRequiredError` if not. Existing DMs are returned idempotently regardless of current follow status.
-- **Mutual follow required for sending messages in DMs**: `sendChatMessage` in a DirectMessageChatRoom requires mutual follow status — returns `MutualFollowRequiredError` if the mutual follow relationship is broken.
-- **Mutual follow required for creating a group**: `createGroupChat` requires mutual follow between the creator and everyone chosen — returns `MutualFollowRequiredError` and creates nothing if one of them is not. A block is answered the same way, since blocking destroys the follow relationship.
-- **Mutual follow required for adding group members**: `addChatRoomMember` requires mutual follow between the adder and the target user — returns `MutualFollowRequiredError` if not. This implicitly prevents adding blocked users, since blocking destroys the follow relationship. Someone already in the room is returned regardless of current follow status.
+Every refusal of a chat mutation, by the policy or by one of these rules, is the same `RefusedError`.
+
+- **Mutual follow required for DM creation**: `createDirectMessage` requires the two users to be mutual follows. A block is answered the same way, since blocking destroys the follow relationship. An existing DM is returned regardless of follows and blocks. Nobody can open a DM with themselves.
+- **Mutual follow required for sending messages in DMs**: `sendChatMessage` in a DirectMessageChatRoom is refused once the two are no longer mutual follows.
+- **Mutual follow required for creating a group**: `createGroupChat` requires mutual follow between the creator and everyone chosen, and creates nothing if one of them is not. A block is answered the same way. A group needs at least one person besides its creator.
+- **Mutual follow required for adding group members**: `addChatRoomMember` requires mutual follow between the adder and the target user. A block is answered the same way. Someone already in the room is returned regardless of current follow status.
 - **League and group rooms**: their members come from the league or group membership, so no follow is required.
-- **Admin cannot remove another Admin**: Admins can only remove MEMBERs. Returns an error if the target is an Admin or Owner.
-- **Owner must transfer before leaving**: The Owner cannot leave the group. They must first transfer ownership to another member, then they can leave.
-- **Role management not allowed on DMs**: `updateChatRoomMemberRole`, `renameChatRoom`, `leaveChatRoom`, `addChatRoomMember`, `removeChatRoomMember` are not applicable to DirectMessageChatRooms.
+- **Admin cannot remove another Admin**: Admins can only remove MEMBERs, not an Admin or the Owner.
+- **Owner must transfer before leaving**: The Owner cannot leave the group, be removed or be given another role. They must first transfer ownership to another member.
+- **Same role again**: `updateChatRoomMemberRole` with the role the person has already succeeds and changes nothing, for whoever may give that role.
+- **Only for groups made in the chat**: `updateChatRoomMemberRole`, `renameChatRoom`, `leaveChatRoom`, `addChatRoomMember`, `removeChatRoomMember` are refused in a DM and in the room of a league or group.
+- **Closed rooms**: `sendChatMessage` is refused in a read-only room.
+- **Messages**: only a text message can be edited, and not once it is deleted. Deleting a deleted message succeeds; deleting one that does not exist, or a "joined" or "left" line, is refused.
 
 ### Chat Messages
 
@@ -426,7 +431,7 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 | Leave          | Not allowed                                                            | Allowed (except Owner)                                                |
 | Kick/Add       | Not allowed                                                            | Owner or Admin (requires mutual follow between adder and target)      |
 | Role changes   | Not allowed                                                            | Owner only                                                            |
-| Blocking       | Creating a DM with a blocked user is **rejected**                      | Blocking does not affect existing group chat membership               |
+| Blocking       | No new DM and no new messages; an existing DM still opens              | Blocking does not affect existing group chat membership               |
 | Mutual follows | Required for creation and sending messages                             | Required for creation and adding new members                          |
 | Messaging      | Requires mutual follow — `viewerCan.sendMessage` reflects current status | No mutual follow check for sending messages                         |
 
@@ -605,7 +610,7 @@ Any authenticated user can block any other user regardless of current relationsh
 
 1. **Existing follow relationships** in both directions are deleted (A stops following B and B stops following A)
 2. **Pending follow requests** in both directions are deleted
-3. **DM creation** with the blocked user is **rejected** (bidirectional — neither party can create a DM)
+3. **DM creation** with the blocked user is refused as for any two people who do not follow each other (bidirectional). An existing DM still opens and takes no new messages
 4. **Follow attempts** between blocked users are rejected — returns `UserBlockedError`
 5. **Game invitations** to/from blocked users are not sent (bidirectional — the person is in `notInvited`, without a reason)
 6. **Content visibility** changes immediately (see below)
@@ -698,18 +703,18 @@ This section documents the **exact behavior** for every query and nested field w
 
 #### Chat Mutations
 
-**`createDirectMessage(userId)`** — Create a new DM
+**`createDirectMessage(userId)`** — Open the DM with someone, or create it
 
-- **Behavior:** **Blocked.** Returns `UserBlockedError` via result union.
-- This is bidirectional — neither party can create a new DM.
+- **Behavior:** **Mutual follow required** for a new DM. Returns `RefusedError` if the two are not mutual follows. A blocked user is answered the same way, without saying why.
+- An existing DM is returned to either person, also across a block.
 
 **`createGroupChat(userIds)`** — Create a group chat
 
-- **Behavior:** **Mutual follow required.** Returns `MutualFollowRequiredError` and creates nothing if someone in the `userIds` list and the creator are not mutual follows. A blocked user is answered the same way, without saying who or why.
+- **Behavior:** **Mutual follow required.** Returns `RefusedError` and creates nothing if someone in the `userIds` list and the creator are not mutual follows. A blocked user is answered the same way, without saying who or why.
 
 **`addChatRoomMember(chatRoomId, userId)`** — Add member to existing group
 
-- **Behavior:** **Mutual follow required.** Returns `MutualFollowRequiredError` if the adder and the target are not mutual follows. This implicitly prevents adding blocked users, since blocking destroys the follow relationship.
+- **Behavior:** **Mutual follow required.** Returns `RefusedError` if the adder and the target are not mutual follows. This implicitly prevents adding blocked users, since blocking destroys the follow relationship.
 
 #### Follow Queries & Mutations
 
@@ -808,10 +813,10 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `chatRoom(id)`                  | **Unaffected** — returned if viewer is a member                                                                                                                                                                    |
 | `chatRooms`                     | **Unaffected** — all member rooms returned                                                                                                                                                                         |
 | `chatRoom.chatMessages`         | **Unaffected** — all messages returned                                                                                                                                                                             |
-| `createDirectMessage`           | **Blocked** — returns `UserBlockedError` or `MutualFollowRequiredError` via result union                                                                                                                           |
-| `sendChatMessage` (in DMs)      | **Mutual follow required** — returns `MutualFollowRequiredError` if mutual follow is broken                                                                                                                        |
-| `createGroupChat`               | **Mutual follow required** — returns `MutualFollowRequiredError`; blocked users are answered the same way                                                                                                          |
-| `addChatRoomMember`             | **Mutual follow required** — returns `MutualFollowRequiredError`; implicitly prevents blocked users since blocking destroys follows                                                                                |
+| `createDirectMessage`           | **Mutual follow required** for a new one — returns `RefusedError`; blocked users are answered the same way. An existing one opens                                                                                     |
+| `sendChatMessage` (in DMs)      | **Mutual follow required** — returns `RefusedError` if mutual follow is broken                                                                                                                                     |
+| `createGroupChat`               | **Mutual follow required** — returns `RefusedError`; blocked users are answered the same way                                                                                                                       |
+| `addChatRoomMember`             | **Mutual follow required** — returns `RefusedError`; implicitly prevents blocked users since blocking destroys follows                                                                                             |
 | `followers(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `following(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `sendGameInvitations`           | **Filtered** — someone blocked in either direction gets no new invitation and is in `notInvited`, without a reason                                                                                                 |
@@ -969,7 +974,7 @@ Every event of `notificationEvents`, the first included, has the number of unrea
 
 The backend uses two error channels:
 
-1. **Result unions (domain errors):** Every mutation returns a union type (e.g., `CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError`). Domain errors like "not found", "invalid state", or "blocked" are returned as typed error objects in the response `data`, not in the GraphQL `errors` array. Clients should use `... on Error { message }` as a catch-all or match specific error types.
+1. **Result unions (domain errors):** Every mutation returns a union type (e.g., `CreateDirectMessageResult = CreateDirectMessageResponse | RefusedError`). Domain errors like "not found", "invalid state", or "blocked" are returned as typed error objects in the response `data`, not in the GraphQL `errors` array. Clients should use `... on Error { message }` as a catch-all or match specific error types.
 
 2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with one exception: a converted mutation (one that is not in `UnconvertedMutations`) answers `RefusedError` in the result union when a signed-in caller may not do it. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
 
@@ -991,10 +996,10 @@ Common error scenarios:
 - Attempting to invite an already-participating or blocked user -> success with the user's id in `notInvited`
 - Attempting to accept an invitation you already accepted -> success
 - Attempting to accept a cancelled invitation, or to decline one that is not PENDING -> `RefusedError` via result union
-- Attempting to create a DM with a blocked user -> `UserBlockedError` via result union
+- Attempting to create a DM with a blocked user -> `RefusedError` via result union
 - Attempting to follow a blocked user -> `UserBlockedError` via result union
-- Attempting to remove an admin as another admin -> `InsufficientRoleError` via result union
-- Owner attempting to leave without transferring ownership -> `OwnerCannotLeaveError` via result union
+- Attempting to remove a chat admin as another admin -> `RefusedError` via result union
+- Chat owner attempting to leave without transferring ownership -> `RefusedError` via result union
 - Attempting to block yourself -> `SelfActionError` via result union
 
 ---

@@ -2,7 +2,6 @@ package com.wilton.playground.notification.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -30,7 +30,6 @@ import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
-import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -44,7 +43,6 @@ import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import jakarta.persistence.EntityManager;
@@ -173,11 +171,10 @@ class ChatMessageServiceImplTest {
                             List.of(createMember(30L, 30L, ChatRoomRole.MEMBER)), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
 
-            ChatRoomReadOnlyException thrown = assertThrows(
-                    ChatRoomReadOnlyException.class,
+            assertThrows(
+                    WrongStateException.class,
                     () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(30L)));
 
-            assertEquals(1L, thrown.getChatRoomId());
             verify(chatMessageRepository, never()).save(any());
         }
 
@@ -199,7 +196,7 @@ class ChatMessageServiceImplTest {
         }
 
         @Test
-        void sendChatMessage_dmMemberWithoutMutualFollow_throwsMutualFollowRequired() {
+        void sendChatMessage_dmMemberWithoutMutualFollow_isRefused() {
             DirectMessageChatRoom chatRoom = createDirectMessageChatRoom(1L);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
@@ -213,7 +210,7 @@ class ChatMessageServiceImplTest {
             when(followService.areMutualFollows(30L, 10L)).thenReturn(false);
 
             assertThrows(
-                    MutualFollowRequiredException.class,
+                    WrongStateException.class,
                     () -> chatMessageService.sendChatMessage(textRequest(1L), TestConstants.principal(30L)));
 
             verify(chatMessageRepository, never()).save(any());
@@ -284,7 +281,7 @@ class ChatMessageServiceImplTest {
                 chatRoom.setReadOnlyAt(Instant.now());
 
                 assertThatThrownBy(() -> chatMessageService.sendChatMessage(mediaRequest(), principal))
-                        .isInstanceOf(ChatRoomReadOnlyException.class);
+                        .isInstanceOf(WrongStateException.class);
 
                 verifyNoInteractions(resourceService);
                 verify(chatMessageRepository, never()).save(any());
@@ -416,7 +413,9 @@ class ChatMessageServiceImplTest {
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(msg)).thenReturn(msg);
 
-            assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(30L)));
+            chatMessageService.deleteMessage(100L, TestConstants.principal(30L));
+
+            assertNotNull(msg.getDeletedDate());
         }
 
         @Test
@@ -432,7 +431,9 @@ class ChatMessageServiceImplTest {
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(msg)).thenReturn(msg);
 
-            assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(10L)));
+            chatMessageService.deleteMessage(100L, TestConstants.principal(10L));
+
+            assertNotNull(msg.getDeletedDate());
         }
 
         @Test
@@ -450,7 +451,9 @@ class ChatMessageServiceImplTest {
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(msg)).thenReturn(msg);
 
-            assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(20L)));
+            chatMessageService.deleteMessage(100L, TestConstants.principal(20L));
+
+            assertNotNull(msg.getDeletedDate());
         }
 
         @Test
@@ -487,7 +490,9 @@ class ChatMessageServiceImplTest {
             stubPermissionAlwaysAllowed();
             when(chatMessageRepository.save(msg)).thenReturn(msg);
 
-            assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(20L)));
+            chatMessageService.deleteMessage(100L, TestConstants.principal(20L));
+
+            assertNotNull(msg.getDeletedDate());
         }
 
         @Test

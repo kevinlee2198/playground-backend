@@ -115,10 +115,10 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void profilePictureResource_viaSendChatMessage_returnsResourceNotFoundError_rowUntouched() {
+    void profilePictureResource_viaSendChatMessage_isRefused_rowUntouched() {
         String resourceId = fixtures.requestUpload(sender, "userProfilePicture: { placeholder: false }", MIME);
 
-        assertThat(send(sender, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(send(sender, roomA, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(fixtures.purpose(resourceId)).isEqualTo("USER_PROFILE_PICTURE");
@@ -132,10 +132,10 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void resourceRequestedForRoomA_sentInRoomB_returnsResourceNotFoundError() {
+    void resourceRequestedForRoomA_sentInRoomB_isRefused() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
 
-        assertThat(send(sender, roomB, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(send(sender, roomB, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(Long.valueOf(roomA));
@@ -143,33 +143,12 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void resourceNotFoundError_messageNamesTheFile_notTheRoom_andNoId() {
-        String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
-
-        String message = sender.document("""
-                        mutation {
-                          sendChatMessage(input: { mediaMessage: { chatRoomId: %s, resourceId: %s } }) {
-                            ... on ResourceNotFoundError { message }
-                          }
-                        }
-                        """.formatted(roomB, resourceId))
-                .execute()
-                .errors()
-                .verify()
-                .path("sendChatMessage.message")
-                .entity(String.class)
-                .get();
-
-        assertThat(message).isEqualTo("resource_metadata not found");
-    }
-
-    @Test
-    void gameMediaResource_viaSendChatMessage_returnsResourceNotFoundError() {
+    void gameMediaResource_viaSendChatMessage_isRefused() {
         String gameId = createTennisSinglesGameAndGetId(sender);
         String resourceId =
                 fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(sender), MIME);
 
-        assertThat(send(sender, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(send(sender, roomA, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(fixtures.purpose(resourceId)).isEqualTo("GAME_MEDIA");
@@ -177,41 +156,36 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void memberSendsAnotherMembersPendingUpload_returnsResourceNotFoundError() {
+    void memberSendsAnotherMembersPendingUpload_isRefused() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
 
-        assertThat(send(member, roomA, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(send(member, roomA, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(mediaMessageIds(roomA)).isEmpty();
     }
 
     @Test
-    void objectMissing_returnsNotUploaded_noMessage() {
+    void objectMissing_isAnError_noMessage() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
         fixtures.stubObjectMissing();
 
-        assertThat(fixtures.rejectionReason(
-                        sender,
-                        "sendChatMessage",
-                        "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(roomA, resourceId)))
-                .isEqualTo("NOT_UPLOADED");
+        fixtures.assertInternalError(
+                sender,
+                "sendChatMessage",
+                "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(roomA, resourceId));
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(mediaMessageIds(roomA)).isEmpty();
     }
 
     @Test
-    void htmlBytes_returnsContentMismatch_noMessage_rowStaysRequested() {
+    void aFileWithOtherContents_isInput_noMessage_rowStaysRequested() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
         String key = fixtures.key(resourceId);
         fixtures.stubStoredObject(SniffFixtures.html(), 1024);
 
-        assertThat(fixtures.rejectionReason(
-                        sender,
-                        "sendChatMessage",
-                        "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(roomA, resourceId)))
-                .isEqualTo("CONTENT_MISMATCH");
+        assertThat(send(sender, roomA, resourceId)).isEqualTo("InputError");
 
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
@@ -234,7 +208,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
             typenames = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
         }
 
-        assertThat(typenames).containsExactlyInAnyOrder("SendChatMessageResponse", "ResourceNotFoundError");
+        assertThat(typenames).containsExactlyInAnyOrder("SendChatMessageResponse", "RefusedError");
         List<Long> messageIds = mediaMessageIds(roomA);
         assertThat(messageIds).hasSize(1);
         assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(messageIds.getFirst());

@@ -537,8 +537,8 @@ type Mutation {
   """
   readNotifications(input: ReadNotificationsInput!): ReadNotificationsResult!
   """
-  Create a direct message conversation with another user.
-  Idempotent: returns the existing DM if one already exists.
+  Create a direct message conversation with another user, or return the one you have already, also when you no longer
+  follow each other. Refused when there is none and you don't follow each other.
   """
   createDirectMessage(input: CreateDirectMessageInput!): CreateDirectMessageResult!
   """
@@ -560,7 +560,8 @@ type Mutation {
   """
   Update a chat room member's role. Covers promote (MEMBER→ADMIN), demote (ADMIN→MEMBER),
   and ownership transfer (X→OWNER, which also demotes the current Owner to MEMBER).
-  Only the Owner can change roles. Not applicable to direct message chat rooms.
+  Only the Owner can change roles. Not applicable to direct message chat rooms. The role the person has already changes
+  nothing.
   """
   updateChatRoomMemberRole(input: UpdateChatRoomMemberRoleInput!): UpdateChatRoomMemberRoleResult!
   """
@@ -568,17 +569,17 @@ type Mutation {
   """
   leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResult!
   """
-  Send a chat message. A media message verifies its upload first, as confirmUpload does (UploadRejectedError).
+  Send a chat message. Refused when you are not in the room, it is closed, or, in a direct chat, you no longer follow
+  each other. A media message verifies its upload first, as confirmUpload does.
   """
   sendChatMessage(input: SendChatMessageInput!): SendChatMessageResult!
   """
-  Update a text message. Any message other than a text message, or a deleted message, returns
-  MessageNotEditableError.
+  Update a text message of your own. Refused for any other message, and for a deleted one.
   """
   updateChatMessage(input: UpdateChatMessageInput!): UpdateChatMessageResult!
   """
   Delete a message. Its text, caption and file are erased; the message stays with deletedDate set, so replies
-  still point to it. Deleting a deleted message changes nothing.
+  still point to it. Deleting a deleted message changes nothing. Refused when there is no such message.
   """
   deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResult!
   """

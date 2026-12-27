@@ -156,7 +156,7 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
         assertSoftly(softly -> {
             softly.assertThat(statusAfterTheFailure).isEqualTo("ACTIVE");
             softly.assertThat(status(owner, room)).isEqualTo("ARCHIVED");
-            softly.assertThat(sendMessageOutcome(room)).isEqualTo("ChatRoomReadOnlyError");
+            softly.assertThat(sendMessageOutcome(room)).isEqualTo("RefusedError");
         });
     }
 

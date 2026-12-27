@@ -238,7 +238,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
     class SendMessageToReadOnlyRoom {
 
         @Test
-        void sendChatMessage_readOnlyRoom_returnsChatRoomReadOnlyError() {
+        void sendChatMessage_readOnlyRoom_isRefused() {
             HttpGraphQlTester admin = authenticatedTester(USER1_SUB + "-readonly");
             provisionUser(admin);
             LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
@@ -263,18 +263,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                     .atMost(Duration.ofSeconds(5))
                     .pollInterval(Duration.ofMillis(100))
                     .untilAsserted(() -> assertThat(readOnlyAt(chatRoomId)).isNotNull());
-            assertThat(sendTypename(admin, chatRoomId)).isEqualTo("ChatRoomReadOnlyError");
-            admin.document("""
-                            mutation {
-                              sendChatMessage(input: { textMessage: { chatRoomId: %s, content: "late" } }) {
-                                ... on ChatRoomReadOnlyError { message chatRoomId }
-                              }
-                            }
-                            """.formatted(chatRoomId))
-                    .execute()
-                    .path("sendChatMessage.chatRoomId")
-                    .entity(String.class)
-                    .isEqualTo(chatRoomId);
+            assertThat(sendTypename(admin, chatRoomId)).isEqualTo("RefusedError");
         }
 
         private Timestamp readOnlyAt(String chatRoomId) {
@@ -460,13 +449,13 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void updateChatMessage_afterDelete_returnsMessageNotEditableError_andTheTextStaysErased() {
+        void updateChatMessage_afterDelete_isRefused_andTheTextStaysErased() {
             HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-del-edit");
             HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-del-edit");
             String messageId = textMessageInDirectChat(user1, user2);
             assertThat(deleteTypename(user1, messageId)).isEqualTo("DeleteChatMessageResponse");
 
-            assertThat(updateTypename(user1, messageId, "Back again")).isEqualTo("MessageNotEditableError");
+            assertThat(updateTypename(user1, messageId, "Back again")).isEqualTo("RefusedError");
 
             assertThat(storedContent(messageId)).isNull();
             assertThat(storedDeletedDate(messageId)).isNotNull();
@@ -502,7 +491,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                     () -> deleteTypename(user1, messageId),
                     () -> updateTypename(user1, messageId, "Too late"));
 
-            assertThat(typenames).containsExactly("DeleteChatMessageResponse", "MessageNotEditableError");
+            assertThat(typenames).containsExactly("DeleteChatMessageResponse", "RefusedError");
             assertThat(storedDeletedDate(messageId)).isNotNull();
             assertThat(storedContent(messageId)).isNull();
         }

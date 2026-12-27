@@ -504,7 +504,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answers)
                 .containsExactly(
-                        leavesFirst ? "LeaveChatRoomResponse" : "RemoveChatRoomMemberResponse", "UserNotFoundError");
+                        leavesFirst ? "LeaveChatRoomResponse" : "RemoveChatRoomMemberResponse", "RefusedError");
         assertThat(messages(sam, room)).extracting(Message::type).containsExactly("MemberLeftChatMessage");
     }
 
@@ -583,7 +583,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         String answer = answerBehind(
                 room, () -> ArchiveRaceSupport.typename(sam, sendText), () -> chatRoomService.markReadOnly(room));
 
-        assertThat(answer).isEqualTo("ChatRoomReadOnlyError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(messages(sam, room)).isEmpty();
     }
 
@@ -598,7 +598,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
                 () -> ArchiveRaceSupport.typename(kim, removal(room, lee)),
                 () -> changeRole(room, lee, ChatRoomRole.ADMIN));
 
-        assertThat(answer).isEqualTo("InsufficientRoleError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(room, lee.id()))
                 .isTrue();
     }
@@ -612,7 +612,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
                 () -> ArchiveRaceSupport.typename(kim, "leaveChatRoom(input: { chatRoomId: %d })".formatted(room)),
                 () -> changeRole(room, kim, ChatRoomRole.OWNER));
 
-        assertThat(answer).isEqualTo("OwnerCannotLeaveError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(room, kim.id()))
                 .isTrue();
     }

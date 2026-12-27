@@ -4,8 +4,7 @@ Clients can use `... on Error { message }` as a catch-all.
 
 Conventions:
 - Unauthenticated callers always fail with a top-level UNAUTHORIZED error.
-- Chat and user mutations whose union has no error for it keep a top-level FORBIDDEN error when the caller lacks
-  permission.
+- User mutations whose union has no error for it keep a top-level FORBIDDEN error when the caller lacks permission.
 - League, group, invite and organization mutations return a typed `AuthorizationError` instead.
 - Authorize before revealing: a caller who may not see a resource is told it does not exist or is
   denied, never which of the two.
@@ -85,71 +84,11 @@ type BlockNotFoundError implements Error {
   message: String!
 }
 
-type MutualFollowRequiredError implements Error {
-  message: String!
-}
-
-type ChatRoomNotFoundError implements Error {
-  message: String!
-  chatRoomId: ID!
-}
-
-type ChatRoomReadOnlyError implements Error {
-  message: String!
-  chatRoomId: ID!
-}
-
-type ChatMessageNotFoundError implements Error {
-  message: String!
-}
-
-type DirectMessageNotAllowedError implements Error {
-  message: String!
-}
-
-type ManagedChatRoomError implements Error {
-  message: String!
-}
-
 type UserBlockedError implements Error {
   message: String!
 }
 
-type EmptyChatRoomError implements Error {
-  message: String!
-}
-
-type CannotRemoveOwnerError implements Error {
-  message: String!
-}
-
-type InsufficientRoleError implements Error & AuthorizationError {
-  message: String!
-}
-
-type InvalidRoleTransitionError implements Error {
-  message: String!
-  currentRole: ChatRoomRole!
-  requestedRole: ChatRoomRole!
-}
-
-type OwnerCannotLeaveError implements Error {
-  message: String!
-}
-
-type MessageNotEditableError implements Error {
-  message: String!
-}
-
-type ResourceNotFoundError implements Error {
-  message: String!
-}
-
-"""
-The stored bytes failed verification at sendChatMessage. The upload stays pending. After NOT_UPLOADED, PUT the file and
-send the message again while the upload URL is valid, or request a new upload once it has expired. After
-CONTENT_MISMATCH the stored file has been deleted, so request a new upload.
-"""
+"""No longer answered: sendChatMessage answers InputError for a file that is not an allowed format."""
 type UploadRejectedError implements Error {
   message: String!
   """Why verification failed."""

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -34,10 +35,6 @@ import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
-import com.wilton.playground.notification.exception.DirectMessageNotAllowedException;
-import com.wilton.playground.notification.exception.InvalidRoleTransitionException;
-import com.wilton.playground.notification.exception.ManagedChatRoomException;
-import com.wilton.playground.notification.exception.OwnerCannotLeaveException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -52,6 +49,7 @@ import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedE
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.UserPairLock;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
@@ -103,6 +101,9 @@ class ChatRoomServiceImplTest {
     private FollowService followService;
 
     @Mock
+    private UserPairLock userPairLock;
+
+    @Mock
     private ChatEventPublisher chatEventPublisher;
 
     @Mock
@@ -124,6 +125,7 @@ class ChatRoomServiceImplTest {
                 chatMessageRepository,
                 playgroundUserRepository,
                 followService,
+                userPairLock,
                 chatEventPublisher,
                 permissionService,
                 entityManager);
@@ -260,7 +262,7 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void ownerRemovesOwnerSelf_throwsIllegalArgument() {
+        void ownerRemovesOwnerSelf_isRefused() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
@@ -271,7 +273,7 @@ class ChatRoomServiceImplTest {
             when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    WrongStateException.class,
                     () -> chatRoomService.removeChatRoomMember(1L, 10L, TestConstants.principal(10L)));
 
             verify(chatRoomMemberRepository, never()).deleteById(any());
@@ -409,7 +411,7 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void addToDm_throwsDirectMessageNotAllowedException() {
+        void addToDm_isRefused() {
             DirectMessageChatRoom dmRoom = createDmChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
@@ -419,7 +421,7 @@ class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
 
             assertThrows(
-                    DirectMessageNotAllowedException.class,
+                    WrongStateException.class,
                     () -> chatRoomService.addChatRoomMember(1L, 40L, TestConstants.principal(10L)));
         }
     }
@@ -468,7 +470,7 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void ownerTriesToLeave_throwsOwnerCannotLeaveException() {
+        void ownerTriesToLeave_isRefused() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
@@ -479,8 +481,7 @@ class ChatRoomServiceImplTest {
             when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
 
             assertThrows(
-                    OwnerCannotLeaveException.class,
-                    () -> chatRoomService.leaveChatRoom(1L, TestConstants.principal(10L)));
+                    WrongStateException.class, () -> chatRoomService.leaveChatRoom(1L, TestConstants.principal(10L)));
 
             verify(chatRoomMemberRepository, never()).deleteById(any());
         }
@@ -502,7 +503,7 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void leaveFromDm_throwsDirectMessageNotAllowedException() {
+        void leaveFromDm_isRefused() {
             DirectMessageChatRoom dmRoom = createDmChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
@@ -512,8 +513,7 @@ class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
 
             assertThrows(
-                    DirectMessageNotAllowedException.class,
-                    () -> chatRoomService.leaveChatRoom(1L, TestConstants.principal(10L)));
+                    WrongStateException.class, () -> chatRoomService.leaveChatRoom(1L, TestConstants.principal(10L)));
         }
     }
 
@@ -571,7 +571,7 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void renameDm_throwsDirectMessageNotAllowedException() {
+        void renameDm_isRefused() {
             DirectMessageChatRoom dmRoom = createDmChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
@@ -581,7 +581,7 @@ class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
 
             assertThrows(
-                    DirectMessageNotAllowedException.class,
+                    WrongStateException.class,
                     () -> chatRoomService.renameChatRoom(1L, "New Name", TestConstants.principal(10L)));
         }
     }
@@ -678,59 +678,6 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void ownerTriesToPromoteAdmin_throwsInvalidRoleTransitionException() {
-            GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
-            ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
-
-            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
-            stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
-
-            assertThrows(
-                    InvalidRoleTransitionException.class,
-                    () -> chatRoomService.updateChatRoomMemberRole(
-                            1L, 20L, ChatRoomRole.ADMIN, TestConstants.principal(10L)));
-        }
-
-        @Test
-        void ownerTriesToDemoteMember_throwsInvalidRoleTransitionException() {
-            GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
-            ChatRoomMember regularMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
-
-            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(ownerMember, regularMember), p -> ScrollPosition.offset()));
-            stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 30L)).thenReturn(Optional.of(regularMember));
-
-            assertThrows(
-                    InvalidRoleTransitionException.class,
-                    () -> chatRoomService.updateChatRoomMemberRole(
-                            1L, 30L, ChatRoomRole.MEMBER, TestConstants.principal(10L)));
-        }
-
-        @Test
-        void ownerTransfersToSelf_throwsInvalidRoleTransitionException() {
-            GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
-
-            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
-            stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
-
-            assertThrows(
-                    InvalidRoleTransitionException.class,
-                    () -> chatRoomService.updateChatRoomMemberRole(
-                            1L, 10L, ChatRoomRole.OWNER, TestConstants.principal(10L)));
-        }
-
-        @Test
         void ownerTransfersToNonMember_throwsResourceNotFound() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
@@ -768,7 +715,7 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void roleChangeInDm_throwsDirectMessageNotAllowedException() {
+        void roleChangeInDm_isRefused() {
             DirectMessageChatRoom dmRoom = createDmChatRoom(1L);
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
@@ -778,27 +725,9 @@ class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
 
             assertThrows(
-                    DirectMessageNotAllowedException.class,
+                    WrongStateException.class,
                     () -> chatRoomService.updateChatRoomMemberRole(
                             1L, 30L, ChatRoomRole.ADMIN, TestConstants.principal(10L)));
-        }
-
-        @Test
-        void settingSameRole_throwsInvalidRoleTransitionException() {
-            GroupChatRoom chatRoom = createGroupChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
-            ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
-
-            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
-            stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
-
-            assertThrows(
-                    InvalidRoleTransitionException.class,
-                    () -> chatRoomService.updateChatRoomMemberRole(
-                            1L, 20L, ChatRoomRole.ADMIN, TestConstants.principal(10L)));
         }
     }
 
@@ -807,7 +736,7 @@ class ChatRoomServiceImplTest {
 
         @ParameterizedTest(name = "{0} {1}")
         @MethodSource("com.wilton.playground.notification.service.impl.ChatRoomServiceImplTest#managedRoomOperations")
-        void manualChange_throwsManagedChatRoomException(String roomKind, String operation, ManualChange change) {
+        void manualChange_isRefused(String roomKind, String operation, ManualChange change) {
             ChatRoom room =
                     roomKind.equals("LeagueChatRoom") ? createLeagueChatRoom(1L) : createCasualGroupChatRoom(1L);
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
@@ -817,7 +746,7 @@ class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
 
             assertThatThrownBy(() -> change.apply(chatRoomService, TestConstants.principal(10L)))
-                    .isInstanceOf(ManagedChatRoomException.class);
+                    .isInstanceOf(WrongStateException.class);
 
             verify(chatRoomMemberRepository, never()).save(any());
         }
@@ -849,64 +778,6 @@ class ChatRoomServiceImplTest {
     class CreateDirectMessage {
 
         @Test
-        void noBlockRelationship_createsDmSuccessfully() {
-            PlaygroundPrincipal principal = TestConstants.principal(1L);
-            DirectMessageChatRoom savedRoom = createDmChatRoom(1L);
-            ChatRoomMember ownerMember = createMember(10L, 1L, ChatRoomRole.OWNER);
-            ChatRoomMember otherMember = createMember(11L, 2L, ChatRoomRole.MEMBER);
-
-            stubPermissionAlwaysAllowed();
-            when(followService.isEitherUserBlocked(1L, 2L)).thenReturn(false);
-            when(followService.areMutualFollows(1L, 2L)).thenReturn(true);
-            when(directMessageChatRoomRepository.findByMembers_User_Id(eq(1L), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
-            when(chatRoomRepository.save(any(DirectMessageChatRoom.class))).thenReturn(savedRoom);
-            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(createUser(1L));
-            when(playgroundUserRepository.getReferenceById(2L)).thenReturn(createUser(2L));
-            when(chatRoomMemberRepository.save(any(ChatRoomMember.class)))
-                    .thenReturn(ownerMember)
-                    .thenReturn(otherMember);
-
-            CreateDirectMessageRequest request = new CreateDirectMessageRequest();
-            request.setUserId(2L);
-
-            DirectMessageChatRoom result = chatRoomService.createDirectMessage(request, principal);
-
-            assertNotNull(result);
-            verify(chatRoomRepository).save(any(DirectMessageChatRoom.class));
-        }
-
-        @Test
-        void principalBlockedOtherUser_throwsAccessDeniedException() {
-            PlaygroundPrincipal principal = TestConstants.principal(1L);
-
-            stubPermissionAlwaysAllowed();
-            when(followService.isEitherUserBlocked(1L, 2L)).thenReturn(true);
-
-            CreateDirectMessageRequest request = new CreateDirectMessageRequest();
-            request.setUserId(2L);
-
-            assertThrows(AccessDeniedException.class, () -> chatRoomService.createDirectMessage(request, principal));
-
-            verify(chatRoomRepository, never()).save(any(DirectMessageChatRoom.class));
-        }
-
-        @Test
-        void otherUserBlockedPrincipal_throwsAccessDeniedException() {
-            PlaygroundPrincipal principal = TestConstants.principal(1L);
-
-            stubPermissionAlwaysAllowed();
-            when(followService.isEitherUserBlocked(1L, 2L)).thenReturn(true);
-
-            CreateDirectMessageRequest request = new CreateDirectMessageRequest();
-            request.setUserId(2L);
-
-            assertThrows(AccessDeniedException.class, () -> chatRoomService.createDirectMessage(request, principal));
-
-            verify(chatRoomRepository, never()).save(any(DirectMessageChatRoom.class));
-        }
-
-        @Test
         void existingDmAlreadyExists_returnsExistingDm_idempotent() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             DirectMessageChatRoom existingRoom = createDmChatRoom(1L);
@@ -915,7 +786,6 @@ class ChatRoomServiceImplTest {
             existingRoom.setMembers(Set.of(memberA, memberB));
 
             stubPermissionAlwaysAllowed();
-            when(followService.isEitherUserBlocked(1L, 2L)).thenReturn(false);
             when(directMessageChatRoomRepository.findByMembers_User_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(existingRoom), p -> ScrollPosition.offset()));
 
@@ -937,7 +807,6 @@ class ChatRoomServiceImplTest {
             ChatRoomMember otherMember = createMember(11L, 2L, ChatRoomRole.MEMBER);
 
             stubPermissionAlwaysAllowed();
-            when(followService.isEitherUserBlocked(1L, 2L)).thenReturn(false);
             when(followService.areMutualFollows(1L, 2L)).thenReturn(true);
             when(directMessageChatRoomRepository.findByMembers_User_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));

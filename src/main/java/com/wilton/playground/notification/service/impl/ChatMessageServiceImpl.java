@@ -3,7 +3,9 @@ package com.wilton.playground.notification.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -18,8 +20,6 @@ import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.domain.UserChatMessage;
-import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
-import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
@@ -36,14 +36,12 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEv
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -166,7 +164,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
                 chatRoomEnricher(chatRoom.getId()));
 
         if (chatRoom.getReadOnlyAt() != null) {
-            throw new ChatRoomReadOnlyException(chatRoom.getId());
+            throw new WrongStateException();
         }
 
         if (chatRoom instanceof DirectMessageChatRoom) {
@@ -182,7 +180,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
                             .orElseThrow(() ->
                                     new ResourceNotFoundException("chat-room-member", "chatRoomId", chatRoom.getId()));
             if (!followService.areMutualFollows(principal.id(), otherUserId)) {
-                throw new MutualFollowRequiredException("You can no longer send messages to this person");
+                throw new WrongStateException();
             }
         }
 
@@ -203,7 +201,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
         chatRoomRepository.lock(chatRoom.getId());
         LastMessageDateRow lastMessageDate = chatRoomRepository
                 .raiseLastMessageDate(chatRoom.getId(), savedMessage.getId())
-                .orElseThrow(() -> new ChatRoomReadOnlyException(chatRoom.getId()));
+                .orElseThrow(WrongStateException::new);
         chatMessageRepository.setDates(savedMessage.getId(), lastMessageDate.getCurrent());
         chatRoomMemberRepository.readOwnMessage(
                 chatRoom.getId(), principal.id(), lastMessageDate.getPrevious(), lastMessageDate.getCurrent());
@@ -224,7 +222,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
 
         if (!(chatMessage instanceof TextChatMessage textChatMessage)
                 || !(request instanceof UpdateTextChatMessageRequest textRequest)) {
-            throw new MessageNotEditableException("Only text messages can be updated");
+            throw new InvalidRequestException();
         }
 
         ChatRoom chatRoom = chatMessage.getRoom();
@@ -238,7 +236,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
                 chatMessageEnricher(textChatMessage, chatRoom.getId()));
 
         if (textChatMessage.getDeletedDate() != null) {
-            throw new MessageNotEditableException("Deleted messages cannot be updated");
+            throw new WrongStateException();
         }
 
         TextChatMessage savedMessage = updateTextMessage(textChatMessage, textRequest);
@@ -255,18 +253,14 @@ class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     @Transactional
-    public Optional<ChatMessage> deleteMessage(Long id, PlaygroundPrincipal principal) {
-        Optional<ChatMessage> chatMessageOptional = chatMessageRepository.findWithLockById(id);
-        if (chatMessageOptional.isEmpty()) {
-            return chatMessageOptional;
-        }
-        ChatMessage chatMessage = chatMessageOptional.get();
+    public void deleteMessage(Long id, PlaygroundPrincipal principal) {
+        UserChatMessage userChatMessage = chatMessageRepository
+                .findWithLockById(id)
+                .filter(UserChatMessage.class::isInstance)
+                .map(UserChatMessage.class::cast)
+                .orElseThrow(() -> new ResourceNotFoundException("chat-message", "id", id));
 
-        if (!(chatMessage instanceof UserChatMessage userChatMessage)) {
-            return Optional.empty();
-        }
-
-        ChatRoom chatRoom = chatMessage.getRoom();
+        ChatRoom chatRoom = userChatMessage.getRoom();
 
         canUserPerformActionStrict(
                 permissionService,
@@ -277,7 +271,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
                 chatMessageEnricher(userChatMessage, chatRoom.getId()));
 
         if (userChatMessage.getDeletedDate() != null) {
-            return Optional.of(userChatMessage);
+            return;
         }
 
         userChatMessage.setDeletedDate(Instant.now());
@@ -290,11 +284,9 @@ class ChatMessageServiceImpl implements ChatMessageService {
                     .forEach(resource -> resourceService.deleteForOwningModule(resource.getId()));
         }
 
-        ChatMessage savedMessage = chatMessageRepository.save(chatMessage);
+        ChatMessage savedMessage = chatMessageRepository.save(userChatMessage);
 
         chatEventPublisher.publishAfterCommit(new ChatMessageUpdatedEvent(chatRoom.getId(), savedMessage.getId()));
-
-        return Optional.of(savedMessage);
     }
 
     private ChatMessage convertSendMessageRequestToChatMessage(

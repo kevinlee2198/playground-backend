@@ -39,6 +39,9 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
             "logGame",
             "the database's unique constraint finds a repeat of the same request, which gets the first answer");
 
+    private static final Map<String, String> UNIONS_WITH_AN_ERROR_NOBODY_RETURNS =
+            Map.of("SendChatMessageResult", "UploadRejectedError");
+
     private static final Pattern ERROR_TYPE_NAME = Pattern.compile("\\w+Error\\b");
 
     @Autowired
@@ -137,6 +140,7 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
         Set<String> errors = union.getTypes().stream()
                 .map(GraphQLNamedType::getName)
                 .filter(errorTypes()::contains)
+                .filter(error -> !error.equals(UNIONS_WITH_AN_ERROR_NOBODY_RETURNS.get(union.getName())))
                 .collect(Collectors.toSet());
         return errors.contains("RefusedError") && REFUSALS.containsAll(errors);
     }

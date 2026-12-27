@@ -2,8 +2,6 @@ package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InputNotAcceptedException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
@@ -16,26 +14,14 @@ import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLD
 import com.wilton.playground.notification.controller.dto.UpdateChatMessageInputGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UpdateChatMessageResponseGraphQLDto;
 import com.wilton.playground.notification.controller.dto.UserChatMessageGraphQLDto;
-import com.wilton.playground.notification.controller.dto.error.ChatMessageNotFoundError;
-import com.wilton.playground.notification.controller.dto.error.ChatRoomNotFoundError;
-import com.wilton.playground.notification.controller.dto.error.ChatRoomReadOnlyError;
-import com.wilton.playground.notification.controller.dto.error.MessageNotEditableError;
 import com.wilton.playground.notification.domain.ChatMessage;
-import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
-import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
-import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
-import com.wilton.playground.resource.controller.dto.error.UploadRejectedError;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadNotArrivedException;
-import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError;
-import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -145,53 +131,28 @@ class ChatMessageController {
     @MutationMapping
     public Object sendChatMessage(
             @Argument SendChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            ChatMessage chatMessage = chatMessageService.sendChatMessage(
-                    conversionService.convert(input, SendChatMessageRequest.class), principal);
-            return new SendChatMessageResponseGraphQLDto(
-                    conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            if (ResourceService.RESOURCE_NAME.equals(e.getResourceName())) {
-                return new ResourceNotFoundError(e.getMessage());
-            }
-            return new ChatRoomNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (MutualFollowRequiredException e) {
-            return new MutualFollowRequiredError(e.getMessage());
-        } catch (ChatRoomReadOnlyException e) {
-            return new ChatRoomReadOnlyError(e.getMessage(), e.getChatRoomId());
-        } catch (InputNotAcceptedException _) {
-            return new UploadRejectedError("This file can't be uploaded here.", UploadRejectionReason.CONTENT_MISMATCH);
-        } catch (UploadNotArrivedException e) {
-            return new UploadRejectedError(e.getMessage(), UploadRejectionReason.NOT_UPLOADED);
-        }
+        ChatMessage chatMessage = chatMessageService.sendChatMessage(
+                conversionService.convert(input, SendChatMessageRequest.class), principal);
+        return new SendChatMessageResponseGraphQLDto(
+                conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateChatMessage(
             @Argument UpdateChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            ChatMessage chatMessage = chatMessageService.updateChatMessage(
-                    conversionService.convert(input, UpdateChatMessageRequest.class), principal);
-            return new UpdateChatMessageResponseGraphQLDto(
-                    conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            return new ChatMessageNotFoundError(e.getMessage());
-        } catch (MessageNotEditableException e) {
-            return new MessageNotEditableError(e.getMessage());
-        }
+        ChatMessage chatMessage = chatMessageService.updateChatMessage(
+                conversionService.convert(input, UpdateChatMessageRequest.class), principal);
+        return new UpdateChatMessageResponseGraphQLDto(
+                conversionService.convert(chatMessage, ChatMessageGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object deleteChatMessage(
             @Argument DeleteChatMessageInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            chatMessageService.deleteMessage(input.id(), principal);
-            return new DeleteChatMessageResponseGraphQLDto(input.id());
-        } catch (ResourceNotFoundException e) {
-            return new ChatMessageNotFoundError(e.getMessage());
-        }
+        chatMessageService.deleteMessage(input.id(), principal);
+        return new DeleteChatMessageResponseGraphQLDto(input.id());
     }
 
     @BatchMapping(typeName = "MediaChatMessage", field = "resource")

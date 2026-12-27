@@ -572,14 +572,14 @@ type UpdateChatRoomMemberRoleResponse {
     previousOwner: ChatRoomMember
 }
 
-union CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError | MutualFollowRequiredError
-union CreateGroupChatResult = CreateGroupChatResponse | EmptyChatRoomError | MutualFollowRequiredError
-union AddChatRoomMemberResult = AddChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | MutualFollowRequiredError
-union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | CannotRemoveOwnerError | InsufficientRoleError
-union RenameChatRoomResult = RenameChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError
-union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | InvalidRoleTransitionError
-union LeaveChatRoomResult = LeaveChatRoomResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | OwnerCannotLeaveError
-union SendChatMessageResult = SendChatMessageResponse | ChatRoomNotFoundError | MutualFollowRequiredError | ChatRoomReadOnlyError | ResourceNotFoundError | UploadRejectedError
-union UpdateChatMessageResult = UpdateChatMessageResponse | ChatMessageNotFoundError | MessageNotEditableError
-union DeleteChatMessageResult = DeleteChatMessageResponse | ChatMessageNotFoundError
+union CreateDirectMessageResult = CreateDirectMessageResponse | RefusedError
+union CreateGroupChatResult = CreateGroupChatResponse | RefusedError
+union AddChatRoomMemberResult = AddChatRoomMemberResponse | RefusedError
+union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | RefusedError
+union RenameChatRoomResult = RenameChatRoomResponse | RefusedError
+union UpdateChatRoomMemberRoleResult = UpdateChatRoomMemberRoleResponse | RefusedError
+union LeaveChatRoomResult = LeaveChatRoomResponse | RefusedError
+union SendChatMessageResult = SendChatMessageResponse | RefusedError | InputError | UploadRejectedError
+union UpdateChatMessageResult = UpdateChatMessageResponse | RefusedError
+union DeleteChatMessageResult = DeleteChatMessageResponse | RefusedError
 union ReadChatRoomResult = ReadChatRoomResponse | RefusedError
