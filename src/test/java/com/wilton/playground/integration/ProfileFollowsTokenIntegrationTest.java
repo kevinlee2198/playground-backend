@@ -38,16 +38,17 @@ class ProfileFollowsTokenIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void usernameAnotherRowHolds_staysUntilThatRowGivesItUp_whileTheRestChanges() {
-        provisionUser(authenticatedTester("pft-holder", "pft-held"));
+    void usernameAnotherAccountHolds_movesOnlyWithATokenNewerThanThatAccountsLastChange_whileTheRestChanges() {
         HttpGraphQlTester changed = withToken("pft-held", "pft-new@example.com", true, "NewFirst", "NewLast");
+        HttpGraphQlTester holder = authenticatedTester("pft-holder", "pft-held");
+        provisionUser(holder);
 
         assertThat(me(changed)).isEqualTo(profile("pft-old", "pft-new@example.com", "NewFirst", "NewLast"));
 
-        provisionUser(authenticatedTester("pft-holder", "pft-moved-on"));
         HttpGraphQlTester renewed = withToken("pft-held", "pft-new@example.com", true, "NewFirst", "NewLast");
 
         assertThat(me(renewed)).isEqualTo(profile("pft-held", "pft-new@example.com", "NewFirst", "NewLast"));
+        assertThat(username(holder)).startsWith("former-");
     }
 
     @Test

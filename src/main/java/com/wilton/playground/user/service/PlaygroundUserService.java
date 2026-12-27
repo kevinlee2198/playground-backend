@@ -31,7 +31,8 @@ public interface PlaygroundUserService {
 
     /**
      * Creates the account of the token's person, or answers the one another request created in the meantime. Takes a
-     * lock, so look with {@link #getByKeycloakSub} first.
+     * lock, so look with {@link #getByKeycloakSub} first. Another account that holds the token's username loses it, as
+     * in {@link #syncWithToken}.
      */
     PlaygroundUser createUserIfMissing(Jwt jwt);
 
@@ -39,7 +40,8 @@ public interface PlaygroundUserService {
      * Stores the username, verified email, first name and last name of the token where they differ from {@code user},
      * and answers the user as it is stored. Never throws when the database refuses the change: the user then keeps the
      * old values, and the next call tries again. A token issued before the user's last change stores nothing, so an
-     * older one still in use cannot bring old values back.
+     * older one still in use cannot bring old values back. Another account that holds the token's username, and has not
+     * changed since the token was issued, gets a placeholder that nobody can register, until its own person returns.
      */
     PlaygroundUser syncWithToken(PlaygroundUser user, Jwt jwt);
 
