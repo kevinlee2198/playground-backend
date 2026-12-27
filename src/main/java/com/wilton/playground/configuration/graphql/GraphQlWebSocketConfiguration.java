@@ -1,5 +1,6 @@
 package com.wilton.playground.configuration.graphql;
 
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
@@ -23,11 +24,17 @@ class GraphQlWebSocketConfiguration {
             WebGraphQlHandler webGraphQlHandler,
             GraphQlProperties properties,
             ObjectProvider<ServerHttpMessageConvertersCustomizer> customizers,
-            WebSocketSessionRegistry registry) {
+            WebSocketSessionRegistry registry,
+            PlaygroundConfigurationProperties configurationProperties) {
         Duration initTimeout = properties.getWebsocket().getConnectionInitTimeout();
         Duration keepAlive = properties.getWebsocket().getKeepAlive();
         return new SessionTrackingGraphQlWebSocketHandler(
-                webGraphQlHandler, getJsonConverter(customizers), initTimeout, keepAlive, registry);
+                webGraphQlHandler,
+                getJsonConverter(customizers),
+                initTimeout,
+                keepAlive,
+                configurationProperties.getCors(),
+                registry);
     }
 
     @Bean("webSocketExpiryTaskScheduler")

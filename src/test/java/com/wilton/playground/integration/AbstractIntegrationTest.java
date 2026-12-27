@@ -54,6 +54,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 public abstract class AbstractIntegrationTest {
 
     protected static final String API_BASE_URL = "https://api.playground.test";
+    protected static final String WEB_ORIGIN = "https://playground.test";
 
     private static final String TOKEN_PREFIX = "test-token-";
     private static final String POLICIES_PATH =
@@ -81,6 +82,7 @@ public abstract class AbstractIntegrationTest {
         registry.add("playground.cerbos.server.timeout", () -> "10s");
         registry.add("spring.quartz.auto-startup", () -> "false");
         registry.add("playground.api-base-url", () -> API_BASE_URL);
+        registry.add("playground.cors.allowed-origins", () -> WEB_ORIGIN);
         registry.add("playground.ical.feed-hmac-keys.v1", () -> "integration-test-ical-feed-hmac-key-0123456789");
         registry.add(
                 "playground.hidden-user.handle-hmac-key", () -> "integration-test-hidden-user-handle-key-0123456789");
