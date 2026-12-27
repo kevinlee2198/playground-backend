@@ -89,6 +89,7 @@ class ErrorMaskingIntegrationTest extends AbstractErrorIntegrationTest {
     private static Stream<Arguments> malformedDates() {
         return Stream.of(
                 Arguments.of("{ games(input: { startAfter: \"callersDate\" }) { edges { cursor } } }", Map.of()),
+                Arguments.of("{ games(input: { startAfter: [\"callersDate\"] }) { edges { cursor } } }", Map.of()),
                 Arguments.of(
                         "query($after: DateTime) { games(input: { startAfter: $after }) { edges { cursor } } }",
                         Map.of("after", "callersDate")));

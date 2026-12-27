@@ -46,8 +46,7 @@ public class DateTimeScalar implements Coercing<Instant, String> {
             } catch (DateTimeParseException _) {
                 throw new CoercingParseLiteralException(MALFORMED);
             }
-        } else {
-            return Coercing.super.parseLiteral(input, variables, graphQLContext, locale);
         }
+        throw new CoercingParseLiteralException(MALFORMED);
     }
 }
