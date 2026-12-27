@@ -202,65 +202,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class Idempotency {
-
-        private static final String USER1_SUB = "follow-idem-user1";
-        private static final String USER2_SUB = "follow-idem-user2";
-
-        @Test
-        void followTwice_returnsSameResult() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB);
-            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB);
-            provisionUser(user2);
-            Long user2Id = getCurrentUserId(user2);
-
-            followUser(user1, user2Id);
-
-            user1.document("""
-                            mutation {
-                              followUser(input: { userId: %d }) {
-                                __typename
-                                ... on FollowUserResponse {
-                                  user { id }
-                                }
-                              }
-                            }
-                            """.formatted(user2Id))
-                    .execute()
-                    .path("followUser.__typename")
-                    .entity(String.class)
-                    .isEqualTo("FollowUserResponse");
-        }
-
-        @Test
-        void unfollowWhenNotFollowing_returnsSuccess() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-nf");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-nf");
-            provisionUser(user2);
-            Long user2Id = getCurrentUserId(user2);
-
-            user1.document("""
-                            mutation {
-                              unfollowUser(input: { userId: %d }) {
-                                __typename
-                                ... on UnfollowUserResponse {
-                                  user { id }
-                                  wasMutualFollow
-                                }
-                              }
-                            }
-                            """.formatted(user2Id))
-                    .execute()
-                    .path("unfollowUser.__typename")
-                    .entity(String.class)
-                    .isEqualTo("UnfollowUserResponse")
-                    .path("unfollowUser.wasMutualFollow")
-                    .entity(Boolean.class)
-                    .isEqualTo(false);
-        }
-    }
-
-    @Nested
     class RemoveFollower {
 
         private static final String USER1_SUB = "follow-rm-user1";

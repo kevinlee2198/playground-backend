@@ -96,13 +96,10 @@ class FollowServiceImpl implements FollowService {
                 .findProfileVisibilityForShare(targetUserId)
                 .orElseThrow();
         if (targetVisibility == ProfileVisibility.PRIVATE) {
-            Optional<FollowRequest> existingRequest =
-                    followRequestRepository.findByRequester_IdAndTarget_Id(principal.id(), targetUserId);
-            if (existingRequest.isPresent()) {
-                return new FollowUserResult.RequestSent(existingRequest.get());
-            }
-
-            return new FollowUserResult.RequestSent(followRequestService.create(principalUser, targetUser));
+            FollowRequest request = followRequestRepository
+                    .findByRequester_IdAndTarget_Id(principal.id(), targetUserId)
+                    .orElseGet(() -> followRequestService.create(principalUser, targetUser));
+            return new FollowUserResult.RequestSent(request);
         }
 
         Follow follow = new Follow();
