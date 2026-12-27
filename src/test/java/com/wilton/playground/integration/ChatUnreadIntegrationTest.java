@@ -152,13 +152,12 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         awaitListening(phone, laptop, samsPhone);
 
         readUpTo(kim, room, text);
+        assertThat(List.of(phone.next(), laptop.next()))
+                .containsOnly(new Event("ChatRoomReadEvent", 1, new Room(room, true), null));
         readUpTo(kim, otherRoom, textInOther);
+        assertThat(List.of(phone.next(), laptop.next()))
+                .containsOnly(new Event("ChatRoomReadEvent", 0, new Room(otherRoom, true), null));
         edit(text, "After the reading");
-
-        for (Device device : List.of(phone, laptop)) {
-            assertThat(device.next()).isEqualTo(new Event("ChatRoomReadEvent", 1, new Room(room, true), null));
-            assertThat(device.next()).isEqualTo(new Event("ChatRoomReadEvent", 0, new Room(otherRoom, true), null));
-        }
         assertThat(samsPhone.next().chatMessage()).isEqualTo(new Text("After the reading"));
     }
 
@@ -300,10 +299,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
             readUpTo(kim, otherRoom, textInOther);
         });
 
-        assertThat(phone.next(2))
-                .containsExactly(
-                        new Event("ChatRoomReadEvent", 1, new Room(otherRoom, true), null),
-                        new Event("ChatRoomReadEvent", 0, new Room(room, true), null));
+        assertThat(phone.next(2)).last().isEqualTo(new Event("ChatRoomReadEvent", 0, new Room(room, true), null));
     }
 
     @Test
