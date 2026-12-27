@@ -36,6 +36,7 @@ import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
@@ -70,8 +71,6 @@ import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -487,7 +486,7 @@ class GameServiceImpl implements GameService {
 
         Location place = request.getLocation() == null ? null : locationService.saveLocation(request.getLocation());
         String timeZone = placeTimeZones.zoneOf(place, request.getTimeZone());
-        Instant startDate = momentOf(request.getLocalStart(), timeZone);
+        Instant startDate = TimeZones.momentOf(request.getLocalStart(), timeZone);
 
         Game gameToSave = new Game();
         gameToSave.setLocation(place);
@@ -539,7 +538,7 @@ class GameServiceImpl implements GameService {
                 location -> moveTo(game, location == null ? null : locationService.saveLocation(location)));
         callIfNotOmittedRejectNull(
                 request.getLocalStart(),
-                localStart -> changeStart(game, momentOf(localStart, game.getTimeZone())),
+                localStart -> changeStart(game, TimeZones.momentOf(localStart, game.getTimeZone())),
                 "localStart");
 
         AtomicBoolean metadataChanged = new AtomicBoolean();
@@ -590,11 +589,7 @@ class GameServiceImpl implements GameService {
     }
 
     private static Instant sameClockTime(Instant moment, String before, String after) {
-        return momentOf(LocalDateTime.ofInstant(moment, ZoneId.of(before)), after);
-    }
-
-    private static Instant momentOf(LocalDateTime clockTime, String timeZone) {
-        return clockTime.atZone(ZoneId.of(timeZone)).toInstant();
+        return TimeZones.momentOf(TimeZones.clockTimeOf(moment, before), after);
     }
 
     private record GameDetails(

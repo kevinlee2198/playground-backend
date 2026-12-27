@@ -1,11 +1,13 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.service.dto.GameStart;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 
 final class GameStartResolver {
@@ -25,13 +27,14 @@ final class GameStartResolver {
             throw new InputNotAcceptedException();
         }
 
-        if (start.at() == null) {
+        LocalDateTime at = start.at();
+        if (at == null) {
             return new ResolvedStart(date.atStartOfDay(zone).toInstant(), date);
         }
-        Instant at = start.at().atZone(zone).toInstant();
-        if (!start.at().toLocalDate().equals(date) || at.isAfter(clock.instant().plus(CLOCK_SKEW_ALLOWANCE))) {
+        Instant startDate = TimeZones.momentOf(at, timeZone);
+        if (!at.toLocalDate().equals(date) || startDate.isAfter(clock.instant().plus(CLOCK_SKEW_ALLOWANCE))) {
             throw new InputNotAcceptedException();
         }
-        return new ResolvedStart(at, null);
+        return new ResolvedStart(startDate, null);
     }
 }
