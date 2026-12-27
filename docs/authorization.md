@@ -390,7 +390,7 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 
 **Service-layer restrictions** (not expressible in Cerbos policy alone):
 
-Every refusal of a chat mutation, by the policy or by one of these rules, is the same `RefusedError`.
+Every refusal of a chat mutation, by the policy or by one of these rules, is the same `RefusedError`. When sending, adding, removing, changing a role, leaving and deleting somebody else's message are possible is one table, `ChatRules`; the policies say who may do them.
 
 - **Mutual follow required for DM creation**: `createDirectMessage` requires the two users to be mutual follows. A block is answered the same way, since blocking destroys the follow relationship. An existing DM is returned regardless of follows and blocks. Nobody can open a DM with themselves.
 - **Mutual follow required for sending messages in DMs**: `sendChatMessage` in a DirectMessageChatRoom is refused once the two are no longer mutual follows.
@@ -399,20 +399,22 @@ Every refusal of a chat mutation, by the policy or by one of these rules, is the
 - **League and group rooms**: their members come from the league or group membership, so no follow is required.
 - **Admin cannot remove another Admin**: Admins can only remove MEMBERs, not an Admin or the Owner.
 - **Owner must transfer before leaving**: The Owner cannot leave the group, be removed or be given another role. They must first transfer ownership to another member.
-- **Same role again**: `updateChatRoomMemberRole` with the role the person has already succeeds and changes nothing, for whoever may give that role.
+- **Same role again**: `updateChatRoomMemberRole` by the Owner with the role the other person has already succeeds and changes nothing.
+- **Two people at once**: adding, removing, changing a role and leaving wait for each other, room by room, and go by the roles as they are then. Whoever lost the role they asked with is refused, and so is a change to somebody who has just left.
 - **Only for groups made in the chat**: `updateChatRoomMemberRole`, `renameChatRoom`, `leaveChatRoom`, `addChatRoomMember`, `removeChatRoomMember` are refused in a DM and in the room of a league or group.
 - **Closed rooms**: `sendChatMessage` is refused in a read-only room.
+- **Files for a chat**: `requestUpload` is refused wherever `sendChatMessage` would be.
 - **Messages**: only a text message can be edited, and not once it is deleted. Deleting a deleted message succeeds; deleting one that does not exist, or a "joined" or "left" line, is refused.
 
 ### Chat Messages
 
-| Operation     | Who Can Do It                   | GraphQL                     |
-| ------------- | ------------------------------- | --------------------------- |
-| Read          | Any room member                 | via `chatRoom.chatMessages` |
-| Send          | Any room member                 | `sendChatMessage`           |
-| Update (edit) | Message author only             | `updateChatMessage`         |
-| Delete        | Message author, Owner, or Admin | `deleteChatMessage`         |
-| Mark as read  | Any room member, for themselves | `readChatRoom`              |
+| Operation     | Who Can Do It                                           | GraphQL                     |
+| ------------- | ------------------------------------------------------- | --------------------------- |
+| Read          | Any room member                                         | via `chatRoom.chatMessages` |
+| Send          | Any room member                                         | `sendChatMessage`           |
+| Update (edit) | Message author only                                     | `updateChatMessage`         |
+| Delete        | Message author; Owner or Admin too, except in a DM      | `deleteChatMessage`         |
+| Mark as read  | Any room member, for themselves                         | `readChatRoom`              |
 
 `readChatRoom` asks no policy: membership is the gate, inside the statement that marks the room. Somebody who is not a member, a room that does not exist and a message of another room get the same `RefusedError`. Marking again, or up to an older message, changes nothing and sends no event.
 
@@ -426,7 +428,7 @@ Every refusal of a chat mutation, by the policy or by one of these rules, is the
 | -------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Creation       | `createDirectMessage` (idempotent, requires mutual follow)             | `createGroupChat` (requires mutual follow with everyone chosen)        |
 | Members        | Exactly 2, immutable                                                   | 2+, mutable                                                           |
-| Roles          | All members are MEMBER                                                 | OWNER, ADMIN, MEMBER hierarchy                                        |
+| Roles          | Whoever started it is OWNER, which allows nothing more                 | OWNER, ADMIN, MEMBER hierarchy                                        |
 | Name           | No name (derived from participants)                                    | Has a `name` field                                                    |
 | Leave          | Not allowed                                                            | Allowed (except Owner)                                                |
 | Kick/Add       | Not allowed                                                            | Owner or Admin (requires mutual follow between adder and target)      |
@@ -843,7 +845,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | -------------------- | ------------------------------------ | ---------------------------------- |
 | `userProfilePicture` | Profile picture for the current user | The user themselves                |
 | `gameMedia`          | Photos/videos attached to a game     | Game owner, editor, or participant |
-| `chatMedia`          | File/image sent in a chat message    | Any room member                    |
+| `chatMedia`          | File/image sent in a chat message    | Whoever may send a message there   |
 
 ### Resource Authorization
 

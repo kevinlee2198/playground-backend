@@ -21,7 +21,6 @@ import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -298,11 +297,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
     void removeChatRoomMember_returnsResponse() {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
-
-        ChatRoomMember member = new ChatRoomMember();
-        member.setId(400L);
-
-        when(chatRoomService.removeChatRoomMember(eq(1L), eq(2L), any())).thenReturn(Optional.of(member));
 
         graphQlTester
                 .document("""

@@ -15,7 +15,6 @@ import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import java.util.Collection;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
 
@@ -87,7 +86,7 @@ public interface ChatRoomService {
 
     ChatRoomMember addChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
 
-    Optional<ChatRoomMember> removeChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
+    void removeChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
 
     ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal principal);
 

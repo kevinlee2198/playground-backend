@@ -166,6 +166,29 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anUploadForADirectChat_isRefusedOnceTheTwoNoLongerFollowEachOther() {
+        String direct = sender.document("""
+                        mutation {
+                          createDirectMessage(input: { userId: %d }) {
+                            ... on CreateDirectMessageResponse { chatRoom { id } }
+                          }
+                        }
+                        """.formatted(getCurrentUserId(member)))
+                .execute()
+                .path("createDirectMessage.chatRoom.id")
+                .entity(String.class)
+                .get();
+        String upload =
+                "filename: \"f.bin\", mimeType: \"%s\", size: 1024, context: { %s }".formatted(MIME, chatMedia(direct));
+        assertThat(fixtures.typename(sender, "requestUpload", upload)).isEqualTo("RequestUploadResponse");
+
+        assertThat(fixtures.typename(member, "unfollowUser", "userId: " + getCurrentUserId(sender)))
+                .isEqualTo("UnfollowUserResponse");
+
+        assertThat(fixtures.typename(sender, "requestUpload", upload)).isEqualTo("RefusedError");
+    }
+
+    @Test
     void objectMissing_isAnError_noMessage() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
         fixtures.stubObjectMissing();

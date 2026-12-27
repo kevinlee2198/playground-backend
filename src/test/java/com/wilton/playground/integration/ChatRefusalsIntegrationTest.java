@@ -92,6 +92,7 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
                 new Refusal("an admin makes themselves owner", admin, changeRole(group, admin, "OWNER")),
                 new Refusal("an admin asks for the role a member has", admin, changeRole(group, member, "MEMBER")),
                 new Refusal("not in the chat", stranger, changeRole(group, member, "ADMIN")),
+                new Refusal("the owner makes themselves the owner", owner, changeRole(group, owner, "OWNER")),
                 new Refusal("the owner makes themselves an admin", owner, changeRole(group, owner, "ADMIN")),
                 new Refusal("the owner makes themselves a member", owner, changeRole(group, owner, "MEMBER")),
                 new Refusal("the person is not in the chat", owner, changeRole(group, stranger, "ADMIN")),
@@ -111,7 +112,7 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
     void theRoleThePersonHasAlready_worked() {
         Map<Long, String> before = rolesIn(group);
 
-        for (Account person : List.of(owner, admin, member)) {
+        for (Account person : List.of(admin, member)) {
             String role = before.get(person.id());
             assertThat(mutation(
                             owner,
@@ -182,6 +183,21 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
                 new Refusal("not in the chat", stranger, delete(text)));
 
         assertThat(typename(member, delete(text))).isEqualTo("DeleteChatMessageResponse");
+        assertThat(typename(owner, delete(sentText(member)))).isEqualTo("DeleteChatMessageResponse");
+        assertThat(typename(admin, delete(sentText(owner)))).isEqualTo("DeleteChatMessageResponse");
+    }
+
+    @Test
+    void deletingInADirectChat_isForTheAuthorOnly_whoeverStartedIt() {
+        String ofTheStarter = sentText(owner, direct);
+        String ofTheOther = sentText(member, direct);
+
+        assertRefused(
+                new Refusal("the one who started the chat", owner, delete(ofTheOther)),
+                new Refusal("the other one", member, delete(ofTheStarter)));
+
+        assertThat(typename(owner, delete(ofTheStarter))).isEqualTo("DeleteChatMessageResponse");
+        assertThat(typename(member, delete(ofTheOther))).isEqualTo("DeleteChatMessageResponse");
     }
 
     @Test
@@ -211,8 +227,12 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     private String sentText(Account sender) {
+        return sentText(sender, group);
+    }
+
+    private static String sentText(Account sender, String room) {
         Map<String, Object> sent =
-                mutation(sender, send(group), "... on SendChatMessageResponse { chatMessage { id } }");
+                mutation(sender, send(room), "... on SendChatMessageResponse { chatMessage { id } }");
         return (String) ((Map<?, ?>) sent.get("chatMessage")).get("id");
     }
 

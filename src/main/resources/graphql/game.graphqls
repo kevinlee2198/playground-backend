@@ -482,6 +482,12 @@ enum Action {
   """Game: a singles game. TeamInstance: this team."""
   JOIN
   LEAVE
+  SEND_MESSAGE
+  ADD_MEMBER
+  """Delete messages that someone else sent."""
+  MODERATE_MESSAGES
+  REMOVE
+  CHANGE_ROLE
 }
 
 extend type Game {

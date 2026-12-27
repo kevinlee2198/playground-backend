@@ -64,6 +64,9 @@ class RefusalConventionsTest {
                     "GameQuestion.<init> creates IllegalArgumentException",
                     "a query: a nonsense question is a bug of ours"),
             entry(
+                    "ChatQuestion.<init> creates IllegalArgumentException",
+                    "only our own code asks: a nonsense question is a bug of ours"),
+            entry(
                     "GameActionsImpl.require creates IllegalArgumentException",
                     "a caller asks without the parent lock for an action that an archive refuses"),
             entry(
