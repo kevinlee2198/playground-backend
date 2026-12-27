@@ -176,6 +176,8 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
         assertSoftly(softly -> {
             softly.assertThat(offers(group, OWNER))
                     .containsExactlyInAnyOrder(SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES, REMOVE, CHANGE_ROLE);
+            softly.assertThat(offers(group, ADMIN))
+                    .containsExactlyInAnyOrder(SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES, LEAVE, REMOVE);
             softly.assertThat(offers(group, MEMBER)).containsExactlyInAnyOrder(SEND_MESSAGE, LEAVE);
             softly.assertThat(offers(direct, OWNER)).containsExactly(SEND_MESSAGE);
             softly.assertThat(offers(unfollowed, OWNER)).isEmpty();
