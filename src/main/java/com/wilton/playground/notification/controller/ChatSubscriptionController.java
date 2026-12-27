@@ -3,12 +3,14 @@ package com.wilton.playground.notification.controller;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
-import com.wilton.playground.notification.controller.dto.event.ChatEventGraphQLDto;
-import com.wilton.playground.notification.controller.dto.event.ChatMessageEventGraphQLDto;
+import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
+import com.wilton.playground.notification.service.dto.event.ChatEvent;
+import com.wilton.playground.notification.service.dto.event.ChatMessageEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -45,21 +48,23 @@ class ChatSubscriptionController {
 
     @PreAuthorize("isAuthenticated()")
     @SubscriptionMapping
-    public Flux<ChatEventGraphQLDto> chatEvents(@AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return eventPublisher
-                .events(principal)
-                .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
+    public Flux<ChatEvent> chatEvents(@AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return eventPublisher.events(principal);
+    }
+
+    @SchemaMapping(typeName = "ChatRoomMemberAddedEvent", field = "member")
+    public ChatRoomMemberGraphQLDto member(ChatRoomMemberAddedEvent event) {
+        return conversionService.convert(event.member(), ChatRoomMemberGraphQLDto.class);
     }
 
     @BatchMapping(typeName = "ChatEvent", field = "chatRoom")
-    public Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> chatRoom(
-            List<ChatEventGraphQLDto> chatEvents, @ContextValue PlaygroundPrincipal principal) {
-        Set<Long> chatRoomIds =
-                chatEvents.stream().map(ChatEventGraphQLDto::getChatRoomId).collect(Collectors.toSet());
+    public Map<ChatEvent, ChatRoomGraphQLDto> chatRoom(
+            List<ChatEvent> chatEvents, @ContextValue PlaygroundPrincipal principal) {
+        Set<Long> chatRoomIds = chatEvents.stream().map(ChatEvent::chatRoomId).collect(Collectors.toSet());
         Map<Long, ChatRoom> roomsById = chatRoomService.findRoomsWhereMember(chatRoomIds, principal.id());
-        Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
-        for (ChatEventGraphQLDto chatEvent : chatEvents) {
-            ChatRoom chatRoom = roomsById.get(chatEvent.getChatRoomId());
+        Map<ChatEvent, ChatRoomGraphQLDto> response = new HashMap<>();
+        for (ChatEvent chatEvent : chatEvents) {
+            ChatRoom chatRoom = roomsById.get(chatEvent.chatRoomId());
             if (chatRoom != null) {
                 response.put(chatEvent, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
             }
@@ -68,12 +73,12 @@ class ChatSubscriptionController {
     }
 
     @BatchMapping(typeName = "ChatMessageEvent", field = "chatMessage")
-    public Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> chatMessage(
-            List<ChatMessageEventGraphQLDto> events, @ContextValue PlaygroundPrincipal principal) {
-        Map<Long, List<ChatMessageEventGraphQLDto>> eventsByMessageId = events.stream()
-                .filter(event -> event.getChatMessageId() != null)
-                .collect(Collectors.groupingBy(ChatMessageEventGraphQLDto::getChatMessageId));
-        Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
+    public Map<ChatMessageEvent, ChatMessageGraphQLDto> chatMessage(
+            List<ChatMessageEvent> events, @ContextValue PlaygroundPrincipal principal) {
+        Map<Long, List<ChatMessageEvent>> eventsByMessageId = events.stream()
+                .filter(event -> event.chatMessageId() != null)
+                .collect(Collectors.groupingBy(ChatMessageEvent::chatMessageId));
+        Map<ChatMessageEvent, ChatMessageGraphQLDto> response = new HashMap<>();
         chatMessageService
                 .findMessagesWhereMember(eventsByMessageId.keySet(), principal.id())
                 .forEach((id, message) -> {

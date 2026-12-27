@@ -210,11 +210,8 @@ class ChatMessageServiceImpl implements ChatMessageService {
                 chatRoom.getId(), principal.id(), lastMessageDate.getPrevious(), lastMessageDate.getCurrent());
         entityManager.refresh(savedMessage);
 
-        ChatMessageSentEvent event = new ChatMessageSentEvent();
-        event.setChatRoomId(chatRoom.getId());
-        event.setChatMessageId(savedMessage.getId());
-        event.setCreatedDate(savedMessage.getCreatedDate());
-        chatEventPublisher.publishAfterCommit(event);
+        chatEventPublisher.publishAfterCommit(
+                new ChatMessageSentEvent(chatRoom.getId(), savedMessage.getId(), savedMessage.getCreatedDate()));
 
         log.debug("Message sent in room {}", chatRoom.getId());
         return savedMessage;
@@ -248,11 +245,8 @@ class ChatMessageServiceImpl implements ChatMessageService {
 
         TextChatMessage savedMessage = updateTextMessage(textChatMessage, textRequest);
 
-        ChatMessageUpdatedEvent event = new ChatMessageUpdatedEvent();
-        event.setChatRoomId(chatRoom.getId());
-        event.setChatMessageId(savedMessage.getId());
-        event.setCreatedDate(savedMessage.getCreatedDate());
-        chatEventPublisher.publishAfterCommit(event);
+        chatEventPublisher.publishAfterCommit(
+                new ChatMessageUpdatedEvent(chatRoom.getId(), savedMessage.getId(), savedMessage.getCreatedDate()));
 
         return savedMessage;
     }
@@ -301,11 +295,8 @@ class ChatMessageServiceImpl implements ChatMessageService {
 
         ChatMessage savedMessage = chatMessageRepository.save(chatMessage);
 
-        ChatMessageDeletedEvent event = new ChatMessageDeletedEvent();
-        event.setChatRoomId(chatRoom.getId());
-        event.setChatMessageId(savedMessage.getId());
-        event.setCreatedDate(savedMessage.getCreatedDate());
-        chatEventPublisher.publishAfterCommit(event);
+        chatEventPublisher.publishAfterCommit(
+                new ChatMessageDeletedEvent(chatRoom.getId(), savedMessage.getId(), savedMessage.getCreatedDate()));
 
         return Optional.of(savedMessage);
     }

@@ -36,9 +36,9 @@ class ChatEventPublisherImpl implements ChatEventPublisher {
     @Override
     @Transactional(readOnly = true)
     public void publish(ChatEvent event) {
-        Set<Long> recipientIds = new HashSet<>(chatRoomMemberRepository.findUserIdsByChatRoomId(event.getChatRoomId()));
+        Set<Long> recipientIds = new HashSet<>(chatRoomMemberRepository.findUserIdsByChatRoomId(event.chatRoomId()));
         if (event instanceof ChatRoomMemberRemovedEvent removed) {
-            recipientIds.add(removed.getUserId());
+            recipientIds.add(removed.userId());
         }
         recipientIds.forEach(userId -> emit(sink(userId), event));
     }

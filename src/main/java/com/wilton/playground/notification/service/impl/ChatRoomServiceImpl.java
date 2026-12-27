@@ -455,24 +455,13 @@ class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     private void publishMemberAdded(Long chatRoomId, ChatRoomMember member) {
-        Long userId = member.getUser().getId();
-        ChatRoomMemberAddedEvent memberEvent = new ChatRoomMemberAddedEvent();
-        memberEvent.setChatRoomId(chatRoomId);
-        memberEvent.setCreatedDate(member.getCreatedDate());
-        memberEvent.setChatRoomMemberId(member.getId());
-        memberEvent.setUserId(userId);
-        memberEvent.setRole(member.getRole());
-        memberEvent.setJoinedDate(member.getCreatedDate());
-        chatEventPublisher.publishAfterCommit(memberEvent);
-        publishMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_JOINED);
+        chatEventPublisher.publishAfterCommit(
+                new ChatRoomMemberAddedEvent(chatRoomId, member, member.getCreatedDate()));
+        publishMemberSystemMessage(chatRoomId, member.getUser().getId(), SystemChatMessageType.MEMBER_JOINED);
     }
 
     private void publishMemberRemoved(Long chatRoomId, Long userId) {
-        ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
-        memberEvent.setChatRoomId(chatRoomId);
-        memberEvent.setCreatedDate(Instant.now());
-        memberEvent.setUserId(userId);
-        chatEventPublisher.publishAfterCommit(memberEvent);
+        chatEventPublisher.publishAfterCommit(new ChatRoomMemberRemovedEvent(chatRoomId, userId, Instant.now()));
         publishMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT);
     }
 
@@ -481,11 +470,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
                 chatMessageRepository.save(createMemberSystemMessage(chatRoomId, userId, type));
         Instant date = chatRoomRepository.nextMessageDate(chatRoomId, savedSystemMessage.getId());
         chatMessageRepository.setDates(savedSystemMessage.getId(), date);
-        ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
-        messageEvent.setChatRoomId(chatRoomId);
-        messageEvent.setChatMessageId(savedSystemMessage.getId());
-        messageEvent.setCreatedDate(date);
-        chatEventPublisher.publishAfterCommit(messageEvent);
+        chatEventPublisher.publishAfterCommit(new ChatMessageSentEvent(chatRoomId, savedSystemMessage.getId(), date));
     }
 
     private ChatRoomMember addMutualFollow(ChatRoom chatRoom, Long userId, PlaygroundPrincipal principal) {

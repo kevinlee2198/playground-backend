@@ -62,7 +62,6 @@ import com.wilton.playground.league.shared.controller.converter.InviteLinkToInvi
 import com.wilton.playground.league.shared.controller.converter.InvitePreviewToInvitePreviewGraphQLDto;
 import com.wilton.playground.league.shared.controller.converter.ReportGameIssueInputGraphQLDtoToReportGameIssueRequest;
 import com.wilton.playground.league.shared.controller.converter.SendInvitationsInputGraphQLDtoToSendInvitationsRequest;
-import com.wilton.playground.notification.controller.converter.AbstractChatEventToChatEventGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatMessageToChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatRoomMemberToChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.converter.ChatRoomToChatRoomGraphQLDto;
@@ -111,7 +110,6 @@ class WebConfiguration implements WebMvcConfigurer {
 
     @Override
     public void addFormatters(FormatterRegistry registry) {
-        registry.addConverter(new AbstractChatEventToChatEventGraphQLDto());
         registry.addConverter(new AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest());
         registry.addConverter(new AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new BaseballBattingStatsToBaseballBattingStatsGraphQLDto());

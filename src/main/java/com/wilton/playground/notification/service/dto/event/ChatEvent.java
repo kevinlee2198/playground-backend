@@ -2,8 +2,8 @@ package com.wilton.playground.notification.service.dto.event;
 
 import java.time.Instant;
 
-public interface ChatEvent {
-    Long getChatRoomId();
+public sealed interface ChatEvent permits ChatMessageEvent, ChatRoomMemberAddedEvent, ChatRoomMemberRemovedEvent {
+    Long chatRoomId();
 
-    Instant getCreatedDate();
+    Instant createdDate();
 }

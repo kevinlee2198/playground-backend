@@ -1,3 +1,6 @@
 package com.wilton.playground.notification.service.dto.event;
 
-public final class ChatMessageUpdatedEvent extends AbstractChatMessageEvent {}
+import java.time.Instant;
+
+public record ChatMessageUpdatedEvent(Long chatRoomId, Long chatMessageId, Instant createdDate)
+        implements ChatMessageEvent {}
