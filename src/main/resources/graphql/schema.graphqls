@@ -527,7 +527,7 @@ type Mutation {
   """
   createDirectMessage(input: CreateDirectMessageInput!): CreateDirectMessageResult!
   """
-  Create a group chat with multiple users.
+  Create a group chat with multiple users. Each must follow you and you them; if one does not, no chat is created.
   """
   createGroupChat(input: CreateGroupChatInput!): CreateGroupChatResult!
   """

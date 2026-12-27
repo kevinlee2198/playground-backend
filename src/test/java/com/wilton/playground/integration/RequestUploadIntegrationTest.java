@@ -139,6 +139,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void roomOfWhichCallerIsNotAMember_isRefusedLikeAnUnknownOne() {
+        makeMutualFollows(owner, player);
         String roomId = createGroupChat(owner, playerId);
 
         assertThat(requestUpload(stranger, chatMedia(roomId))).isEqualTo(REFUSED);
@@ -202,6 +203,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void svgOnChat_isInput() {
+        makeMutualFollows(owner, player);
         String roomId = createGroupChat(owner, playerId);
 
         assertThat(request(owner, chatMedia(roomId), "f.svg", "image/svg+xml", 1024L))

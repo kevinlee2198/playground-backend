@@ -127,6 +127,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester owner = authenticatedTester("rc-chat");
         HttpGraphQlTester member = authenticatedTester("rc-chat-member");
         provisionUser(member);
+        makeMutualFollows(owner, member);
         String chatRoomId = createGroupChat(owner, getCurrentUserId(member));
         String resourceId = fixtures.requestUpload(owner, "chatMedia: { chatRoomId: %s }".formatted(chatRoomId), MIME);
 

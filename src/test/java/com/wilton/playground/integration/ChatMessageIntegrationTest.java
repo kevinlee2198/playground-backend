@@ -345,6 +345,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             provisionUser(owner);
             provisionUser(leaver);
             Long leaverId = getCurrentUserId(leaver);
+            makeMutualFollows(owner, leaver);
             String chatRoomId = owner.document("""
                             mutation { createGroupChat(input: { name: "Left Behind", userIds: [%d] }) {
                               ... on CreateGroupChatResponse { chatRoom { id } }

@@ -263,6 +263,10 @@ public abstract class AbstractIntegrationTest {
                 .hasValue();
     }
 
+    protected void makeMutualFollows(HttpGraphQlTester user1, HttpGraphQlTester user2) {
+        makeMutualFollows(user1, getCurrentUserId(user1), user2, getCurrentUserId(user2));
+    }
+
     protected void makeMutualFollows(HttpGraphQlTester user1, Long user1Id, HttpGraphQlTester user2, Long user2Id) {
         followUser(user1, user2Id);
         followUser(user2, user1Id);

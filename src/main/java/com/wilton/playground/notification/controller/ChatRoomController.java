@@ -168,6 +168,8 @@ class ChatRoomController {
             return new CreateGroupChatResponseGraphQLDto(conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
         } catch (IllegalArgumentException e) {
             return new EmptyChatRoomError(e.getMessage());
+        } catch (MutualFollowRequiredException e) {
+            return new MutualFollowRequiredError(e.getMessage());
         }
     }
 

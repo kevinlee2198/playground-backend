@@ -473,7 +473,7 @@ type UpdateChatRoomMemberRoleResponse {
 }
 
 union CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError | MutualFollowRequiredError
-union CreateGroupChatResult = CreateGroupChatResponse | EmptyChatRoomError
+union CreateGroupChatResult = CreateGroupChatResponse | EmptyChatRoomError | MutualFollowRequiredError
 union AddChatRoomMemberResult = AddChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | MutualFollowRequiredError
 union RemoveChatRoomMemberResult = RemoveChatRoomMemberResponse | ChatRoomNotFoundError | UserNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | CannotRemoveOwnerError | InsufficientRoleError
 union RenameChatRoomResult = RenameChatRoomResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError

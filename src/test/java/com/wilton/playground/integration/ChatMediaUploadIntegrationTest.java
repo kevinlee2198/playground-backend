@@ -63,6 +63,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         provisionUser(sender);
         provisionUser(member);
         Long memberId = getCurrentUserId(member);
+        makeMutualFollows(sender, member);
         roomA = createGroupChat(sender, "Room A", memberId);
         roomB = createGroupChat(sender, "Room B", memberId);
     }
