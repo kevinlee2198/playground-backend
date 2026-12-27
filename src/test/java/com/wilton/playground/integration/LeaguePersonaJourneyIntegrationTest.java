@@ -53,7 +53,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         String leagueId = rick.document("""
                         mutation { createLeague(input: {
                           organizationId: %s, name: "Rick Hoops",
-                          sportType: BASKETBALL, visibility: UNLISTED, timezone: "America/New_York",
+                          visibility: UNLISTED, timezone: "America/New_York",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) {
                           ... on CreateLeagueResponse { league { id } }
@@ -223,7 +223,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGameSeries(input: {
                             groupId: %s, name: "Weekly Singles", recurrence: {}, dtstart: "%s",
-                            durationMinutes: 90, sportType: TENNIS,
+                            durationMinutes: 90,
                             gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
                           }) {
                             ... on CreateGameSeriesResponse { series { id } }

@@ -15,8 +15,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.GraphQlResponse;
 import org.springframework.graphql.execution.ErrorType;
@@ -82,24 +80,16 @@ class CreateGameRequestIdIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameIds()).containsExactly(gameId);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "baseball, innings: 9",
-        "basketball, format: FIVE_ON_FIVE",
-        "football, format: FLAG_FOOTBALL",
-        "tennis, format: SINGLES",
-        "pickleball, format: SINGLES",
-        "volleyball, format: INDOOR"
-    })
-    void anEmptyRequestId_isBadInput_andNothingIsCreated(String sport, String metadata) {
+    @Test
+    void anEmptyRequestId_isBadInput_andNothingIsCreated() {
         GraphQlResponse answer = authenticatedTester("create-request-empty")
                 .document("""
                                 mutation {
-                                  createGame(input: { %s: {
-                                    requestId: "", localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { %s }
-                                  } }) { __typename }
+                                  createGame(input: {
+                                    requestId: "", sport: { tennis: { format: SINGLES } }, localStart: "2026-04-01T18:00", timeZone: "UTC"
+                                  }) { __typename }
                                 }
-                                """.formatted(sport, metadata))
+                                """)
                 .execute()
                 .returnResponse();
 
@@ -164,12 +154,12 @@ class CreateGameRequestIdIntegrationTest extends AbstractIntegrationTest {
     private static GraphQlTester.Response create(HttpGraphQlTester tester, UUID requestId, String description) {
         return tester.document("""
                         mutation {
-                          createGame(input: { basketball: {
+                          createGame(input: {
                             requestId: "%s"
+                            sport: { basketball: { format: FIVE_ON_FIVE } }
                             localStart: "2026-04-01T18:00", timeZone: "UTC"
                             description: "%s"
-                            metadata: { format: FIVE_ON_FIVE }
-                          } }) {
+                          }) {
                             __typename
                             ... on CreateGameResponse { game { id } }
                           }

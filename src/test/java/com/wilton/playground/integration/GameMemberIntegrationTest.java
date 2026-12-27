@@ -10,12 +10,11 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
     private String createBasketballGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            description: "Pickup game",
-                            metadata: { format: FIVE_ON_FIVE }
-                          }}) {
+                            description: "Pickup game"
+                          }) {
                             ... on CreateGameResponse {
                               game {
                                 id

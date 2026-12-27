@@ -100,8 +100,7 @@ class LeagueScheduleErrorMessageIntegrationTest extends AbstractIntegrationTest 
     private static League singlesLeague(LeagueTestFixtures fixtures, String orgId) {
         return withSeasonAndTeams(
                 fixtures,
-                fixtures.createLeague(
-                        orgId, "Singles League", "PUBLIC", "TENNIS", "tennis: { format: SINGLES, bestOf: 3 }"));
+                fixtures.createLeague(orgId, "Singles League", "PUBLIC", "tennis: { format: SINGLES, bestOf: 3 }"));
     }
 
     private static League league(LeagueTestFixtures fixtures, String orgId, String name) {

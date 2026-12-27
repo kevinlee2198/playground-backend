@@ -69,10 +69,10 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return owner.tester()
                 .document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
-                            localStart: "%s", timeZone: "UTC", metadata: { format: FIVE_ON_FIVE }, visibility: PRIVATE
-                          }}) { ... on CreateGameResponse { game { id } } }
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
+                            localStart: "%s", timeZone: "UTC", visibility: PRIVATE
+                          }) { ... on CreateGameResponse { game { id } } }
                         }
                         """.formatted(UUID.randomUUID(), start))
                 .execute()

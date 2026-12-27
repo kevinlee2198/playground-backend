@@ -169,11 +169,10 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
     void casualFinalizedGame_edit_noAudit() {
         String casualGameId = owner.document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
-                            localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            metadata: { format: FIVE_ON_FIVE }
-                          }}) { ... on CreateGameResponse { game { id } } }
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
+                            localStart: "2026-04-01T18:00", timeZone: "UTC"
+                          }) { ... on CreateGameResponse { game { id } } }
                         }
                         """.formatted(UUID.randomUUID()))
                 .execute()

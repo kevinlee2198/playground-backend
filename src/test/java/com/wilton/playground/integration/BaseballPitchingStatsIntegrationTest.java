@@ -14,12 +14,11 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
     private String createBaseballGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { baseball: {
-                            requestId: "%s",
+                          createGame(input: {
+                            requestId: "%s", sport: { baseball: { innings: 9 } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            description: "Pickup baseball game",
-                            metadata: { innings: 9 }
-                          }}) {
+                            description: "Pickup baseball game"
+                          }) {
                             ... on CreateGameResponse {
                               game { id }
                             }

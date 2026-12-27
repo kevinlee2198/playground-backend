@@ -1,6 +1,7 @@
 package com.wilton.playground.league.casual.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -37,7 +38,6 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -273,7 +273,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
         ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
 
         rruleValidator.validate(request.recurrence(), request.dtstart().toLocalDate(), RecurrenceField.UNTIL_DATE);
-        GameDefaults.requireMatching(request.sportType(), request.gameDefaults());
         requirePositive("durationMinutes", request.durationMinutes());
         if (request.maxParticipants() != null) {
             requirePositive("maxParticipants", request.maxParticipants());
@@ -287,7 +286,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         series.setDurationMinutes(request.durationMinutes());
         series.setLocationName(request.locationName());
         series.setLocationGeo(request.locationGeo());
-        series.setSportType(request.sportType());
+        series.setSportType(request.gameDefaults().sportType());
         series.setGameDefaults(request.gameDefaults());
         series.setMaxParticipants(request.maxParticipants());
         series.setStatus(GameSeriesStatus.ACTIVE);
@@ -324,7 +323,9 @@ class GameSeriesServiceImpl implements GameSeriesService {
             series.setDtstart(dtstart);
         }
         if (request.gameDefaults() != null) {
-            GameDefaults.requireMatching(series.getSportType(), request.gameDefaults());
+            if (request.gameDefaults().sportType() != series.getSportType()) {
+                throw new InvalidRequestException();
+            }
             series.setGameDefaults(request.gameDefaults());
         }
         if (request.durationMinutes() != null) {

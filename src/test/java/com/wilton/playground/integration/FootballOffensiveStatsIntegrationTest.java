@@ -14,12 +14,11 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
     private String createFootballFlagGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { football: {
-                            requestId: "%s",
+                          createGame(input: {
+                            requestId: "%s", sport: { football: { format: FLAG_FOOTBALL } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            description: "Flag football game",
-                            metadata: { format: FLAG_FOOTBALL }
-                          }}) {
+                            description: "Flag football game"
+                          }) {
                             ... on CreateGameResponse {
                               game { id }
                             }

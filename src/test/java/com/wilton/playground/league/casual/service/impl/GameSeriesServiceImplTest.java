@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -22,6 +23,9 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -41,8 +45,6 @@ import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
-import com.wilton.playground.league.exception.GameDefaultsRequiredException;
-import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.GroupArchivedException;
@@ -55,7 +57,6 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -86,8 +87,8 @@ class GameSeriesServiceImplTest {
     private static final Long SERIES_ID = 300L;
     private static final LocalDateTime DTSTART = LocalDateTime.parse("2026-04-21T19:00");
 
-    private static final GameDefaults BASKETBALL_DEFAULTS =
-            new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4);
+    private static final GameMetadataRequest BASKETBALL_DEFAULTS =
+            new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4);
 
     @Mock
     private GameSeriesRepository gameSeriesRepository;
@@ -205,17 +206,18 @@ class GameSeriesServiceImplTest {
 
     private static final WeeklyRecurrence WEEKLY = new WeeklyRecurrence(1, Set.of(), null, null);
 
-    private static CreateGameSeriesRequest createRequest(
-            WeeklyRecurrence recurrence, SportType sport, GameDefaults defaults) {
+    private static CreateGameSeriesRequest createRequest(WeeklyRecurrence recurrence) {
         return new CreateGameSeriesRequest(
-                GROUP_ID, "Tuesday Run", recurrence, DTSTART, 90, "Rec Center", null, sport, defaults, 12);
+                GROUP_ID, "Tuesday Run", recurrence, DTSTART, 90, "Rec Center", null, BASKETBALL_DEFAULTS, 12);
     }
 
     private static CreateGameSeriesRequest validCreateRequest() {
-        return createRequest(
-                new WeeklyRecurrence(1, Set.of(DayOfWeek.TUESDAY), null, null),
-                SportType.BASKETBALL,
-                BASKETBALL_DEFAULTS);
+        return createRequest(new WeeklyRecurrence(1, Set.of(DayOfWeek.TUESDAY), null, null));
+    }
+
+    private static UpdateGameSeriesRequest defaultsUpdate(GameMetadataRequest defaults) {
+        return new UpdateGameSeriesRequest(
+                SERIES_ID, null, null, ArgumentValue.omitted(), null, null, null, null, defaults, null);
     }
 
     private static UpdateGameSeriesRequest updateRequest(Long expectedVersion) {
@@ -326,11 +328,7 @@ class GameSeriesServiceImplTest {
         @Test
         void invalidRecurrence_throwsRecurrenceInvalid() {
             assertThatThrownBy(() -> service.createGameSeries(
-                            createRequest(
-                                    new WeeklyRecurrence(3, Set.of(), null, null),
-                                    SportType.BASKETBALL,
-                                    BASKETBALL_DEFAULTS),
-                            principal()))
+                            createRequest(new WeeklyRecurrence(3, Set.of(), null, null)), principal()))
                     .isInstanceOf(RecurrenceInvalidException.class)
                     .extracting("field")
                     .isEqualTo(RecurrenceField.INTERVAL_WEEKS);
@@ -340,37 +338,15 @@ class GameSeriesServiceImplTest {
         @Test
         void untilDateExactlyFiveYearsAfterDtstart_isStoredAsTheEndOfThatDay() {
             GameSeries result = service.createGameSeries(
-                    createRequest(
-                            new WeeklyRecurrence(1, Set.of(), LocalDate.of(2031, 4, 21), null),
-                            SportType.BASKETBALL,
-                            BASKETBALL_DEFAULTS),
-                    principal());
+                    createRequest(new WeeklyRecurrence(1, Set.of(), LocalDate.of(2031, 4, 21), null)), principal());
 
             assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310421T235959");
         }
 
         @Test
-        void missingDefaults_throwsGameDefaultsRequired() {
-            assertThatThrownBy(() ->
-                            service.createGameSeries(createRequest(WEEKLY, SportType.BASKETBALL, null), principal()))
-                    .isInstanceOf(GameDefaultsRequiredException.class);
-        }
-
-        @Test
-        void mismatchedDefaults_throwsGameDefaultsSportMismatch() {
-            assertThatThrownBy(() -> service.createGameSeries(
-                            createRequest(
-                                    WEEKLY,
-                                    SportType.BASKETBALL,
-                                    new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true)),
-                            principal()))
-                    .isInstanceOf(GameDefaultsSportMismatchException.class);
-        }
-
-        @Test
         void nonPositiveDuration_throwsIllegalArgument() {
             CreateGameSeriesRequest request = new CreateGameSeriesRequest(
-                    GROUP_ID, null, WEEKLY, DTSTART, 0, null, null, SportType.BASKETBALL, BASKETBALL_DEFAULTS, null);
+                    GROUP_ID, null, WEEKLY, DTSTART, 0, null, null, BASKETBALL_DEFAULTS, null);
 
             assertThatThrownBy(() -> service.createGameSeries(request, principal()))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -379,7 +355,7 @@ class GameSeriesServiceImplTest {
         @Test
         void nonPositiveMaxParticipants_throwsIllegalArgument() {
             CreateGameSeriesRequest request = new CreateGameSeriesRequest(
-                    GROUP_ID, null, WEEKLY, DTSTART, 60, null, null, SportType.BASKETBALL, BASKETBALL_DEFAULTS, 0);
+                    GROUP_ID, null, WEEKLY, DTSTART, 60, null, null, BASKETBALL_DEFAULTS, 0);
 
             assertThatThrownBy(() -> service.createGameSeries(request, principal()))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -582,22 +558,25 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void changedDefaults_mustMatchSeriesSport() {
+        void defaultsOfTheSeriesSport_replaceTheOldOnes() {
             stubSeries(series());
-            UpdateGameSeriesRequest request = new UpdateGameSeriesRequest(
-                    SERIES_ID,
-                    null,
-                    null,
-                    ArgumentValue.omitted(),
-                    null,
-                    null,
-                    null,
-                    null,
-                    new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true),
-                    null);
+            GameMetadataRequest defaults = new BasketballGameMetadataRequest(BasketballFormat.THREE_ON_THREE, null);
 
-            assertThatThrownBy(() -> service.updateGameSeries(request, principal()))
-                    .isInstanceOf(GameDefaultsSportMismatchException.class);
+            GameSeries result = service.updateGameSeries(defaultsUpdate(defaults), principal());
+
+            assertThat(result.getGameDefaults()).isEqualTo(defaults);
+        }
+
+        @Test
+        void defaultsOfAnotherSport_areRefused() {
+            GameSeries existing = series();
+            stubSeries(existing);
+
+            assertThatThrownBy(() -> service.updateGameSeries(
+                            defaultsUpdate(new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true)), principal()))
+                    .isInstanceOf(InvalidRequestException.class);
+            assertThat(existing.getGameDefaults()).isEqualTo(BASKETBALL_DEFAULTS);
+            verify(gameSeriesRepository, never()).save(any());
         }
     }
 

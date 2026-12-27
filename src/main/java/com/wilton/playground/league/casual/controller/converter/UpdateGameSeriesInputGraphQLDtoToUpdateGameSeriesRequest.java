@@ -4,7 +4,6 @@ import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesInputG
 import com.wilton.playground.league.casual.controller.dto.WeeklyRecurrenceInputGraphQLDto;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
-import com.wilton.playground.league.shared.controller.converter.GameDefaultsInputGraphQLDtoToGameDefaults;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.graphql.data.ArgumentValue;
 
@@ -22,7 +21,7 @@ public class UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest
                 source.durationMinutes(),
                 source.locationName(),
                 GameSeriesCoordinates.toPoint(source.locationCoordinates()),
-                GameDefaultsInputGraphQLDtoToGameDefaults.toGameDefaults(source.gameDefaults()),
+                source.gameDefaults() == null ? null : source.gameDefaults().metadata(),
                 source.maxParticipants());
     }
 

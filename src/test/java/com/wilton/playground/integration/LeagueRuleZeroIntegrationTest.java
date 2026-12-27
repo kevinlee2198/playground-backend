@@ -100,9 +100,9 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
     @Test
     void report_casualGame_isRefused() {
         String casualGameId = admin.document("""
-                        mutation { createGame(input: { basketball: {
-                          requestId: "%s", localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: FIVE_ON_FIVE }
-                        }}) { ... on CreateGameResponse { game { id } } } }
+                        mutation { createGame(input: {
+                          requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } }, localStart: "2026-04-01T18:00", timeZone: "UTC"
+                        }) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")

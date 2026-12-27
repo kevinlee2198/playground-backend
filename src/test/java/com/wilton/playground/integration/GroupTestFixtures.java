@@ -28,24 +28,23 @@ final class GroupTestFixtures {
     }
 
     String createGameSeries(String groupId) {
-        return createSeries(groupId, "Weekly Run", "BASKETBALL", "basketball: { format: FIVE_ON_FIVE, periods: 4 }");
+        return createSeries(groupId, "Weekly Run", "basketball: { format: FIVE_ON_FIVE, periods: 4 }");
     }
 
     String createSinglesSeries(String groupId) {
-        return createSeries(groupId, "Weekly Singles", "TENNIS", "tennis: { format: SINGLES, bestOf: 3 }");
+        return createSeries(groupId, "Weekly Singles", "tennis: { format: SINGLES, bestOf: 3 }");
     }
 
-    String createSeries(String groupId, String name, String sportType, String gameDefaults) {
+    String createSeries(String groupId, String name, String gameDefaults) {
         return creator.document("""
                         mutation { createGameSeries(input: {
                           groupId: %s, name: "%s", recurrence: {}, dtstart: "%s",
-                          durationMinutes: 90, sportType: %s, gameDefaults: { %s }
+                          durationMinutes: 90, gameDefaults: { %s }
                         }) { ... on CreateGameSeriesResponse { series { id } } } }
                         """.formatted(
                                 groupId,
                                 name,
                                 LocalDateTime.now(GROUP_ZONE).plusDays(1).truncatedTo(ChronoUnit.SECONDS),
-                                sportType,
                                 gameDefaults))
                 .execute()
                 .path("createGameSeries.series.id")

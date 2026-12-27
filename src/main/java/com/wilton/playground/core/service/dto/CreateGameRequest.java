@@ -2,7 +2,6 @@ package com.wilton.playground.core.service.dto;
 
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.shared.GameVisibility;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import java.time.Duration;
@@ -15,7 +14,6 @@ public class CreateGameRequest {
     private LocalDateTime localStart;
     private String timeZone;
     private Duration duration;
-    private SportType sportType;
     private String description;
     private GameMetadataRequest metadata;
     private Location location;
@@ -58,14 +56,6 @@ public class CreateGameRequest {
 
     public void setDuration(Duration duration) {
         this.duration = duration;
-    }
-
-    public SportType getSportType() {
-        return sportType;
-    }
-
-    public void setSportType(SportType sportType) {
-        this.sportType = sportType;
     }
 
     public String getDescription() {

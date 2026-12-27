@@ -153,9 +153,9 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String createCall(String localStart, String timeZone, String location) {
         return """
-                createGame(input: { tennis: {
-                  requestId: "%s", localStart: "%s", timeZone: "%s", metadata: { format: SINGLES }, location: %s
-                } })""".formatted(UUID.randomUUID(), localStart, timeZone, location);
+                createGame(input: {
+                  requestId: "%s", localStart: "%s", timeZone: "%s", sport: { tennis: { format: SINGLES } }, location: %s
+                })""".formatted(UUID.randomUUID(), localStart, timeZone, location);
     }
 
     private Map<String, Object> update(String gameId, String change) {

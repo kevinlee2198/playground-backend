@@ -552,7 +552,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation { createLeague(input: {
                           organizationId: %d, name: "%s",
-                          sportType: BASKETBALL, visibility: PUBLIC, timezone: "America/New_York",
+                          visibility: PUBLIC, timezone: "America/New_York",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) {
                           ... on CreateLeagueResponse { league { id } }

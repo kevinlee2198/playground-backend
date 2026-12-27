@@ -61,7 +61,7 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
         String leagueId = leagues.createLeague(orgId, "Zoned League", "PUBLIC");
 
         assertThat(typename("createLeague", """
-                organizationId: %s, name: "Offset League", sportType: BASKETBALL, timezone: "GMT+5",
+                organizationId: %s, name: "Offset League", timezone: "GMT+5",
                 gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }""".formatted(orgId))).isEqualTo("InvalidTimezoneError");
         assertThat(typename("updateLeague", "leagueId: %s, timezone: \"GMT+5\"".formatted(leagueId)))
                 .isEqualTo("InvalidTimezoneError");

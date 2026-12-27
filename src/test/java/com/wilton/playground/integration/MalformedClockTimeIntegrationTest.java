@@ -13,16 +13,16 @@ class MalformedClockTimeIntegrationTest extends AbstractErrorIntegrationTest {
 
     private static final String WRITTEN_IN_THE_QUERY = """
             mutation {
-              createGame(input: { tennis: {
-                requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: SINGLES }
-              } }) { __typename }
+              createGame(input: {
+                requestId: "%s", sport: { tennis: { format: SINGLES } }, localStart: "%s", timeZone: "UTC"
+              }) { __typename }
             }
             """;
     private static final String IN_A_VARIABLE = """
             mutation($localStart: LocalDateTime!) {
-              createGame(input: { tennis: {
-                requestId: "%s", localStart: $localStart, timeZone: "UTC", metadata: { format: SINGLES }
-              } }) { __typename }
+              createGame(input: {
+                requestId: "%s", sport: { tennis: { format: SINGLES } }, localStart: $localStart, timeZone: "UTC"
+              }) { __typename }
             }
             """;
 

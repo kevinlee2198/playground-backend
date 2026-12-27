@@ -736,23 +736,19 @@ input CreatePickleballGameMetadataInput {
 }
 
 input BasketballGameMetadataInput {
-  format: BasketballFormat
   periods: Int
 }
 
 input TennisGameMetadataInput {
-  format: TennisFormat
   bestOf: Int
   tiebreakFinalSet: Boolean
 }
 
 input FootballGameMetadataInput {
-  format: FootballFormat
   periods: Int
 }
 
 input PickleballGameMetadataInput {
-  format: PickleballFormat
   bestOf: Int
   pointsPerGame: Int
   winByTwo: Boolean
@@ -768,151 +764,32 @@ input CreateVolleyballGameMetadataInput {
 }
 
 input VolleyballGameMetadataInput {
-  format: VolleyballFormat
   bestOf: Int
   pointsPerSet: Int
   pointsPerFinalSet: Int
   winByTwo: Boolean
 }
 
-"""
-Sport-specific game configuration. Exactly one must be provided.
-The main SportType is derived from the sport config chosen.
-"""
-input CreateGameInput @oneOf {
-  baseball: CreateBaseballGameInput
-  basketball: CreateBasketballGameInput
-  football: CreateFootballGameInput
-  tennis: CreateTennisGameInput
-  pickleball: CreatePickleballGameInput
-  volleyball: CreateVolleyballGameInput
+"""A sport with its format and the rules it is played by. Exactly one sport."""
+input GameSportInput @oneOf {
+  baseball: CreateBaseballGameMetadataInput
+  basketball: CreateBasketballGameMetadataInput
+  football: CreateFootballGameMetadataInput
+  tennis: CreateTennisGameMetadataInput
+  pickleball: CreatePickleballGameMetadataInput
+  volleyball: CreateVolleyballGameMetadataInput
 }
 
-"""
-Create a baseball game
-"""
-input CreateBaseballGameInput {
+input CreateGameInput {
   """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
   requestId: ID!
+  sport: GameSportInput!
   """The day and clock time at the place, as typed."""
   localStart: LocalDateTime!
   """IANA time zone of the device. Used only when the location has no coordinates."""
   timeZone: String!
   description: String
   location: LocationInput
-  metadata: CreateBaseballGameMetadataInput!
-  """
-  Defaults to PUBLIC if not provided.
-  """
-  visibility: GameVisibility
-  """
-  Defaults to OPEN if not provided.
-  """
-  statEntryMode: StatEntryMode
-}
-
-"""
-Create a basketball game
-"""
-input CreateBasketballGameInput {
-  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
-  requestId: ID!
-  """The day and clock time at the place, as typed."""
-  localStart: LocalDateTime!
-  """IANA time zone of the device. Used only when the location has no coordinates."""
-  timeZone: String!
-  description: String
-  location: LocationInput
-  metadata: CreateBasketballGameMetadataInput!
-  """
-  Defaults to PUBLIC if not provided.
-  """
-  visibility: GameVisibility
-  """
-  Defaults to OPEN if not provided.
-  """
-  statEntryMode: StatEntryMode
-}
-
-"""
-Create a football game
-"""
-input CreateFootballGameInput {
-  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
-  requestId: ID!
-  """The day and clock time at the place, as typed."""
-  localStart: LocalDateTime!
-  """IANA time zone of the device. Used only when the location has no coordinates."""
-  timeZone: String!
-  description: String
-  location: LocationInput
-  metadata: CreateFootballGameMetadataInput!
-  """
-  Defaults to PUBLIC if not provided.
-  """
-  visibility: GameVisibility
-  """
-  Defaults to OPEN if not provided.
-  """
-  statEntryMode: StatEntryMode
-}
-
-"""
-Create a tennis game
-"""
-input CreateTennisGameInput {
-  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
-  requestId: ID!
-  """The day and clock time at the place, as typed."""
-  localStart: LocalDateTime!
-  """IANA time zone of the device. Used only when the location has no coordinates."""
-  timeZone: String!
-  description: String
-  location: LocationInput
-  metadata: CreateTennisGameMetadataInput!
-  """
-  Defaults to PUBLIC if not provided.
-  """
-  visibility: GameVisibility
-  """
-  Defaults to OPEN if not provided.
-  """
-  statEntryMode: StatEntryMode
-}
-
-"""
-Create a pickleball game
-"""
-input CreatePickleballGameInput {
-  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
-  requestId: ID!
-  """The day and clock time at the place, as typed."""
-  localStart: LocalDateTime!
-  """IANA time zone of the device. Used only when the location has no coordinates."""
-  timeZone: String!
-  description: String
-  location: LocationInput
-  metadata: CreatePickleballGameMetadataInput!
-  """
-  Defaults to PUBLIC if not provided.
-  """
-  visibility: GameVisibility
-  """
-  Defaults to OPEN if not provided.
-  """
-  statEntryMode: StatEntryMode
-}
-
-input CreateVolleyballGameInput {
-  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
-  requestId: ID!
-  """The day and clock time at the place, as typed."""
-  localStart: LocalDateTime!
-  """IANA time zone of the device. Used only when the location has no coordinates."""
-  timeZone: String!
-  description: String
-  location: LocationInput
-  metadata: CreateVolleyballGameMetadataInput!
   """
   Defaults to PUBLIC if not provided.
   """
@@ -943,16 +820,6 @@ input GamePlayerInput @oneOf {
   newGuestName: String
 }
 
-"""The sport and its format: the same options as createGame's metadata."""
-input LogGameSportInput @oneOf {
-  baseball: CreateBaseballGameMetadataInput
-  basketball: CreateBasketballGameMetadataInput
-  football: CreateFootballGameMetadataInput
-  tennis: CreateTennisGameMetadataInput
-  pickleball: CreatePickleballGameMetadataInput
-  volleyball: CreateVolleyballGameMetadataInput
-}
-
 """One side of a logged game."""
 input LogGameSideInput {
   """
@@ -969,7 +836,7 @@ input LogGameSideInput {
 input LogGameInput {
   """A UUID the client generates and keeps for the life of the form. A retry with the same value returns the game the first call saved."""
   requestId: ID!
-  sport: LogGameSportInput!
+  sport: GameSportInput!
   start: GameStartInput!
   """Exactly 2, in the order in which Game.participants returns them."""
   sides: [LogGameSideInput!]!
@@ -1008,9 +875,8 @@ input UpdateGameInput {
 
 """
 Sport-specific game configuration for updates. Exactly one must be provided.
-Must match the game's sport type.
-In `updateGame` an omitted setting is unchanged and null clears it.
-`updateGame` never changes the format: one that is sent is ignored.
+Must match the game's sport type. The format of a game cannot be changed.
+An omitted setting is unchanged and null clears it.
 """
 input GameMetadataInput @oneOf {
   baseball: BaseballGameMetadataInput

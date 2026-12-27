@@ -9,8 +9,8 @@ extend type League {
 
 extend input CreateLeagueInput {
   """
-  Sport-format defaults applied to every Game scheduled in this league. Required
-  for every league; the set branch must match the chosen `sportType`.
+  The league's sport, and the defaults applied to every Game scheduled in it. The
+  sport cannot be changed later.
   """
-  gameDefaults: GameMetadataInput!
+  gameDefaults: GameSportInput!
 }

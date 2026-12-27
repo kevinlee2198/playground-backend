@@ -1,8 +1,7 @@
 package com.wilton.playground.league.casual.controller.dto;
 
 import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
-import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.league.shared.controller.dto.GameDefaultsInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSportInputGraphQLDto;
 import java.time.LocalDateTime;
 
 public record CreateGameSeriesInputGraphQLDto(
@@ -13,6 +12,5 @@ public record CreateGameSeriesInputGraphQLDto(
         Integer durationMinutes,
         String locationName,
         CoordinatesInputGraphQLDto locationCoordinates,
-        SportType sportType,
-        GameDefaultsInputGraphQLDto gameDefaults,
+        GameSportInputGraphQLDto gameDefaults,
         Integer maxParticipants) {}

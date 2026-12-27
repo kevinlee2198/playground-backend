@@ -68,7 +68,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void singlesSeries_waitlistWithParties_materializationPromotesYesAndGuests_withdrawalSwapsTheRoster() {
-        String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", 3, anchor);
+        String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", 3, anchor);
 
         answer(maya, seriesId, today, "YES", null, "YES", false);
         answer(bob, seriesId, today, "YES", "Alice", "YES", false);
@@ -114,7 +114,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void singlesSeries_theCreatorSaidYesToo_theCreatorAndTheOthersAreIn() {
-        String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", null, anchor);
+        String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", null, anchor);
         answer(admin, seriesId, today, "YES", null, "YES", false);
         answer(maya, seriesId, today, "YES", null, "YES", false);
 
@@ -126,7 +126,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void teamSeries_materializesParticipantLess_withdrawalLeavesTheTeamAndStillPromotes() {
-        String seriesId = createSeries("BASKETBALL", "basketball: { format: FIVE_ON_FIVE, periods: 4 }", 1, anchor);
+        String seriesId = createSeries("basketball: { format: FIVE_ON_FIVE, periods: 4 }", 1, anchor);
         answer(maya, seriesId, today, "YES", null, "YES", false);
         answer(bob, seriesId, today, "YES", null, "WAITLIST", true);
 
@@ -173,7 +173,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void departure_withdrawsAFrozenYesFromAFutureSinglesGame_promotingIntoTheRoster() {
-        String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", 2, anchor);
+        String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", 2, anchor);
         answer(maya, seriesId, today, "YES", "Alice", "YES", false);
         answer(bob, seriesId, today, "YES", null, "WAITLIST", true);
         String gameId = materialize(admin, seriesId, today);
@@ -195,7 +195,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void standingRsvp_derivesTwoWeeks_explicitAnswersWin_removeRevertsToTheDefault() {
-        String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", null, anchor);
+        String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", null, anchor);
         LocalDate nextWeek = today.plusWeeks(1);
         LocalDate sweepToday = LocalDate.now(NEW_YORK);
         LocalDate windowEnd = sweepToday.plusDays(14);
@@ -258,7 +258,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void skipDate_setsRsvpsAside_restoreDrainsTheWaitlistAfterACapRaise_materializedCannotBeSkipped() {
-        String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", 1, anchor);
+        String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", 1, anchor);
         answer(maya, seriesId, today, "YES", null, "YES", false);
         answer(bob, seriesId, today, "YES", null, "WAITLIST", true);
 
@@ -284,7 +284,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void loweredCap_appliesByAttrition() {
-        String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", 3, anchor);
+        String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", 3, anchor);
         answer(maya, seriesId, today, "YES", null, "YES", false);
         answer(bob, seriesId, today, "YES", null, "YES", false);
         answer(carol, seriesId, today, "YES", null, "YES", false);
@@ -302,7 +302,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void nonMembersAreNotFound_andDepartureDropsRsvpsWithPromotion_evenAcrossASkippedDate() {
-        String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", 1, anchor);
+        String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", 1, anchor);
         LocalDate nextWeek = today.plusWeeks(1);
 
         stranger.document(upsertDocument(seriesId, today, "YES", null))
@@ -336,7 +336,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
     void startedOccurrence_rejectsRsvpWrites() {
         ZonedDateTime started =
                 ZonedDateTime.now(NEW_YORK).minusHours(1).withSecond(0).withNano(0);
-        String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", null, started);
+        String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", null, started);
 
         maya.document(upsertDocument(seriesId, started.toLocalDate(), "YES", null))
                 .execute()
@@ -350,7 +350,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void materialization_addsAYesMemberWhoBlockedTheMaterializer() {
-            String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", null, anchor);
+            String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", null, anchor);
             block(maya, getCurrentUserId(admin));
             answer(maya, seriesId, today, "YES", null, "YES", false);
 
@@ -366,7 +366,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void waitlistPromotion_addsAMemberWhoBlockedTheGameOwner() {
-            String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", 1, anchor);
+            String seriesId = createSeries("tennis: { format: SINGLES, bestOf: 3 }", 1, anchor);
             answer(maya, seriesId, today, "YES", null, "YES", false);
             answer(dave, seriesId, today, "YES", null, "WAITLIST", true);
             block(dave, getCurrentUserId(admin));
@@ -418,20 +418,19 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("AddGroupMemberResponse");
     }
 
-    private String createSeries(String sport, String defaults, Integer cap, ZonedDateTime firstOccurrence) {
+    private String createSeries(String defaults, Integer cap, ZonedDateTime firstOccurrence) {
         String dtstart = firstOccurrence.minusWeeks(2).toLocalDateTime().toString();
         return admin.document("""
                         mutation {
                           createGameSeries(input: {
                             groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
-                            sportType: %s, gameDefaults: { %s }%s
+                            gameDefaults: { %s }%s
                           }) {
                             __typename
                             ... on CreateGameSeriesResponse { series { id } }
                           }
                         }
-                        """.formatted(
-                                groupId, dtstart, sport, defaults, cap == null ? "" : ", maxParticipants: " + cap))
+                        """.formatted(groupId, dtstart, defaults, cap == null ? "" : ", maxParticipants: " + cap))
                 .execute()
                 .path("createGameSeries.series.id")
                 .entity(String.class)

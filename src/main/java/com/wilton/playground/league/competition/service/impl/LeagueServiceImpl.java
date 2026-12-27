@@ -48,7 +48,6 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.Instant;
@@ -131,7 +130,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 .findById(request.organizationId())
                 .orElseThrow(() -> new OrganizationNotFoundException(request.organizationId()));
         validateTimezone(request.timezone());
-        GameDefaults.requireMatching(request.sportType(), request.gameDefaults());
 
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put(
@@ -152,7 +150,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         league.setOrganizationId(request.organizationId());
         league.setSlug(slug);
         league.setName(request.name());
-        league.setSportType(request.sportType());
+        league.setSportType(request.gameDefaults().sportType());
         league.setSportSubtype(request.sportSubtype());
         league.setDescription(request.description());
         league.setVisibility(Objects.requireNonNullElse(request.visibility(), LeagueVisibility.PUBLIC));

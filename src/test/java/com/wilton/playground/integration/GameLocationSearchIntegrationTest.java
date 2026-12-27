@@ -26,16 +26,15 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
     private String createGameAtCourt(HttpGraphQlTester tester, int court, double lat, double lng) {
         return tester.document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            metadata: { format: FIVE_ON_FIVE },
                             location: {
                               name: "Test Court %s",
                               address: { street: "%s Test St", city: "Test City", postalCode: "12345", country: "US" },
                               coordinates: { latitude: %s, longitude: %s }
                             }
-                          }}) {
+                          }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
@@ -49,15 +48,14 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
     private String createGameWithLocationNoCoordinates(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            metadata: { format: FIVE_ON_FIVE },
                             location: {
                               name: "Test Court No Coords",
                               address: { street: "456 Elm St", city: "Test City", postalCode: "12345", country: "US" }
                             }
-                          }}) {
+                          }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
@@ -71,11 +69,10 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
     private String createGameWithoutLocation(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
-                            localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            metadata: { format: FIVE_ON_FIVE }
-                          }}) {
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
+                            localStart: "2026-04-01T18:00", timeZone: "UTC"
+                          }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
@@ -90,16 +87,15 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         int seq = ADDRESS_COUNTER.incrementAndGet();
         return tester.document("""
                         mutation {
-                          createGame(input: { tennis: {
-                            requestId: "%s",
+                          createGame(input: {
+                            requestId: "%s", sport: { tennis: { format: SINGLES } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            metadata: { format: SINGLES },
                             location: {
                               name: "Tennis Court %s",
                               address: { street: "%s Oak St", city: "Test City", postalCode: "12345", country: "US" },
                               coordinates: { latitude: %s, longitude: %s }
                             }
-                          }}) {
+                          }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
@@ -114,17 +110,16 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         int seq = ADDRESS_COUNTER.incrementAndGet();
         return tester.document("""
                         mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
+                          createGame(input: {
+                            requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            metadata: { format: FIVE_ON_FIVE },
                             visibility: PRIVATE,
                             location: {
                               name: "Private Court %s",
                               address: { street: "%s Secret St", city: "Test City", postalCode: "12345", country: "US" },
                               coordinates: { latitude: %s, longitude: %s }
                             }
-                          }}) {
+                          }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }

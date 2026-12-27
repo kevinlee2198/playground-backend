@@ -141,13 +141,12 @@ input CreateGameSeriesInput {
   durationMinutes: Int!
   locationName: String
   locationCoordinates: CoordinatesInput
-  sportType: SportType!
-  """Required; the chosen branch must match `sportType` and specify a format."""
-  gameDefaults: GameMetadataInput!
+  """The series' sport, and the defaults of its games. The sport cannot be changed later."""
+  gameDefaults: GameSportInput!
   maxParticipants: Int
 }
 
-"""Partial update — omitted fields are unchanged. `sportType` is immutable."""
+"""Partial update — omitted fields are unchanged."""
 input UpdateGameSeriesInput {
   seriesId: ID!
   expectedVersion: Long
@@ -170,9 +169,9 @@ input UpdateGameSeriesInput {
   locationCoordinates: CoordinatesInput
   """
   Omitted = unchanged. Supplied = replaces all of them: an omitted setting is
-  one nobody chose, and the format is required.
+  one nobody chose. Refused for another sport than the series has.
   """
-  gameDefaults: GameMetadataInput
+  gameDefaults: GameSportInput
   maxParticipants: Int
 }
 
@@ -286,8 +285,6 @@ union CreateGameSeriesResult =
   | InsufficientGroupRoleError
   | GroupArchivedError
   | RecurrenceInvalidError
-  | GameDefaultsRequiredError
-  | GameDefaultsSportMismatchError
 
 union UpdateGameSeriesResult =
     UpdateGameSeriesResponse
@@ -296,7 +293,7 @@ union UpdateGameSeriesResult =
   | GroupArchivedError
   | GameSeriesEndedError
   | RecurrenceInvalidError
-  | GameDefaultsSportMismatchError
+  | RefusedError
   | StaleWriteError
 
 union EndGameSeriesResult =

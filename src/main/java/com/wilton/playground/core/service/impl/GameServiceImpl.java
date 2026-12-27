@@ -494,7 +494,7 @@ class GameServiceImpl implements GameService {
         gameToSave.setTimeZone(timeZone);
         gameToSave.setStartDate(startDate);
         gameToSave.setEndDate(request.getDuration() == null ? null : startDate.plus(request.getDuration()));
-        gameToSave.setSportType(request.getSportType());
+        gameToSave.setSportType(request.getMetadata().sportType());
         gameToSave.setDescription(request.getDescription());
         gameToSave.setVisibility(request.getVisibility());
         gameToSave.setStatEntryMode(request.getStatEntryMode());

@@ -254,10 +254,10 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         private String createPrivateGame() {
             return owner.document("""
                             mutation {
-                              createGame(input: { tennis: {
-                                requestId: "%s",
-                                localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: SINGLES }, visibility: PRIVATE
-                              } }) {
+                              createGame(input: {
+                                requestId: "%s", sport: { tennis: { format: SINGLES } },
+                                localStart: "2026-04-01T18:00", timeZone: "UTC", visibility: PRIVATE
+                              }) {
                                 ... on CreateGameResponse { game { id } }
                               }
                             }

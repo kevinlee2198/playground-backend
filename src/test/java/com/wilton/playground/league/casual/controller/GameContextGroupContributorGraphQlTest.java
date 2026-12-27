@@ -22,6 +22,7 @@ import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
@@ -30,7 +31,6 @@ import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -119,7 +119,7 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
         series.setDtstart(LocalDateTime.parse("2026-04-21T19:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
-        series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+        series.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         series.setStatus(GameSeriesStatus.ENDED);
         when(conversionService.convert(any(GameSeries.class), eq(GameSeriesGraphQLDto.class)))
                 .thenAnswer(inv -> new GameSeriesToGameSeriesGraphQLDto().convert(inv.getArgument(0)));

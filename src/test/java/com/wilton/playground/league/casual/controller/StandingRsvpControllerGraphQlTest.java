@@ -14,6 +14,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.StandingRsvpToStandingRsvpGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
@@ -34,7 +35,6 @@ import com.wilton.playground.league.casual.service.StandingRsvpService;
 import com.wilton.playground.league.casual.service.dto.UpsertStandingRsvpRequest;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.LocalDate;
@@ -106,7 +106,7 @@ class StandingRsvpControllerGraphQlTest extends AbstractGraphQlTest {
         series.setDtstart(LocalDateTime.parse("2026-04-20T18:00"));
         series.setDurationMinutes(90);
         series.setSportType(SportType.TENNIS);
-        series.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
+        series.setGameDefaults(new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true));
         series.setStatus(GameSeriesStatus.ACTIVE);
         return series;
     }

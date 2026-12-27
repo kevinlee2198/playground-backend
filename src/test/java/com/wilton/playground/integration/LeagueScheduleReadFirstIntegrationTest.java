@@ -50,10 +50,10 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
         privateGameTi = fixtures.teamInstanceId(privateGameInPublicLeagueId, "Reds");
 
         casualGameId = admin.document("""
-                        mutation { createGame(input: { basketball: {
+                        mutation { createGame(input: {
                           requestId: "%s", localStart: "2030-01-01T18:00", timeZone: "UTC", visibility: PRIVATE,
-                          metadata: { format: FIVE_ON_FIVE }
-                        }}) { ... on CreateGameResponse { game { id } } } }
+                          sport: { basketball: { format: FIVE_ON_FIVE } }
+                        }) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")

@@ -290,9 +290,9 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
 
     private String createTennisGame(HttpGraphQlTester tester, String visibility) {
         return tester.document("""
-                        mutation { createGame(input: { tennis: {
-                          requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: SINGLES }, visibility: %s
-                        } }) { ... on CreateGameResponse { game { id } } } }
+                        mutation { createGame(input: {
+                          requestId: "%s", localStart: "%s", timeZone: "UTC", sport: { tennis: { format: SINGLES } }, visibility: %s
+                        }) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(
                         UUID.randomUUID(), LocalDateTime.now(ZoneOffset.UTC).plusDays(3), visibility))
                 .execute()
@@ -333,7 +333,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         return admin.document("""
                         mutation { createGameSeries(input: {
                           groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
-                          durationMinutes: 90, sportType: BASKETBALL, locationName: "Rec Center",
+                          durationMinutes: 90, locationName: "Rec Center",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) { ... on CreateGameSeriesResponse { series { id } } } }
                         """.formatted(groupId, dtstart))

@@ -13,8 +13,8 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.domain.LeagueRole;
@@ -29,7 +29,6 @@ import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import java.time.OffsetDateTime;
@@ -239,7 +238,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 ORGANIZATION_SHARE_LOCK,
                 () -> typename(admin, """
                         createLeague(input: {
-                          organizationId: "%d", name: "Late League", sportType: BASKETBALL,
+                          organizationId: "%d", name: "Late League",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
                           visibility: UNLISTED, timezone: "America/New_York"
                         })""".formatted(orgId)));
@@ -390,12 +389,11 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         CreateLeagueRequest request = new CreateLeagueRequest(
                 orgId,
                 "First League",
-                SportType.BASKETBALL,
                 null,
                 null,
                 LeagueVisibility.UNLISTED,
                 "America/New_York",
-                new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+                new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
 
         String answer = waiterBehind(
                 transactionManager,

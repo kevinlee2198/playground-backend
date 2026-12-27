@@ -483,8 +483,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private String plannedGame(String sport, String format, String visibility) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", metadata: { format: %s }, visibility: %s } })"
-                        .formatted(sport, UUID.randomUUID(), format, visibility),
+                "createGame(input: { sport: { %s: { format: %s } }, requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", visibility: %s })"
+                        .formatted(sport, format, UUID.randomUUID(), visibility),
                 "... on CreateGameResponse { game { id } }");
         assertThat(created.get("__typename")).isEqualTo("CreateGameResponse");
         return (String) map(created.get("game")).get("id");

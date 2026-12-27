@@ -307,8 +307,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
 
     private Seeded seed(SportScenario sport, String leagueVisibility) {
         String orgId = fixtures.createOrganization("Confirm Org");
-        String leagueId = fixtures.createLeague(
-                orgId, "Confirm League", leagueVisibility, sport.sportType(), sport.gameDefaults());
+        String leagueId = fixtures.createLeague(orgId, "Confirm League", leagueVisibility, sport.gameDefaults());
         String seasonId = fixtures.createSeason(leagueId);
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");

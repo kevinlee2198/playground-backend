@@ -369,21 +369,17 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private String plannedAtTheCourt(Account owner) {
         return createdGameId(owner, """
-                tennis: {
-                  requestId: "%s",
-                  localStart: "2026-04-01T18:00", timeZone: "UTC",
-                  metadata: { format: SINGLES },
-                  visibility: PUBLIC,
-                  location: %s
-                }
+                requestId: "%s",
+                sport: { tennis: { format: SINGLES } },
+                localStart: "2026-04-01T18:00", timeZone: "UTC",
+                visibility: PUBLIC,
+                location: %s
                 """.formatted(UUID.randomUUID(), courtLocation("2 Planned Pl")));
     }
 
     private String plannedGameWith(Account player) {
         String gameId = createdGameId(player, """
-                tennis: {
-                  requestId: "%s", localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: SINGLES }, visibility: PUBLIC
-                }
+                requestId: "%s", sport: { tennis: { format: SINGLES } }, localStart: "2026-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
                 """.formatted(UUID.randomUUID()));
         assertThat(mutationTypename(
                         player,
@@ -393,7 +389,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return gameId;
     }
 
-    private static String createdGameId(Account owner, String sportInput) {
+    private static String createdGameId(Account owner, String input) {
         return owner.tester()
                 .document("""
                         mutation {
@@ -401,7 +397,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(sportInput))
+                        """.formatted(input))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -520,9 +516,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String plannedPrivateGame(Account owner) {
         return createdGameId(owner, """
-                tennis: {
-                  requestId: "%s", localStart: "2026-04-01T18:00", timeZone: "UTC", metadata: { format: SINGLES }, visibility: PRIVATE
-                }
+                requestId: "%s", sport: { tennis: { format: SINGLES } }, localStart: "2026-04-01T18:00", timeZone: "UTC", visibility: PRIVATE
                 """.formatted(UUID.randomUUID()));
     }
 

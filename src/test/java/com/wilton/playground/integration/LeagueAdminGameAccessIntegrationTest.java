@@ -208,9 +208,9 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
     private String createPrivateTennisGame(HttpGraphQlTester creator) {
         return creator.document("""
-                        mutation { createGame(input: { tennis: {
-                          requestId: "%s", localStart: "%s", timeZone: "UTC", metadata: { format: SINGLES }, visibility: PRIVATE
-                        } }) { ... on CreateGameResponse { game { id } } } }
+                        mutation { createGame(input: {
+                          requestId: "%s", localStart: "%s", timeZone: "UTC", sport: { tennis: { format: SINGLES } }, visibility: PRIVATE
+                        }) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(
                         UUID.randomUUID(), LocalDateTime.now(ZoneOffset.UTC).plusDays(3)))
                 .execute()
