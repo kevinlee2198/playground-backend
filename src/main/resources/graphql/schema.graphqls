@@ -193,7 +193,7 @@ type Query {
   chatRoom(id: ID!): ChatRoom
   """
   Query for chat rooms for the current user.
-  Ordered by lastModifiedDate DESC (most recently active first).
+  Ordered by lastMessageDate DESC (most recently active first).
   Use `first` to fetch the most recently active rooms; `after` to load older rooms.
   User must be authenticated.
   """
