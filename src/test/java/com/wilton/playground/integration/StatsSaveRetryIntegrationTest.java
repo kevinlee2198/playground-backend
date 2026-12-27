@@ -9,8 +9,9 @@ import static com.wilton.playground.integration.StatsTestClient.saveAgain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import com.wilton.playground.statistic.service.BasketballStatsService;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
@@ -32,7 +33,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     private static final String REQUEST_INSERT = "insert into stats_save_request";
 
     @Autowired
-    private BasketballStatsService basketballStatsService;
+    private StatisticService statisticService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -241,7 +242,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> basketballStatsService.saveStats(firstTry, principal, null),
+                () -> statisticService.saveStats(StatCategory.BASKETBALL, firstTry, principal, null),
                 waitsAt,
                 second);
     }

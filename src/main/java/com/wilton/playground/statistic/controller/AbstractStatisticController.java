@@ -5,6 +5,7 @@ import com.wilton.playground.common.api.SortInputGraphQLDto;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
@@ -29,21 +30,31 @@ import java.util.stream.Collectors;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.util.CollectionUtils;
 
-abstract class AbstractStatisticController {
-    protected final PlaygroundUserRepository playgroundUserRepository;
-    protected final GameService gameService;
-    protected final GameGraphQLDtoFactory gameGraphQLDtoFactory;
-    protected final ConversionService conversionService;
+abstract class AbstractStatisticController<D extends AbstractStatisticGraphQLDto> {
+    private final StatCategory category;
+    private final Class<D> rowType;
+    private final StatisticService statisticService;
+    private final PlaygroundUserRepository playgroundUserRepository;
+    private final GameService gameService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
+    private final ConversionService conversionService;
     private final HiddenUsers hiddenUsers;
 
     protected AbstractStatisticController(
+            StatCategory category,
+            Class<D> rowType,
+            StatisticService statisticService,
             PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             ConversionService conversionService,
             HiddenUsers hiddenUsers) {
+        this.category = category;
+        this.rowType = rowType;
+        this.statisticService = statisticService;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
@@ -51,45 +62,61 @@ abstract class AbstractStatisticController {
         this.hiddenUsers = hiddenUsers;
     }
 
-    protected void requireGameOrUserIds(Set<Long> gameIds, Set<Long> userIds) {
+    protected Window<D> readStats(
+            Set<Long> gameIds,
+            Set<Long> userIds,
+            Set<String> shareTokens,
+            List<? extends SortInputGraphQLDto> sort,
+            ScrollSubrange subrange,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        requireGameOrUserIds(gameIds, userIds);
+
+        Scrollable scrollable = new Scrollable(
+                GraphQLScrollUtil.defaultKeysetPosition(subrange),
+                GraphQLScrollUtil.defaultLimit(subrange),
+                GraphQLScrollUtil.buildSort(sort).and(Sort.by("game.id", "user.id")));
+        Set<Long> linkGrantedGameIds = linkGrants(shareTokens);
+
+        Window<? extends AbstractStatistic> stats = statisticService.getStats(
+                category, gameIds, userIds, scrollable, principal, blockedUserContext, linkGrantedGameIds);
+        Window<D> rows = stats.map(stat -> conversionService.convert(stat, rowType));
+        rows.forEach(row -> row.setLinkGranted(linkGrantedGameIds.contains(row.getGameId())));
+        return rows;
+    }
+
+    private void requireGameOrUserIds(Set<Long> gameIds, Set<Long> userIds) {
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(userIds)) {
             throw new IllegalArgumentException("At least one of gameIds or userIds must be provided");
         }
     }
 
-    protected <T extends AbstractStatistic, D extends AbstractStatisticGraphQLDto> Object saveStats(
-            StatisticService<T> service,
+    private Set<Long> linkGrants(Collection<String> tokens) {
+        return tokens == null || tokens.isEmpty() ? Set.of() : gameService.findLinkedGameIds(tokens);
+    }
+
+    protected Object saveStats(
             SaveStatsInputGraphQLDto input,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,
-            Class<D> rowType,
             Function<List<D>, Object> response) {
         StatsSaveRequest request = conversionService.convert(input, StatsSaveRequest.class);
-        List<T> saved = service.saveStats(request, principal, blockedUserContext);
+        List<? extends AbstractStatistic> saved =
+                statisticService.saveStats(category, request, principal, blockedUserContext);
         return response.apply(saved.stream()
                 .map(row -> conversionService.convert(row, rowType))
                 .toList());
     }
 
-    protected Set<Long> linkGrants(Collection<String> tokens) {
-        return tokens == null || tokens.isEmpty() ? Set.of() : gameService.findLinkedGameIds(tokens);
-    }
-
-    protected <T extends AbstractStatisticGraphQLDto> Window<T> markLinkGranted(
-            Window<T> statDtos, Set<Long> linkGrantedGameIds) {
-        statDtos.forEach(dto -> dto.setLinkGranted(linkGrantedGameIds.contains(dto.getGameId())));
-        return statDtos;
-    }
-
-    protected <T extends AbstractStatisticGraphQLDto> Map<T, Object> batchMapUser(
-            List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        Set<Long> userIds = scoreDtos.stream().map(T::getUserId).collect(Collectors.toSet());
+    protected Map<D, Object> batchMapUser(
+            List<D> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        Set<Long> userIds = scoreDtos.stream().map(D::getUserId).collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<T, Object> response = new HashMap<>();
-        Map<Long, List<T>> userIdToScoreDto = new HashMap<>();
-        for (T dto : scoreDtos) {
+        Map<D, Object> response = new HashMap<>();
+        Map<Long, List<D>> userIdToScoreDto = new HashMap<>();
+        for (D dto : scoreDtos) {
             userIdToScoreDto
                     .computeIfAbsent(dto.getUserId(), ignored -> new ArrayList<>())
                     .add(dto);
@@ -101,7 +128,7 @@ abstract class AbstractStatisticController {
                     userIds, scrollable.position(), scrollable.limit(), scrollable.sort());
             for (PlaygroundUser user : window) {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
-                List<T> dtos = userIdToScoreDto.get(user.getId());
+                List<D> dtos = userIdToScoreDto.get(user.getId());
                 if (dtos != null) {
                     dtos.forEach(scoreDto -> response.put(
                             scoreDto,
@@ -118,17 +145,16 @@ abstract class AbstractStatisticController {
         return response;
     }
 
-    protected <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> batchMapGame(
-            List<T> scoreDtos, PlaygroundPrincipal principal) {
-        Set<Long> gameIds = scoreDtos.stream().map(T::getGameId).collect(Collectors.toSet());
+    protected Map<D, GameGraphQLDto> batchMapGame(List<D> scoreDtos, PlaygroundPrincipal principal) {
+        Set<Long> gameIds = scoreDtos.stream().map(D::getGameId).collect(Collectors.toSet());
         Set<Long> linkGrantedGameIds =
-                scoreDtos.stream().filter(T::isLinkGranted).map(T::getGameId).collect(Collectors.toSet());
+                scoreDtos.stream().filter(D::isLinkGranted).map(D::getGameId).collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<T, GameGraphQLDto> response = new HashMap<>();
-        Map<Long, List<T>> gameIdToScoreDto = new HashMap<>();
-        for (T dto : scoreDtos) {
+        Map<D, GameGraphQLDto> response = new HashMap<>();
+        Map<Long, List<D>> gameIdToScoreDto = new HashMap<>();
+        for (D dto : scoreDtos) {
             gameIdToScoreDto
                     .computeIfAbsent(dto.getGameId(), ignored -> new ArrayList<>())
                     .add(dto);
@@ -140,7 +166,7 @@ abstract class AbstractStatisticController {
             Map<Long, GameGraphQLDto> dtoByGameId = gameGraphQLDtoFactory.createMap(window.getContent());
             for (Map.Entry<Long, GameGraphQLDto> entry : dtoByGameId.entrySet()) {
                 entry.getValue().setLinkAuthorized(linkGrantedGameIds.contains(entry.getKey()));
-                List<T> dtos = gameIdToScoreDto.get(entry.getKey());
+                List<D> dtos = gameIdToScoreDto.get(entry.getKey());
                 if (dtos != null) {
                     dtos.forEach(scoreDto -> response.put(scoreDto, entry.getValue()));
                 }
@@ -153,10 +179,5 @@ abstract class AbstractStatisticController {
         } while (hasNext);
 
         return response;
-    }
-
-    protected <T extends SortInputGraphQLDto> Sort buildSort(List<T> sortInputs) {
-        Sort primarySort = GraphQLScrollUtil.buildSort(sortInputs);
-        return primarySort.and(Sort.by("game.id", "user.id"));
     }
 }

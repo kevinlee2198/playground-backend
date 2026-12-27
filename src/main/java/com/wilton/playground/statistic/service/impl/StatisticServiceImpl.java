@@ -9,9 +9,11 @@ import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.repository.StatisticRepository;
 import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import dev.cerbos.sdk.PlanResourcesResult;
@@ -20,27 +22,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
-abstract class AbstractStatisticService<T extends AbstractStatistic> implements StatisticService<T> {
+@Service
+class StatisticServiceImpl implements StatisticService {
 
     private static final String PLAYER_STATS = "player_stats";
 
-    private final StatisticCategory<T> category;
+    private final StatisticCategories categories;
     private final StatisticSaver statisticSaver;
     private final PermissionService permissionService;
     private final GamePermissionPrincipals gamePermissionPrincipals;
 
-    protected AbstractStatisticService(
-            StatisticCategory<T> category,
+    @Autowired
+    StatisticServiceImpl(
+            StatisticCategories categories,
             StatisticSaver statisticSaver,
             PermissionService permissionService,
             GamePermissionPrincipals gamePermissionPrincipals) {
-        this.category = category;
+        this.categories = categories;
         this.statisticSaver = statisticSaver;
         this.permissionService = permissionService;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
@@ -48,7 +54,8 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
 
     @Override
     @Transactional(readOnly = true)
-    public Window<T> getStats(
+    public Window<? extends AbstractStatistic> getStats(
+            StatCategory category,
             Set<Long> gameIds,
             Set<Long> userIds,
             Scrollable scrollable,
@@ -59,10 +66,16 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
             return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset());
         }
         return visibleStats(
-                ofGamesAndUsers(gameIds, userIds), scrollable, principal, blockedUserContext, linkGrantedGameIds);
+                categories.of(category).repository(),
+                ofGamesAndUsers(gameIds, userIds),
+                scrollable,
+                principal,
+                blockedUserContext,
+                linkGrantedGameIds);
     }
 
-    private Window<T> visibleStats(
+    private <T extends AbstractStatistic> Window<T> visibleStats(
+            StatisticRepository<T> repository,
             Specification<T> requested,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
@@ -80,14 +93,16 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
             case QueryPlanResult.AlwaysDenied<?> _ ->
                 Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset(), false);
             case QueryPlanResult.AlwaysAllowed<?> _ ->
-                executeWithGameVisibility(requested, scrollable, permPrincipal, blockedUserIds, linkGrantedGameIds);
+                executeWithGameVisibility(
+                        repository, requested, scrollable, permPrincipal, blockedUserIds, linkGrantedGameIds);
             case QueryPlanResult.Conditional<?> _ ->
                 throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + PLAYER_STATS
                         + " READ. The policy should produce ALWAYS_ALLOWED for read.");
         };
     }
 
-    private Window<T> executeWithGameVisibility(
+    private <T extends AbstractStatistic> Window<T> executeWithGameVisibility(
+            StatisticRepository<T> repository,
             Specification<T> requested,
             Scrollable scrollable,
             PermissionPrincipal permPrincipal,
@@ -112,15 +127,15 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
             case QueryPlanResult.AlwaysAllowed<?> _ -> {}
         }
 
-        return category.repository()
-                .findBy(
-                        spec,
-                        query -> query.sortBy(scrollable.sort())
-                                .limit(scrollable.limit().max())
-                                .scroll(scrollable.position()));
+        return repository.findBy(
+                spec,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
-    private Specification<T> ofGamesAndUsers(Set<Long> gameIds, Set<Long> userIds) {
+    private static <T extends AbstractStatistic> Specification<T> ofGamesAndUsers(
+            Set<Long> gameIds, Set<Long> userIds) {
         boolean hasGameIds = !CollectionUtils.isEmpty(gameIds);
         boolean hasUserIds = !CollectionUtils.isEmpty(userIds);
 
@@ -136,8 +151,11 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
     }
 
     @Override
-    public List<T> saveStats(
-            StatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        return statisticSaver.save(category, request, principal, blockedUserContext);
+    public List<? extends AbstractStatistic> saveStats(
+            StatCategory category,
+            StatsSaveRequest request,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        return statisticSaver.save(categories.of(category), request, principal, blockedUserContext);
     }
 }

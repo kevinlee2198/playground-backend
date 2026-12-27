@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,12 +15,14 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.user.config.HiddenUserProperties;
 import com.wilton.playground.user.controller.dto.HiddenUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
@@ -219,23 +222,33 @@ class AbstractStatisticControllerTest {
         return dto;
     }
 
-    static class TestStatisticController extends AbstractStatisticController {
+    static class TestStatisticController extends AbstractStatisticController<TestStatisticDto> {
         TestStatisticController(
                 PlaygroundUserRepository playgroundUserRepository,
                 GameService gameService,
                 GameGraphQLDtoFactory gameGraphQLDtoFactory,
                 ConversionService conversionService,
                 HiddenUsers hiddenUsers) {
-            super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService, hiddenUsers);
+            super(
+                    StatCategory.BASKETBALL,
+                    TestStatisticDto.class,
+                    mock(StatisticService.class),
+                    playgroundUserRepository,
+                    gameService,
+                    gameGraphQLDtoFactory,
+                    conversionService,
+                    hiddenUsers);
         }
 
-        <T extends AbstractStatisticGraphQLDto> Map<T, Object> exposedBatchMapUser(
-                List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        Map<TestStatisticDto, Object> exposedBatchMapUser(
+                List<TestStatisticDto> scoreDtos,
+                PlaygroundPrincipal principal,
+                BlockedUserContext blockedUserContext) {
             return batchMapUser(scoreDtos, principal, blockedUserContext);
         }
 
-        <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> exposedBatchMapGame(
-                List<T> scoreDtos, PlaygroundPrincipal principal) {
+        Map<TestStatisticDto, GameGraphQLDto> exposedBatchMapGame(
+                List<TestStatisticDto> scoreDtos, PlaygroundPrincipal principal) {
             return batchMapGame(scoreDtos, principal);
         }
     }

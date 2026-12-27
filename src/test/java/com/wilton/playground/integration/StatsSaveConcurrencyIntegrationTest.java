@@ -13,9 +13,9 @@ import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import com.wilton.playground.statistic.service.BaseballBattingStatsService;
-import com.wilton.playground.statistic.service.BasketballStatsService;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
@@ -41,10 +41,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
     private static final int ROUNDS = 15;
 
     @Autowired
-    private BasketballStatsService basketballStatsService;
-
-    @Autowired
-    private BaseballBattingStatsService battingStatsService;
+    private StatisticService statisticService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -152,7 +149,8 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
                         transactionManager,
                         jdbcTemplate,
                         "batting save",
-                        () -> battingStatsService.saveStats(batting, ownerPrincipal, null))) {
+                        () -> statisticService.saveStats(
+                                StatCategory.BASEBALL_BATTING, batting, ownerPrincipal, null))) {
             gate.hold();
 
             String pitching = withoutWaiting(
@@ -178,7 +176,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
     private Void saveTogether(CyclicBarrier together, List<StatsChange> changes) throws Exception {
         together.await(30, TimeUnit.SECONDS);
-        basketballStatsService.saveStats(requestFor(changes), ownerPrincipal, null);
+        statisticService.saveStats(StatCategory.BASKETBALL, requestFor(changes), ownerPrincipal, null);
         return null;
     }
 
@@ -187,7 +185,8 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> basketballStatsService.saveStats(requestFor(List.of(first)), ownerPrincipal, null),
+                () -> statisticService.saveStats(
+                        StatCategory.BASKETBALL, requestFor(List.of(first)), ownerPrincipal, null),
                 STATS_ROW_LOCKS,
                 second);
     }

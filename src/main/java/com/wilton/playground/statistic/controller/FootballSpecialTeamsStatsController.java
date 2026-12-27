@@ -1,9 +1,8 @@
 package com.wilton.playground.statistic.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
@@ -12,19 +11,14 @@ import com.wilton.playground.statistic.controller.dto.FootballSpecialTeamsStatsG
 import com.wilton.playground.statistic.controller.dto.FootballSpecialTeamsStatsSortInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveFootballSpecialTeamsStatsResponseGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveStatsInputGraphQLDto;
-import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
-import com.wilton.playground.statistic.service.FootballSpecialTeamsStatsService;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -37,19 +31,25 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-class FootballSpecialTeamsStatsController extends AbstractStatisticController {
-    private final FootballSpecialTeamsStatsService footballSpecialTeamsStatsService;
+class FootballSpecialTeamsStatsController extends AbstractStatisticController<FootballSpecialTeamsStatsGraphQLDto> {
 
     @Autowired
     FootballSpecialTeamsStatsController(
-            FootballSpecialTeamsStatsService footballSpecialTeamsStatsService,
+            StatisticService statisticService,
             PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             ConversionService conversionService,
             HiddenUsers hiddenUsers) {
-        super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService, hiddenUsers);
-        this.footballSpecialTeamsStatsService = footballSpecialTeamsStatsService;
+        super(
+                StatCategory.FOOTBALL_SPECIAL_TEAMS,
+                FootballSpecialTeamsStatsGraphQLDto.class,
+                statisticService,
+                playgroundUserRepository,
+                gameService,
+                gameGraphQLDtoFactory,
+                conversionService,
+                hiddenUsers);
     }
 
     @QueryMapping
@@ -59,23 +59,8 @@ class FootballSpecialTeamsStatsController extends AbstractStatisticController {
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        requireGameOrUserIds(input.gameIds(), input.userIds());
-
-        Sort sortObj = buildSort(sort);
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Set<Long> linkGrantedGameIds = linkGrants(input.shareTokens());
-
-        Window<FootballSpecialTeamsStats> stats = footballSpecialTeamsStatsService.getStats(
-                input.gameIds(),
-                input.userIds(),
-                new Scrollable(position, limit, sortObj),
-                principal,
-                blockedUserContext,
-                linkGrantedGameIds);
-        return markLinkGranted(
-                stats.map(s -> conversionService.convert(s, FootballSpecialTeamsStatsGraphQLDto.class)),
-                linkGrantedGameIds);
+        return readStats(
+                input.gameIds(), input.userIds(), input.shareTokens(), sort, subrange, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "FootballSpecialTeamsStats", field = "user")
@@ -83,14 +68,14 @@ class FootballSpecialTeamsStatsController extends AbstractStatisticController {
             List<FootballSpecialTeamsStatsGraphQLDto> statDtos,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return super.batchMapUser(statDtos, principal, blockedUserContext);
+        return batchMapUser(statDtos, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "FootballSpecialTeamsStats", field = "game")
     public Map<FootballSpecialTeamsStatsGraphQLDto, GameGraphQLDto> game(
             List<FootballSpecialTeamsStatsGraphQLDto> statDtos,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return super.batchMapGame(statDtos, principal);
+        return batchMapGame(statDtos, principal);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -99,12 +84,6 @@ class FootballSpecialTeamsStatsController extends AbstractStatisticController {
             @Argument @Valid SaveStatsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return saveStats(
-                footballSpecialTeamsStatsService,
-                input,
-                principal,
-                blockedUserContext,
-                FootballSpecialTeamsStatsGraphQLDto.class,
-                SaveFootballSpecialTeamsStatsResponseGraphQLDto::new);
+        return saveStats(input, principal, blockedUserContext, SaveFootballSpecialTeamsStatsResponseGraphQLDto::new);
     }
 }

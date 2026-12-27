@@ -1,9 +1,8 @@
 package com.wilton.playground.statistic.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
@@ -12,19 +11,14 @@ import com.wilton.playground.statistic.controller.dto.BaseballBattingStatsGraphQ
 import com.wilton.playground.statistic.controller.dto.BaseballBattingStatsSortInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveBaseballBattingStatsResponseGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveStatsInputGraphQLDto;
-import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
-import com.wilton.playground.statistic.service.BaseballBattingStatsService;
+import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -37,19 +31,25 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-class BaseballBattingStatsController extends AbstractStatisticController {
-    private final BaseballBattingStatsService baseballBattingStatsService;
+class BaseballBattingStatsController extends AbstractStatisticController<BaseballBattingStatsGraphQLDto> {
 
     @Autowired
     BaseballBattingStatsController(
-            BaseballBattingStatsService baseballBattingStatsService,
+            StatisticService statisticService,
             PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             ConversionService conversionService,
             HiddenUsers hiddenUsers) {
-        super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService, hiddenUsers);
-        this.baseballBattingStatsService = baseballBattingStatsService;
+        super(
+                StatCategory.BASEBALL_BATTING,
+                BaseballBattingStatsGraphQLDto.class,
+                statisticService,
+                playgroundUserRepository,
+                gameService,
+                gameGraphQLDtoFactory,
+                conversionService,
+                hiddenUsers);
     }
 
     @QueryMapping
@@ -59,22 +59,8 @@ class BaseballBattingStatsController extends AbstractStatisticController {
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        requireGameOrUserIds(input.gameIds(), input.userIds());
-
-        Sort sortObj = buildSort(sort);
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Set<Long> linkGrantedGameIds = linkGrants(input.shareTokens());
-
-        Window<BaseballBattingStats> stats = baseballBattingStatsService.getStats(
-                input.gameIds(),
-                input.userIds(),
-                new Scrollable(position, limit, sortObj),
-                principal,
-                blockedUserContext,
-                linkGrantedGameIds);
-        return markLinkGranted(
-                stats.map(s -> conversionService.convert(s, BaseballBattingStatsGraphQLDto.class)), linkGrantedGameIds);
+        return readStats(
+                input.gameIds(), input.userIds(), input.shareTokens(), sort, subrange, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "BaseballBattingStats", field = "user")
@@ -82,14 +68,14 @@ class BaseballBattingStatsController extends AbstractStatisticController {
             List<BaseballBattingStatsGraphQLDto> statDtos,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return super.batchMapUser(statDtos, principal, blockedUserContext);
+        return batchMapUser(statDtos, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "BaseballBattingStats", field = "game")
     public Map<BaseballBattingStatsGraphQLDto, GameGraphQLDto> game(
             List<BaseballBattingStatsGraphQLDto> statDtos,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return super.batchMapGame(statDtos, principal);
+        return batchMapGame(statDtos, principal);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -98,12 +84,6 @@ class BaseballBattingStatsController extends AbstractStatisticController {
             @Argument @Valid SaveStatsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return saveStats(
-                baseballBattingStatsService,
-                input,
-                principal,
-                blockedUserContext,
-                BaseballBattingStatsGraphQLDto.class,
-                SaveBaseballBattingStatsResponseGraphQLDto::new);
+        return saveStats(input, principal, blockedUserContext, SaveBaseballBattingStatsResponseGraphQLDto::new);
     }
 }
