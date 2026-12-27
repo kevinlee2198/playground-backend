@@ -51,7 +51,7 @@ class GameStatsServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         categories = new StatisticCategories(
-                mock(), mock(), tennis, mock(), mock(), pitching, mock(), mock(), mock(), mock());
+                mock(), mock(), tennis, mock(), mock(), mock(), pitching, mock(), mock(), mock(), mock());
         gameStatsService = new GameStatsServiceImpl(categories, gameEventPublisher);
     }
 

@@ -329,6 +329,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("OrganizationAdmin.invitedBy"),
             shown("OrganizationAdmin.user"),
             statsUser("PickleballStats.user"),
+            statsUser("SoccerStats.user"),
             shown("StandingRsvp.user"),
             statsUser("TennisStats.user"),
             shown("TextChatMessage.user"),

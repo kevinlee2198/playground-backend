@@ -9,6 +9,7 @@ import com.wilton.playground.statistic.domain.football.FootballDefensiveStats;
 import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
 import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
 import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
+import com.wilton.playground.statistic.domain.soccer.SoccerStats;
 import com.wilton.playground.statistic.domain.tennis.TennisStats;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
 import jakarta.persistence.Table;
@@ -23,6 +24,7 @@ public final class StatSheets {
             case PICKLEBALL -> PickleballStats.SHEET;
             case TENNIS -> TennisStats.SHEET;
             case VOLLEYBALL -> VolleyballStats.SHEET;
+            case SOCCER -> SoccerStats.SHEET;
             case BASEBALL_BATTING -> BaseballBattingStats.SHEET;
             case BASEBALL_PITCHING -> BaseballPitchingStats.SHEET;
             case BASEBALL_FIELDING -> BaseballFieldingStats.SHEET;

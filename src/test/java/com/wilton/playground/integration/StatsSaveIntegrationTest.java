@@ -272,6 +272,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     arguments(StatsMutation.TENNIS, TENNIS_SINGLES, "breakPointsSaved: 2, breakPointsFaced: 1"),
                     arguments(StatsMutation.TENNIS, TENNIS_SINGLES, "returnPointsWon: 2, returnPointsPlayed: 1"),
                     arguments(StatsMutation.VOLLEYBALL, VOLLEYBALL, "kills: 3, attackErrors: 3, attackAttempts: 5"),
+                    arguments(
+                            StatsMutation.SOCCER, "{ soccer: { format: FIVE_ON_FIVE } }", "shotsOnTarget: 3, shots: 2"),
                     arguments(StatsMutation.BASEBALL_BATTING, BASEBALL, "hits: 3, atBats: 2"),
                     arguments(StatsMutation.BASEBALL_BATTING, BASEBALL, "homeRuns: 3, hits: 2"),
                     arguments(StatsMutation.BASEBALL_PITCHING, BASEBALL, "earnedRuns: 3, runsAllowed: 2"),

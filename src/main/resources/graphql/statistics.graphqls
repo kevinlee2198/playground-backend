@@ -7,6 +7,7 @@ type GameStats {
   pickleball: [PickleballStats!]
   tennis: [TennisStats!]
   volleyball: [VolleyballStats!]
+  soccer: [SoccerStats!]
   baseballBatting: [BaseballBattingStats!]
   baseballPitching: [BaseballPitchingStats!]
   baseballFielding: [BaseballFieldingStats!]
@@ -1254,3 +1255,107 @@ type SaveVolleyballStatsResponse {
 }
 
 union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | RefusedError
+
+"""
+Filter for soccer stats by game and/or user.
+At least one of gameIds or userIds must be provided.
+"""
+input SoccerStatsFilterInput {
+    gameIds: [ID!]
+    userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
+}
+
+"""
+Soccer stats for a single user in a game.
+"""
+type SoccerStats implements Node {
+    id: ID!
+    """
+    The player, or a HiddenUser in place of someone you are in a block with (such rows are normally left out).
+    """
+    user: GameUser!
+    game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
+    goals: Int
+    assists: Int
+    """Every shot, those on target included."""
+    shots: Int
+    shotsOnTarget: Int
+    saves: Int
+    yellowCards: Int
+    redCards: Int
+}
+
+type SoccerStatsEdge implements Edge {
+    node: SoccerStats!
+    cursor: String!
+}
+
+type SoccerStatsConnection implements Connection {
+    edges: [SoccerStatsEdge!]!
+    pageInfo: PageInfo!
+}
+
+enum SoccerStatsSortField {
+    GOALS
+    ASSISTS
+    SHOTS
+    SHOTS_ON_TARGET
+    SAVES
+}
+
+input SoccerStatsSortInput {
+    field: SoccerStatsSortField!
+    direction: SortDirection = ASC
+}
+
+input SaveSoccerStatsInput {
+    gameId: ID!
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    requestId: ID!
+    """1 to 200 changes, one per player."""
+    stats: [SoccerStatsChange!]!
+}
+
+input SoccerStatsChange {
+    userId: ID!
+    """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
+    set: SoccerStatsValues
+    """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
+    increments: [SoccerStatIncrement!]
+}
+
+input SoccerStatIncrement {
+    field: SoccerStatField!
+    by: Int!
+}
+
+enum SoccerStatField {
+    GOALS
+    ASSISTS
+    SHOTS
+    SHOTS_ON_TARGET
+    SAVES
+    YELLOW_CARDS
+    RED_CARDS
+}
+
+input SoccerStatsValues {
+    goals: Int
+    assists: Int
+    shots: Int
+    shotsOnTarget: Int
+    saves: Int
+    yellowCards: Int
+    redCards: Int
+}
+
+type SaveSoccerStatsResponse {
+    """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
+    stats: [SoccerStats!]!
+}
+
+union SaveSoccerStatsResult = SaveSoccerStatsResponse | RefusedError
