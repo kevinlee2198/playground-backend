@@ -3,30 +3,23 @@ package com.wilton.playground.statistic.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
 import com.wilton.playground.statistic.domain.baseball.BaseballFieldingStats;
 import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.domain.basketball.GenericShotGroup;
-import com.wilton.playground.statistic.domain.football.FootballDefensiveStats;
-import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
-import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
-import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
-import com.wilton.playground.statistic.domain.tennis.TennisStats;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
-import java.time.Instant;
+import java.util.List;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.beans.BeanUtils;
-import org.springframework.beans.BeanWrapper;
-import org.springframework.beans.PropertyAccessorFactory;
 
 class StatisticRecalculateTest {
 
@@ -206,37 +199,26 @@ class StatisticRecalculateTest {
         assertThat(stats.getFieldingPercentage()).isNull();
     }
 
-    static Stream<Named<Supplier<AbstractStatistic>>> statisticsWithoutDerivedValues() {
-        return Stream.of(
-                Named.of("pickleball", PickleballStats::new),
-                Named.of("tennis", TennisStats::new),
-                Named.of("football offensive", FootballOffensiveStats::new),
-                Named.of("football defensive", FootballDefensiveStats::new),
-                Named.of("football special teams", FootballSpecialTeamsStats::new));
-    }
-
     @ParameterizedTest
-    @MethodSource("statisticsWithoutDerivedValues")
-    void statisticWithoutDerivedValues_keepsWhatWasEntered(Supplier<AbstractStatistic> newStatistic) {
-        AbstractStatistic entered = withEveryNumberSet(newStatistic.get());
-        AbstractStatistic recalculated = withEveryNumberSet(newStatistic.get());
-
-        recalculated.recalculate();
-
-        assertThat(recalculated)
-                .usingRecursiveComparison()
-                .ignoringFieldsOfTypes(Instant.class)
-                .isEqualTo(entered);
+    @EnumSource
+    void everyCategory_keepsWhatWasEntered(StatCategory category) {
+        assertKeepsWhatWasEntered(StatSheets.of(category));
     }
 
-    private static AbstractStatistic withEveryNumberSet(AbstractStatistic statistic) {
-        BeanWrapper properties = PropertyAccessorFactory.forBeanPropertyAccess(statistic);
+    private static <T extends AbstractStatistic> void assertKeepsWhatWasEntered(StatSheet<T> sheet) {
+        T statistic = sheet.newRow().get();
         int value = 1;
-        for (var property : BeanUtils.getPropertyDescriptors(statistic.getClass())) {
-            if (property.getWriteMethod() != null && property.getPropertyType() == Integer.class) {
-                properties.setPropertyValue(property.getName(), value++);
-            }
+        for (StatField<T> field : sheet.fields()) {
+            field.write(statistic, value++);
         }
-        return statistic;
+        List<Integer> entered = valuesOf(sheet, statistic);
+
+        statistic.recalculate();
+
+        assertThat(valuesOf(sheet, statistic)).isEqualTo(entered);
+    }
+
+    private static <T> List<Integer> valuesOf(StatSheet<T> sheet, T statistic) {
+        return sheet.fields().stream().map(field -> field.read(statistic)).toList();
     }
 }
