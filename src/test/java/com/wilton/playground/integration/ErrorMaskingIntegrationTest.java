@@ -86,6 +86,26 @@ class ErrorMaskingIntegrationTest extends AbstractErrorIntegrationTest {
         assertThat(output.getAll()).doesNotContain("secretField");
     }
 
+    private static Stream<Arguments> malformedDates() {
+        return Stream.of(
+                Arguments.of("{ games(input: { startAfter: \"callersDate\" }) { edges { cursor } } }", Map.of()),
+                Arguments.of(
+                        "query($after: DateTime) { games(input: { startAfter: $after }) { edges { cursor } } }",
+                        Map.of("after", "callersDate")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedDates")
+    void aMalformedDate_answers400_andIsNotLogged(
+            String document, Map<String, Object> variables, CapturedOutput output) {
+        Answer answer = post(document, variables);
+
+        assertThat(answer.status()).isEqualTo(400);
+        assertGeneralError(onlyError(answer.body().path("errors")), "BAD_REQUEST");
+        assertThat(answer.body().toString()).doesNotContain("callersDate");
+        assertThat(output.getAll()).doesNotContain("callersDate", " ERROR ");
+    }
+
     @ParameterizedTest
     @CsvSource({
         "{ failingProbe(failure: ILLEGAL_STATE) { id } }, Query.failingProbe",

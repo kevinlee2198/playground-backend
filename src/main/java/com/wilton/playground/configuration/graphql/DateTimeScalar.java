@@ -10,9 +10,12 @@ import graphql.schema.CoercingParseValueException;
 import graphql.schema.CoercingSerializeException;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Locale;
 
 public class DateTimeScalar implements Coercing<Instant, String> {
+    private static final String MALFORMED = "Not an ISO 8601 date and time";
+
     @Override
     public String serialize(Object dataFetcherResult, GraphQLContext graphQLContext, Locale locale)
             throws CoercingSerializeException {
@@ -26,7 +29,11 @@ public class DateTimeScalar implements Coercing<Instant, String> {
     @Override
     public Instant parseValue(Object input, GraphQLContext graphQLContext, Locale locale)
             throws CoercingParseValueException {
-        return Instant.parse(input.toString());
+        try {
+            return Instant.parse(input.toString());
+        } catch (DateTimeParseException _) {
+            throw new CoercingParseValueException(MALFORMED);
+        }
     }
 
     @Override
@@ -34,7 +41,11 @@ public class DateTimeScalar implements Coercing<Instant, String> {
             Value<?> input, CoercedVariables variables, GraphQLContext graphQLContext, Locale locale)
             throws CoercingParseLiteralException {
         if (input instanceof StringValue stringValue) {
-            return Instant.parse(stringValue.getValue());
+            try {
+                return Instant.parse(stringValue.getValue());
+            } catch (DateTimeParseException _) {
+                throw new CoercingParseLiteralException(MALFORMED);
+            }
         } else {
             return Coercing.super.parseLiteral(input, variables, graphQLContext, locale);
         }
