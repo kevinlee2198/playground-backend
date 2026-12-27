@@ -185,10 +185,16 @@ tests:
 
   - name: reported by someone of neither team, or not reported yet
     input:
-      principals: [redsCaptain, bluesCaptain, member]
+      principals: [orgAdmin, redsCaptain, bluesCaptain, member]
       resources: [reportedByNeitherTeam, notReported]
       actions: [confirm]
     expected:
+      - principal: orgAdmin
+        resource: reportedByNeitherTeam
+        actions: { confirm: EFFECT_ALLOW }
+      - principal: orgAdmin
+        resource: notReported
+        actions: { confirm: EFFECT_ALLOW }
       - principal: redsCaptain
         resource: reportedByNeitherTeam
         actions: { confirm: EFFECT_ALLOW }
@@ -208,12 +214,15 @@ tests:
         resource: notReported
         actions: { confirm: EFFECT_DENY }
 
-  - name: a captain is refused when the reporting teams are not given
+  - name: only an admin confirms when the reporting teams are not given
     input:
-      principals: [bluesCaptain]
+      principals: [orgAdmin, bluesCaptain]
       resources: [reportingTeamsUnknown]
       actions: [confirm]
     expected:
+      - principal: orgAdmin
+        resource: reportingTeamsUnknown
+        actions: { confirm: EFFECT_ALLOW }
       - principal: bluesCaptain
         resource: reportingTeamsUnknown
         actions: { confirm: EFFECT_DENY }
