@@ -23,7 +23,7 @@ public class SeriesOccurrenceCalculator {
     }
 
     public List<LocalDate> occurrenceDates(GameSeries series, LocalDate from, LocalDate to) {
-        RruleSubset rule = rruleValidator.parse(series.getRrule());
+        WeeklyRecurrence rule = rruleValidator.parse(series.getRrule());
         return expander.expand(rule, series.getDtstart().toLocalDate(), from, to);
     }
 

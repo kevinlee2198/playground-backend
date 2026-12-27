@@ -33,7 +33,6 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.rrule.RecurrenceField;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
-import com.wilton.playground.league.casual.rrule.WeeklyRecurrences;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
@@ -232,11 +231,12 @@ class GameSeriesController {
 
     @SchemaMapping(typeName = "GameSeries", field = "recurrence")
     public WeeklyRecurrenceGraphQLDto recurrence(GameSeriesGraphQLDto source) {
-        WeeklyRecurrence recurrence = WeeklyRecurrences.fromSubset(
-                rruleValidator.parse(source.getRrule()), source.getDtstart().toLocalDate());
+        WeeklyRecurrence recurrence = rruleValidator.parse(source.getRrule());
         return new WeeklyRecurrenceGraphQLDto(
                 recurrence.intervalWeeks(),
-                recurrence.byDay().stream().sorted().toList(),
+                recurrence.effectiveDays(source.getDtstart().toLocalDate()).stream()
+                        .sorted()
+                        .toList(),
                 recurrence.untilDate(),
                 recurrence.count());
     }

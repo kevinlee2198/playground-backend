@@ -102,7 +102,7 @@ class SeriesOccurrenceCalculatorTest {
             GameSeries series = tuesdaysAtSeven();
             WeeklyRecurrence recurrence = new WeeklyRecurrence(
                     1, Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), LocalDate.of(2031, 1, 6), null);
-            series.setRrule(WeeklyRecurrences.toSubset(recurrence).toRrule());
+            series.setRrule(recurrence.toRrule());
 
             assertThat(calculator.occurrenceDates(series, LocalDate.of(2030, 12, 30), LocalDate.of(2031, 1, 13)))
                     .containsExactly(LocalDate.of(2030, 12, 30), LocalDate.of(2030, 12, 31), LocalDate.of(2031, 1, 6));

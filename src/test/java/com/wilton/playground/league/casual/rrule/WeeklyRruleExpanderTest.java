@@ -16,16 +16,16 @@ class WeeklyRruleExpanderTest {
 
     private final WeeklyRruleExpander expander = new WeeklyRruleExpander();
 
-    private static RruleSubset weekly() {
-        return new RruleSubset(1, Set.of(), null, null);
+    private static WeeklyRecurrence weekly() {
+        return new WeeklyRecurrence(1, Set.of(), null, null);
     }
 
-    private static RruleSubset weeklyCount(int count) {
-        return new RruleSubset(1, Set.of(), null, count);
+    private static WeeklyRecurrence weeklyCount(int count) {
+        return new WeeklyRecurrence(1, Set.of(), null, count);
     }
 
-    private static RruleSubset weeklyUntil(LocalDate lastDay) {
-        return new RruleSubset(1, Set.of(), lastDay, null);
+    private static WeeklyRecurrence weeklyUntil(LocalDate lastDay) {
+        return new WeeklyRecurrence(1, Set.of(), lastDay, null);
     }
 
     private static LocalDate date(int year, int month, int day) {
@@ -65,7 +65,7 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void byDayExpandsEachListedWeekday() {
-            RruleSubset rule = new RruleSubset(1, Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), null, null);
+            WeeklyRecurrence rule = new WeeklyRecurrence(1, Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), null, null);
 
             List<LocalDate> occurrences = expander.expand(rule, DTSTART, date(2025, 1, 8), date(2025, 1, 21));
 
@@ -79,7 +79,7 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void skipsAlternateWeeksAnchoredOnDtstart() {
-            RruleSubset rule = new RruleSubset(2, Set.of(), null, null);
+            WeeklyRecurrence rule = new WeeklyRecurrence(2, Set.of(), null, null);
 
             List<LocalDate> occurrences = expander.expand(rule, DTSTART, date(2025, 1, 1), date(2025, 2, 5));
 
@@ -88,7 +88,7 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void byDayFiresOnlyInParityWeeks_mondayStartWeeksLikeRfc5545() {
-            RruleSubset rule = new RruleSubset(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), null, null);
+            WeeklyRecurrence rule = new WeeklyRecurrence(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), null, null);
 
             List<LocalDate> occurrences = expander.expand(rule, DTSTART, date(2025, 1, 8), date(2025, 1, 28));
 
@@ -98,7 +98,7 @@ class WeeklyRruleExpanderTest {
         @Test
         void sundayDtstart_belongsToTheWeekStartingTheMondayBefore() {
             LocalDate sunday = date(2025, 1, 12);
-            RruleSubset rule = new RruleSubset(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.SUNDAY), null, null);
+            WeeklyRecurrence rule = new WeeklyRecurrence(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.SUNDAY), null, null);
 
             assertThat(expander.expand(rule, sunday, date(2025, 1, 12), date(2025, 1, 26)))
                     .containsExactly(date(2025, 1, 12), date(2025, 1, 20), date(2025, 1, 26));
@@ -106,7 +106,7 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void fastForwardedFarWindowWithByDay_matchesWalkingFromDtstart() {
-            RruleSubset rule = new RruleSubset(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), null, null);
+            WeeklyRecurrence rule = new WeeklyRecurrence(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), null, null);
             LocalDate from = date(2026, 3, 4);
             LocalDate to = date(2026, 4, 1);
 
@@ -120,7 +120,7 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void fastForwardedFarWindowPreservesParity() {
-            RruleSubset rule = new RruleSubset(2, Set.of(), null, null);
+            WeeklyRecurrence rule = new WeeklyRecurrence(2, Set.of(), null, null);
             LocalDate from = date(2026, 3, 1);
             LocalDate to = date(2026, 4, 1);
 

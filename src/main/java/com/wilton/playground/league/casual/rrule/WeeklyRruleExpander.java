@@ -10,7 +10,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Expands a validated {@link RruleSubset} into concrete occurrence dates inside a query window.
+ * Expands a validated {@link WeeklyRecurrence} into concrete occurrence dates inside a query window.
  * All arithmetic happens on {@link LocalDate}s; no time zone takes part.
  *
  * <p><b>Anchoring invariant:</b> iteration always starts at DTSTART's date regardless of the
@@ -27,20 +27,20 @@ public class WeeklyRruleExpander {
 
     public static final int MAX_OCCURRENCES_PER_CALL = 100;
 
-    public List<LocalDate> expand(RruleSubset rule, LocalDate dtstartDate, LocalDate from, LocalDate to) {
+    public List<LocalDate> expand(WeeklyRecurrence rule, LocalDate dtstartDate, LocalDate from, LocalDate to) {
         if (to.isBefore(from) || to.isBefore(dtstartDate)) {
             return List.of();
         }
 
-        Set<DayOfWeek> byDays = rule.byDays().isEmpty() ? Set.of(dtstartDate.getDayOfWeek()) : rule.byDays();
+        Set<DayOfWeek> days = rule.effectiveDays(dtstartDate);
         LocalDate anchorWeek = weekStart(dtstartDate);
 
         List<LocalDate> occurrences = new ArrayList<>();
         int matches = 0;
         LocalDate cursor = startCursor(rule, dtstartDate, anchorWeek, from);
-        while (!cursor.isAfter(to) && (rule.until() == null || !cursor.isAfter(rule.until()))) {
+        while (!cursor.isAfter(to) && (rule.untilDate() == null || !cursor.isAfter(rule.untilDate()))) {
             long weekIndex = ChronoUnit.WEEKS.between(anchorWeek, weekStart(cursor));
-            if (weekIndex % rule.interval() == 0 && byDays.contains(cursor.getDayOfWeek())) {
+            if (weekIndex % rule.intervalWeeks() == 0 && days.contains(cursor.getDayOfWeek())) {
                 matches++;
                 if (!cursor.isBefore(from)) {
                     occurrences.add(cursor);
@@ -58,11 +58,11 @@ public class WeeklyRruleExpander {
     }
 
     private static LocalDate startCursor(
-            RruleSubset rule, LocalDate dtstartDate, LocalDate anchorWeek, LocalDate from) {
+            WeeklyRecurrence rule, LocalDate dtstartDate, LocalDate anchorWeek, LocalDate from) {
         if (rule.count() != null || !from.isAfter(dtstartDate)) {
             return dtstartDate;
         }
-        long blockDays = 7L * rule.interval();
+        long blockDays = 7L * rule.intervalWeeks();
         long daysAhead = ChronoUnit.DAYS.between(anchorWeek, from);
         LocalDate blockStart = anchorWeek.plusDays(daysAhead / blockDays * blockDays);
         return blockStart.isBefore(dtstartDate) ? dtstartDate : blockStart;

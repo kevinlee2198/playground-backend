@@ -26,36 +26,36 @@ class RruleValidatorTest {
 
         @Test
         void minimalWeeklyRuleDefaultsIntervalAndByDays() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY");
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY");
 
-            assertThat(subset.interval()).isEqualTo(1);
-            assertThat(subset.byDays()).isEmpty();
-            assertThat(subset.until()).isNull();
-            assertThat(subset.count()).isNull();
+            assertThat(rule.intervalWeeks()).isEqualTo(1);
+            assertThat(rule.byDay()).isEmpty();
+            assertThat(rule.untilDate()).isNull();
+            assertThat(rule.count()).isNull();
         }
 
         @Test
         void parsesIntervalByDayAndCount() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=10");
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=10");
 
-            assertThat(subset.interval()).isEqualTo(2);
-            assertThat(subset.byDays()).containsExactlyInAnyOrder(DayOfWeek.MONDAY, DayOfWeek.FRIDAY);
-            assertThat(subset.count()).isEqualTo(10);
-            assertThat(subset.until()).isNull();
+            assertThat(rule.intervalWeeks()).isEqualTo(2);
+            assertThat(rule.byDay()).containsExactlyInAnyOrder(DayOfWeek.MONDAY, DayOfWeek.FRIDAY);
+            assertThat(rule.count()).isEqualTo(10);
+            assertThat(rule.untilDate()).isNull();
         }
 
         @Test
         void parsesUntilAsTheLastDay() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY;UNTIL=20250630T235959");
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY;UNTIL=20250630T235959");
 
-            assertThat(subset.until()).isEqualTo(LocalDate.of(2025, 6, 30));
+            assertThat(rule.untilDate()).isEqualTo(LocalDate.of(2025, 6, 30));
         }
 
         @Test
         void countAtUpperBoundIsAccepted() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY;COUNT=260");
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY;COUNT=260");
 
-            assertThat(subset.count()).isEqualTo(260);
+            assertThat(rule.count()).isEqualTo(260);
         }
     }
 
@@ -155,9 +155,9 @@ class RruleValidatorTest {
 
         @Test
         void untilBeyondFiveYears_parsesWithoutBound() {
-            RruleSubset subset = validator.parse("FREQ=WEEKLY;UNTIL=20400101T235959");
+            WeeklyRecurrence rule = validator.parse("FREQ=WEEKLY;UNTIL=20400101T235959");
 
-            assertThat(subset.until()).isEqualTo(LocalDate.of(2040, 1, 1));
+            assertThat(rule.untilDate()).isEqualTo(LocalDate.of(2040, 1, 1));
         }
 
         @ParameterizedTest
@@ -173,7 +173,7 @@ class RruleValidatorTest {
         @Test
         void intervalThree_outOfRange_onIntervalWeeks() {
             assertThatStructuredFails(
-                    new RruleSubset(3, Set.of(), null, null),
+                    new WeeklyRecurrence(3, Set.of(), null, null),
                     RecurrenceField.UNTIL_DATE,
                     RecurrenceField.INTERVAL_WEEKS,
                     RecurrenceInvalidException.OUT_OF_RANGE);
@@ -183,7 +183,7 @@ class RruleValidatorTest {
         @ValueSource(ints = {0, 261})
         void countZero_and_count261_outOfRange_onCount(int count) {
             assertThatStructuredFails(
-                    new RruleSubset(1, Set.of(), null, count),
+                    new WeeklyRecurrence(1, Set.of(), null, count),
                     RecurrenceField.UNTIL_DATE,
                     RecurrenceField.COUNT,
                     RecurrenceInvalidException.OUT_OF_RANGE);
@@ -192,7 +192,7 @@ class RruleValidatorTest {
         @Test
         void count260_accepted() {
             assertThatCode(() -> validator.validate(
-                            new RruleSubset(2, Set.of(DayOfWeek.MONDAY), null, 260),
+                            new WeeklyRecurrence(2, Set.of(DayOfWeek.MONDAY), null, 260),
                             DTSTART_DATE,
                             RecurrenceField.UNTIL_DATE))
                     .doesNotThrowAnyException();
@@ -235,12 +235,12 @@ class RruleValidatorTest {
                     .doesNotThrowAnyException();
         }
 
-        private static RruleSubset untilRule(LocalDate untilDate) {
-            return new RruleSubset(1, Set.of(), untilDate, null);
+        private static WeeklyRecurrence untilRule(LocalDate untilDate) {
+            return new WeeklyRecurrence(1, Set.of(), untilDate, null);
         }
 
         private void assertThatStructuredFails(
-                RruleSubset rule, RecurrenceField untilField, RecurrenceField expectedField, String expectedCode) {
+                WeeklyRecurrence rule, RecurrenceField untilField, RecurrenceField expectedField, String expectedCode) {
             assertThatThrownBy(() -> validator.validate(rule, DTSTART_DATE, untilField))
                     .isInstanceOfSatisfying(RecurrenceInvalidException.class, e -> {
                         assertThat(e.getField()).isEqualTo(expectedField);

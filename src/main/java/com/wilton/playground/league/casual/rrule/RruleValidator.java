@@ -28,25 +28,25 @@ public class RruleValidator {
             "SA", DayOfWeek.SATURDAY,
             "SU", DayOfWeek.SUNDAY);
 
-    public void validate(RruleSubset rule, LocalDate dtstartDate, RecurrenceField untilField) {
-        if (rule.interval() != 1 && rule.interval() != 2) {
+    public void validate(WeeklyRecurrence rule, LocalDate dtstartDate, RecurrenceField untilField) {
+        if (rule.intervalWeeks() != 1 && rule.intervalWeeks() != 2) {
             throw new RecurrenceInvalidException(
                     RecurrenceField.INTERVAL_WEEKS, RecurrenceInvalidException.OUT_OF_RANGE);
         }
         if (rule.count() != null && (rule.count() < 1 || rule.count() > MAX_COUNT)) {
             throw new RecurrenceInvalidException(RecurrenceField.COUNT, RecurrenceInvalidException.OUT_OF_RANGE);
         }
-        if (rule.until() != null) {
-            if (rule.until().isBefore(dtstartDate)) {
+        if (rule.untilDate() != null) {
+            if (rule.untilDate().isBefore(dtstartDate)) {
                 throw new RecurrenceInvalidException(untilField, RecurrenceInvalidException.BEFORE_DTSTART);
             }
-            if (rule.until().isAfter(dtstartDate.plusYears(MAX_UNTIL_YEARS))) {
+            if (rule.untilDate().isAfter(dtstartDate.plusYears(MAX_UNTIL_YEARS))) {
                 throw new RecurrenceInvalidException(untilField, RecurrenceInvalidException.TOO_FAR);
             }
         }
     }
 
-    public RruleSubset parse(String rrule) {
+    public WeeklyRecurrence parse(String rrule) {
         if (!StringUtils.hasText(rrule)) {
             throw new RRuleInvalidException(String.valueOf(rrule), "rule must not be blank");
         }
@@ -77,7 +77,7 @@ public class RruleValidator {
         Set<DayOfWeek> byDays = parseByDays(rrule, parts.get("BYDAY"));
         Integer count = parseCount(rrule, parts.get("COUNT"));
         LocalDate until = parseUntil(rrule, parts.get("UNTIL"));
-        return new RruleSubset(interval, byDays, until, count);
+        return new WeeklyRecurrence(interval, byDays, until, count);
     }
 
     private int parseInterval(String rrule, String value) {
@@ -122,7 +122,7 @@ public class RruleValidator {
             return null;
         }
         try {
-            return LocalDate.parse(value, RruleSubset.UNTIL_FORMAT);
+            return LocalDate.parse(value, WeeklyRecurrence.UNTIL_FORMAT);
         } catch (DateTimeParseException e) {
             throw new RRuleInvalidException(rrule, "UNTIL must be the end of a day, yyyyMMdd'T235959'");
         }
