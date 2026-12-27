@@ -41,7 +41,7 @@ class UserEventNotificationListener {
 
     @ApplicationModuleListener
     public void onNewFollower(NewFollowerEvent event) {
-        log.debug("Processing new follower notification");
+        log.debug("Processing new follower notification for recipient {}", event.recipientId());
         notificationPublisher.publish(CreateNotificationRequest.builder()
                 .template(NotificationTemplate.NEW_FOLLOWER)
                 .recipientId(event.recipientId())
@@ -51,7 +51,7 @@ class UserEventNotificationListener {
 
     @ApplicationModuleListener
     public void onFollowRequestReceived(FollowRequestReceivedEvent event) {
-        log.debug("Processing follow request notification");
+        log.debug("Processing follow request notification for recipient {}", event.recipientId());
         notificationPublisher.publish(CreateNotificationRequest.builder()
                 .template(NotificationTemplate.FOLLOW_REQUEST_RECEIVED)
                 .recipientId(event.recipientId())
@@ -61,7 +61,7 @@ class UserEventNotificationListener {
 
     @ApplicationModuleListener
     public void onFollowRequestApproved(FollowRequestApprovedEvent event) {
-        log.debug("Processing follow request approved notifications");
+        log.debug("Processing follow request approved notifications for requester {}", event.requesterId());
         notificationPublisher.publish(List.of(
                 CreateNotificationRequest.builder()
                         .template(NotificationTemplate.FOLLOW_REQUEST_APPROVED)
@@ -100,7 +100,10 @@ class UserEventNotificationListener {
 
     @ApplicationModuleListener
     public void onFollowRequestCancelled(FollowRequestCancelledEvent event) {
-        log.debug("Cleaning up follow request notifications");
+        log.debug(
+                "Cleaning up follow request notifications for target {} requester {}",
+                event.targetId(),
+                event.requesterId());
         int deleted =
                 notificationRepository.deleteFollowRequestReceivedNotifications(event.targetId(), event.requesterId());
         if (deleted > 0) {
