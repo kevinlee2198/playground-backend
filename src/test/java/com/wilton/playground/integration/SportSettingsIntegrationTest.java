@@ -37,22 +37,25 @@ class SportSettingsIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     @ParameterizedTest
     @EnumSource
-    void everySettingOfAGame_isCreatedChangedAndCleared_byItself(SportType sport) {
+    void everySettingOfAGame_isCreatedChangedAndCleared_byItselfAndWithTheOthers(SportType sport) {
         Map<String, Object> expected = firstValues(sport);
         String gameId = createGame(sport, expected);
         assertThat(settingsOf(gameId, sport)).as("created").isEqualTo(answer(sport, expected));
 
         Map<String, Object> changes = values(inputOf("GameMetadataInput", sport), 1);
         changes.forEach((setting, value) -> {
-            update(gameId, sport, setting, value);
+            update(gameId, sport, "{ %s: %s }".formatted(setting, value));
             expected.put(setting, value);
             assertThat(settingsOf(gameId, sport)).as("%s changed", setting).isEqualTo(answer(sport, expected));
         });
         changes.keySet().forEach(setting -> {
-            update(gameId, sport, setting, null);
+            update(gameId, sport, "{ %s: null }".formatted(setting));
             expected.put(setting, null);
             assertThat(settingsOf(gameId, sport)).as("%s cleared", setting).isEqualTo(answer(sport, expected));
         });
+        update(gameId, sport, literal(changes));
+        expected.putAll(changes);
+        assertThat(settingsOf(gameId, sport)).as("all changed at once").isEqualTo(answer(sport, expected));
     }
 
     @ParameterizedTest
@@ -78,12 +81,21 @@ class SportSettingsIntegrationTest extends AbstractGameRecordingIntegrationTest 
         return (String) map(created.get("game")).get("id");
     }
 
-    private void update(String gameId, SportType sport, String setting, Object value) {
+    private void update(String gameId, SportType sport, String settings) {
+        long before = revisionOf(gameId);
         assertThat(mutationTypename(
                         owner,
-                        "updateGame(input: { id: %s, metadata: { %s: { %s: %s } } })"
-                                .formatted(gameId, fieldOf(sport), setting, value)))
+                        "updateGame(input: { id: %s, metadata: { %s: %s } })"
+                                .formatted(gameId, fieldOf(sport), settings)))
                 .isEqualTo("UpdateGameResponse");
+        assertThat(revisionOf(gameId))
+                .as("Count %s as a change in updateGameMetadata, or nobody who has the game open sees it", settings)
+                .isGreaterThan(before);
+    }
+
+    private long revisionOf(String gameId) {
+        Map<String, Object> game = field(body(owner, "query { game(id: %s) { revision } }".formatted(gameId)), "game");
+        return ((Number) game.get("revision")).longValue();
     }
 
     private Object settingsOf(String gameId, SportType sport) {
@@ -144,7 +156,7 @@ class SportSettingsIntegrationTest extends AbstractGameRecordingIntegrationTest 
         Map<String, Object> values = new LinkedHashMap<>();
         List<GraphQLInputObjectField> settings = input.getFieldDefinitions();
         for (int i = 0; i < settings.size(); i++) {
-            values.put(settings.get(i).getName(), value(settings.get(i), 1 + i + round * settings.size(), round));
+            values.put(settings.get(i).getName(), value(settings.get(i), 1 + i + round * 10, round));
         }
         return values;
     }
