@@ -291,9 +291,9 @@ class IcalFeedServiceImpl implements IcalFeedService {
             return Map.of();
         }
         return teamInstanceRepository
-                .findByGame_IdIn(games.stream().map(Game::getId).toList())
+                .findByGame_IdInOrderBySideNumberAsc(
+                        games.stream().map(Game::getId).toList())
                 .stream()
-                .sorted(Comparator.comparing(TeamInstance::getId))
                 .collect(Collectors.groupingBy(
                         team -> team.getGame().getId(),
                         Collectors.mapping(TeamInstance::getName, Collectors.toList())));

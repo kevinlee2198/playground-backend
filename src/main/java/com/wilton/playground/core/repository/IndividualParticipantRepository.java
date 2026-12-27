@@ -36,6 +36,9 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
 
     List<IndividualParticipant> findByGame_IdIn(Collection<Long> gameIds);
 
+    @Query("select coalesce(max(ip.sideNumber), 0) + 1 from IndividualParticipant ip where ip.game.id = :gameId")
+    int nextSideNumber(@Param("gameId") Long gameId);
+
     @Query("""
             SELECT ip.userId FROM IndividualParticipant ip
             WHERE ip.game.id = :gameId

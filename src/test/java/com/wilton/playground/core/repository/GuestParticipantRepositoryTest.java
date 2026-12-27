@@ -283,7 +283,12 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
     }
 
     private long insertTeam(long gameId) {
-        return jdbc.queryForObject("INSERT INTO team_instance (game_id) VALUES (?) RETURNING id", Long.class, gameId);
+        return jdbc.queryForObject(
+                "INSERT INTO team_instance (game_id, side_number)"
+                        + " VALUES (?, 1 + (SELECT count(*) FROM team_instance WHERE game_id = ?)) RETURNING id",
+                Long.class,
+                gameId,
+                gameId);
     }
 
     private void attachToTeam(long teamInstanceId, long guestId) {
@@ -295,7 +300,11 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
 
     private void attachToSingles(long gameId, long guestId) {
         jdbc.update(
-                "INSERT INTO individual_participant (game_id, guest_participant_id) VALUES (?, ?)", gameId, guestId);
+                "INSERT INTO individual_participant (game_id, side_number, guest_participant_id)"
+                        + " VALUES (?, 1 + (SELECT count(*) FROM individual_participant WHERE game_id = ?), ?)",
+                gameId,
+                gameId,
+                guestId);
     }
 
     private long insertUser(long id, String username) {

@@ -45,9 +45,11 @@ class ScoreSchemaTest extends AbstractDataJpaTest {
         gameRepository.save(game);
         TeamInstance team = new TeamInstance();
         team.setGame(game);
+        team.setSideNumber(1);
         teamId = teamInstanceRepository.saveAndFlush(team).getId();
         IndividualParticipant player = new IndividualParticipant();
         player.setGame(game);
+        player.setSideNumber(1);
         player.setVacatedAt(Instant.parse("2026-04-19T11:00:00Z"));
         playerId = individualParticipantRepository.saveAndFlush(player).getId();
     }

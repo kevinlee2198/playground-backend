@@ -371,9 +371,9 @@ class IcalFeedServiceImplTest {
                             eq(NOW.plus(Duration.ofDays(90))),
                             argThat(reader -> reader.id().equals(USER_ID))))
                     .thenReturn(List.of(twoTeams, cancelled, forfeited));
-            when(teamInstanceRepository.findByGame_IdIn(anyCollection()))
+            when(teamInstanceRepository.findByGame_IdInOrderBySideNumberAsc(anyCollection()))
                     .thenReturn(List.of(
-                            team(2L, twoTeams, "Blue"), team(1L, twoTeams, "Red"), team(3L, cancelled, "Solo")));
+                            team(2L, twoTeams, "Red"), team(3L, cancelled, "Solo"), team(1L, twoTeams, "Blue")));
             Season season = new Season();
             season.setId(5L);
             season.setName("Spring 2026");
@@ -411,7 +411,7 @@ class IcalFeedServiceImplTest {
             Game game = game(100L, NOW.plus(Duration.ofDays(1)), GameStatus.SCHEDULED);
             game.setEndDate(game.getStartDate());
             when(gameService.getGamesOfLeague(any(), any(), any(), any())).thenReturn(List.of(game));
-            when(teamInstanceRepository.findByGame_IdIn(anyCollection()))
+            when(teamInstanceRepository.findByGame_IdInOrderBySideNumberAsc(anyCollection()))
                     .thenReturn(List.of(team(1L, game, "Red"), team(2L, game, null)));
 
             IcalEvent event =

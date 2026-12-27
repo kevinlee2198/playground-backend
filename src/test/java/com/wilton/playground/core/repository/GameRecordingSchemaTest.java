@@ -346,6 +346,25 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void participant_onATakenSide_violates_individual_participant_game_side_number_uq() {
+        Map<String, Object> row = participantRow();
+        row.put("vacated_at", RECORDED_AT);
+        insertParticipant(row);
+
+        assertViolates(() -> insertParticipant(row), "individual_participant_game_side_number_uq");
+    }
+
+    @Test
+    void team_onATakenSide_violates_team_instance_game_side_number_uq() {
+        Map<String, Object> row = participantRow();
+        jdbc.update(insertSql("team_instance", row), row.values().toArray());
+
+        assertViolates(
+                () -> jdbc.update(insertSql("team_instance", row), row.values().toArray()),
+                "team_instance_game_side_number_uq");
+    }
+
+    @Test
     void tag_selfTagged_violates_game_tag_not_self() {
         long gameId = insertLoggedGame();
         long taggedId = insertUser(74L, "tagged");
@@ -481,6 +500,7 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     private Map<String, Object> participantRow() {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("game_id", insertLoggedGame());
+        row.put("side_number", 1);
         return row;
     }
 

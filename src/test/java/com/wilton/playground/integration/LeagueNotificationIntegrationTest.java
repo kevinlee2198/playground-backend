@@ -872,7 +872,8 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void reportWithScore(HttpGraphQlTester tester, Long gameId) {
-        List<Long> teamInstanceIds = selectLongs("SELECT id FROM team_instance WHERE game_id = ? ORDER BY id", gameId);
+        List<Long> teamInstanceIds =
+                selectLongs("SELECT id FROM team_instance WHERE game_id = ? ORDER BY side_number", gameId);
         String report = LeagueTestFixtures.report(gameId, teamInstanceIds.get(0), 90, teamInstanceIds.get(1), 80);
         tester.document("mutation { " + report + " { __typename } }")
                 .execute()

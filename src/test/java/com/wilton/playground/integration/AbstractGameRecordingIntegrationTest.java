@@ -286,7 +286,9 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     Sides sidesOf(String gameId, String table) {
         List<Long> ids = jdbcTemplate.queryForList(
-                "SELECT id FROM " + table + " WHERE game_id = ? ORDER BY id", Long.class, Long.parseLong(gameId));
+                "SELECT id FROM " + table + " WHERE game_id = ? ORDER BY side_number",
+                Long.class,
+                Long.parseLong(gameId));
         return new Sides(gameId, ids.getFirst(), ids.getLast());
     }
 

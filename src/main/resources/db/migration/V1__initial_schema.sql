@@ -399,6 +399,7 @@ CREATE TABLE team_instance
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('team_instance_seq'),
     game_id            BIGINT NOT NULL,
+    side_number        INTEGER NOT NULL,
     name               TEXT,
     description        TEXT,
     created_by         BIGINT,
@@ -406,11 +407,9 @@ CREATE TABLE team_instance
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
+    CONSTRAINT team_instance_game_side_number_uq UNIQUE (game_id, side_number),
     CONSTRAINT fk_team_instance_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
-
-CREATE INDEX team_instance_game_name_id_idx ON team_instance (game_id, name, id);
-
 
 CREATE TABLE team_instance_members (
     team_instance_id BIGINT      NOT NULL,
@@ -440,6 +439,7 @@ CREATE TABLE individual_participant
 (
     id                   BIGINT PRIMARY KEY DEFAULT nextval('individual_participant_seq'),
     game_id              BIGINT NOT NULL,
+    side_number          INTEGER NOT NULL,
     user_id              BIGINT,
     guest_participant_id BIGINT,
     vacated_at           TIMESTAMPTZ,
@@ -453,12 +453,12 @@ CREATE TABLE individual_participant
      OR (user_id IS NULL     AND guest_participant_id IS NOT NULL AND vacated_at IS NULL)
      OR (user_id IS NULL     AND guest_participant_id IS NULL     AND vacated_at IS NOT NULL)
     ),
+    CONSTRAINT individual_participant_game_side_number_uq UNIQUE (game_id, side_number),
     CONSTRAINT fk_individual_participant_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_individual_participant_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
     CONSTRAINT fk_individual_participant_guest_participant FOREIGN KEY (guest_participant_id) REFERENCES guest_participant (id) ON DELETE CASCADE
 );
 
-CREATE INDEX individual_participant_game_id_idx ON individual_participant (game_id);
 CREATE UNIQUE INDEX individual_participant_game_user_uq
     ON individual_participant (game_id, user_id)
     WHERE user_id IS NOT NULL;

@@ -189,6 +189,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     private IndividualParticipant saveIndividualParticipant(Game game, IndividualParticipant participant) {
         participant.setGame(game);
+        participant.setSideNumber(individualParticipantRepository.nextSideNumber(game.getId()));
         IndividualParticipant saved = individualParticipantRepository.save(participant);
         gameEventPublisher.pushGameChanged(game.getId());
         return saved;
@@ -312,6 +313,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .map(playgroundUserRepository::getReferenceById)
                 .collect(Collectors.toSet()));
         teamInstance.setGame(game);
+        teamInstance.setSideNumber(teamInstanceRepository.nextSideNumber(game.getId()));
         teamInstance.setSourceTeamId(request.getSourceTeamId());
         teamInstance.setColor(request.getColor());
         teamInstance.setRequestId(request.getRequestId());

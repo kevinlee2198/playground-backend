@@ -381,7 +381,9 @@ type Game implements Node & HasLocation {
   """
   shareToken: String
   """
-  Participants in a game. Relay / Connection pagination. Will either be teams or individuals
+  The sides of the game: either teams or individuals. Relay / Connection pagination.
+  The order is fixed when a side is made: the home team before the away team in a scheduled league game, the order of
+  LogGameInput.sides in a logged game, and otherwise the order in which they were added.
   """
   participants(
     first: Int
@@ -969,7 +971,7 @@ input LogGameInput {
   requestId: ID!
   sport: LogGameSportInput!
   start: GameStartInput!
-  """Exactly 2."""
+  """Exactly 2, in the order in which Game.participants returns them."""
   sides: [LogGameSideInput!]!
   """Caption, at most 1,000 characters."""
   description: String

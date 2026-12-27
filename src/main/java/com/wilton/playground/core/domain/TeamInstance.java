@@ -8,7 +8,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
@@ -21,9 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Entity
-@Table(
-        name = "team_instance",
-        indexes = {@Index(name = "team_instance_game_name_id_idx", columnList = "game_id, name, id")})
+@Table(name = "team_instance")
 public class TeamInstance extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "team_instance_seq_gen")
@@ -35,6 +32,10 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "game_id")
     private Game game;
+
+    @NotNull
+    @Column(name = "side_number", updatable = false)
+    private Integer sideNumber;
 
     @Column(name = "name")
     private String name;
@@ -79,6 +80,14 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
 
     public void setGame(Game game) {
         this.game = game;
+    }
+
+    public Integer getSideNumber() {
+        return sideNumber;
+    }
+
+    public void setSideNumber(Integer sideNumber) {
+        this.sideNumber = sideNumber;
     }
 
     public String getName() {
