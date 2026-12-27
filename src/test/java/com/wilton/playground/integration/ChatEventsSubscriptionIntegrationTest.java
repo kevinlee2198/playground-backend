@@ -84,6 +84,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long memberId = getCurrentUserId(member);
             Long newcomerId = getCurrentUserId(newcomer);
             makeMutualFollows(owner, ownerId, newcomer, newcomerId);
+            makeMutualFollows(owner, member);
             String roomId = createGroupChat(owner, memberId);
 
             Listener ownerEvents = listen("ce-add-owner");
@@ -118,6 +119,8 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester removed = provisionedTester("ce-rm-removed");
             Long bystanderId = getCurrentUserId(bystander);
             Long removedId = getCurrentUserId(removed);
+            makeMutualFollows(owner, bystander);
+            makeMutualFollows(owner, removed);
             String roomId = createGroupChat(owner, bystanderId, removedId);
 
             Listener ownerEvents = listen("ce-rm-owner");
@@ -151,6 +154,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester owner = provisionedTester("ce-leave-owner");
             HttpGraphQlTester leaver = provisionedTester("ce-leave-leaver");
             Long leaverId = getCurrentUserId(leaver);
+            makeMutualFollows(owner, leaver);
             String roomId = createGroupChat(owner, leaverId);
 
             Listener ownerEvents = listen("ce-leave-owner");
@@ -183,6 +187,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long lateId = getCurrentUserId(late);
             Long newcomerId = getCurrentUserId(newcomer);
             makeMutualFollows(owner, ownerId, newcomer, newcomerId);
+            makeMutualFollows(owner, late);
             String roomId = createGroupChat(owner, lateId);
 
             Listener ownerEvents = listen("ce-late-owner");
@@ -288,6 +293,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                 throws InterruptedException {
             Listener adminEvents = listen(adminSub);
             Listener joinerEvents = listen(joinerSub);
+            makeMutualFollows(admin, authenticatedTester(joinerSub));
             awaitListening(admin, new Long[] {joinerId}, adminEvents, joinerEvents);
 
             addJoiner.run();
@@ -321,6 +327,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester sender = provisionedTester("ce-block-sender");
             Long viewerId = getCurrentUserId(authenticatedTester("ce-block-viewer"));
             Long senderId = getCurrentUserId(sender);
+            makeMutualFollows(sender, authenticatedTester("ce-block-viewer"));
             String roomId = createGroupChat(sender, viewerId);
             Listener viewerEvents = listen("ce-block-viewer");
             awaitListening(sender, new Long[] {viewerId}, viewerEvents);
@@ -372,6 +379,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester owner = provisionedTester("ce-del-owner");
             HttpGraphQlTester member = provisionedTester("ce-del-member");
             Long memberId = getCurrentUserId(member);
+            makeMutualFollows(owner, member);
             String roomId = createGroupChat(owner, memberId);
             Listener memberEvents = listen("ce-del-member", MESSAGE_EVENTS);
             awaitListening(owner, new Long[] {memberId}, memberEvents);
@@ -398,6 +406,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester owner = provisionedTester("ce-del-media-owner");
             HttpGraphQlTester member = provisionedTester("ce-del-media-member");
             Long memberId = getCurrentUserId(member);
+            makeMutualFollows(owner, member);
             String roomId = createGroupChat(owner, memberId);
             Listener memberEvents = listen("ce-del-media-member", MESSAGE_EVENTS);
             awaitListening(owner, new Long[] {memberId}, memberEvents);

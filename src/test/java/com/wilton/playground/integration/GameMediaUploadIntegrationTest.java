@@ -188,6 +188,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void chatMediaResource_returnsRefusedError() {
+        makeMutualFollows(player, owner);
         String roomId = player.document("""
                         mutation {
                           createGroupChat(input: { name: "Cross", userIds: [%d] }) {

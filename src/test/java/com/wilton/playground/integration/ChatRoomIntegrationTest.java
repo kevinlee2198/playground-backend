@@ -131,6 +131,9 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             Long member1Id = getCurrentUserId(member1);
             Long member2Id = getCurrentUserId(member2);
 
+            makeMutualFollows(owner, member1);
+            makeMutualFollows(owner, member2);
+
             String chatRoomId = createGroupChatAndGetId(owner, "Test Group", member1Id, member2Id);
 
             owner.document("""
@@ -174,6 +177,7 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             Long member1Id = getCurrentUserId(member1);
             Long member3Id = getCurrentUserId(member3);
 
+            makeMutualFollows(owner, ownerId, member1, member1Id);
             makeMutualFollows(owner, ownerId, member3, member3Id);
 
             String chatRoomId = createGroupChatAndGetId(owner, "Add/Remove Group", member1Id);
@@ -221,6 +225,8 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             provisionUser(member1);
             Long member1Id = getCurrentUserId(member1);
 
+            makeMutualFollows(owner, member1);
+
             String chatRoomId = createGroupChatAndGetId(owner, "Role Group", member1Id);
 
             owner.document("""
@@ -252,6 +258,8 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             provisionUser(member1);
             Long member1Id = getCurrentUserId(member1);
 
+            makeMutualFollows(owner, member1);
+
             String chatRoomId = createGroupChatAndGetId(owner, "Leave Group", member1Id);
 
             owner.document("""
@@ -276,6 +284,8 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester member1 = authenticatedTester(MEMBER1_SUB + "-rename");
             provisionUser(member1);
             Long member1Id = getCurrentUserId(member1);
+
+            makeMutualFollows(owner, member1);
 
             String chatRoomId = createGroupChatAndGetId(owner, "Original Name", member1Id);
 

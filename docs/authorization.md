@@ -392,7 +392,9 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 
 - **Mutual follow required for DM creation**: `createDirectMessage` requires the two users to be mutual follows — returns `MutualFollowRequiredError` if not. Existing DMs are returned idempotently regardless of current follow status.
 - **Mutual follow required for sending messages in DMs**: `sendChatMessage` in a DirectMessageChatRoom requires mutual follow status — returns `MutualFollowRequiredError` if the mutual follow relationship is broken.
-- **Mutual follow required for adding group members**: `addChatRoomMember` requires mutual follow between the adder and the target user — returns `MutualFollowRequiredError` if not. This implicitly prevents adding blocked users, since blocking destroys the follow relationship.
+- **Mutual follow required for creating a group**: `createGroupChat` requires mutual follow between the creator and everyone chosen — returns `MutualFollowRequiredError` and creates nothing if one of them is not. A block is answered the same way, since blocking destroys the follow relationship.
+- **Mutual follow required for adding group members**: `addChatRoomMember` requires mutual follow between the adder and the target user — returns `MutualFollowRequiredError` if not. This implicitly prevents adding blocked users, since blocking destroys the follow relationship. Someone already in the room is returned regardless of current follow status.
+- **League and group rooms**: their members come from the league or group membership, so no follow is required.
 - **Admin cannot remove another Admin**: Admins can only remove MEMBERs. Returns an error if the target is an Admin or Owner.
 - **Owner must transfer before leaving**: The Owner cannot leave the group. They must first transfer ownership to another member, then they can leave.
 - **Role management not allowed on DMs**: `updateChatRoomMemberRole`, `renameChatRoom`, `leaveChatRoom`, `addChatRoomMember`, `removeChatRoomMember` are not applicable to DirectMessageChatRooms.
@@ -410,7 +412,7 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 
 | Feature        | Direct Message                                                         | Group Chat                                                             |
 | -------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Creation       | `createDirectMessage` (idempotent, requires mutual follow)             | `createGroupChat`                                                      |
+| Creation       | `createDirectMessage` (idempotent, requires mutual follow)             | `createGroupChat` (requires mutual follow with everyone chosen)        |
 | Members        | Exactly 2, immutable                                                   | 2+, mutable                                                           |
 | Roles          | All members are MEMBER                                                 | OWNER, ADMIN, MEMBER hierarchy                                        |
 | Name           | No name (derived from participants)                                    | Has a `name` field                                                    |
@@ -418,7 +420,7 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 | Kick/Add       | Not allowed                                                            | Owner or Admin (requires mutual follow between adder and target)      |
 | Role changes   | Not allowed                                                            | Owner only                                                            |
 | Blocking       | Creating a DM with a blocked user is **rejected**                      | Blocking does not affect existing group chat membership               |
-| Mutual follows | Required for creation and sending messages                             | Required for adding new members                                       |
+| Mutual follows | Required for creation and sending messages                             | Required for creation and adding new members                          |
 | Messaging      | Requires mutual follow — `viewerCan.sendMessage` reflects current status | No mutual follow check for sending messages                         |
 
 ### Frontend Fields for Chat
@@ -696,7 +698,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`createGroupChat(userIds)`** — Create a group chat
 
-- **Behavior:** Blocked users in the `userIds` list are **silently filtered out** — the group is created without them. No error is thrown.
+- **Behavior:** **Mutual follow required.** Returns `MutualFollowRequiredError` and creates nothing if someone in the `userIds` list and the creator are not mutual follows. A blocked user is answered the same way, without saying who or why.
 
 **`addChatRoomMember(chatRoomId, userId)`** — Add member to existing group
 
@@ -801,7 +803,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `chatRoom.chatMessages`         | **Unaffected** — all messages returned                                                                                                                                                                             |
 | `createDirectMessage`           | **Blocked** — returns `UserBlockedError` or `MutualFollowRequiredError` via result union                                                                                                                           |
 | `sendChatMessage` (in DMs)      | **Mutual follow required** — returns `MutualFollowRequiredError` if mutual follow is broken                                                                                                                        |
-| `createGroupChat`               | **Filtered** — blocked users silently removed from member list                                                                                                                                                     |
+| `createGroupChat`               | **Mutual follow required** — returns `MutualFollowRequiredError`; blocked users are answered the same way                                                                                                          |
 | `addChatRoomMember`             | **Mutual follow required** — returns `MutualFollowRequiredError`; implicitly prevents blocked users since blocking destroys follows                                                                                |
 | `followers(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `following(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |

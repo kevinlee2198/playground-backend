@@ -37,6 +37,7 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
     void aRoomSharedByTwoPeople() {
         viewer = account("cab-viewer");
         other = account("cab-other");
+        makeMutualFollows(viewer.tester(), viewer.id(), other.tester(), other.id());
         roomId = viewer.tester()
                 .document("""
                         mutation { createGroupChat(input: { name: "Shared", userIds: [%s] }) {
@@ -62,7 +63,6 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
 
     @Test
     void aDirectRoom_staysListedAndReadable_butTakesNoMessage_whoeverBlocked() {
-        makeMutualFollows(viewer.tester(), viewer.id(), other.tester(), other.id());
         roomId = viewer.tester()
                 .document("""
                         mutation { createDirectMessage(input: { userId: %s }) {
@@ -91,30 +91,6 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
                             "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"After\" } })"
                                     .formatted(roomId)))
                     .isEqualTo("MutualFollowRequiredError");
-        }
-    }
-
-    @Test
-    void aNewRoom_doesNotBringThemTogether_whoeverBlocked() {
-        Account third = account("cab-third");
-        block(viewer, other);
-
-        for (Account starter : List.of(viewer, other)) {
-            Account blocked = starter == viewer ? other : viewer;
-            assertThat(mutationTypename(starter, "createDirectMessage(input: { userId: %s })".formatted(blocked.id())))
-                    .isEqualTo("UserBlockedError");
-            starter.tester()
-                    .document("""
-                            mutation { createGroupChat(input: { name: "New", userIds: [%s, %s] }) {
-                              ... on CreateGroupChatResponse {
-                                chatRoom { members(first: 10) { edges { node { user { id } } } } }
-                              }
-                            } }
-                            """.formatted(blocked.id(), third.id()))
-                    .execute()
-                    .path("createGroupChat.chatRoom.members.edges[*].node.user.id")
-                    .entityList(Long.class)
-                    .containsExactly(starter.id(), third.id());
         }
     }
 

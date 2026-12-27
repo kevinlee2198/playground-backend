@@ -60,7 +60,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -321,15 +320,11 @@ class ChatRoomServiceImpl implements ChatRoomService {
             return existingDm.get();
         }
 
-        if (!followService.areMutualFollows(principal.id(), otherUserId)) {
-            throw new MutualFollowRequiredException("Both users must follow each other to start a conversation");
-        }
-
         DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
         DirectMessageChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
 
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
-        createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, otherUserId);
+        addMutualFollow(savedChatRoom, otherUserId, principal);
         log.debug("DM room created with user {}", otherUserId);
         return savedChatRoom;
     }
@@ -340,7 +335,8 @@ class ChatRoomServiceImpl implements ChatRoomService {
         canUserPerformActionStrict(
                 permissionService, principal, CHAT_ROOM_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
-        Set<Long> usersToAdd = filterUsersFromCreateChatRoomRequest(request.getMembers(), principal);
+        Set<Long> usersToAdd = new HashSet<>(request.getMembers());
+        usersToAdd.remove(principal.id());
         if (usersToAdd.isEmpty()) {
             throw new IllegalArgumentException("Cannot create empty chat room");
         }
@@ -350,7 +346,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         GroupChatRoom savedChatRoom = chatRoomRepository.save(chatRoom);
 
         createChatRoomMember(savedChatRoom, ChatRoomRole.OWNER, principal.id());
-        usersToAdd.forEach(member -> createChatRoomMember(savedChatRoom, ChatRoomRole.MEMBER, member));
+        usersToAdd.forEach(userId -> addMutualFollow(savedChatRoom, userId, principal));
         log.debug("Group chat room created");
         return savedChatRoom;
     }
@@ -478,11 +474,11 @@ class ChatRoomServiceImpl implements ChatRoomService {
         chatEventPublisher.publishAfterCommit(messageEvent);
     }
 
-    private Set<Long> filterUsersFromCreateChatRoomRequest(Set<Long> members, PlaygroundPrincipal principal) {
-        return members.stream()
-                .filter(userId -> !principal.id().equals(userId))
-                .filter(userId -> !followService.isEitherUserBlocked(principal.id(), userId))
-                .collect(Collectors.toSet());
+    private ChatRoomMember addMutualFollow(ChatRoom chatRoom, Long userId, PlaygroundPrincipal principal) {
+        if (!followService.areMutualFollows(principal.id(), userId)) {
+            throw new MutualFollowRequiredException("Both users must follow each other to be put in a chat");
+        }
+        return createChatRoomMember(chatRoom, ChatRoomRole.MEMBER, userId);
     }
 
     private ChatRoomMember createChatRoomMember(ChatRoom chatRoom, ChatRoomRole role, Long userId) {
@@ -517,22 +513,13 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.ADD, principal);
 
-        if (!followService.areMutualFollows(principal.id(), userId)) {
-            throw new MutualFollowRequiredException("Both users must follow each other to add a member to a chat room");
-        }
-
         Optional<ChatRoomMember> chatRoomMemberOpt =
                 chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
         if (chatRoomMemberOpt.isPresent()) {
             return chatRoomMemberOpt.get();
         }
 
-        ChatRoomMember chatRoomMember = new ChatRoomMember();
-        chatRoomMember.setRole(ChatRoomRole.MEMBER);
-        chatRoomMember.setUser(playgroundUserRepository.getReferenceById(userId));
-        chatRoomMember.setChatRoom(chatRoom);
-
-        chatRoomMember = chatRoomMemberRepository.save(chatRoomMember);
+        ChatRoomMember chatRoomMember = addMutualFollow(chatRoom, userId, principal);
         publishMemberAdded(chatRoomId, chatRoomMember);
 
         log.debug("Member {} added to chat room {}", userId, chatRoomId);

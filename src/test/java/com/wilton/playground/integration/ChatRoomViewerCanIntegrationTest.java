@@ -19,6 +19,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
     void groupRoomOwner_allManagementTrue_leaveFalse() {
         HttpGraphQlTester owner = provisionedTester("vc-owner");
         HttpGraphQlTester member = provisionedTester("vc-owner-member");
+        makeMutualFollows(owner, member);
         String roomId = createGroupChat(owner, "Owner Room", getCurrentUserId(member));
 
         assertThat(viewerCan(owner, roomId)).isEqualTo(flags(true, true, true, true, false, true));
@@ -32,6 +33,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
         Long memberId = getCurrentUserId(member);
         Long candidateId = getCurrentUserId(candidate);
         makeMutualFollows(owner, getCurrentUserId(owner), candidate, candidateId);
+        makeMutualFollows(owner, member);
         String roomId = createGroupChat(owner, "Parity Room", memberId);
 
         assertThat(viewerCan(owner, roomId)).isEqualTo(flags(true, true, true, true, false, true));
@@ -52,6 +54,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
         Long adminId = getCurrentUserId(admin);
         Long targetId = getCurrentUserId(target);
         makeMutualFollows(admin, adminId, target, targetId);
+        makeMutualFollows(owner, admin);
         String roomId = createGroupChat(owner, "Admin Room", adminId);
         assertThat(updateRole(owner, roomId, adminId, "ADMIN")).isEqualTo("UpdateChatRoomMemberRoleResponse");
 
@@ -68,6 +71,7 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
     void groupRoomMember_sendAndLeaveTrue_managementFalse() {
         HttpGraphQlTester owner = provisionedTester("vc-mem-owner");
         HttpGraphQlTester member = provisionedTester("vc-mem-member");
+        makeMutualFollows(owner, member);
         String roomId = createGroupChat(owner, "Member Room", getCurrentUserId(member));
 
         assertThat(viewerCan(member, roomId)).isEqualTo(flags(true, false, false, false, true, false));
