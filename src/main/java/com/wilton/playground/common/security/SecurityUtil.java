@@ -153,6 +153,22 @@ public final class SecurityUtil {
                 new ConcurrentHashMap<>());
     }
 
+    public static void logDenied(
+            Logger caller,
+            PlaygroundPrincipal principal,
+            String kind,
+            Object id,
+            PlaygroundResourceAction action,
+            String outcome) {
+        caller.warn(
+                "authz_denied principalId={} kind={} id={} action={} outcome={}",
+                principal.id(),
+                kind,
+                id,
+                action,
+                outcome);
+    }
+
     public static PermissionActionsOnResource buildPermissionActionsOnResource(
             String resourceName,
             AbstractAuditingEntity<?> entity,

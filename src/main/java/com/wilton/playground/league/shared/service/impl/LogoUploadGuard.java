@@ -1,6 +1,7 @@
 package com.wilton.playground.league.shared.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -105,11 +106,13 @@ class LogoUploadGuard implements UploadTargetGuard {
                                 resource, PlaygroundResourceAction.READ, PlaygroundResourceAction.UPDATE)))
                 .getOrDefault(resource, Map.of());
         if (!Boolean.TRUE.equals(verdicts.get(PlaygroundResourceAction.READ))) {
-            logDenied(principal, resource, PlaygroundResourceAction.READ, "NOT_FOUND");
+            SecurityUtil.logDenied(
+                    log, principal, resource.getKind(), resource.getId(), PlaygroundResourceAction.READ, "NOT_FOUND");
             return new UploadTargetDecision.NotFound();
         }
         if (!Boolean.TRUE.equals(verdicts.get(PlaygroundResourceAction.UPDATE))) {
-            logDenied(principal, resource, PlaygroundResourceAction.UPDATE, "DENIED");
+            SecurityUtil.logDenied(
+                    log, principal, resource.getKind(), resource.getId(), PlaygroundResourceAction.UPDATE, "DENIED");
             return new UploadTargetDecision.Denied();
         }
         if (archived) {
@@ -124,19 +127,5 @@ class LogoUploadGuard implements UploadTargetGuard {
                 .id(id.toString())
                 .putAttribute(idAttribute, PermissionAttribute.stringValue(id.toString()))
                 .build();
-    }
-
-    private static void logDenied(
-            PlaygroundPrincipal principal,
-            PermissionResource resource,
-            PlaygroundResourceAction action,
-            String outcome) {
-        log.warn(
-                "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                principal.id(),
-                resource.getKind(),
-                resource.getId(),
-                action,
-                outcome);
     }
 }

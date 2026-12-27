@@ -164,13 +164,8 @@ class ResourceServiceImpl implements ResourceService {
                 pending,
                 PlaygroundResourceAction.CONFIRM,
                 resourceOwnerEnricher(pending))) {
-            log.warn(
-                    "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                    principal.id(),
-                    RESOURCE_NAME,
-                    resourceId,
-                    PlaygroundResourceAction.CONFIRM,
-                    "NOT_FOUND");
+            SecurityUtil.logDenied(
+                    log, principal, RESOURCE_NAME, resourceId, PlaygroundResourceAction.CONFIRM, "NOT_FOUND");
             throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
         }
         return pending;

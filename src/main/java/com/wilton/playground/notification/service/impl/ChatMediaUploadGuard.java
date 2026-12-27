@@ -63,7 +63,8 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
                 chatRoom,
                 PlaygroundResourceAction.READ,
                 membership)) {
-            logDenied(principal, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
+            SecurityUtil.logDenied(
+                    log, principal, CHAT_ROOM_RESOURCE_NAME, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
             return new UploadTargetDecision.NotFound();
         }
         if (!SecurityUtil.canUserPerformAction(
@@ -73,7 +74,8 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
                 chatRoom,
                 PlaygroundResourceAction.SEND,
                 membership)) {
-            logDenied(principal, targetId, PlaygroundResourceAction.SEND, "DENIED");
+            SecurityUtil.logDenied(
+                    log, principal, CHAT_ROOM_RESOURCE_NAME, targetId, PlaygroundResourceAction.SEND, "DENIED");
             return new UploadTargetDecision.Denied();
         }
         if (chatRoom.getReadOnlyAt() != null) {
@@ -89,16 +91,5 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
                 .getContent();
         return ResourceAttributeEnrichers.chatRoomMemberList(
                 members, m -> m.getUser().getId(), ChatRoomMember::getRole);
-    }
-
-    private static void logDenied(
-            PlaygroundPrincipal principal, Long chatRoomId, PlaygroundResourceAction action, String outcome) {
-        log.warn(
-                "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                principal.id(),
-                CHAT_ROOM_RESOURCE_NAME,
-                chatRoomId,
-                action,
-                outcome);
     }
 }
