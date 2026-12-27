@@ -61,6 +61,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +72,8 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 @Service
 class InvitationServiceImpl implements InvitationService {
@@ -157,7 +160,7 @@ class InvitationServiceImpl implements InvitationService {
         ownerArchiveGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         List<InvitationRecipient> recipients = request.recipients();
-        if (recipients == null || recipients.isEmpty()) {
+        if (CollectionUtils.isEmpty(recipients)) {
             return new SendInvitationsResult(List.of(), List.of());
         }
         if (recipients.size() > MAX_BATCH_RECIPIENTS) {
@@ -182,7 +185,7 @@ class InvitationServiceImpl implements InvitationService {
         rateLimiter.tryConsumeOrThrow(
                 "sendInvitations:" + principal.id() + ":" + request.ownerId(), uniqueByKey.size());
 
-        MembershipRole role = request.role() != null ? request.role() : MembershipRole.MEMBER;
+        MembershipRole role = Objects.requireNonNullElse(request.role(), MembershipRole.MEMBER);
         Instant now = Instant.now();
         Instant expiresAt = now.plus(INVITATION_TTL);
 
@@ -379,7 +382,7 @@ class InvitationServiceImpl implements InvitationService {
     @Override
     @Transactional(readOnly = true)
     public Optional<InvitePreview> resolveInvite(String token) {
-        if (token == null || token.isBlank()) {
+        if (!StringUtils.hasText(token)) {
             return Optional.empty();
         }
 

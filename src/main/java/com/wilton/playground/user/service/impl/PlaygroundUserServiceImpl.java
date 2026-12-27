@@ -11,7 +11,6 @@ import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
 import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -159,7 +158,7 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
     @Transactional(readOnly = true)
     public Window<PlaygroundUser> searchUsers(
             String query, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        Long currentUserId = principal != null ? principal.id() : SecurityConstants.ANONYMOUS_USER_ID;
+        Long currentUserId = SecurityUtil.orAnonymous(principal).id();
         Set<Long> blockedIds = BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
 
         List<Long> excludedUserIds = new ArrayList<>();

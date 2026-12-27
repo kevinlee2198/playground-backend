@@ -184,9 +184,7 @@ class GameMediaServiceImpl implements GameMediaService {
     @Transactional(readOnly = true)
     public Window<GameMedia> getGameMedia(
             Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        if (principal == null) {
-            principal = SecurityUtil.getAnonymousUser();
-        }
+        principal = SecurityUtil.orAnonymous(principal);
 
         Specification<GameMedia> baseSpec =
                 (root, _, cb) -> cb.equal(root.get("game").get("id"), gameId);
@@ -248,13 +246,8 @@ class GameMediaServiceImpl implements GameMediaService {
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_ENTITY_NAME, "id", gameId));
         if (!gameService.isReadable(game, principal)) {
-            log.warn(
-                    "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                    principal.id(),
-                    GAME_ENTITY_NAME,
-                    gameId,
-                    PlaygroundResourceAction.READ,
-                    "NOT_FOUND");
+            SecurityUtil.logDenied(
+                    log, principal, GAME_ENTITY_NAME, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
             throw new ResourceNotFoundException(GAME_ENTITY_NAME, "id", gameId);
         }
         return game;

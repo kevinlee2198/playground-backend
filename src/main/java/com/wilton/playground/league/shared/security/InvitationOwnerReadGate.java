@@ -1,6 +1,8 @@
 package com.wilton.playground.league.shared.security;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.domain.League;
@@ -36,11 +38,13 @@ public class InvitationOwnerReadGate {
             PlaygroundPrincipal principal,
             Supplier<? extends RuntimeException> notFound) {
         if (!isReadable(ownerType, ownerId, principal)) {
-            log.warn(
-                    "authz_denied principalId={} kind={} id={} action=READ outcome=NOT_FOUND",
-                    principal.id(),
+            SecurityUtil.logDenied(
+                    log,
+                    principal,
                     ownerType == OwnerType.LEAGUE ? ResourceKinds.LEAGUE : ResourceKinds.GROUP,
-                    ownerId);
+                    ownerId,
+                    PlaygroundResourceAction.READ,
+                    "NOT_FOUND");
             throw notFound.get();
         }
     }

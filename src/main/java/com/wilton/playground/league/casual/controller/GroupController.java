@@ -186,7 +186,7 @@ class GroupController {
             @Argument GameSort sort,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
         Scrollable scrollable = new Scrollable(
                 GraphQLScrollUtil.defaultKeysetPosition(subrange),
                 GraphQLScrollUtil.defaultLimit(subrange),

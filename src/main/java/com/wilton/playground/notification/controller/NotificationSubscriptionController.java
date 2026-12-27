@@ -1,25 +1,14 @@
 package com.wilton.playground.notification.controller;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.event.NotificationEventGraphQLDto;
-import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.NotificationService;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Window;
-import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -44,47 +33,23 @@ class NotificationSubscriptionController {
 
     @PreAuthorize("isAuthenticated()")
     @SubscriptionMapping
-    public Flux<NotificationEventGraphQLDto> notificationEvents(
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return eventPublisher
-                .events(principal)
-                .ofType(NotificationEvent.class)
-                .map(event -> conversionService.convert(event, NotificationEventGraphQLDto.class));
+    public Flux<NotificationEvent> notificationEvents(@AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return eventPublisher.subscribe(principal.id());
     }
 
-    @BatchMapping(typeName = "NotificationEvent", field = "notification")
-    public Map<NotificationEventGraphQLDto, NotificationGraphQLDto> notification(
-            List<NotificationEventGraphQLDto> notificationEvents, @ContextValue PlaygroundPrincipal principal) {
-        Set<Long> notificationIds = notificationEvents.stream()
-                .map(NotificationEventGraphQLDto::getNotificationId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+    @SchemaMapping(typeName = "NotificationEvent", field = "unreadCount")
+    public int unreadCount(@ContextValue PlaygroundPrincipal principal) {
+        return notificationService.countUnread(principal);
+    }
 
-        Scrollable scrollable = Scrollable.unbounded();
-
-        Map<NotificationEventGraphQLDto, NotificationGraphQLDto> response = new HashMap<>();
-        Map<Long, NotificationEventGraphQLDto> notificationEventByNotificationId = notificationEvents.stream()
-                .filter(event -> event.getNotificationId() != null)
-                .collect(Collectors.toMap(NotificationEventGraphQLDto::getNotificationId, Function.identity()));
-
-        boolean hasNext;
-        do {
-            Window<Notification> window = notificationService.getNotifications(notificationIds, scrollable, principal);
-
-            for (Notification notification : window) {
-                NotificationGraphQLDto notificationGraphQLDto =
-                        conversionService.convert(notification, NotificationGraphQLDto.class);
-                NotificationEventGraphQLDto eventGraphQLDto =
-                        notificationEventByNotificationId.get(notification.getId());
-                response.put(eventGraphQLDto, notificationGraphQLDto);
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
-
-        return response;
+    @SchemaMapping(typeName = "NotificationEvent", field = "notification")
+    public NotificationGraphQLDto notification(NotificationEvent event, @ContextValue PlaygroundPrincipal principal) {
+        if (event.notificationId() == null) {
+            return null;
+        }
+        return notificationService
+                .getNotification(event.notificationId(), principal)
+                .map(notification -> conversionService.convert(notification, NotificationGraphQLDto.class))
+                .orElse(null);
     }
 }
