@@ -4,11 +4,10 @@ Clients can use `... on Error { message }` as a catch-all.
 
 Conventions:
 - Unauthenticated callers always fail with a top-level UNAUTHORIZED error.
-- User mutations whose union has no error for it keep a top-level FORBIDDEN error when the caller lacks permission.
-- League, group, invite and organization mutations return a typed `AuthorizationError` instead.
+- League, group, invite and organization mutations return a typed `AuthorizationError` when the caller lacks permission.
 - Authorize before revealing: a caller who may not see a resource is told it does not exist or is
   denied, never which of the two.
-- `InvalidInputError` reports server-only input and target-state rules (for example clearing a non-nullable field).
+- `InvalidInputError` reports server-only input and target-state rules (for example an expiry in the past).
   Shape-only validation stays a top-level BAD_REQUEST.
 - A converted mutation answers a refusal only with `RefusedError`, `InputError` or `RateLimitedError`; permission,
   not found and archived are all `RefusedError`. The other conventions here are for mutations not yet converted.
@@ -41,7 +40,7 @@ type InvalidInputError implements Error {
   message: String!
   """Input field path. Null when the rule is about the target or spans fields."""
   field: String
-  """Stable machine code, e.g. NULL_NOT_ALLOWED."""
+  """Stable machine code, e.g. MUST_BE_FUTURE."""
   code: String!
 }
 
