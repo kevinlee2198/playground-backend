@@ -1,17 +1,17 @@
 package com.wilton.playground.core.service;
 
+import com.wilton.playground.common.live.LiveEvents;
 import com.wilton.playground.common.shared.PlayerStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import java.util.List;
 import java.util.function.Supplier;
 import reactor.core.publisher.Flux;
 
 public interface GameEventPublisher {
     /**
-     * The game's events from the moment the returned flux is subscribed to: once {@code Flux.subscribe} has returned,
-     * no event is missed. Events wait while the subscriber has no demand; one that falls 256 events behind gets those
-     * and then an overflow error, never a gap, and the game's other subscribers are not held up.
+     * A {@link GameSubscriptionStartedEvent}, then the game's events, as {@link LiveEvents#subscribe} delivers them.
      */
     Flux<GameSubscriptionEvent> subscribe(Long gameId);
 

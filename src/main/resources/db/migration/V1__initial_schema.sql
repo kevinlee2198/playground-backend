@@ -533,6 +533,7 @@ CREATE TABLE notification
 );
 
 CREATE INDEX notification_user_id_idx ON notification (user_id);
+CREATE INDEX notification_unread_idx ON notification (user_id) WHERE NOT is_read;
 CREATE INDEX notification_template_idx ON notification (template);
 
 
