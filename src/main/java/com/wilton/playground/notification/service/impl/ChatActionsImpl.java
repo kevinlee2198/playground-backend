@@ -80,7 +80,12 @@ class ChatActionsImpl implements ChatActions {
         }
     }
 
-    private record PolicyTarget(Long chatRoomId, String resourceKind) {}
+    private record PolicyTarget(Long chatRoomId, String resourceKind) {
+
+        static PolicyTarget of(ChatQuestion question) {
+            return new PolicyTarget(question.chatRoomId(), ruleOf(question).resourceKind());
+        }
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -91,13 +96,11 @@ class ChatActionsImpl implements ChatActions {
                 .filter(question -> rooms.containsKey(question.chatRoomId()))
                 .filter(question -> existsIn(rooms.get(question.chatRoomId()), question))
                 .collect(Collectors.toSet());
-        if (existing.isEmpty()) {
-            return answers(questions, Set.of());
-        }
         Map<Long, Chat> chats =
                 chatsOf(chatRoomIdsOf(existing).stream().map(rooms::get).toList());
         Set<ChatQuestion> possible = possibleNow(existing, chats, principal);
-        return answers(questions, possible.isEmpty() ? possible : permitted(possible, chats, principal));
+        Set<ChatQuestion> permitted = permitted(possible, chats, principal);
+        return questions.stream().collect(Collectors.toMap(Function.identity(), permitted::contains));
     }
 
     @Override
@@ -128,10 +131,6 @@ class ChatActionsImpl implements ChatActions {
         return new LockedMembers(caller, member);
     }
 
-    private static Map<ChatQuestion, Boolean> answers(Set<ChatQuestion> questions, Set<ChatQuestion> allowed) {
-        return questions.stream().collect(Collectors.toMap(Function.identity(), allowed::contains));
-    }
-
     private static Set<Long> chatRoomIdsOf(Set<ChatQuestion> questions) {
         return questions.stream().map(ChatQuestion::chatRoomId).collect(Collectors.toSet());
     }
@@ -154,7 +153,10 @@ class ChatActionsImpl implements ChatActions {
         return chatsOf(List.of(room)).get(room.getId());
     }
 
-    private Map<Long, Chat> chatsOf(Collection<ChatRoom> rooms) {
+    private Map<Long, Chat> chatsOf(List<ChatRoom> rooms) {
+        if (rooms.isEmpty()) {
+            return Map.of();
+        }
         Set<Long> chatRoomIds = rooms.stream().map(ChatRoom::getId).collect(Collectors.toSet());
         Map<Long, List<ChatRoomMember>> members = chatRoomMemberRepository.findByChatRoom_IdIn(chatRoomIds).stream()
                 .collect(Collectors.groupingBy(member -> member.getChatRoom().getId()));
@@ -187,41 +189,40 @@ class ChatActionsImpl implements ChatActions {
 
     private Set<ChatQuestion> permitted(
             Set<ChatQuestion> questions, Map<Long, Chat> chats, PlaygroundPrincipal principal) {
-        Map<PermissionResource, List<ChatQuestion>> asked = new HashMap<>();
+        if (questions.isEmpty()) {
+            return Set.of();
+        }
+        Map<PolicyTarget, PermissionActionsOnResource> requests = new HashMap<>();
         questions.stream()
-                .collect(Collectors.groupingBy(question ->
-                        new PolicyTarget(question.chatRoomId(), ruleOf(question).resourceKind())))
-                .forEach((target, about) -> asked.put(resourceOf(target, chats.get(target.chatRoomId())), about));
-
+                .collect(Collectors.groupingBy(PolicyTarget::of))
+                .forEach((target, about) ->
+                        requests.put(target, requestOf(target, chats.get(target.chatRoomId()), about)));
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionService.hasPermission(
-                SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal),
-                asked.entrySet().stream()
-                        .map(entry ->
-                                new PermissionActionsOnResource(entry.getKey(), policyActionsOf(entry.getValue())))
-                        .toList());
-        return asked.entrySet().stream()
-                .flatMap(entry -> entry.getValue().stream()
-                        .filter(question -> isPermitted(question, answers.getOrDefault(entry.getKey(), Map.of()))))
+                SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal), List.copyOf(requests.values()));
+        return questions.stream()
+                .filter(question -> isPermitted(question, requests.get(PolicyTarget.of(question)), answers))
                 .collect(Collectors.toSet());
     }
 
-    private static PermissionResource resourceOf(PolicyTarget target, Chat chat) {
-        return PermissionResource.builder()
+    private static PermissionActionsOnResource requestOf(PolicyTarget target, Chat chat, List<ChatQuestion> questions) {
+        PermissionResource resource = PermissionResource.builder()
                 .kind(target.resourceKind())
                 .id(target.chatRoomId().toString())
                 .attributes(ResourceAttributeEnrichers.chatRoomMemberList(
                                 chat.members(), m -> m.getUser().getId(), ChatRoomMember::getRole)
                         .enrich())
                 .build();
-    }
-
-    private static Set<PlaygroundResourceAction> policyActionsOf(List<ChatQuestion> questions) {
-        return questions.stream()
+        Set<PlaygroundResourceAction> policyActions = questions.stream()
                 .flatMap(question -> ruleOf(question).policyActions().stream())
                 .collect(Collectors.toSet());
+        return new PermissionActionsOnResource(resource, policyActions);
     }
 
-    private static boolean isPermitted(ChatQuestion question, Map<PlaygroundResourceAction, Boolean> answer) {
+    private static boolean isPermitted(
+            ChatQuestion question,
+            PermissionActionsOnResource request,
+            Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers) {
+        Map<PlaygroundResourceAction, Boolean> answer = answers.getOrDefault(request.getResource(), Map.of());
         return ruleOf(question).policyActions().stream().allMatch(action -> answer.getOrDefault(action, false));
     }
 
