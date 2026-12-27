@@ -54,6 +54,7 @@ class SportInputConventionsTest {
     void everySport_hasItsOwnUpdate(SportType sport) {
         Object settings = emptySettings(GameMetadataInputGraphQLDto.class, sport);
 
+        assertThat(settings.getClass().getSimpleName()).isEqualToIgnoringCase(sport.name());
         assertThat(inputWithOnly(GameMetadataInputGraphQLDto.class, settings).metadata())
                 .isSameAs(settings);
     }

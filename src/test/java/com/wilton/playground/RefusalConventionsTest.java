@@ -72,9 +72,6 @@ class RefusalConventionsTest {
                     "GuestServiceImpl.fetch creates IllegalArgumentException",
                     "a query: the app sent a cursor of another list"),
             entry(
-                    "UpdateGameInputGraphQLDtoToUpdateGameRequest.convertMetadataInput creates IllegalArgumentException",
-                    "@oneOf lets no other input through: a sport is missing in the converter"),
-            entry(
                     "GameVisibilityAttributeMaps.requireEqTrue creates IllegalArgumentException",
                     "the policy compares link_access in a way this map does not know"),
             entry(
