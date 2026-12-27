@@ -168,11 +168,15 @@ class ChatMessageReadsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void theReadRuleOfThePolicy_isMembershipAlone_asInTheStatement() {
-        PermissionPrincipal signedIn =
-                PermissionPrincipal.builder().id("42").roles(Set.of("user")).build();
+        PermissionPrincipal whoBlockedSomebody = PermissionPrincipal.builder()
+                .id("42")
+                .roles(Set.of("user"))
+                .attributes(Map.of(
+                        "blocked_user_ids", PermissionAttribute.listValue(PermissionAttribute.stringValue("43"))))
+                .build();
 
         assertThat(permissionService
-                        .planResources(signedIn, "chat-message", "read")
+                        .planResources(whoBlockedSomebody, "chat-message", "read")
                         .getCondition())
                 .contains(Operand.newBuilder()
                         .setExpression(Expression.newBuilder()
