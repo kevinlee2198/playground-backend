@@ -113,10 +113,7 @@ class GameController {
     @QueryMapping
     public GameGraphQLDto game(
             @Argument Long id, @Argument String token, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        if (principal == null) {
-            principal = SecurityUtil.getAnonymousUser();
-        }
-        Game game = gameService.getGameStrict(id, principal, token);
+        Game game = gameService.getGameStrict(id, SecurityUtil.orAnonymous(principal), token);
         GameGraphQLDto dto = gameGraphQLDtoFactory.create(game);
         dto.setLinkAuthorized(ShareTokens.matches(game.getShareToken(), token));
         return dto;
@@ -130,9 +127,7 @@ class GameController {
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
 
-        if (input == null) {
-            input = GameFilterInputGraphQLDto.empty();
-        }
+        input = Objects.requireNonNullElse(input, GameFilterInputGraphQLDto.empty());
 
         if (sort != null) {
             for (GameSortInputGraphQLDto s : sort) {

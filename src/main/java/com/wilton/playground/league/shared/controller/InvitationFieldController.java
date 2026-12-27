@@ -136,8 +136,7 @@ class InvitationFieldController {
         for (S source : sources) {
             (ownerTypeOf.apply(source) == OwnerType.LEAGUE ? leagueIds : groupIds).add(ownerIdOf.apply(source));
         }
-        ReadableOwners owners = ownerReadGate.readableOwners(
-                leagueIds, groupIds, principal != null ? principal : SecurityUtil.getAnonymousUser());
+        ReadableOwners owners = ownerReadGate.readableOwners(leagueIds, groupIds, SecurityUtil.orAnonymous(principal));
 
         Map<Long, LeagueGraphQLDto> leagues = new HashMap<>();
         for (League league : owners.leagues().values()) {

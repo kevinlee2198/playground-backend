@@ -151,7 +151,7 @@ class OccurrenceRsvpController {
             List<GameSeriesOccurrenceGraphQLDto> occurrences,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         Map<SeriesDate, OccurrenceRsvp> mine =
-                occurrenceRsvpService.findMineForOccurrences(keys(occurrences), effective(principal));
+                occurrenceRsvpService.findMineForOccurrences(keys(occurrences), SecurityUtil.orAnonymous(principal));
         Map<GameSeriesOccurrenceGraphQLDto, OccurrenceRsvpGraphQLDto> result = new HashMap<>();
         for (GameSeriesOccurrenceGraphQLDto occurrence : occurrences) {
             OccurrenceRsvp rsvp = mine.get(key(occurrence));
@@ -174,7 +174,8 @@ class OccurrenceRsvpController {
         for (OccurrenceRsvpGraphQLDto source : sources) {
             seriesIds.add(source.seriesId());
         }
-        Map<Long, GameSeries> readable = gameSeriesService.findReadableByIds(seriesIds, effective(principal));
+        Map<Long, GameSeries> readable =
+                gameSeriesService.findReadableByIds(seriesIds, SecurityUtil.orAnonymous(principal));
         Map<OccurrenceRsvpGraphQLDto, GameSeriesGraphQLDto> result = new HashMap<>();
         for (OccurrenceRsvpGraphQLDto source : sources) {
             GameSeries series = readable.get(source.seriesId());
@@ -209,10 +210,6 @@ class OccurrenceRsvpController {
 
     private static SeriesDate key(GameSeriesOccurrenceGraphQLDto occurrence) {
         return new SeriesDate(occurrence.series().getId(), occurrence.localOccurrenceDate());
-    }
-
-    private static PlaygroundPrincipal effective(PlaygroundPrincipal principal) {
-        return principal != null ? principal : SecurityUtil.getAnonymousUser();
     }
 
     private static Object mapOccurrenceError(RuntimeException e) {

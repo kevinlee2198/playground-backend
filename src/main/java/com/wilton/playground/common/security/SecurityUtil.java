@@ -110,7 +110,8 @@ public final class SecurityUtil {
     }
 
     public static Set<String> getPrincipalRoles(Jwt principal) {
-        Map<String, Object> resourceAccess = principal.getClaimAsMap(RESOURCE_ACCESS_CLAIM);
+        Map<String, Object> resourceAccess =
+                Objects.requireNonNullElse(principal.getClaimAsMap(RESOURCE_ACCESS_CLAIM), Collections.emptyMap());
 
         return resourceAccess.values().stream()
                 .filter(Objects::nonNull)
@@ -135,6 +136,10 @@ public final class SecurityUtil {
                 new ConcurrentHashMap<>());
     }
 
+    public static PlaygroundPrincipal orAnonymous(PlaygroundPrincipal principal) {
+        return Objects.requireNonNullElse(principal, getAnonymousUser());
+    }
+
     public static PlaygroundPrincipal getSystemUser() {
         return new PlaygroundPrincipal(
                 SecurityConstants.SYSTEM_USER_ID,
@@ -146,6 +151,22 @@ public final class SecurityUtil {
                 Collections.singleton(new SimpleGrantedAuthority(ROLE_SYSTEM)),
                 Locale.US,
                 new ConcurrentHashMap<>());
+    }
+
+    public static void logDenied(
+            Logger logger,
+            PlaygroundPrincipal principal,
+            String kind,
+            Object id,
+            PlaygroundResourceAction action,
+            String outcome) {
+        logger.warn(
+                "authz_denied principalId={} kind={} id={} action={} outcome={}",
+                principal.id(),
+                kind,
+                id,
+                action,
+                outcome);
     }
 
     public static PermissionActionsOnResource buildPermissionActionsOnResource(

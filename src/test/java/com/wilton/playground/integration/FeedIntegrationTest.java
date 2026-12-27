@@ -264,16 +264,85 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void viewerPlaysInABlockedOwnersGame_gameAbsentFromTheFeed() {
+        void viewerBlocksOwner_onlyTheGamesTheViewerPlaysInStay_andPagesAreFull() {
             Account viewer = account("feed-viewer");
+            Account followed = account("feed-followed");
             Account owner = account("feed-owner");
-            String ownersGameId = tennisGameAt(owner, START, viewer);
-            String viewersGameId = tennisGameAt(viewer, START, viewer);
-            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(ownersGameId, viewersGameId);
+            followUser(viewer.tester(), followed.id());
+            String singlesGameId = tennisGame(owner, "2026-04-06T18:00:00Z", "PRIVATE", viewer);
+            tennisGameAt(owner, "2026-04-05T18:00:00Z", followed);
+            basketballGame(owner, "2026-04-04T18:00:00Z", "PUBLIC", followed);
+            String teamGameId = basketballGame(owner, "2026-04-03T18:00:00Z", "PRIVATE", viewer, followed);
+            String followedsGameId = tennisGameAt(followed, "2026-04-02T18:00:00Z", followed);
+            assertThat(feedIds(viewer)).hasSize(5);
 
             block(viewer, owner);
 
-            assertThat(feedIds(viewer)).containsExactly(viewersGameId);
+            assertThat(feedIds(viewer)).containsExactly(singlesGameId, teamGameId, followedsGameId);
+            assertThat(feedIds(viewer, 2, null)).containsExactly(singlesGameId, teamGameId);
+            assertThat(feedIds(viewer, 2, feedEndCursor(viewer, 2, null))).containsExactly(followedsGameId);
+        }
+
+        @Test
+        void ownerBlocksViewer_theGameTheViewerPlaysInStays() {
+            Account viewer = account("feed-viewer");
+            Account owner = account("feed-owner");
+            String gameId = tennisGameAt(owner, START, viewer);
+
+            block(owner, viewer);
+
+            assertThat(feedIds(viewer)).containsExactly(gameId);
+        }
+
+        @Test
+        void viewerEditsButDoesNotPlayInABlockedOwnersGame_gameAbsent() {
+            Account viewer = account("feed-viewer");
+            Account followed = account("feed-followed");
+            Account owner = account("feed-owner");
+            followUser(viewer.tester(), followed.id());
+            String gameId = tennisGameAt(owner, START, followed);
+            addEditor(owner, gameId, viewer);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
+
+            block(viewer, owner);
+
+            assertThat(feedIds(viewer)).isEmpty();
+        }
+
+        @Test
+        void viewerIsInvitedButDoesNotPlayInABlockedOwnersGame_gameAbsent() {
+            Account viewer = account("feed-viewer");
+            Account followed = account("feed-followed");
+            Account owner = account("feed-owner");
+            followUser(viewer.tester(), followed.id());
+            String pendingGameId = tennisGameAt(owner, START, followed);
+            invite(owner, pendingGameId, viewer);
+            String acceptedGameId = tennisGameAt(owner, START, followed);
+            accept(viewer, invite(owner, acceptedGameId, viewer));
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(pendingGameId, acceptedGameId);
+
+            block(viewer, owner);
+
+            assertThat(feedIds(viewer)).isEmpty();
+        }
+
+        @Test
+        void viewerBlocksThePersonTheyFollow_onlyTheGamesTheyPlayedTogetherStay() {
+            Account viewer = account("feed-viewer");
+            Account followed = account("feed-followed");
+            Account owner = account("feed-owner");
+            followUser(viewer.tester(), followed.id());
+            String followedsGameTogether = tennisGameAt(followed, START, followed, viewer);
+            String ownersGameTogether = tennisGameAt(owner, START, followed, viewer);
+            String followedsGameAlone = tennisGameAt(followed, START, followed);
+            String ownersGameWithoutTheViewer = tennisGameAt(owner, START, followed);
+            assertThat(feedIds(viewer))
+                    .containsExactlyInAnyOrder(
+                            followedsGameTogether, ownersGameTogether, followedsGameAlone, ownersGameWithoutTheViewer);
+
+            block(viewer, followed);
+
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(followedsGameTogether, ownersGameTogether);
         }
 
         @Test
@@ -376,17 +445,23 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
     class RecordedGames {
 
         @Test
-        void gameRecordedByABlockedUser_ownedBySomeoneElse_absentFromTheViewersFeed() {
+        void gameRecordedByABlockedUser_ownedBySomeoneElse_staysOnlyForAViewerWhoPlaysInIt() {
             Account recorder = account("feed-recorder");
-            Account viewer = account("feed-viewer");
+            Account player = account("feed-player");
+            Account follower = account("feed-follower");
             Account newOwner = account("feed-new-owner");
-            String gameId = loggedGameTheViewerPlaysIn(recorder, viewer);
+            followUser(follower.tester(), player.id());
+            String gameId = loggedGameTheViewerPlaysIn(recorder, player);
+            addEditor(recorder, gameId, follower);
             transferOwnership(recorder, gameId, newOwner);
-            assertThat(feedIds(viewer)).containsExactly(gameId);
+            assertThat(feedIds(player)).containsExactly(gameId);
+            assertThat(feedIds(follower)).containsExactly(gameId);
 
-            block(viewer, recorder);
+            block(player, recorder);
+            block(follower, recorder);
 
-            assertThat(feedIds(viewer)).isEmpty();
+            assertThat(feedIds(player)).containsExactly(gameId);
+            assertThat(feedIds(follower)).isEmpty();
         }
 
         @Test

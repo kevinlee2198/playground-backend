@@ -199,7 +199,7 @@ class GameSeriesController {
                 GraphQLScrollUtil.defaultLimit(subrange),
                 Sort.by("id").descending());
         return gameSeriesService
-                .findForGroup(source.getId(), status, scrollable, effective(principal))
+                .findForGroup(source.getId(), status, scrollable, SecurityUtil.orAnonymous(principal))
                 .map(this::toDto);
     }
 
@@ -262,7 +262,7 @@ class GameSeriesController {
             @Argument LocalDate to,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         List<GameSeriesOccurrence> occurrences =
-                gameSeriesService.upcomingOccurrences(source.getId(), from, to, effective(principal));
+                gameSeriesService.upcomingOccurrences(source.getId(), from, to, SecurityUtil.orAnonymous(principal));
         Map<Long, GameGraphQLDto> gamesById = gameGraphQLDtoFactory.createMap(occurrences.stream()
                 .map(GameSeriesOccurrence::materializedGame)
                 .filter(Objects::nonNull)
@@ -282,10 +282,6 @@ class GameSeriesController {
 
     private GameSeriesGraphQLDto toDto(GameSeries series) {
         return conversionService.convert(series, GameSeriesGraphQLDto.class);
-    }
-
-    private static PlaygroundPrincipal effective(PlaygroundPrincipal principal) {
-        return principal != null ? principal : SecurityUtil.getAnonymousUser();
     }
 
     private static RecurrenceInvalidError recurrenceInvalidError(RecurrenceInvalidException e) {

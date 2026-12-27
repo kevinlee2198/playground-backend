@@ -238,7 +238,7 @@ class SeasonController {
             @Argument GameSort sort,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Scrollable scrollable = new Scrollable(position, limit, GameSort.toSort(sort));

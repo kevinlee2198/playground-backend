@@ -45,8 +45,9 @@ class GameContextGroupContributor {
                 .map(GameGraphQLDto::getGroupId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, Group> readable =
-                groupIds.isEmpty() ? Map.of() : groupService.findReadableByIds(groupIds, effective(principal));
+        Map<Long, Group> readable = groupIds.isEmpty()
+                ? Map.of()
+                : groupService.findReadableByIds(groupIds, SecurityUtil.orAnonymous(principal));
 
         Map<GameGraphQLDto, GroupGraphQLDto> result = new HashMap<>();
         for (GameGraphQLDto game : games) {
@@ -97,10 +98,8 @@ class GameContextGroupContributor {
                 .map(GameGraphQLDto::getSourceSeriesId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return seriesIds.isEmpty() ? Map.of() : gameSeriesService.findReadableByIds(seriesIds, effective(principal));
-    }
-
-    private static PlaygroundPrincipal effective(PlaygroundPrincipal principal) {
-        return principal != null ? principal : SecurityUtil.getAnonymousUser();
+        return seriesIds.isEmpty()
+                ? Map.of()
+                : gameSeriesService.findReadableByIds(seriesIds, SecurityUtil.orAnonymous(principal));
     }
 }

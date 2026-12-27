@@ -132,6 +132,13 @@ The local profile will run everything locally
 The dev profile will use an external keycloak server. It will allow you to connect to the dev db.
 The prod profile is only used for deployment
 
+## Data from others
+
+`src/main/resources/db/migration/R__time_zone_area.sql`, the map of time zones, contains information from
+[timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder), made from OpenStreetMap data,
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). That file is available under the
+[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
 ## Keycloak
 ### Enable User Registration
 Realm Settings -> Login -> Enable User Registration

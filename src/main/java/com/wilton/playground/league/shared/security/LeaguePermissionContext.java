@@ -2,6 +2,7 @@ package com.wilton.playground.league.shared.security;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -85,12 +86,7 @@ public class LeaguePermissionContext {
     public void assertAllowed(
             PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
         if (!isAllowed(principal, resource, action)) {
-            log.warn(
-                    "authz_denied principalId={} kind={} id={} action={} outcome=DENIED",
-                    principal.id(),
-                    resource.getKind(),
-                    resource.getId(),
-                    action);
+            SecurityUtil.logDenied(log, principal, resource.getKind(), resource.getId(), action, "DENIED");
             throw new AccessDeniedException(
                     "User " + principal.id() + " is not permitted to " + action + " on " + resource.getKind());
         }
@@ -99,11 +95,8 @@ public class LeaguePermissionContext {
     public void requireReadable(
             PlaygroundPrincipal principal, PermissionResource resource, Supplier<? extends RuntimeException> notFound) {
         if (!isAllowed(principal, resource, PlaygroundResourceAction.READ)) {
-            log.warn(
-                    "authz_denied principalId={} kind={} id={} action=READ outcome=NOT_FOUND",
-                    principal.id(),
-                    resource.getKind(),
-                    resource.getId());
+            SecurityUtil.logDenied(
+                    log, principal, resource.getKind(), resource.getId(), PlaygroundResourceAction.READ, "NOT_FOUND");
             throw notFound.get();
         }
     }

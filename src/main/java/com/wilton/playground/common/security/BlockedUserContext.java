@@ -1,5 +1,6 @@
 package com.wilton.playground.common.security;
 
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -17,7 +18,7 @@ public interface BlockedUserContext {
     }
 
     static BlockedUserContext orEmpty(BlockedUserContext context) {
-        return context != null ? context : empty();
+        return Objects.requireNonNullElse(context, empty());
     }
 
     interface Factory {

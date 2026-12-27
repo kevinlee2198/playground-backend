@@ -3,11 +3,14 @@ package com.wilton.playground.notification.service.impl;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.repository.NotificationRepository;
+import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import com.wilton.playground.user.service.dto.event.BulkFollowRequestApprovedEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestApprovedEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestCancelledEvent;
@@ -30,10 +33,14 @@ class UserEventNotificationListenerTest {
     @Mock
     private NotificationRepository notificationRepository;
 
+    @Mock
+    private NotificationEventPublisher notificationEventPublisher;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        listener = new UserEventNotificationListener(notificationPublisher, notificationRepository);
+        listener = new UserEventNotificationListener(
+                notificationPublisher, notificationRepository, notificationEventPublisher);
     }
 
     @Nested
@@ -121,12 +128,20 @@ class UserEventNotificationListenerTest {
     class OnFollowRequestCancelled {
 
         @Test
-        void deletesUnreadNotifications() {
-            var event = new FollowRequestCancelledEvent(1L, 2L);
+        void aNotificationWent_thePersonGetsAnEventWithoutANotification() {
+            when(notificationRepository.deleteFollowRequestReceivedNotifications(1L, 2L))
+                    .thenReturn(1);
 
-            listener.onFollowRequestCancelled(event);
+            listener.onFollowRequestCancelled(new FollowRequestCancelledEvent(1L, 2L));
 
-            verify(notificationRepository).deleteUnreadFollowRequestReceivedNotifications(1L, 2L);
+            verify(notificationEventPublisher).publishAfterCommit(new NotificationEvent(1L, null));
+        }
+
+        @Test
+        void noNotificationWent_noEvent() {
+            listener.onFollowRequestCancelled(new FollowRequestCancelledEvent(1L, 2L));
+
+            verifyNoInteractions(notificationEventPublisher);
         }
     }
 }

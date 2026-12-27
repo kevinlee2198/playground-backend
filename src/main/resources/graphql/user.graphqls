@@ -310,7 +310,9 @@ type ReadNotificationsResponse {
 }
 
 type NotificationEvent {
-    """Null if the notification was deleted before this event reached you."""
+    """How many you have not read, now. The number of the last event you received is the right one."""
+    unreadCount: Int!
+    """The one that arrived. Null when none did: the first event, you read some, or one was withdrawn or is gone."""
     notification: Notification
 }
 

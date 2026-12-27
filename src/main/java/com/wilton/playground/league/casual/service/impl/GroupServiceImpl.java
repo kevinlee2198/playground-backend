@@ -46,6 +46,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,6 +57,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
@@ -118,7 +120,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         group.setSportType(request.sportType());
         group.setSportSubtype(request.sportSubtype());
         group.setDescription(request.description());
-        group.setVisibility(request.visibility() != null ? request.visibility() : GroupVisibility.UNLISTED);
+        group.setVisibility(Objects.requireNonNullElse(request.visibility(), GroupVisibility.UNLISTED));
         group.setStatus(GroupStatus.ACTIVE);
         group.setTimezone(request.timezone());
         group.setCreatedByUserId(principal.id());
@@ -211,7 +213,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Optional<Group> resolveByIdOrSlug(String idOrSlug, PlaygroundPrincipal principal) {
-        if (idOrSlug == null || idOrSlug.isBlank()) {
+        if (!StringUtils.hasText(idOrSlug)) {
             return Optional.empty();
         }
         Optional<Group> group = tryResolveById(idOrSlug).or(() -> groupRepository.findBySlug(idOrSlug));
@@ -302,7 +304,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     }
 
     private static void validateTimezone(String tz) {
-        if (tz == null || tz.isBlank()) {
+        if (!StringUtils.hasText(tz)) {
             throw new InvalidTimezoneException(tz);
         }
         try {

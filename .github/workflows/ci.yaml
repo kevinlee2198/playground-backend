@@ -25,6 +25,9 @@ jobs:
         with:
           dependency-graph: generate-and-submit
 
+      - name: Check the code's format
+        run: ./gradlew spotlessCheck
+
       - name: Validate Cerbos policies
         run: >
           docker run --rm
