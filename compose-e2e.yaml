@@ -1,0 +1,115 @@
+name: playground-e2e
+
+services:
+
+  # A token's issuer and a signed S3 address contain the host, so localhost must mean the same to the browser and to every service.
+  net:
+    image: alpine:3.24
+    init: true
+    command: sleep infinity
+    ports:
+      - "127.0.0.1:18080:18080"
+      - "127.0.0.1:18081:18081"
+      - "127.0.0.1:18333:18333"
+
+  postgres:
+    image: postgis/postgis:18-3.6
+    network_mode: "service:net"
+    environment:
+      POSTGRES_DB: playground
+      POSTGRES_USER: myuser
+      POSTGRES_PASSWORD: secret
+    tmpfs: /var/lib/postgresql
+    healthcheck:
+      # The image first starts Postgres without a network address, to set it up. Without -h that already counts as ready.
+      test: [ "CMD-SHELL", "pg_isready -h localhost -U myuser -d playground" ]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+  cerbos:
+    image: ghcr.io/cerbos/cerbos:0.50.0
+    network_mode: "service:net"
+    command: server
+    volumes:
+      - ./cerbos/policies:/policies:ro
+    healthcheck:
+      test: [ "CMD", "/cerbos", "healthcheck" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    network_mode: "service:net"
+    command: start-dev --import-realm --http-port=18081
+    environment:
+      KC_DB: dev-mem
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://localhost:18081
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: e2e-throwaway-admin
+    volumes:
+      - ./e2e/e2e-realm.json:/opt/keycloak/data/import/e2e-realm.json:ro
+    mem_limit: 1g
+    healthcheck:
+      # The image has no curl.
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          { printf 'HEAD /health/ready HTTP/1.0\r\n\r\n' >&0; grep 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 2m
+      start_interval: 2s
+
+  s3:
+    image: versity/versitygw:v1.12.0
+    network_mode: "service:net"
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        mkdir -p /tmp/gw/playground-uploads && exec versitygw --port :18333
+        --access e2e-throwaway-access --secret e2e-throwaway-secret --health /health
+        --cors-allow-origin http://localhost:13000 posix /tmp/gw
+    healthcheck:
+      test: [ "CMD", "wget", "-qO-", "http://127.0.0.1:18333/health" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    image: playground-backend:e2e
+    build: .
+    network_mode: "service:net"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SERVER_PORT: 18080
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:18081/realms/e2e
+      PLAYGROUND_CORS_ALLOWED_ORIGINS: http://localhost:13000
+      PLAYGROUND_WEB_BASE_URL: http://localhost:13000
+      PLAYGROUND_API_BASE_URL: http://localhost:18080
+      # An IP address: with a host name the AWS SDK puts the bucket into the name.
+      AWS_ENDPOINT_URL_S3: http://127.0.0.1:18333
+      AWS_ACCESS_KEY_ID: e2e-throwaway-access
+      AWS_SECRET_ACCESS_KEY: e2e-throwaway-secret
+      # Cookies ignore ports, so the browser sends the web client's with the WebSocket handshake.
+      SERVER_MAX_HTTP_REQUEST_HEADER_SIZE: 32KB
+      PLAYGROUND_CERBOS_SERVER_TIMEOUT: 5s
+      JAVA_OPTS: >-
+        -Xmx640m -XX:+UseCompactObjectHeaders -XX:+UseZGC -XX:+ExitOnOutOfMemoryError
+        --enable-native-access=ALL-UNNAMED
+    healthcheck:
+      test: [ "CMD", "wget", "-qO-", "http://127.0.0.1:18080/actuator/health/readiness" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 2m
+      start_interval: 2s

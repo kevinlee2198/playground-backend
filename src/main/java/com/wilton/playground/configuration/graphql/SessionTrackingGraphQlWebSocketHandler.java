@@ -4,6 +4,7 @@ import java.time.Duration;
 import org.springframework.graphql.server.WebGraphQlHandler;
 import org.springframework.graphql.server.webmvc.GraphQlWebSocketHandler;
 import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -16,8 +17,9 @@ public class SessionTrackingGraphQlWebSocketHandler extends GraphQlWebSocketHand
             HttpMessageConverter<Object> converter,
             Duration connectionInitTimeout,
             Duration keepAliveDuration,
+            CorsConfiguration corsConfiguration,
             WebSocketSessionRegistry registry) {
-        super(graphQlHandler, converter, connectionInitTimeout, keepAliveDuration);
+        super(graphQlHandler, converter, connectionInitTimeout, keepAliveDuration, corsConfiguration);
         this.registry = registry;
     }
 

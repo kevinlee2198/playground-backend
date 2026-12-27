@@ -16,6 +16,7 @@ import org.springframework.graphql.server.WebGraphQlHandler;
 import org.springframework.graphql.server.WebSocketGraphQlInterceptor;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -39,7 +40,7 @@ class SessionTrackingGraphQlWebSocketHandlerTest {
         when(webGraphQlHandler.getWebSocketInterceptor()).thenReturn(mock(WebSocketGraphQlInterceptor.class));
         when(jsonConverter.canRead(Map.class, MediaType.APPLICATION_JSON)).thenReturn(true);
         handler = new SessionTrackingGraphQlWebSocketHandler(
-                webGraphQlHandler, jsonConverter, Duration.ofSeconds(60), null, registry);
+                webGraphQlHandler, jsonConverter, Duration.ofSeconds(60), null, new CorsConfiguration(), registry);
     }
 
     @Nested
