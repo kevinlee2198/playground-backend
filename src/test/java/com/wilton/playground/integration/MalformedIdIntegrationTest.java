@@ -121,32 +121,25 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @MethodSource("malformedIds")
-    void idInsideListInInputObject_answersBadRequest_leavesValidIdsUnread_andIsNotLogged(
-            String id, CapturedOutput output) {
-        HttpGraphQlTester follower = authenticatedTester("malformed-id-follower");
-        followUser(follower, getCurrentUserId(user));
-        awaitNotificationCount(user, 1);
-        String notificationId = user.document("query { notifications(first: 1) { edges { node { id } } } }")
-                .execute()
-                .path("notifications.edges[0].node.id")
-                .entity(String.class)
-                .get();
+    void idInsideListInInputObject_answersBadRequest_invitesNobody_andIsNotLogged(String id, CapturedOutput output) {
+        Long friendId = getCurrentUserId(authenticatedTester("malformed-id-friend"));
+        String gameId = createPublicBasketballGameAndGetId(user);
         int logStart = output.getAll().length();
 
         HttpGraphQlTester.Response response =
                 user.document("""
                         mutation {
-                          readNotifications(input: { ids: ["%s", "%s"] }) { __typename }
+                          sendGameInvitations(input: { gameId: %s, userIds: ["%d", "%s"] }) { __typename }
                         }
-                        """.formatted(notificationId, id)).execute();
+                        """.formatted(gameId, friendId, id)).execute();
 
-        assertRejectedWithoutTheValue(response, "readNotifications", "$.ids[1]", id, output, logStart);
-        response.path("readNotifications").pathDoesNotExist();
-        user.document("query { notifications(first: 1) { edges { node { isRead } } } }")
+        assertRejectedWithoutTheValue(response, "sendGameInvitations", "$.userIds[1]", id, output, logStart);
+        response.path("sendGameInvitations").pathDoesNotExist();
+        user.document("query { game(id: %s) { invitations(first: 10) { edges { node { id } } } } }".formatted(gameId))
                 .execute()
-                .path("notifications.edges[0].node.isRead")
-                .entity(Boolean.class)
-                .isEqualTo(false);
+                .path("game.invitations.edges")
+                .entityList(Object.class)
+                .hasSize(0);
     }
 
     @Test
@@ -156,13 +149,13 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester.Response response =
                 user.document("""
                         mutation {
-                          readNotifications(input: { ids: ["%1$s", "%1$s-2"] }) { __typename }
+                          sendGameInvitations(input: { gameId: 1, userIds: ["%1$s", "%1$s-2"] }) { __typename }
                         }
                         """.formatted(MALFORMED_ID)).execute();
 
         assertRejectedWithoutTheValue(
-                response, "readNotifications", "$.ids[0], $.ids[1]", MALFORMED_ID, output, logStart);
-        response.path("readNotifications").pathDoesNotExist();
+                response, "sendGameInvitations", "$.userIds[0], $.userIds[1]", MALFORMED_ID, output, logStart);
+        response.path("sendGameInvitations").pathDoesNotExist();
     }
 
     @ParameterizedTest

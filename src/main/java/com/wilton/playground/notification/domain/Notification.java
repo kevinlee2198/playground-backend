@@ -83,8 +83,4 @@ public class Notification extends AbstractAuditingEntity<Long> {
     public void setRead(boolean read) {
         this.isRead = read;
     }
-
-    public void read() {
-        setRead(true);
-    }
 }

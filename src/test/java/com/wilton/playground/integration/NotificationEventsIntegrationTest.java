@@ -84,9 +84,24 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
                 Device laptop = connect(PERSON)) {
             assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(2, null));
 
-            read(unreadIds().getFirst());
+            readUpToTheNewest();
 
-            assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(1, null));
+            assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(0, null));
+        }
+    }
+
+    @Test
+    void markingAgain_succeeds_andSendsNothing() {
+        follow("ne-again-first");
+        try (Device device = connect(PERSON)) {
+            assertThat(device.next()).isEqualTo(new Event(1, null));
+            readUpToTheNewest();
+            assertThat(device.next()).isEqualTo(new Event(0, null));
+
+            readUpToTheNewest();
+            Long followerId = follow("ne-again-second");
+
+            assertThat(device.next()).isEqualTo(new Event(1, followerId));
         }
     }
 
@@ -100,11 +115,11 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
         String requestId = requestToFollow(requester);
         awaitNotificationCount(person, 2);
         if (wasRead) {
-            read(unreadIds().getFirst());
+            readUpToTheNewest();
         }
         try (Device phone = connect(PERSON);
                 Device laptop = connect(PERSON)) {
-            assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(wasRead ? 1 : 2, null));
+            assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(wasRead ? 0 : 2, null));
 
             requester
                     .document("mutation { cancelFollowRequest(input: { requestId: %s }) { __typename } }"
@@ -114,7 +129,7 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("CancelFollowRequestResponse");
 
-            assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(1, null));
+            assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(wasRead ? 0 : 1, null));
             assertThat(notifications()).hasSize(1);
         }
     }
@@ -246,20 +261,31 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void markingAsRead_oneUpdate_andOneCountForEachDevice() {
-            follow("ne-cost-read-first");
-            follow("ne-cost-read-second");
-            List<String> ids = unreadIds();
+        void markingAsRead_oneUpdateHoweverManyAreMarked_andOneCountForEachDevice() {
+            follow("ne-cost-read-one");
+            String one = newestDate();
+            Statements markingOne = statementsOf(() -> read(one), List.of());
+            assertThat(onNotifications(markingOne)).singleElement().asString().startsWith("update notification ");
 
-            Statements alone = statementsOf(() -> read(ids.getFirst()), List.of());
-            Statements listenedTo = withTwoDevices(devices -> statementsOf(() -> read(ids.getLast()), devices));
-
-            assertThat(listenedTo.statements())
-                    .filteredOn(statement -> statement.sql().startsWith("update notification "))
+            IntStream.range(0, 5).forEach(number -> follow("ne-cost-read-several-" + number));
+            String several = newestDate();
+            Statements markingSeveral = withTwoDevices(devices -> statementsOf(() -> read(several), devices));
+            assertThat(onNotifications(markingSeveral))
+                    .filteredOn(sql -> sql.startsWith("update notification "))
                     .hasSize(1);
-            assertThat(listenedTo.count() - alone.count())
-                    .as("%s%nwithout a device: %s", listenedTo, alone)
+            assertThat(markingSeveral.count() - markingOne.count())
+                    .as("%s%none, without a device: %s", markingSeveral, markingOne)
                     .isEqualTo(2);
+
+            Statements again = withTwoDevices(_ -> statementsOf(() -> read(several), List.of()));
+            assertThat(onNotifications(again)).singleElement().asString().startsWith("update notification ");
+        }
+
+        private List<String> onNotifications(Statements statements) {
+            return statements.statements().stream()
+                    .map(StatementCounter.Statement::sql)
+                    .filter(sql -> sql.contains("notification "))
+                    .toList();
         }
 
         private Statements withTwoDevices(Function<List<Device>, Statements> measure) {
@@ -331,16 +357,24 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private void read(String notificationId) {
-        person.document("mutation { readNotifications(input: { ids: [%s] }) { __typename } }".formatted(notificationId))
+    private void readUpToTheNewest() {
+        read(newestDate());
+    }
+
+    private void read(String upTo) {
+        person.document("mutation { readNotifications(input: { upTo: \"%s\" }) { __typename } }".formatted(upTo))
                 .execute()
                 .path("readNotifications.__typename")
                 .entity(String.class)
                 .isEqualTo("ReadNotificationsResponse");
     }
 
+    private String newestDate() {
+        return (String) notifications().getFirst().get("createdDate");
+    }
+
     private List<Map<String, Object>> notifications() {
-        return person.document("query { notifications(first: 50) { edges { node { id isRead } } } }")
+        return person.document("query { notifications(first: 50) { edges { node { id isRead createdDate } } } }")
                 .execute()
                 .path("notifications.edges[*].node")
                 .entityList(MAP)

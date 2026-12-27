@@ -53,7 +53,6 @@ final class UnconvertedMutations {
             "leaveOrganization",
             "promoteToGroupAdmin",
             "promoteToLeagueAdmin",
-            "readNotifications",
             "redeemInviteLink",
             "refreshTeamInstanceFromTeam",
             "removeChatRoomMember",

@@ -7,6 +7,8 @@ import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +52,47 @@ class NotificationRepositoryTest extends AbstractDataJpaTest {
                     .isEqualTo(2);
             assertThat(notificationRepository.countByUser_IdAndIsReadFalse(REQUESTER_ID))
                     .isZero();
+        }
+    }
+
+    @Nested
+    class ReadUpTo {
+
+        private static final Instant UP_TO = Instant.parse("2026-04-01T18:00:00.123456Z");
+
+        @Test
+        void marksThePersonsUnreadOnesUpToTheDate_toTheMicrosecond() {
+            Long before = insertNotification(TARGET_ID, false, UP_TO.minus(1, ChronoUnit.DAYS));
+            Long atTheDate = insertNotification(TARGET_ID, false, UP_TO);
+            Long after = insertNotification(TARGET_ID, false, UP_TO.plus(1, ChronoUnit.MICROS));
+            Long alreadyRead = insertNotification(TARGET_ID, true, UP_TO);
+            Long someoneElses = insertNotification(OTHER_TARGET_ID, false, UP_TO);
+            entityManager.clear();
+
+            assertThat(notificationRepository.readUpTo(TARGET_ID, UP_TO)).isEqualTo(2);
+
+            assertThat(idsWhereRead(true)).containsExactlyInAnyOrder(before, atTheDate, alreadyRead);
+            assertThat(idsWhereRead(false)).containsExactlyInAnyOrder(after, someoneElses);
+            assertThat(notificationRepository.readUpTo(TARGET_ID, UP_TO)).isZero();
+        }
+
+        private Long insertNotification(Long userId, boolean read, Instant createdDate) {
+            Long id = NotificationRepositoryTest.this.insertNotification(
+                    userId, NotificationTemplate.NEW_FOLLOWER, read, Map.of());
+            entityManager.flush();
+            entityManager
+                    .createNativeQuery("UPDATE notification SET created_date = :createdDate WHERE id = :id")
+                    .setParameter("createdDate", createdDate)
+                    .setParameter("id", id)
+                    .executeUpdate();
+            return id;
+        }
+
+        private List<Long> idsWhereRead(boolean read) {
+            return entityManager
+                    .createQuery("SELECT n.id FROM Notification n WHERE n.isRead = :read", Long.class)
+                    .setParameter("read", read)
+                    .getResultList();
         }
     }
 

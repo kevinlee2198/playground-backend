@@ -2,6 +2,8 @@ package com.wilton.playground.notification.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -24,6 +26,7 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -163,63 +166,23 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void readNotifications_returnsResponse() {
+    void readNotifications_passesTheDateOnToTheMicrosecond_andCountsOnlyWhenAsked() {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
-
-        Notification notification1 = new Notification();
-        notification1.setId(1L);
-        notification1.setRead(true);
-
-        Notification notification2 = new Notification();
-        notification2.setId(2L);
-        notification2.setRead(true);
-
-        NewFollowerNotificationGraphQLDto dto1 = new NewFollowerNotificationGraphQLDto();
-        dto1.setId(1L);
-        dto1.setRead(true);
-
-        NewFollowerNotificationGraphQLDto dto2 = new NewFollowerNotificationGraphQLDto();
-        dto2.setId(2L);
-        dto2.setRead(true);
-
-        when(notificationService.readNotifications(any(), any())).thenReturn(List.of(notification1, notification2));
-        when(conversionService.convert(eq(notification1), eq(NotificationGraphQLDto.class)))
-                .thenReturn(dto1);
-        when(conversionService.convert(eq(notification2), eq(NotificationGraphQLDto.class)))
-                .thenReturn(dto2);
 
         graphQlTester
                 .document("""
                         mutation {
-                          readNotifications(input: { ids: [1, 2] }) {
-                            ... on ReadNotificationsResponse {
-                              notifications {
-                                ... on NewFollowerNotification {
-                                  id
-                                  isRead
-                                }
-                              }
-                            }
-                            ... on NotificationNotFoundError {
-                              message
-                            }
-                          }
+                          readNotifications(input: { upTo: "2026-04-01T18:00:00.123456Z" }) { __typename }
                         }
                         """)
                 .execute()
-                .path("readNotifications.notifications[0].id")
+                .path("readNotifications.__typename")
                 .entity(String.class)
-                .isEqualTo("1")
-                .path("readNotifications.notifications[0].isRead")
-                .entity(Boolean.class)
-                .isEqualTo(true)
-                .path("readNotifications.notifications[1].id")
-                .entity(String.class)
-                .isEqualTo("2")
-                .path("readNotifications.notifications[1].isRead")
-                .entity(Boolean.class)
-                .isEqualTo(true);
+                .isEqualTo("ReadNotificationsResponse");
+
+        verify(notificationService).readNotifications(Instant.parse("2026-04-01T18:00:00.123456Z"), principal);
+        verifyNoMoreInteractions(notificationService);
     }
 
     @Test

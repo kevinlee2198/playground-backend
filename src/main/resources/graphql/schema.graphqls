@@ -513,7 +513,7 @@ type Mutation {
   """
   cancelFollowRequest(input: CancelFollowRequestInput!): CancelFollowRequestResult!
   """
-  Read notifications for the current user
+  Marks your notifications as read, up to the newest one you show. Those already read stay so.
   """
   readNotifications(input: ReadNotificationsInput!): ReadNotificationsResult!
   """

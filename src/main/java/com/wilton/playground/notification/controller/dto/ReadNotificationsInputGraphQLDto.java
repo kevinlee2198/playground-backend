@@ -1,7 +1,5 @@
 package com.wilton.playground.notification.controller.dto;
 
-import jakarta.validation.constraints.Size;
-import java.util.Set;
+import java.time.Instant;
 
-public record ReadNotificationsInputGraphQLDto(
-        @Size(max = 50) Set<Long> ids) {}
+public record ReadNotificationsInputGraphQLDto(Instant upTo) {}

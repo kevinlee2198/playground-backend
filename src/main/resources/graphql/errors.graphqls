@@ -141,10 +141,6 @@ type MessageNotEditableError implements Error {
   message: String!
 }
 
-type NotificationNotFoundError implements Error {
-  message: String!
-}
-
 type ResourceNotFoundError implements Error {
   message: String!
 }
