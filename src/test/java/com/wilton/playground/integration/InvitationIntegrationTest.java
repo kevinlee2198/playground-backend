@@ -1136,27 +1136,16 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long insertLeague(Long orgId, Long creatorUserId, String slug, String visibility) {
-        Long chatRoomId = runInSession(conn -> {
-            try (var stmt =
-                    conn.prepareStatement("INSERT INTO chat_room (name, room_type) VALUES (?, 'GROUP') RETURNING id")) {
-                stmt.setString(1, slug + "-chat");
-                try (var rs = stmt.executeQuery()) {
-                    rs.next();
-                    return rs.getLong(1);
-                }
-            }
-        });
         return runInSession(conn -> {
             try (var stmt =
                     conn.prepareStatement("INSERT INTO league (organization_id, slug, name, sport_type, timezone,"
-                            + " chat_room_id, created_by_id, visibility)"
-                            + " VALUES (?, ?, ?, 'BASKETBALL', 'UTC', ?, ?, ?) RETURNING id")) {
+                            + " created_by_id, visibility)"
+                            + " VALUES (?, ?, ?, 'BASKETBALL', 'UTC', ?, ?) RETURNING id")) {
                 stmt.setLong(1, orgId);
                 stmt.setString(2, slug);
                 stmt.setString(3, slug);
-                stmt.setLong(4, chatRoomId);
-                stmt.setLong(5, creatorUserId);
-                stmt.setString(6, visibility);
+                stmt.setLong(4, creatorUserId);
+                stmt.setString(5, visibility);
                 try (var rs = stmt.executeQuery()) {
                     rs.next();
                     return rs.getLong(1);
