@@ -9,19 +9,16 @@ import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
-import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import java.util.UUID;
 import org.springframework.core.convert.converter.Converter;
 
 public class LogGameInputGraphQLDtoToLogGameRequest implements Converter<LogGameInputGraphQLDto, LogGameRequest> {
     @Override
     public LogGameRequest convert(LogGameInputGraphQLDto source) {
-        GameMetadataRequest metadata = source.sport().metadata();
         GameStartInputGraphQLDto start = source.start();
         return new LogGameRequest(
                 UUID.fromString(source.requestId()),
-                metadata.sportType(),
-                metadata,
+                source.sport().metadata(),
                 new GameStart(start.date(), start.at(), start.timeZone()),
                 source.sides().stream()
                         .map(LogGameInputGraphQLDtoToLogGameRequest::side)

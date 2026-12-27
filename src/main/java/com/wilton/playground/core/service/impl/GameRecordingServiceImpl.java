@@ -344,7 +344,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
 
     private Game newLoggedGame(LogGameRequest request, ResolvedStart start, String timeZone, Long callerId) {
         Game game = new Game();
-        game.setSportType(request.sportType());
+        game.setSportType(request.metadata().sportType());
         game.setGameStatus(GameStatus.COMPLETE);
         game.setOrigin(GameOrigin.LOGGED);
         game.setStatEntryMode(StatEntryMode.SELF_REPORT);

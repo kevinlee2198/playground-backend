@@ -441,7 +441,6 @@ class GameRecordingServiceImplTest {
         private static LogGameRequest singles(String caption, GameVisibility visibility) {
             return new LogGameRequest(
                     REQUEST_ID,
-                    SportType.TENNIS,
                     SINGLES,
                     YESTERDAY_IN_CHICAGO,
                     List.of(side(null, me()), side(null, guest("Dave"))),
@@ -869,7 +868,6 @@ class GameRecordingServiceImplTest {
             when(gameService.isReadable(saved, caller)).thenReturn(true);
             LogGameRequest playedNextWeek = new LogGameRequest(
                     REQUEST_ID,
-                    SportType.TENNIS,
                     SINGLES,
                     new GameStart(LocalDate.of(2026, 6, 22), null, "America/Chicago"),
                     List.of(side(null, me()), side(null, guest("Dave"))),
@@ -986,10 +984,8 @@ class GameRecordingServiceImplTest {
 
     private static LogGameRequest requestWithLocation(
             GameMetadataRequest metadata, Location location, LogGameSideRequest one, LogGameSideRequest two) {
-        SportType sportType = metadata instanceof TennisGameMetadataRequest ? SportType.TENNIS : SportType.BASKETBALL;
         return new LogGameRequest(
                 REQUEST_ID,
-                sportType,
                 metadata,
                 YESTERDAY_IN_CHICAGO,
                 List.of(one, two),

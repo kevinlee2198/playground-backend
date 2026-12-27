@@ -43,9 +43,9 @@ class SportInputConventionsTest {
                         null,
                         GameVisibility.PRIVATE));
 
-        assertThat(created.getSportType()).isEqualTo(sport);
+        assertThat(created.getMetadata().sportType()).isEqualTo(sport);
         assertThat(created.getMetadata()).isSameAs(settings);
-        assertThat(logged.sportType()).isEqualTo(sport);
+        assertThat(logged.metadata().sportType()).isEqualTo(sport);
         assertThat(logged.metadata()).isSameAs(settings);
     }
 

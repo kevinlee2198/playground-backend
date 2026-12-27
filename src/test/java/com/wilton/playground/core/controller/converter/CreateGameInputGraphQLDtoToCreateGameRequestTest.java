@@ -43,7 +43,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 StatEntryMode.SELF_REPORT));
 
         assertThat(result.getRequestId()).isEqualTo(REQUEST_ID);
-        assertThat(result.getSportType()).isEqualTo(SportType.VOLLEYBALL);
+        assertThat(result.getMetadata().sportType()).isEqualTo(SportType.VOLLEYBALL);
         assertThat(result.getMetadata()).isEqualTo(VOLLEYBALL);
         assertThat(result.getLocalStart()).isEqualTo(START);
         assertThat(result.getTimeZone()).isEqualTo(TIME_ZONE);

@@ -1373,7 +1373,6 @@ class GameServiceImplTest {
 
     private CreateGameRequest createGameRequest() {
         CreateGameRequest request = new CreateGameRequest();
-        request.setSportType(SportType.BASKETBALL);
         request.setLocalStart(LocalDateTime.parse("2025-06-01T12:00"));
         request.setTimeZone("UTC");
         request.setMetadata(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));

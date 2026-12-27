@@ -185,7 +185,7 @@ class GameFromSeriesServiceImplTest {
             assertThat(r.getLocalStart()).isEqualTo(LocalDateTime.parse("2026-05-11T18:00"));
             assertThat(r.getTimeZone()).isEqualTo("America/New_York");
             assertThat(r.getDuration()).isEqualTo(Duration.ofMinutes(90));
-            assertThat(r.getSportType()).isEqualTo(SportType.TENNIS);
+            assertThat(r.getMetadata().sportType()).isEqualTo(SportType.TENNIS);
             assertThat(r.getGroupId()).isEqualTo(GROUP_ID);
             assertThat(r.getSourceSeriesId()).isEqualTo(SERIES_ID);
             assertThat(r.getSourceOccurrenceDate()).isEqualTo(TODAY_NY);

@@ -108,7 +108,6 @@ class ScheduledGameCreator {
         CreateGameRequest gameRequest = new CreateGameRequest();
         gameRequest.setLocalStart(request.localStart());
         gameRequest.setTimeZone(league.getTimezone());
-        gameRequest.setSportType(league.getSportType());
         gameRequest.setDescription(request.description());
         gameRequest.setLocation(request.location());
         gameRequest.setVisibility(request.visibility());

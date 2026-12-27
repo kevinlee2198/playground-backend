@@ -105,7 +105,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         verify(gameRecordingService).logGame(request.capture(), eq(principal));
         LogGameRequest sent = request.getValue();
         assertThat(sent.requestId()).isEqualTo(UUID.fromString(REQUEST_ID));
-        assertThat(sent.sportType()).isEqualTo(SportType.TENNIS);
+        assertThat(sent.metadata().sportType()).isEqualTo(SportType.TENNIS);
         assertThat(sent.metadata()).isEqualTo(new TennisGameMetadataRequest(TennisFormat.SINGLES, null, null));
         assertThat(sent.start()).isEqualTo(new GameStart(LocalDate.of(2026, 6, 14), null, "America/Chicago"));
         assertThat(sent.sides()).hasSize(2);
