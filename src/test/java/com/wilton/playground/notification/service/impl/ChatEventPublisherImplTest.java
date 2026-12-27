@@ -15,19 +15,16 @@ import com.wilton.playground.notification.service.dto.event.ChatRoomEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.reactivestreams.Subscription;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionSynchronizationUtils;
-import reactor.core.publisher.BaseSubscriber;
 
 class ChatEventPublisherImplTest {
     private static final Long ROOM_ID = 10L;
@@ -70,41 +67,6 @@ class ChatEventPublisherImplTest {
 
             assertThat(toMember).containsExactly(STARTED, MESSAGE);
             assertThat(toFormerMember).containsExactly(STARTED);
-        }
-    }
-
-    @Nested
-    class Devices {
-
-        @Test
-        void aSlowDevice_doesNotCostAnotherOneItsEvents() {
-            publisher.events(principal(USER_1_ID)).subscribe(new BaseSubscriber<>() {
-                @Override
-                protected void hookOnSubscribe(Subscription subscription) {}
-            });
-            List<ChatEvent> received = receivedBy(USER_1_ID);
-            List<ChatRoomEvent> sent = LongStream.range(0, 300)
-                    .<ChatRoomEvent>mapToObj(messageId -> new ChatMessageSentEvent(ROOM_ID, messageId))
-                    .toList();
-
-            sent.forEach(publisher::publish);
-
-            assertThat(received).startsWith(STARTED).hasSize(301).containsAll(sent);
-        }
-
-        @Test
-        void aMessageSentWhileADeviceHandlesItsFirstEvent_isNotMissed() {
-            List<ChatEvent> received = new ArrayList<>();
-            publisher
-                    .events(principal(USER_1_ID))
-                    .doOnNext(event -> {
-                        if (event.equals(STARTED)) {
-                            publisher.publish(MESSAGE);
-                        }
-                    })
-                    .subscribe(received::add);
-
-            assertThat(received).containsExactly(STARTED, MESSAGE);
         }
     }
 

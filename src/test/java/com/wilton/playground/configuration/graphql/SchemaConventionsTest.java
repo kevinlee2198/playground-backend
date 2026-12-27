@@ -368,14 +368,12 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "UserChatMessage",
             "SystemChatMessage",
             "GameEvent",
-            "ChatEvent",
-            "ChatRoomEvent",
-            "ChatMessageEvent",
             "Resource",
             "Notification",
             "GameMedia");
 
-    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError", "Owner");
+    static final Set<String> DEFAULT_RESOLVED_INTERFACES =
+            Set.of("Error", "AuthorizationError", "Owner", "ChatEvent", "ChatRoomEvent", "ChatMessageEvent");
 
     static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult");
 
