@@ -43,6 +43,7 @@ class OperationAccessConventionsTest {
             entry("Query.footballOffensiveStats", "statistics of games the visitor may see"),
             entry("Query.footballSpecialTeamsStats", "statistics of games the visitor may see"),
             entry("Query.pickleballStats", "statistics of games the visitor may see"),
+            entry("Query.soccerStats", "statistics of games the visitor may see"),
             entry("Query.tennisStats", "statistics of games the visitor may see"),
             entry("Query.volleyballStats", "statistics of games the visitor may see"));
 

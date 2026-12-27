@@ -21,6 +21,7 @@ import com.wilton.playground.core.controller.converter.sport.baseball.BaseballGa
 import com.wilton.playground.core.controller.converter.sport.basketball.BasketballGameMetadataToBasketballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.football.FootballGameMetadataToFootballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.pickleball.PickleballGameMetadataToPickleballGameMetadataGraphQLDto;
+import com.wilton.playground.core.controller.converter.sport.soccer.SoccerGameMetadataToSoccerGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.tennis.TennisGameMetadataToTennisGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.volleyball.VolleyballGameMetadataToVolleyballGameMetadataGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest;
@@ -80,6 +81,7 @@ import com.wilton.playground.statistic.controller.converter.FootballOffensiveSta
 import com.wilton.playground.statistic.controller.converter.FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.PickleballStatsToPickleballStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.SaveStatsInputGraphQLDtoToStatsSaveRequest;
+import com.wilton.playground.statistic.controller.converter.SoccerStatsToSoccerStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.TennisStatsToTennisStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.converter.VolleyballStatsToVolleyballStatsGraphQLDto;
 import com.wilton.playground.user.controller.converter.FollowRequestToFollowRequestGraphQLDto;
@@ -187,6 +189,8 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());
         registry.addConverter(new SendInvitationsInputGraphQLDtoToSendInvitationsRequest());
         registry.addConverter(new ReportGameIssueInputGraphQLDtoToReportGameIssueRequest());
+        registry.addConverter(new SoccerGameMetadataToSoccerGameMetadataGraphQLDto());
+        registry.addConverter(new SoccerStatsToSoccerStatsGraphQLDto());
         registry.addConverter(new TeamInstanceToTeamGraphQLDto());
         registry.addConverter(new TennisGameMetadataToTennisGameMetadataGraphQLDto());
         registry.addConverter(new TennisStatsToTennisStatsGraphQLDto());

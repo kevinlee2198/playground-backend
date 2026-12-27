@@ -13,6 +13,7 @@ import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.FootballGameMetadata;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
+import com.wilton.playground.core.domain.sport.SoccerGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
 import com.wilton.playground.core.security.ShareTokens;
@@ -88,6 +89,9 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                     Arguments.of(
                             PickleballGameMetadata.class,
                             "pickleball_game_metadata (game_id, format) VALUES (:id, 'DOUBLES')"),
+                    Arguments.of(
+                            SoccerGameMetadata.class,
+                            "soccer_game_metadata (game_id, format) VALUES (:id, 'SEVEN_ON_SEVEN')"),
                     Arguments.of(
                             TennisGameMetadata.class, "tennis_game_metadata (game_id, format) VALUES (:id, 'DOUBLES')"),
                     Arguments.of(

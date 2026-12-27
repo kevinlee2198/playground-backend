@@ -13,6 +13,7 @@ import com.wilton.playground.statistic.domain.football.FootballDefensiveStats;
 import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
 import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
 import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
+import com.wilton.playground.statistic.domain.soccer.SoccerStats;
 import com.wilton.playground.statistic.domain.tennis.TennisStats;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
 import java.util.List;
@@ -75,6 +76,8 @@ class StatRuleCheckerTest {
                 new Case<>(VolleyballStats.SHEET, "kills: 3, attackErrors: 3, attackAttempts: 5", ATTACKS),
                 new Case<>(VolleyballStats.SHEET, "attackErrors: 1, attackAttempts: 0", ATTACKS),
                 new Case<>(VolleyballStats.SHEET, "kills: 3, attackErrors: 3"),
+                new Case<>(SoccerStats.SHEET, "goals: 5, shotsOnTarget: 2, shots: 2"),
+                new Case<>(SoccerStats.SHEET, "shotsOnTarget: 3, shots: 2", madeOfAttempted("shotsOnTarget", "shots")),
                 new Case<>(BaseballBattingStats.SHEET, "hits: 2, atBats: 2"),
                 new Case<>(BaseballBattingStats.SHEET, "hits: 3, atBats: 2", HITS),
                 new Case<>(BaseballBattingStats.SHEET, "doubles: 1, triples: 1, homeRuns: 1, hits: 3"),

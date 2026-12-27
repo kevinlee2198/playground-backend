@@ -314,6 +314,17 @@ type Query {
     before: String
   ): VolleyballStatsConnection!
   """
+  Query and filter soccer stats. Leaves out the rows of anyone you are in a block with.
+  """
+  soccerStats(
+    input: SoccerStatsFilterInput!
+    sort: [SoccerStatsSortInput!]
+    first: Int
+    after: String
+    last: Int
+    before: String
+  ): SoccerStatsConnection!
+  """
   Resolve a URL to detect its media type and fetch oEmbed/OpenGraph metadata. Phase 1 of the Add Link flow.
   Refused when the caller has no role on the game (participant, editor, or owner) or the game has not started or is
   cancelled. A URL that cannot be opened, whatever the reason, is something to fix in the input.
@@ -641,6 +652,13 @@ type Mutation {
   saveVolleyballStats(
     input: SaveVolleyballStatsInput!
   ): SaveVolleyballStatsResult!
+  """
+  Save stats for one or more players in a soccer game.
+  StatEntryMode says who may save and when, and what is refused.
+  """
+  saveSoccerStats(
+    input: SaveSoccerStatsInput!
+  ): SaveSoccerStatsResult!
   """
   Invite people to a game. The answer says who has an open invitation now and who was not invited.
   Refused, and nothing is sent, when the game is over, cancelled or forfeited, the caller does not manage it, or its

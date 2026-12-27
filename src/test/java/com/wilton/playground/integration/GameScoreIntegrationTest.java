@@ -84,6 +84,8 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         points(21),
                         points(21)),
                 Arguments.of(
+                        "soccer", "{ format: SEVEN_ON_SEVEN }", "{ points: 3 }", "{ points: 1 }", points(3), points(1)),
+                Arguments.of(
                         "volleyball",
                         "{ format: INDOOR }",
                         "{ sets: [{ points: 25 }, { points: 20 }, { points: 15 }] }",

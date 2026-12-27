@@ -1030,6 +1030,20 @@ CREATE TABLE volleyball_game_metadata (
         FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
 
+CREATE TABLE soccer_game_metadata
+(
+    game_id            BIGINT PRIMARY KEY,
+    format             TEXT NOT NULL,
+    periods            INTEGER,
+    minutes_per_period INTEGER,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+
+    CONSTRAINT fk_soccer_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);
+
 CREATE SEQUENCE points_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE points_score
@@ -1153,6 +1167,45 @@ CREATE TABLE volleyball_stats (
 );
 
 CREATE INDEX volleyball_game_id_idx ON volleyball_stats (game_id);
+
+CREATE SEQUENCE soccer_stats_seq START WITH 1 INCREMENT BY 50;
+
+CREATE TABLE soccer_stats
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('soccer_stats_seq'),
+    user_id            BIGINT NOT NULL,
+    game_id            BIGINT NOT NULL,
+    goals              INTEGER,
+    assists            INTEGER,
+    shots              INTEGER,
+    shots_on_target    INTEGER,
+    saves              INTEGER,
+    yellow_cards       INTEGER,
+    red_cards          INTEGER,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    version            BIGINT NOT NULL DEFAULT 0,
+
+    CONSTRAINT soccer_stats_user_game_uq UNIQUE (user_id, game_id),
+    CONSTRAINT soccer_stats_ranges CHECK (
+        goals BETWEEN 0 AND 999
+        AND assists BETWEEN 0 AND 999
+        AND shots BETWEEN 0 AND 999
+        AND shots_on_target BETWEEN 0 AND 999
+        AND saves BETWEEN 0 AND 999
+        AND yellow_cards BETWEEN 0 AND 999
+        AND red_cards BETWEEN 0 AND 999
+    ),
+    CONSTRAINT soccer_stats_rules CHECK (
+        shots_on_target <= shots
+    ),
+    CONSTRAINT fk_soccer_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_soccer_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
+);
+
+CREATE INDEX soccer_stats_game_id_idx ON soccer_stats (game_id);
 
 
 CREATE TABLE event_publication

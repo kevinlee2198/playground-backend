@@ -14,6 +14,7 @@ import com.wilton.playground.statistic.controller.dto.FootballDefensiveStatsGrap
 import com.wilton.playground.statistic.controller.dto.FootballOffensiveStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.FootballSpecialTeamsStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.PickleballStatsGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SoccerStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.TennisStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.VolleyballStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
@@ -90,6 +91,7 @@ class GameStatsController {
             case PICKLEBALL -> PickleballStatsGraphQLDto.class;
             case TENNIS -> TennisStatsGraphQLDto.class;
             case VOLLEYBALL -> VolleyballStatsGraphQLDto.class;
+            case SOCCER -> SoccerStatsGraphQLDto.class;
             case BASEBALL_BATTING -> BaseballBattingStatsGraphQLDto.class;
             case BASEBALL_PITCHING -> BaseballPitchingStatsGraphQLDto.class;
             case BASEBALL_FIELDING -> BaseballFieldingStatsGraphQLDto.class;

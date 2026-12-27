@@ -37,7 +37,8 @@ class StatisticServiceImplTest {
     private final BasketballStatsRepository basketball = mock(BasketballStatsRepository.class);
     private final PermissionService permissions = mock(PermissionService.class);
     private final StatisticServiceImpl service = new StatisticServiceImpl(
-            new StatisticCategories(basketball, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock()),
+            new StatisticCategories(
+                    basketball, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock()),
             mock(StatisticSaver.class),
             permissions,
             new GamePermissionPrincipals(_ -> new GroupAccess(Set.of(), Set.of()), _ -> Set.of()));

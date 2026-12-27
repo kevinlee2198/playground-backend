@@ -9,12 +9,14 @@ import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.FootballGameMetadata;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
+import com.wilton.playground.core.domain.sport.SoccerGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
 import com.wilton.playground.core.repository.sport.baseball.BaseballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.basketball.BasketballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.football.FootballGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.pickleball.PickleballGameMetadataRepository;
+import com.wilton.playground.core.repository.sport.soccer.SoccerGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.tennis.TennisGameMetadataRepository;
 import com.wilton.playground.core.repository.sport.volleyball.VolleyballGameMetadataRepository;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -24,6 +26,7 @@ import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
 import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.SoccerGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import java.util.Collection;
@@ -44,6 +47,7 @@ class GameMetadataServiceImpl implements GameMetadataService {
     private final FootballGameMetadataRepository footballGameMetadataRepository;
     private final PickleballGameMetadataRepository pickleballGameMetadataRepository;
     private final VolleyballGameMetadataRepository volleyballGameMetadataRepository;
+    private final SoccerGameMetadataRepository soccerGameMetadataRepository;
 
     @Autowired
     GameMetadataServiceImpl(
@@ -52,13 +56,15 @@ class GameMetadataServiceImpl implements GameMetadataService {
             TennisGameMetadataRepository tennisGameMetadataRepository,
             FootballGameMetadataRepository footballGameMetadataRepository,
             PickleballGameMetadataRepository pickleballGameMetadataRepository,
-            VolleyballGameMetadataRepository volleyballGameMetadataRepository) {
+            VolleyballGameMetadataRepository volleyballGameMetadataRepository,
+            SoccerGameMetadataRepository soccerGameMetadataRepository) {
         this.baseballGameMetadataRepository = baseballGameMetadataRepository;
         this.basketballGameMetadataRepository = basketballGameMetadataRepository;
         this.tennisGameMetadataRepository = tennisGameMetadataRepository;
         this.footballGameMetadataRepository = footballGameMetadataRepository;
         this.pickleballGameMetadataRepository = pickleballGameMetadataRepository;
         this.volleyballGameMetadataRepository = volleyballGameMetadataRepository;
+        this.soccerGameMetadataRepository = soccerGameMetadataRepository;
     }
 
     @Override
@@ -95,6 +101,11 @@ class GameMetadataServiceImpl implements GameMetadataService {
                         .findById(game.getId())
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("volleyball_game_metadata", "game_id", game.getId()));
+            case SOCCER ->
+                soccerGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException("soccer_game_metadata", "game_id", game.getId()));
         };
     }
 
@@ -125,6 +136,10 @@ class GameMetadataServiceImpl implements GameMetadataService {
                         .map(m -> m);
             case VOLLEYBALL ->
                 volleyballGameMetadataRepository
+                        .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
+                        .map(m -> m);
+            case SOCCER ->
+                soccerGameMetadataRepository
                         .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
                         .map(m -> m);
         };
@@ -181,6 +196,14 @@ class GameMetadataServiceImpl implements GameMetadataService {
                 metadata.setPointsPerFinalSet(r.pointsPerFinalSet());
                 metadata.setWinByTwo(r.winByTwo());
                 yield volleyballGameMetadataRepository.save(metadata);
+            }
+            case SoccerGameMetadataRequest r -> {
+                SoccerGameMetadata metadata = new SoccerGameMetadata();
+                metadata.setGame(game);
+                metadata.setFormat(r.format());
+                metadata.setPeriods(r.periods());
+                metadata.setMinutesPerPeriod(r.minutesPerPeriod());
+                yield soccerGameMetadataRepository.save(metadata);
             }
         };
     }
@@ -250,6 +273,17 @@ class GameMetadataServiceImpl implements GameMetadataService {
                                 u.pointsPerFinalSet(), metadata.getPointsPerFinalSet(), metadata::setPointsPerFinalSet)
                         | setIfChanged(u.winByTwo(), metadata.getWinByTwo(), metadata::setWinByTwo);
                 volleyballGameMetadataRepository.save(metadata);
+                yield changed;
+            }
+            case GameMetadataUpdate.Soccer u -> {
+                SoccerGameMetadata metadata = soccerGameMetadataRepository
+                        .findById(game.getId())
+                        .orElseThrow(
+                                () -> new ResourceNotFoundException("soccer_game_metadata", "game_id", game.getId()));
+                boolean changed = setIfChanged(u.periods(), metadata.getPeriods(), metadata::setPeriods)
+                        | setIfChanged(
+                                u.minutesPerPeriod(), metadata.getMinutesPerPeriod(), metadata::setMinutesPerPeriod);
+                soccerGameMetadataRepository.save(metadata);
                 yield changed;
             }
         };

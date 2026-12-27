@@ -12,8 +12,8 @@ import org.springframework.util.StringUtils;
 @Tag("conventions")
 class StatisticCategoriesTest {
 
-    private final StatisticCategories categories =
-            new StatisticCategories(mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock());
+    private final StatisticCategories categories = new StatisticCategories(
+            mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock());
 
     @ParameterizedTest
     @EnumSource(StatCategory.class)
