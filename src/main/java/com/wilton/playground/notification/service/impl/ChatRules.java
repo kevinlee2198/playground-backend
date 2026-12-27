@@ -1,5 +1,13 @@
 package com.wilton.playground.notification.service.impl;
 
+import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.ADD;
+import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.DELETE;
+import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.DEMOTE;
+import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.LEAVE;
+import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.PROMOTE;
+import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.REMOVE;
+import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.SEND;
+import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.TRANSFER;
 import static com.wilton.playground.notification.service.impl.ChatState.Kind.DIRECT;
 import static com.wilton.playground.notification.service.impl.ChatState.Kind.GROUP;
 import static com.wilton.playground.notification.service.impl.ChatState.Kind.OF_A_LEAGUE_OR_GROUP;
@@ -15,22 +23,18 @@ import java.util.function.Predicate;
 
 final class ChatRules {
 
-    private static final Set<PlaygroundResourceAction> ANY_ROLE_CHANGE = Set.of(
-            PlaygroundResourceAction.PROMOTE, PlaygroundResourceAction.DEMOTE, PlaygroundResourceAction.TRANSFER);
+    private static final String MESSAGE = "chat-message";
+    private static final String ROOM = "chat-room";
 
-    static final Map<Action, ChatRule> RULES = Map.of(
-            Action.SEND_MESSAGE,
-            message(PlaygroundResourceAction.SEND, Set.of(Kind.values()), ChatRules::isOpenToTheViewer),
-            Action.ADD_MEMBER,
-            room(Set.of(PlaygroundResourceAction.ADD), _ -> true),
-            Action.MODERATE_MESSAGES,
-            message(PlaygroundResourceAction.DELETE, Set.of(GROUP, OF_A_LEAGUE_OR_GROUP), _ -> true),
-            Action.LEAVE,
-            room(Set.of(PlaygroundResourceAction.LEAVE), state -> state.viewerRole() != ChatRoomRole.OWNER),
-            Action.REMOVE,
-            room(Set.of(PlaygroundResourceAction.REMOVE), ChatRules::viewerOutranksTheMember),
-            Action.CHANGE_ROLE,
-            room(ANY_ROLE_CHANGE, ChatRules::viewerOutranksTheMember));
+    private static final Set<PlaygroundResourceAction> ANY_ROLE_CHANGE = Set.of(PROMOTE, DEMOTE, TRANSFER);
+
+    static final Map<Action, ChatRule> RULES = Map.ofEntries(
+            rule(Action.SEND_MESSAGE, MESSAGE, Set.of(SEND), Set.of(Kind.values()), ChatRules::isOpenToTheViewer),
+            rule(Action.MODERATE_MESSAGES, MESSAGE, Set.of(DELETE), Set.of(GROUP, OF_A_LEAGUE_OR_GROUP), always()),
+            rule(Action.ADD_MEMBER, ROOM, Set.of(ADD), Set.of(GROUP), always()),
+            rule(Action.LEAVE, ROOM, Set.of(LEAVE), Set.of(GROUP), state -> state.viewerRole() != ChatRoomRole.OWNER),
+            rule(Action.REMOVE, ROOM, Set.of(REMOVE), Set.of(GROUP), ChatRules::viewerOutranksTheMember),
+            rule(Action.CHANGE_ROLE, ROOM, ANY_ROLE_CHANGE, Set.of(GROUP), ChatRules::viewerOutranksTheMember));
 
     private ChatRules() {}
 
@@ -44,13 +48,17 @@ final class ChatRules {
         return followService.areMutualFollows(userId, otherUserId);
     }
 
-    private static ChatRule message(
-            PlaygroundResourceAction policyAction, Set<Kind> kinds, Predicate<ChatState> possible) {
-        return new ChatRule("chat-message", Set.of(policyAction), kinds, possible);
+    private static Map.Entry<Action, ChatRule> rule(
+            Action action,
+            String resourceKind,
+            Set<PlaygroundResourceAction> policyActions,
+            Set<Kind> kinds,
+            Predicate<ChatState> possibleNow) {
+        return Map.entry(action, new ChatRule(resourceKind, policyActions, kinds, possibleNow));
     }
 
-    private static ChatRule room(Set<PlaygroundResourceAction> policyActions, Predicate<ChatState> possible) {
-        return new ChatRule("chat-room", policyActions, Set.of(GROUP), possible);
+    private static Predicate<ChatState> always() {
+        return _ -> true;
     }
 
     private static boolean isOpenToTheViewer(ChatState state) {

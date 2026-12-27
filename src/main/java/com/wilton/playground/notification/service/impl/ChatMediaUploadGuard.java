@@ -58,16 +58,13 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
         if (found.isEmpty()) {
             return new UploadTargetDecision.NotFound();
         }
-        ChatRoom chatRoom = found.get();
-        ResourceAttributeEnricher membership = loadMembership(chatRoom.getId());
-
         if (!SecurityUtil.canUserPerformAction(
                 permissionService,
                 principal,
                 CHAT_ROOM_RESOURCE_NAME,
-                chatRoom,
+                found.get(),
                 PlaygroundResourceAction.READ,
-                membership)) {
+                loadMembership(targetId))) {
             SecurityUtil.logDenied(
                     log, principal, CHAT_ROOM_RESOURCE_NAME, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
             return new UploadTargetDecision.NotFound();

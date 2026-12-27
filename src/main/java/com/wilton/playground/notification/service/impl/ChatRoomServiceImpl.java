@@ -458,12 +458,6 @@ class ChatRoomServiceImpl implements ChatRoomService {
         return chatRoom instanceof LeagueChatRoom || chatRoom instanceof CasualGroupChatRoom;
     }
 
-    private static void requireGroupChat(ChatRoom chatRoom) {
-        if (!(chatRoom instanceof GroupChatRoom)) {
-            throw new WrongStateException();
-        }
-    }
-
     private void publishMemberAdded(Long chatRoomId, ChatRoomMember member) {
         chatEventPublisher.publishAfterCommit(new ChatRoomMemberAddedEvent(chatRoomId, member));
         publishMemberSystemMessage(chatRoomId, member.getUser().getId(), SystemChatMessageType.MEMBER_JOINED);
@@ -546,7 +540,9 @@ class ChatRoomServiceImpl implements ChatRoomService {
     public ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
 
-        requireGroupChat(chatRoom);
+        if (!(chatRoom instanceof GroupChatRoom)) {
+            throw new WrongStateException();
+        }
 
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.UPDATE, principal);
 

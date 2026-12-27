@@ -70,6 +70,7 @@ class ChatActionsImpl implements ChatActions {
     @Transactional(readOnly = true)
     public void require(ChatQuestion question, PlaygroundPrincipal principal) {
         ChatRoom room = roomOf(question);
+        requireExistsIn(room, question);
         List<ChatRoomMember> members = membersOf(question);
         requirePermitted(question, members, principal);
         requirePossibleNow(question, room, members, principal);
@@ -79,6 +80,7 @@ class ChatActionsImpl implements ChatActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public LockedMembers lockAndRequire(ChatQuestion question, PlaygroundPrincipal principal) {
         ChatRoom room = roomOf(question);
+        requireExistsIn(room, question);
         List<ChatRoomMember> members = membersOf(question);
         requirePermitted(question, members, principal);
         ChatRoomRole permittedRole = roleOf(principal.id(), members);
@@ -95,13 +97,15 @@ class ChatActionsImpl implements ChatActions {
     }
 
     private ChatRoom roomOf(ChatQuestion question) {
-        ChatRoom room = chatRoomRepository
+        return chatRoomRepository
                 .findById(question.chatRoomId())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", question.chatRoomId()));
+    }
+
+    private static void requireExistsIn(ChatRoom room, ChatQuestion question) {
         if (!existsIn(room, question)) {
             throw new WrongStateException();
         }
-        return room;
     }
 
     private static boolean existsIn(ChatRoom room, ChatQuestion question) {

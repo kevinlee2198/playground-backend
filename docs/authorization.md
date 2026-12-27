@@ -390,7 +390,7 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 
 **Service-layer restrictions** (not expressible in Cerbos policy alone):
 
-Every refusal of a chat mutation, by the policy or by one of these rules, is the same `RefusedError`. When sending, adding, removing, changing a role, leaving and deleting somebody else's message are possible is one table, `ChatRules`; the policies say who may do them.
+Every refusal of a chat mutation, by the policy or by one of these rules, is the same `RefusedError`. One table, `ChatRules`, says when it is possible to send, add, remove, change a role, leave or delete somebody else's message; the policies say who may do it.
 
 - **Mutual follow required for DM creation**: `createDirectMessage` requires the two users to be mutual follows. A block is answered the same way, since blocking destroys the follow relationship. An existing DM is returned regardless of follows and blocks. Nobody can open a DM with themselves.
 - **Mutual follow required for sending messages in DMs**: `sendChatMessage` in a DirectMessageChatRoom is refused once the two are no longer mutual follows.
