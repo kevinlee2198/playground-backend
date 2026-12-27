@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -45,7 +46,7 @@ class PeopleSearchRepositoryTest extends AbstractDataJpaTest {
 
     @BeforeEach
     void setUp() {
-        service = new PlaygroundUserServiceImpl(users, entityManager, _ -> {});
+        service = new PlaygroundUserServiceImpl(users, entityManager, new AdvisoryLock(entityManager), _ -> {});
         person("viewer", "Viewer", null, null);
     }
 
