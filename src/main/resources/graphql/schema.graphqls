@@ -705,9 +705,7 @@ type Mutation {
 }
 
 """
-All subscriptions require authentication via the WebSocket connection_init payload.
-The server validates that the authenticated user is authorized for the requested resource
-(e.g., must be a member of the chat room for chatEvents).
+Sign in with the payload of the WebSocket's connection_init. Each subscription says who may subscribe.
 """
 type Subscription {
   """
