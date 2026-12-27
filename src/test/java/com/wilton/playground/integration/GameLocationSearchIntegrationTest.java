@@ -20,7 +20,10 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
     private static final AtomicInteger ADDRESS_COUNTER = new AtomicInteger();
 
     private String createGameWithLocation(HttpGraphQlTester tester, double lat, double lng) {
-        int seq = ADDRESS_COUNTER.incrementAndGet();
+        return createGameAtCourt(tester, ADDRESS_COUNTER.incrementAndGet(), lat, lng);
+    }
+
+    private String createGameAtCourt(HttpGraphQlTester tester, int court, double lat, double lng) {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
@@ -36,7 +39,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(UUID.randomUUID(), seq, seq, lat, lng))
+                        """.formatted(UUID.randomUUID(), court, court, lat, lng))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -191,6 +194,38 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                     .entityList(String.class)
                     .hasSize(1)
                     .containsExactly(withCoords);
+        }
+    }
+
+    @Nested
+    class LocationInAList {
+
+        private static final String USER_ID = "integ-location-shared";
+
+        @Test
+        void gamesAtOneCourt_eachShowIt() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID);
+            int sharedCourt = ADDRESS_COUNTER.incrementAndGet();
+            int otherCourt = ADDRESS_COUNTER.incrementAndGet();
+            createGameAtCourt(tester, sharedCourt, LAT_1KM, CENTER_LNG);
+            createGameAtCourt(tester, sharedCourt, LAT_1KM, CENTER_LNG);
+            createGameAtCourt(tester, otherCourt, LAT_3KM, CENTER_LNG);
+
+            tester.document("""
+                            query {
+                              games(input: { organizedByMe: true }, first: 10) {
+                                edges { node { location { name } } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("games.edges[*].node.location.name")
+                    .entityList(String.class)
+                    .satisfies(names -> assertThat(names)
+                            .containsExactlyInAnyOrder(
+                                    "Test Court " + sharedCourt,
+                                    "Test Court " + sharedCourt,
+                                    "Test Court " + otherCourt));
         }
     }
 

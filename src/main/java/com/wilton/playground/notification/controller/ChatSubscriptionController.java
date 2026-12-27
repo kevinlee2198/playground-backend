@@ -14,9 +14,7 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -75,27 +73,24 @@ class ChatSubscriptionController {
     @BatchMapping(typeName = "ChatMessageEvent", field = "chatMessage")
     public Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> chatMessage(
             List<ChatMessageEventGraphQLDto> events, @ContextValue PlaygroundPrincipal principal) {
-        Set<Long> messageIds = events.stream()
-                .map(ChatMessageEventGraphQLDto::getChatMessageId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<Long, ChatMessageEventGraphQLDto> chatMessageEventByChatId = events.stream()
-                .collect(Collectors.toMap(ChatMessageEventGraphQLDto::getChatMessageId, Function.identity()));
+        Map<Long, List<ChatMessageEventGraphQLDto>> eventsByMessageId = events.stream()
+                .filter(event -> event.getChatMessageId() != null)
+                .collect(Collectors.groupingBy(ChatMessageEventGraphQLDto::getChatMessageId));
         Map<ChatMessageEventGraphQLDto, ChatMessageGraphQLDto> response = new HashMap<>();
 
         boolean hasNext;
         do {
-            Window<ChatMessage> window = chatMessageService.getChatMessages(messageIds, scrollable, principal);
+            Window<ChatMessage> window =
+                    chatMessageService.getChatMessages(eventsByMessageId.keySet(), scrollable, principal);
 
             for (ChatMessage chatMessage : window) {
                 ChatMessageGraphQLDto chatMessageGraphQLDto =
                         conversionService.convert(chatMessage, ChatMessageGraphQLDto.class);
-                ChatMessageEventGraphQLDto event = chatMessageEventByChatId.get(chatMessage.getId());
-                if (event != null) {
-                    response.put(event, chatMessageGraphQLDto);
+                List<ChatMessageEventGraphQLDto> sources = eventsByMessageId.get(chatMessage.getId());
+                if (sources != null) {
+                    sources.forEach(event -> response.put(event, chatMessageGraphQLDto));
                 }
             }
 
