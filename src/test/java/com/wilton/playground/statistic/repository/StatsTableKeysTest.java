@@ -22,15 +22,17 @@ class StatsTableKeysTest extends AbstractDataJpaTest {
     void everyTable_isDeletedWithItsPlayerAndGame_hasOneRowForBoth_andAnIndexForEach(StatCategory category) {
         String table = StatSheets.tableOf(category);
 
-        assertThat(jdbc.queryForList("""
-                        select pg_get_constraintdef(oid) from pg_constraint where conrelid = '%1$s'::regclass
-                        union all
-                        select substring(indexdef from 'INDEX.*(\\(.*)') from pg_indexes where tablename = '%1$s'
-                        """.formatted(table), String.class))
+        assertThat(jdbc.queryForList(
+                        "select pg_get_constraintdef(oid) from pg_constraint where conrelid = ?::regclass",
+                        String.class,
+                        table))
+                .as("Give %s the keys that every statistics table has", table)
                 .contains(
                         "FOREIGN KEY (user_id) REFERENCES playground_user(id) ON DELETE CASCADE",
                         "FOREIGN KEY (game_id) REFERENCES game(id) ON DELETE CASCADE",
-                        "UNIQUE (user_id, game_id)",
-                        "(game_id)");
+                        "UNIQUE (user_id, game_id)");
+        assertThat(jdbc.queryForList("select indexdef from pg_indexes where tablename = ?", String.class, table))
+                .as("Give %s an index on game_id", table)
+                .anyMatch(index -> index.endsWith("(game_id)"));
     }
 }

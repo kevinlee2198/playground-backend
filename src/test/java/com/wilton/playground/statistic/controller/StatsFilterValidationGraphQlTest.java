@@ -193,10 +193,16 @@ class StatsFilterValidationGraphQlTest extends AbstractGraphQlTest {
                     verify(statisticService, atLeastOnce())
                             .getStats(eq(category), any(), any(), read.capture(), any(), any(), any());
                     Sort.Order first = read.getValue().sort().iterator().next();
-                    assertThat(first.getDirection()).isEqualTo(Sort.Direction.DESC);
-                    assertThat(first.getProperty()).startsWithIgnoringCase(order.replace("_", ""));
+                    assertThat(first.getDirection())
+                            .as("Pass the sort of %s on to readStats", queryOf(category))
+                            .isEqualTo(Sort.Direction.DESC);
+                    assertThat(first.getProperty().replaceFirst("Thirds$", ""))
+                            .as("Let %s of %s name the property it stands for", order, orders.getName())
+                            .isEqualToIgnoringCase(order.replace("_", ""));
                     assertThat(ReflectionUtils.findField(entity, first.getProperty()))
-                            .as("%s of %s", first.getProperty(), entity.getSimpleName())
+                            .as(
+                                    "Let %s of %s name a property of %s; %s is none",
+                                    order, orders.getName(), entity.getSimpleName(), first.getProperty())
                             .isNotNull();
                 });
     }
