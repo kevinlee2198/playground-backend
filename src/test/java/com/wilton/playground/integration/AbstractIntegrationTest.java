@@ -62,7 +62,8 @@ public abstract class AbstractIntegrationTest {
     @ServiceConnection
     @SuppressWarnings("resource")
     private static final PostgreSQLContainer postgres = new PostgreSQLContainer(
-            DockerImageName.parse("postgis/postgis:18-3.6").asCompatibleSubstituteFor("postgres"));
+                    DockerImageName.parse("postgis/postgis:18-3.6").asCompatibleSubstituteFor("postgres"))
+            .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300");
 
     private static final CerbosContainer cerbos = new CerbosContainer("0.50.0")
             .withFileSystemBind(POLICIES_PATH, "/policies", BindMode.READ_ONLY)

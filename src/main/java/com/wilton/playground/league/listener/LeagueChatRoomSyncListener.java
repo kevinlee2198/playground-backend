@@ -17,15 +17,9 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-/**
- * The event only says which users were touched; each one's
- * chat row is set from their <em>current</em> membership (active → synced with the mapped role,
- * departed → removed), so async deliveries that land out of order still converge on the final
- * state.
- */
 @Component
 class LeagueChatRoomSyncListener {
     private static final Logger log = LoggerFactory.getLogger(LeagueChatRoomSyncListener.class);
@@ -50,7 +44,7 @@ class LeagueChatRoomSyncListener {
         this.chatRoomService = chatRoomService;
     }
 
-    @ApplicationModuleListener
+    @EventListener
     public void on(LeagueMembershipChangedEvent event) {
         Long chatRoomId = leagueChatRoomLookup.getChatRoomId(event.leagueId());
         if (chatRoomId == null) {
@@ -72,7 +66,7 @@ class LeagueChatRoomSyncListener {
         }
     }
 
-    @ApplicationModuleListener
+    @EventListener
     public void on(GroupMembershipChangedEvent event) {
         Long chatRoomId = groupChatRoomLookup.getChatRoomId(event.groupId());
         if (chatRoomId == null) {
@@ -94,7 +88,7 @@ class LeagueChatRoomSyncListener {
         }
     }
 
-    @ApplicationModuleListener
+    @EventListener
     public void on(LeagueArchivedEvent event) {
         Long chatRoomId = leagueChatRoomLookup.getChatRoomId(event.leagueId());
         if (chatRoomId == null) {
@@ -104,7 +98,7 @@ class LeagueChatRoomSyncListener {
         chatRoomService.markReadOnly(chatRoomId);
     }
 
-    @ApplicationModuleListener
+    @EventListener
     public void on(GroupArchivedEvent event) {
         Long chatRoomId = groupChatRoomLookup.getChatRoomId(event.groupId());
         if (chatRoomId == null) {

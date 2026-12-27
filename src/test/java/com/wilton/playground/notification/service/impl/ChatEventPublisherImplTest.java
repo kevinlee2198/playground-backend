@@ -4,6 +4,7 @@ import static com.wilton.playground.common.test.TestConstants.USER_1_ID;
 import static com.wilton.playground.common.test.TestConstants.USER_2_ID;
 import static com.wilton.playground.common.test.TestConstants.principal;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.mockito.Mockito.when;
 
@@ -17,11 +18,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
@@ -78,6 +84,52 @@ class ChatEventPublisherImplTest {
 
             assertThat(toMember).containsExactly(message);
             assertThat(toFormerMember).isEmpty();
+        }
+    }
+
+    @Nested
+    class AfterCommit {
+        private final List<ChatEvent> received = new ArrayList<>();
+        private final ChatEvent message = chatMessageSentEvent(1L);
+
+        @BeforeEach
+        void setUp() {
+            TransactionSynchronizationManager.initSynchronization();
+            ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
+            publisher.events(principal(USER_1_ID)).subscribe(received::add);
+            publisher.publishAfterCommit(message);
+        }
+
+        @AfterEach
+        void tearDown() {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        @Test
+        void committed_sendsTheEvent() {
+            commit();
+
+            assertThat(received).containsExactly(message);
+        }
+
+        @Test
+        void rolledBack_sendsNothing() {
+            TransactionSynchronizationUtils.triggerAfterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+
+            assertThat(received).isEmpty();
+        }
+
+        @Test
+        void eventCannotBeSent_theSavedChangeStillCountsAsDone() {
+            when(chatRoomMemberRepository.findUserIdsByChatRoomId(ROOM_ID))
+                    .thenThrow(new TransientDataAccessResourceException("the members cannot be read"));
+
+            assertThatCode(this::commit).doesNotThrowAnyException();
+        }
+
+        private void commit() {
+            TransactionSynchronizationUtils.triggerAfterCommit();
+            TransactionSynchronizationUtils.triggerAfterCompletion(TransactionSynchronization.STATUS_COMMITTED);
         }
     }
 
