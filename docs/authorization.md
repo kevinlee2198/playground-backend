@@ -406,7 +406,7 @@ Every refusal of a chat mutation, by the policy or by one of these rules, is the
 - **Only for groups made in the chat**: `updateChatRoomMemberRole`, `renameChatRoom`, `leaveChatRoom`, `addChatRoomMember`, `addChatRoomMembers`, `removeChatRoomMember` are refused in a DM and in the room of a league or group.
 - **Closed rooms**: `sendChatMessage` is refused in a read-only room.
 - **Files for a chat**: `requestUpload` is refused wherever `sendChatMessage` would be.
-- **Messages**: only a text message can be edited, and not once it is deleted. Deleting a deleted message succeeds; deleting one that does not exist, or a "joined" or "left" line, is refused.
+- **Messages**: only a text message can be edited, not once it is deleted, and only by its author while they may send in the room. Deleting a deleted message succeeds; deleting one that does not exist, or a "joined" or "left" line, is refused.
 
 ### Chat Messages
 

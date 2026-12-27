@@ -182,6 +182,8 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
                 new Refusal("a line of the app", owner, edit(systemLine())));
 
         assertThat(typename(member, edit(text))).isEqualTo("UpdateChatMessageResponse");
+        assertThat(typename(owner, remove(group, member))).isEqualTo("RemoveChatRoomMemberResponse");
+        assertRefused(new Refusal("no longer in the chat", member, edit(text)));
     }
 
     @Test

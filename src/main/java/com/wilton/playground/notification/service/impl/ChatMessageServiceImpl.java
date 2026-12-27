@@ -216,6 +216,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
                 textChatMessage,
                 PlaygroundResourceAction.UPDATE,
                 chatMessageEnricher(textChatMessage, chatRoom.getId()));
+        chatActions.require(ChatQuestion.ofChat(chatRoom.getId(), Action.SEND_MESSAGE), principal);
 
         if (textChatMessage.getDeletedDate() != null) {
             throw new WrongStateException();

@@ -328,7 +328,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void updateTextMessage_carriesTheRoomForAMember_andNoRoomAfterLeaving() {
+        void updateTextMessage_carriesTheRoomForAMember_andIsRefusedAfterLeaving() {
             HttpGraphQlTester owner = authenticatedTester(USER1_SUB + "-upd-left");
             HttpGraphQlTester leaver = authenticatedTester(USER2_SUB + "-upd-left");
             provisionUser(owner);
@@ -371,20 +371,16 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             leaver.document("""
                             mutation {
                               updateChatMessage(input: { textMessage: { id: %s, content: "After leaving" } }) {
-                                ... on UpdateChatMessageResponse {
-                                  chatMessage { id chatRoom { id } }
-                                }
+                                __typename
                               }
                             }
                             """.formatted(messageId))
                     .execute()
                     .errors()
                     .verify()
-                    .path("updateChatMessage.chatMessage.id")
+                    .path("updateChatMessage.__typename")
                     .entity(String.class)
-                    .isEqualTo(messageId)
-                    .path("updateChatMessage.chatMessage.chatRoom")
-                    .valueIsNull();
+                    .isEqualTo("RefusedError");
         }
     }
 

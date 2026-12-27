@@ -64,10 +64,15 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
     @Test
     void anExistingDirectChat_opensAcrossABlock_andCannotBeWrittenIn() {
         roomId = openDirectChat(viewer, other);
-        sendText(other, "Before", null);
+        String messageId = sendText(other, "Before", null);
 
         block(viewer, other);
 
+        assertThat(mutationTypename(
+                        other,
+                        "updateChatMessage(input: { textMessage: { id: %s, content: \"After\" } })"
+                                .formatted(messageId)))
+                .isEqualTo("RefusedError");
         assertThat(openDirectChat(viewer, other)).isEqualTo(roomId);
         assertThat(openDirectChat(other, viewer)).isEqualTo(roomId);
         for (Account reader : List.of(viewer, other)) {
