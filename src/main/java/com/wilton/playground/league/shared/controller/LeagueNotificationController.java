@@ -484,7 +484,7 @@ class LeagueNotificationController {
         return aggregates(
                 notifications,
                 leagueId,
-                ids -> leagueService.findReadableByIds(ids, effective(principal)),
+                ids -> leagueService.findReadableByIds(ids, SecurityUtil.orAnonymous(principal)),
                 League::getId,
                 LeagueGraphQLDto.class);
     }
@@ -494,7 +494,9 @@ class LeagueNotificationController {
         return aggregates(
                 notifications,
                 groupId,
-                ids -> groupService.findReadableByIds(ids, effective(principal)).values(),
+                ids -> groupService
+                        .findReadableByIds(ids, SecurityUtil.orAnonymous(principal))
+                        .values(),
                 Group::getId,
                 GroupGraphQLDto.class);
     }
@@ -503,7 +505,7 @@ class LeagueNotificationController {
         List<Season> seasons = seasonRepository.findAllById(seasonIds);
         Set<Long> leagueIds = collectIds(seasons, Season::getLeagueId);
         Set<Long> readableLeagueIds = new HashSet<>();
-        for (League league : leagueService.findReadableByIds(leagueIds, effective(principal))) {
+        for (League league : leagueService.findReadableByIds(leagueIds, SecurityUtil.orAnonymous(principal))) {
             readableLeagueIds.add(league.getId());
         }
         return seasons.stream()
@@ -525,7 +527,7 @@ class LeagueNotificationController {
                 notifications,
                 seriesId,
                 ids -> gameSeriesService
-                        .findReadableByIds(ids, effective(principal))
+                        .findReadableByIds(ids, SecurityUtil.orAnonymous(principal))
                         .values(),
                 GameSeries::getId,
                 GameSeriesGraphQLDto.class);
@@ -541,7 +543,8 @@ class LeagueNotificationController {
             keys.add(new SeriesDate(seriesId.apply(notification), occurrenceDate.apply(notification)));
         }
         keys.removeIf(key -> key.seriesId() == null || key.date() == null);
-        Map<SeriesDate, GameSeriesOccurrence> found = gameSeriesService.findOccurrences(keys, effective(principal));
+        Map<SeriesDate, GameSeriesOccurrence> found =
+                gameSeriesService.findOccurrences(keys, SecurityUtil.orAnonymous(principal));
         Map<Long, GameGraphQLDto> gamesById = gameGraphQLDtoFactory.createMap(found.values().stream()
                 .map(GameSeriesOccurrence::materializedGame)
                 .filter(Objects::nonNull)
@@ -599,10 +602,6 @@ class LeagueNotificationController {
             }
         }
         return bySource(notifications, sourceId, byId);
-    }
-
-    private static PlaygroundPrincipal effective(PlaygroundPrincipal principal) {
-        return principal != null ? principal : SecurityUtil.getAnonymousUser();
     }
 
     private static <T> Set<Long> collectIds(List<T> notifications, Function<T, Long> id) {

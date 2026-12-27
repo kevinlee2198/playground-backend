@@ -257,7 +257,7 @@ class GameServiceImpl implements GameService {
 
     @Override
     public boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
-        PlaygroundPrincipal viewer = principal == null ? SecurityUtil.getAnonymousUser() : principal;
+        PlaygroundPrincipal viewer = SecurityUtil.orAnonymous(principal);
         var ownership = gameOwnershipResolver.resolve(game.getId());
         List<Long> participantUserIds =
                 List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()));
@@ -344,8 +344,7 @@ class GameServiceImpl implements GameService {
     }
 
     private Specification<Game> readableBy(PlaygroundPrincipal principal, Set<Long> linkGrantedGameIds) {
-        PermissionPrincipal permPrincipal =
-                gamePermissionPrincipals.build(principal == null ? SecurityUtil.getAnonymousUser() : principal);
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(SecurityUtil.orAnonymous(principal));
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<Game>> attrMap = linkGrantedGameIds.isEmpty()
                 ? GAME_ATTR_MAP
@@ -398,9 +397,7 @@ class GameServiceImpl implements GameService {
         if (isSignedIn(principal)) {
             request.setViewerUserId(principal.id());
         }
-        if (principal == null) {
-            principal = SecurityUtil.getAnonymousUser();
-        }
+        principal = SecurityUtil.orAnonymous(principal);
 
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");

@@ -158,7 +158,7 @@ class GroupMembershipController {
                     .add(membership);
         }
         Map<GroupMembershipGraphQLDto, GroupGraphQLDto> result = new HashMap<>();
-        PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
         for (Group group : groupService.findReadableByIds(groupIds, effective).values()) {
             GroupGraphQLDto dto = conversionService.convert(group, GroupGraphQLDto.class);
             List<GroupMembershipGraphQLDto> matching = sourcesByGroupId.get(group.getId());

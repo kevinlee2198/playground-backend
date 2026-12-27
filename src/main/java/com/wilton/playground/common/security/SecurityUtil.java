@@ -136,6 +136,10 @@ public final class SecurityUtil {
                 new ConcurrentHashMap<>());
     }
 
+    public static PlaygroundPrincipal orAnonymous(PlaygroundPrincipal principal) {
+        return Objects.requireNonNullElse(principal, getAnonymousUser());
+    }
+
     public static PlaygroundPrincipal getSystemUser() {
         return new PlaygroundPrincipal(
                 SecurityConstants.SYSTEM_USER_ID,

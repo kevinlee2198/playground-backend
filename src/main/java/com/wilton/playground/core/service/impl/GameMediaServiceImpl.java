@@ -184,9 +184,7 @@ class GameMediaServiceImpl implements GameMediaService {
     @Transactional(readOnly = true)
     public Window<GameMedia> getGameMedia(
             Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        if (principal == null) {
-            principal = SecurityUtil.getAnonymousUser();
-        }
+        principal = SecurityUtil.orAnonymous(principal);
 
         Specification<GameMedia> baseSpec =
                 (root, _, cb) -> cb.equal(root.get("game").get("id"), gameId);

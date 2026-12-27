@@ -293,7 +293,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> readableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        PlaygroundPrincipal checked = principal != null ? principal : SecurityUtil.getAnonymousUser();
+        PlaygroundPrincipal checked = SecurityUtil.orAnonymous(principal);
         ConcurrentMap<Long, Boolean> memo =
                 checked.getAttribute(LeaguePrincipalAttributes.ATTR_READABLE_LEAGUES, ConcurrentHashMap::new);
         Set<Long> misses = new HashSet<>();
