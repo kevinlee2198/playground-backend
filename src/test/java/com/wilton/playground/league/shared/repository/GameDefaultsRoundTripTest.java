@@ -197,7 +197,7 @@ class GameDefaultsRoundTripTest extends AbstractDataJpaTest {
     private Long seedChatRoom(String name) {
         return ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO chat_room (room_type, name) VALUES ('GROUP', :name) RETURNING id")
+                                "INSERT INTO chat_room (room_type, name, last_message_date) VALUES ('GROUP', :name, now()) RETURNING id")
                         .setParameter("name", name)
                         .getSingleResult())
                 .longValue();

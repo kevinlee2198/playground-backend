@@ -64,7 +64,8 @@ class ChatRoomReadOnlyInvariantsTest extends AbstractDataJpaTest {
     @ValueSource(strings = {"DIRECT_MESSAGE", "GROUP"})
     void readOnlyAt_onRoomTypeThatCannotBeArchived_violatesCheck(String roomType) {
         assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO chat_room (name, room_type, read_only_at) VALUES ('room', ?, now())", roomType))
+                        "INSERT INTO chat_room (name, room_type, last_message_date, read_only_at) VALUES ('room', ?, now(), now())",
+                        roomType))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasStackTraceContaining("chat_room_read_only_by_type");
     }

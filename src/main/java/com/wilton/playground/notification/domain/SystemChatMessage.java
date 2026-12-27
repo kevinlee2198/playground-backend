@@ -21,7 +21,7 @@ public class SystemChatMessage extends ChatMessage {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metadata", columnDefinition = "jsonb")
-    private Map<String, Object> metadata = new HashMap<>();
+    private Map<String, Long> metadata = new HashMap<>();
 
     public SystemChatMessageType getSystemMessageType() {
         return systemMessageType;
@@ -31,11 +31,11 @@ public class SystemChatMessage extends ChatMessage {
         this.systemMessageType = systemMessageType;
     }
 
-    public Map<String, Object> getMetadata() {
+    public Map<String, Long> getMetadata() {
         return metadata;
     }
 
-    public void setMetadata(Map<String, Object> metadata) {
+    public void setMetadata(Map<String, Long> metadata) {
         this.metadata = metadata;
     }
 }

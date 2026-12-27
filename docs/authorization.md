@@ -407,6 +407,13 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 | Send          | Any room member                 | `sendChatMessage`           |
 | Update (edit) | Message author only             | `updateChatMessage`         |
 | Delete        | Message author, Owner, or Admin | `deleteChatMessage`         |
+| Mark as read  | Any room member, for themselves | `readChatRoom`              |
+
+`readChatRoom` asks no policy: membership is the gate, inside the statement that marks the room. Somebody who is not a member, a room that does not exist and a message of another room get the same `RefusedError`. Marking again, or up to an older message, changes nothing and sends no event.
+
+`ChatRoom.isRead` and `unreadChatRoomCount` count messages of somebody in a block, because those messages are shown.
+
+`replyTo` and the message of a chat event are read by a query that repeats the policy's `read` rule, membership of the message's room. `replyTo` is null for somebody who is not in that room.
 
 ### Direct Messages vs Group Chats
 
@@ -928,7 +935,7 @@ Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game fi
 | --------- | ---------------------- | ------------ |
 | Subscribe | Any authenticated user | `chatEvents` |
 
-The `chatEvents` subscription delivers events for all chat rooms the user is a member of. Events from blocked users in shared chat rooms are still delivered (no blocking filter on the subscription).
+The `chatEvents` subscription delivers events for all chat rooms the user is a member of. Events from blocked users in shared chat rooms are still delivered (no blocking filter on the subscription). `ChatRoomReadEvent` goes only to the person who read the room, on all their devices.
 
 ---
 

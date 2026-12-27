@@ -1,13 +1,5 @@
 package com.wilton.playground.notification.service.dto.event;
 
-public final class ChatRoomMemberRemovedEvent extends AbstractChatEvent {
-    private Long userId;
+import java.time.Instant;
 
-    public Long getUserId() {
-        return userId;
-    }
-
-    public void setUserId(Long userId) {
-        this.userId = userId;
-    }
-}
+public record ChatRoomMemberRemovedEvent(Long chatRoomId, Long userId, Instant createdDate) implements ChatEvent {}

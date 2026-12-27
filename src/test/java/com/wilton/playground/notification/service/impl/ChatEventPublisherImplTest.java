@@ -50,10 +50,7 @@ class ChatEventPublisherImplTest {
         @Test
         void memberRemoved_reachesRemainingMembersAndThePersonRemoved() {
             ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
-            ChatRoomMemberRemovedEvent removed = new ChatRoomMemberRemovedEvent();
-            removed.setChatRoomId(ROOM_ID);
-            removed.setUserId(USER_2_ID);
-            removed.setCreatedDate(Instant.now());
+            ChatRoomMemberRemovedEvent removed = new ChatRoomMemberRemovedEvent(ROOM_ID, USER_2_ID, Instant.now());
 
             StepVerifier remaining = StepVerifier.create(publisher.events(principal(USER_1_ID)))
                     .expectNext(removed)
@@ -186,10 +183,6 @@ class ChatEventPublisherImplTest {
     }
 
     private static ChatEvent chatMessageSentEvent(Long chatMessageId) {
-        ChatMessageSentEvent event = new ChatMessageSentEvent();
-        event.setChatRoomId(ROOM_ID);
-        event.setChatMessageId(chatMessageId);
-        event.setCreatedDate(Instant.now());
-        return event;
+        return new ChatMessageSentEvent(ROOM_ID, chatMessageId, Instant.now());
     }
 }

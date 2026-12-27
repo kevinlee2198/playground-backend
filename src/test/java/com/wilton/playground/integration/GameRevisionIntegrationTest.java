@@ -5,10 +5,13 @@ import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.integration.StatementCounter.Statement;
+import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +42,9 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GameEventPublisher gameEventPublisher;
+
+    @Autowired
+    private LeagueMembershipService leagueMembershipService;
 
     @Autowired
     private GameRepository gameRepository;
@@ -228,6 +234,31 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
     void raiseRevisions_locksInAscendingIdOrder_whateverTheOrderOfTheIds() throws Exception {
         assertLowerGameIsLockedFirst((lower, higher) ->
                 gameRepository.raiseRevisions(new Long[] {Long.valueOf(higher), Long.valueOf(lower)}));
+    }
+
+    @Test
+    void aChangeOfAGameAndOfALeaguesMembers_locksTheChatRoomBeforeTheRevision() {
+        String gameId = createPublicBasketballGameAndGetId(owner);
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner);
+        String leagueId = leagues.createLeague(leagues.createOrganization("Order Org"), "Order League", "PUBLIC");
+        HttpGraphQlTester member = authenticatedTester("game-revision-member");
+        Long memberId = getCurrentUserId(member);
+        leagues.addMember(leagueId, member, memberId);
+        PlaygroundPrincipal leaver = ArchiveRaceSupport.principal(new Caller(member, memberId, "game-revision-member"));
+
+        List<Statement> statements = StatementCounter.preparedStatements(() -> tx.executeWithoutResult(_ -> {
+                    push(gameId);
+                    leagueMembershipService.leaveLeague(Long.valueOf(leagueId), leaver);
+                }))
+                .statements();
+
+        assertThat(statements)
+                .extracting(Statement::sql)
+                .filteredOn(sql -> sql.contains("FROM chat_room WHERE id = ? FOR NO KEY UPDATE")
+                        || sql.contains("INSERT INTO game_revision"))
+                .satisfiesExactly(
+                        room -> assertThat(room).contains("chat_room"),
+                        revision -> assertThat(revision).contains("game_revision"));
     }
 
     @Test

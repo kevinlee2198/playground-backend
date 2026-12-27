@@ -17,7 +17,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -26,6 +29,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
+@ExtendWith(OutputCaptureExtension.class)
 class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String MIME = "image/png";
@@ -314,33 +318,44 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void mediaMessageWhoseFileIsMissing_answersAnErrorOnTheResourceField() {
-        String resourceId = fixtures.requestUpload(member, chatMedia(roomA), MIME);
-        String messageId = sendWithCaption(member, roomA, resourceId);
-        jdbcTemplate.update("delete from resource_metadata where id = ?", Long.valueOf(resourceId));
+    void mediaMessageWhoseFileIsMissing_isNullWithoutAnError(CapturedOutput output) {
+        String messageId = sendWithCaption(member, roomA, fixtures.requestUpload(member, chatMedia(roomA), MIME));
+        String missingId = fixtures.requestUpload(member, chatMedia(roomA), MIME);
+        String messageWithoutFileId = sendWithCaption(member, roomA, missingId);
+        jdbcTemplate.update("delete from resource_metadata where id = ?", Long.valueOf(missingId));
 
         sender.document("""
                         query {
                           chatRoom(id: %s) {
                             chatMessages(last: 10) {
-                              edges { node { ... on MediaChatMessage { id caption resource { id } } } }
+                              edges { node { ... on MediaChatMessage { id caption deletedDate resource { id } } } }
                             }
                           }
                         }
                         """.formatted(roomA))
                 .execute()
                 .errors()
-                .expect(error -> "chatRoom.chatMessages.edges[0].node.resource".equals(error.getPath())
-                        && "INTERNAL_ERROR".equals(String.valueOf(error.getErrorType())))
                 .verify()
                 .path("chatRoom.chatMessages.edges[0].node.id")
                 .entity(String.class)
                 .isEqualTo(messageId)
-                .path("chatRoom.chatMessages.edges[0].node.caption")
+                .path("chatRoom.chatMessages.edges[0].node.resource")
+                .hasValue()
+                .path("chatRoom.chatMessages.edges[1].node.id")
+                .entity(String.class)
+                .isEqualTo(messageWithoutFileId)
+                .path("chatRoom.chatMessages.edges[1].node.caption")
                 .entity(String.class)
                 .isEqualTo(CAPTION)
-                .path("chatRoom.chatMessages.edges[0].node.resource")
+                .path("chatRoom.chatMessages.edges[1].node.deletedDate")
+                .valueIsNull()
+                .path("chatRoom.chatMessages.edges[1].node.resource")
                 .valueIsNull();
+        assertThat(output.getAll().lines().filter(line -> line.contains("The file of chat message")))
+                .singleElement()
+                .asString()
+                .contains(" WARN ")
+                .endsWith("The file of chat message " + messageWithoutFileId + " is missing");
     }
 
     private String sendWithCaption(HttpGraphQlTester t, String chatRoomId, String resourceId) {

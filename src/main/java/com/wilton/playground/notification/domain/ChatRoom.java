@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -35,11 +36,19 @@ public abstract class ChatRoom extends AbstractAuditingEntity<Long> {
     @Column(name = "read_only_at")
     private Instant readOnlyAt;
 
+    @Column(name = "last_message_date", updatable = false)
+    private Instant lastMessageDate;
+
     @OneToMany(mappedBy = "chatRoom", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<ChatRoomMember> members = new HashSet<>();
 
     @OneToMany(mappedBy = "room", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<ChatMessage> chatMessages = new HashSet<>();
+
+    @PrePersist
+    void startLastMessageDateAtCreation() {
+        lastMessageDate = getCreatedDate();
+    }
 
     public Long getId() {
         return id;
@@ -63,6 +72,10 @@ public abstract class ChatRoom extends AbstractAuditingEntity<Long> {
 
     public void setReadOnlyAt(Instant readOnlyAt) {
         this.readOnlyAt = readOnlyAt;
+    }
+
+    public Instant getLastMessageDate() {
+        return lastMessageDate;
     }
 
     public Set<ChatRoomMember> getMembers() {

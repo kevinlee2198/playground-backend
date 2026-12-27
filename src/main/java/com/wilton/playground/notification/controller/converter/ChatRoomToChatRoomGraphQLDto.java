@@ -25,6 +25,7 @@ public class ChatRoomToChatRoomGraphQLDto implements Converter<ChatRoom, ChatRoo
         destination.setName(source.getName());
         destination.setCreatedDate(source.getCreatedDate());
         destination.setLastModifiedDate(source.getLastModifiedDate());
+        destination.setLastMessageDate(source.getLastMessageDate());
         return destination;
     }
 }

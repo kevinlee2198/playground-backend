@@ -54,6 +54,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -108,6 +109,9 @@ class ChatRoomServiceImplTest {
     private PermissionService permissionService;
 
     @Mock
+    private EntityManager entityManager;
+
+    @Mock
     private PlanResourcesResult plan;
 
     @BeforeEach
@@ -121,7 +125,8 @@ class ChatRoomServiceImplTest {
                 playgroundUserRepository,
                 followService,
                 chatEventPublisher,
-                permissionService);
+                permissionService,
+                entityManager);
     }
 
     @Nested
@@ -356,12 +361,12 @@ class ChatRoomServiceImplTest {
             chatRoomService.addChatRoomMember(1L, 40L, TestConstants.principal(10L));
 
             ChatRoomMemberAddedEvent event = publishedEvent(ChatRoomMemberAddedEvent.class);
-            assertEquals(1L, event.getChatRoomId());
-            assertEquals(30L, event.getChatRoomMemberId());
-            assertEquals(40L, event.getUserId());
-            assertEquals(ChatRoomRole.MEMBER, event.getRole());
-            assertEquals(saved.getCreatedDate(), event.getJoinedDate());
-            assertEquals(saved.getCreatedDate(), event.getCreatedDate());
+            assertEquals(1L, event.chatRoomId());
+            assertEquals(30L, event.member().getId());
+            assertEquals(40L, event.member().getUser().getId());
+            assertEquals(ChatRoomRole.MEMBER, event.member().getRole());
+            assertEquals(saved.getCreatedDate(), event.member().getCreatedDate());
+            assertEquals(saved.getCreatedDate(), event.createdDate());
         }
 
         @Test
@@ -1075,9 +1080,9 @@ class ChatRoomServiceImplTest {
             verify(chatMessageRepository).save(any(SystemChatMessage.class));
             verify(chatEventPublisher, times(2)).publishAfterCommit(any());
             ChatRoomMemberAddedEvent event = publishedEvent(ChatRoomMemberAddedEvent.class);
-            assertEquals(1L, event.getChatRoomId());
-            assertEquals(40L, event.getUserId());
-            assertEquals(ChatRoomRole.ADMIN, event.getRole());
+            assertEquals(1L, event.chatRoomId());
+            assertEquals(40L, event.member().getUser().getId());
+            assertEquals(ChatRoomRole.ADMIN, event.member().getRole());
         }
 
         @Test

@@ -44,7 +44,7 @@ class OccurrenceNotificationSentRepositoryTest extends AbstractDataJpaTest {
                 .executeUpdate();
         Long chatRoomId = ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO chat_room (name, room_type) VALUES ('claim-room', 'GROUP') RETURNING id")
+                                "INSERT INTO chat_room (name, room_type, last_message_date) VALUES ('claim-room', 'GROUP', now()) RETURNING id")
                         .getSingleResult())
                 .longValue();
         Long groupId = ((Number) entityManager

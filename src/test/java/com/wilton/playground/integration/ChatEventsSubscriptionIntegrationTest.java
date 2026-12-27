@@ -357,7 +357,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class DeletedMessages {
+    class ChangedMessages {
 
         private static final String MESSAGE_EVENTS = """
                 subscription {
@@ -373,6 +373,35 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                   }
                 }
                 """;
+
+        @Test
+        void textEditedTwice_eachEventCarriesTheTextOfItsEdit() throws InterruptedException {
+            HttpGraphQlTester owner = provisionedTester("ce-edit-owner");
+            HttpGraphQlTester member = provisionedTester("ce-edit-member");
+            Long memberId = getCurrentUserId(member);
+            makeMutualFollows(owner, member);
+            String roomId = createGroupChat(owner, memberId);
+            Listener memberEvents = listen("ce-edit-member", MESSAGE_EVENTS);
+            awaitListening(owner, new Long[] {memberId}, memberEvents);
+            String messageId =
+                    sendMessage(owner, "textMessage: { chatRoomId: %s, content: \"At six\" }".formatted(roomId));
+            memberEvents.next();
+
+            for (String content : new String[] {"At seven", "At eight"}) {
+                editText(owner, messageId, content);
+
+                memberEvents
+                        .next()
+                        .errors()
+                        .verify()
+                        .path("chatEvents.__typename")
+                        .entity(String.class)
+                        .isEqualTo("ChatMessageUpdatedEvent")
+                        .path("chatEvents.chatMessage.content")
+                        .entity(String.class)
+                        .isEqualTo(content);
+            }
+        }
 
         @Test
         void deletedText_eventCarriesNoText_andASecondDeleteSendsNothing() throws InterruptedException {
@@ -452,6 +481,20 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .path("sendChatMessage.chatMessage.id")
                     .entity(String.class)
                     .get();
+        }
+
+        private void editText(HttpGraphQlTester sender, String messageId, String content) {
+            sender.document("""
+                            mutation {
+                              updateChatMessage(input: { textMessage: { id: %s, content: "%s" } }) { __typename }
+                            }
+                            """.formatted(messageId, content))
+                    .execute()
+                    .errors()
+                    .verify()
+                    .path("updateChatMessage.__typename")
+                    .entity(String.class)
+                    .isEqualTo("UpdateChatMessageResponse");
         }
 
         private void deleteMessage(HttpGraphQlTester sender, String messageId) {
