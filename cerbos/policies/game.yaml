@@ -38,6 +38,7 @@ resourcePolicy:
 
     - actions:
         - read
+        - read_whole_place
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_owner

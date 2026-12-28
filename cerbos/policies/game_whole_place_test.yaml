@@ -1,0 +1,192 @@
+---
+name: GameWholePlaceSuite
+description: Only the people in a game may read its whole place after it is over; neither its visibility nor its link opens the place to somebody else.
+
+principals:
+  owner:
+    id: "1"
+    roles: [user]
+  editor:
+    id: "2"
+    roles: [user]
+  pendingInvitee:
+    id: "3"
+    roles: [user]
+  acceptedInvitee:
+    id: "4"
+    roles: [user]
+  participant:
+    id: "5"
+    roles: [user]
+  groupMember:
+    id: "6"
+    roles: [user]
+    attr:
+      groupMemberIds: ["10"]
+      groupAdminIds: []
+      leagueAdminIds: []
+  groupAdmin:
+    id: "7"
+    roles: [user]
+    attr:
+      groupMemberIds: []
+      groupAdminIds: ["10"]
+      leagueAdminIds: []
+  leagueAdmin:
+    id: "8"
+    roles: [user]
+    attr:
+      groupMemberIds: []
+      groupAdminIds: []
+      leagueAdminIds: ["20"]
+  stranger:
+    id: "9"
+    roles: [user]
+  adminOfOthers:
+    id: "11"
+    roles: [user]
+    attr:
+      groupMemberIds: ["12"]
+      groupAdminIds: ["12"]
+      leagueAdminIds: ["22"]
+  anonymous:
+    id: "-1"
+    roles: [anonymous]
+
+resources:
+  publicGame:
+    kind: game
+    id: publicGame
+    attr: &game
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: ["3"]
+      game_accepted_invitee_ids: ["4"]
+      game_origin: PLANNED
+      link_access: false
+  protectedGame:
+    kind: game
+    id: protectedGame
+    attr:
+      <<: *game
+      game_visibility: PROTECTED
+  loggedGameWithItsLink:
+    kind: game
+    id: loggedGameWithItsLink
+    attr:
+      <<: *game
+      game_origin: LOGGED
+      link_access: true
+  groupGame:
+    kind: game
+    id: groupGame
+    attr:
+      <<: *game
+      game_group_id: "10"
+  leagueGame:
+    kind: game
+    id: leagueGame
+    attr:
+      <<: *game
+      game_league_id: "20"
+
+tests:
+  - name: the people in a game read its whole place
+    input:
+      principals: [owner, editor, pendingInvitee, acceptedInvitee, participant]
+      resources: [publicGame]
+      actions: [read_whole_place]
+    expected:
+      - principal: owner
+        resource: publicGame
+        actions:
+          read_whole_place: EFFECT_ALLOW
+      - principal: editor
+        resource: publicGame
+        actions:
+          read_whole_place: EFFECT_ALLOW
+      - principal: pendingInvitee
+        resource: publicGame
+        actions:
+          read_whole_place: EFFECT_ALLOW
+      - principal: acceptedInvitee
+        resource: publicGame
+        actions:
+          read_whole_place: EFFECT_ALLOW
+      - principal: participant
+        resource: publicGame
+        actions:
+          read_whole_place: EFFECT_ALLOW
+
+  - name: somebody else reads the game but not its whole place
+    input:
+      principals: [stranger, anonymous]
+      resources: [publicGame, protectedGame, loggedGameWithItsLink]
+      actions: [read, read_whole_place]
+    expected:
+      - principal: stranger
+        resource: publicGame
+        actions:
+          read: EFFECT_ALLOW
+          read_whole_place: EFFECT_DENY
+      - principal: stranger
+        resource: protectedGame
+        actions:
+          read: EFFECT_ALLOW
+          read_whole_place: EFFECT_DENY
+      - principal: stranger
+        resource: loggedGameWithItsLink
+        actions:
+          read: EFFECT_ALLOW
+          read_whole_place: EFFECT_DENY
+      - principal: anonymous
+        resource: publicGame
+        actions:
+          read: EFFECT_ALLOW
+          read_whole_place: EFFECT_DENY
+      - principal: anonymous
+        resource: protectedGame
+        actions:
+          read: EFFECT_ALLOW
+          read_whole_place: EFFECT_DENY
+      - principal: anonymous
+        resource: loggedGameWithItsLink
+        actions:
+          read: EFFECT_ALLOW
+          read_whole_place: EFFECT_DENY
+
+  - name: the members and admins of its group read the whole place, those of another group do not
+    input:
+      principals: [groupMember, groupAdmin, adminOfOthers]
+      resources: [groupGame]
+      actions: [read_whole_place]
+    expected:
+      - principal: groupMember
+        resource: groupGame
+        actions:
+          read_whole_place: EFFECT_ALLOW
+      - principal: groupAdmin
+        resource: groupGame
+        actions:
+          read_whole_place: EFFECT_ALLOW
+      - principal: adminOfOthers
+        resource: groupGame
+        actions:
+          read_whole_place: EFFECT_DENY
+
+  - name: an admin of its league reads the whole place, one of another league does not
+    input:
+      principals: [leagueAdmin, adminOfOthers]
+      resources: [leagueGame]
+      actions: [read_whole_place]
+    expected:
+      - principal: leagueAdmin
+        resource: leagueGame
+        actions:
+          read_whole_place: EFFECT_ALLOW
+      - principal: adminOfOthers
+        resource: leagueGame
+        actions:
+          read_whole_place: EFFECT_DENY

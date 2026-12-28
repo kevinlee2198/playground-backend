@@ -111,6 +111,10 @@ class GameAccessSql {
         return allowed(principal, "read", ATTRIBUTES_WITH_EVERY_LINK);
     }
 
+    SqlQueryPlanResult wholePlaceReadableBy(PlaygroundPrincipal principal) {
+        return allowed(principal, "read_whole_place", ATTRIBUTES);
+    }
+
     private SqlQueryPlanResult allowed(
             PlaygroundPrincipal principal, String action, Map<String, SqlAttributeMapping> attributes) {
         PlanResourcesResult plan =
