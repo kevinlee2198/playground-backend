@@ -1,0 +1,49 @@
+name: Client Schema
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  schema:
+    name: Web Client Fits the Schema
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for a client branch of the same name
+        id: client
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          same="$(git ls-remote https://github.com/kevinlee2198/playground-web-client "refs/heads/$BRANCH")"
+          echo "ref=${same:+refs/heads/$BRANCH}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out that branch of the client, or its main
+        uses: actions/checkout@v7
+        with:
+          repository: kevinlee2198/playground-web-client
+          ref: ${{ steps.client.outputs.ref || 'refs/heads/main' }}
+          path: .client
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .client/.nvmrc
+          cache: npm
+          cache-dependency-path: .client/package-lock.json
+
+      - name: Install the client's dependencies
+        working-directory: .client
+        run: npm ci
+
+      - name: Check the client against this commit's schema
+        working-directory: .client
+        run: npm run schema:check -- HEAD
+        env:
+          BACKEND_PATH: ..
