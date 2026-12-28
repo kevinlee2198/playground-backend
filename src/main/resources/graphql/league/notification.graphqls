@@ -121,15 +121,15 @@ type GameScheduledNotification implements Notification & Node {
   game: Game
 }
 
-"""#9 — A league game you play in was rescheduled."""
+"""#9 — A planned game you play in was moved: to another start, to another place or court, or both."""
 type GameRescheduledNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  """The game, carrying its new start time. Null if deleted or no longer visible to you."""
+  """The game as it is now. Null if deleted or no longer visible to you."""
   game: Game
-  """The start time before the change."""
-  previousStartDate: DateTime!
+  """The start before the change. Null when only the place changed."""
+  previousStartDate: DateTime
 }
 
 """#10 — A league game you play in was cancelled."""

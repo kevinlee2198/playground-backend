@@ -8,7 +8,6 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
-import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
@@ -64,23 +63,26 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
+import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
-import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -192,6 +194,8 @@ class GameServiceImpl implements GameService {
     private final GameInvitationRepository gameInvitationRepository;
     private final GameMediaRepository gameMediaRepository;
     private final GameActions gameActions;
+    private final GameMover gameMover;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     GameServiceImpl(
@@ -213,7 +217,9 @@ class GameServiceImpl implements GameService {
             IndividualParticipantRepository individualParticipantRepository,
             GameInvitationRepository gameInvitationRepository,
             GameMediaRepository gameMediaRepository,
-            GameActions gameActions) {
+            GameActions gameActions,
+            GameMover gameMover,
+            ApplicationEventPublisher applicationEventPublisher) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -233,6 +239,8 @@ class GameServiceImpl implements GameService {
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameMediaRepository = gameMediaRepository;
         this.gameActions = gameActions;
+        this.gameMover = gameMover;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Override
@@ -522,12 +530,7 @@ class GameServiceImpl implements GameService {
         }
 
         GameDetails before = GameDetails.of(game);
-        callIfNotOmitted(request.getPlace(), place -> moveTo(game, place));
-        callIfNotOmitted(request.getCourt(), court -> changeCourt(game, court));
-        callIfNotOmittedRejectNull(
-                request.getLocalStart(),
-                localStart -> changeStart(game, TimeZones.momentOf(localStart, game.getTimeZone())),
-                "localStart");
+        gameMover.move(locked, request.getPlace(), request.getCourt(), request.getLocalStart());
 
         AtomicBoolean metadataChanged = new AtomicBoolean();
         callIfNotOmittedRejectNull(
@@ -550,40 +553,17 @@ class GameServiceImpl implements GameService {
         callIfNotOmitted(request.getDescription(), game::setDescription);
 
         Game saved = gameRepository.save(game);
-        if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
+        GameDetails after = GameDetails.of(game);
+        if (metadataChanged.get() || !after.equals(before)) {
             gameEventPublisher.pushGameChanged(game.getId());
         }
+        boolean clockTimeChanged = !after.localStart().equals(before.localStart());
+        boolean placeChanged = !Objects.equals(after.place(), before.place());
+        if (game.getGameStatus() == GameStatus.SCHEDULED && (clockTimeChanged || placeChanged)) {
+            applicationEventPublisher.publishEvent(
+                    new GameMovedEvent(game.getId(), principal.id(), clockTimeChanged ? before.startDate() : null));
+        }
         return saved;
-    }
-
-    private void moveTo(Game game, Place place) {
-        String before = game.getTimeZone();
-        String after = placeTimeZones.zoneOf(place == null ? null : place.geo()).orElse(before);
-        game.setPlace(place);
-        game.setTimeZone(after);
-        if (game.getGameStatus() == GameStatus.SCHEDULED && !after.equals(before)) {
-            Instant start = game.getStartDate();
-            Instant movedStart = TimeZones.momentOf(TimeZones.clockTimeOf(start, before), after);
-            game.setStartDate(movedStart);
-            if (game.getEndDate() != null) {
-                game.setEndDate(movedStart.plus(Duration.between(start, game.getEndDate())));
-            }
-        }
-    }
-
-    private static void changeCourt(Game game, String court) {
-        if (game.getPlace() != null) {
-            game.setPlace(game.getPlace().withCourt(court));
-        } else if (court != null) {
-            throw new WrongStateException();
-        }
-    }
-
-    private static void changeStart(Game game, Instant startDate) {
-        if (game.getEndDate() != null && startDate.isAfter(game.getEndDate())) {
-            throw new InputNotAcceptedException();
-        }
-        game.setStartDate(startDate);
     }
 
     private record GameDetails(
@@ -602,6 +582,10 @@ class GameServiceImpl implements GameService {
                     game.getVisibility(),
                     game.getStatEntryMode(),
                     game.getDescription());
+        }
+
+        LocalDateTime localStart() {
+            return TimeZones.clockTimeOf(startDate, timeZone);
         }
     }
 

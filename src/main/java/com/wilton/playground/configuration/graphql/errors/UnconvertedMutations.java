@@ -55,7 +55,6 @@ final class UnconvertedMutations {
             "removeOrganizationAdmin",
             "removeStandingRsvp",
             "reportGameIssue",
-            "rescheduleGame",
             "resendInvitation",
             "revokeInvitation",
             "revokeInviteLink",

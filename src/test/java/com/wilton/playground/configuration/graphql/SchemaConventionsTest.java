@@ -1391,7 +1391,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "ConfirmGameResultResult",
                     "DisputeGameResultResult",
                     "VoidGameResultResult",
-                    "RescheduleGameResult",
                     "ForfeitGameResult",
                     "RefreshTeamInstanceResult",
                     "CreateScheduledGameResult",

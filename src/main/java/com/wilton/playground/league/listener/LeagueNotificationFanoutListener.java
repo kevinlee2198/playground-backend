@@ -4,7 +4,6 @@ import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.event.WaitlistPromotedEvent;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
-import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
@@ -179,20 +178,6 @@ class LeagueNotificationFanoutListener {
                         recipients.gameRosters(event.gameId()),
                         event.scheduledById(),
                         Map.of("gameId", event.gameId())));
-    }
-
-    @ApplicationModuleListener
-    public void on(GameRescheduledEvent event) {
-        publish(
-                "game " + event.gameId(),
-                requests(
-                        event.eventId(),
-                        NotificationTemplate.GAME_RESCHEDULED,
-                        recipients.gameRosters(event.gameId()),
-                        event.rescheduledById(),
-                        Map.of(
-                                "gameId", event.gameId(),
-                                "previousStartDate", event.oldStartDate().toString())));
     }
 
     @ApplicationModuleListener

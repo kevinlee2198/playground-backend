@@ -62,10 +62,10 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reschedule_strangerOnUnlistedLeague_getsGameNotFound() {
-        assertThat(reschedule(stranger, unlistedLeagueGameId))
-                .containsEntry("__typename", "GameNotFoundError")
-                .containsEntry("gameId", unlistedLeagueGameId);
+    void move_strangerOnUnlistedLeague_isRefusedAsForAMissingGame() {
+        assertThat(move(stranger, unlistedLeagueGameId))
+                .containsEntry("__typename", "RefusedError")
+                .isEqualTo(move(stranger, MISSING_GAME_ID));
     }
 
     @Test
@@ -83,20 +83,13 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reschedule_casualGameId_getsGameNotFound_identicalToNonexistentId() {
-        Map<String, Object> casual = reschedule(admin, casualGameId);
-        Map<String, Object> missing = reschedule(admin, MISSING_GAME_ID);
+    void forfeit_casualGameId_getsGameNotFound_identicalToNonexistentId() {
+        Map<String, Object> casual = forfeit(admin, casualGameId, publicGameTi);
+        Map<String, Object> missing = forfeit(admin, MISSING_GAME_ID, publicGameTi);
 
         assertThat(casual).containsEntry("__typename", "GameNotFoundError").containsEntry("gameId", casualGameId);
         assertThat(missing).containsEntry("__typename", "GameNotFoundError");
         assertThat(withoutId(casual, casualGameId)).isEqualTo(withoutId(missing, MISSING_GAME_ID));
-    }
-
-    @Test
-    void forfeit_casualGameId_getsGameNotFound() {
-        assertThat(forfeit(admin, casualGameId, publicGameTi))
-                .containsEntry("__typename", "GameNotFoundError")
-                .containsEntry("gameId", casualGameId);
     }
 
     @Test
@@ -106,12 +99,12 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reschedule_memberWithoutUpdate_getsInsufficientLeagueRole() {
-        assertThat(reschedule(member, publicGameId)).containsEntry("__typename", "InsufficientLeagueRoleError");
+    void move_memberWithoutUpdate_isRefused() {
+        assertThat(move(member, publicGameId)).containsEntry("__typename", "RefusedError");
     }
 
     @Test
-    void forfeitAndReschedule_captainOfAPlayingTeam_getsInsufficientLeagueRole() {
+    void forfeitAndMove_captainOfAPlayingTeam_isRefused() {
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Captains Org"), "Captains", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         String redsId = fixtures.createTeam(seasonId, "Reds");
@@ -123,7 +116,7 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(forfeit(member, gameId, fixtures.teamInstanceId(gameId, "Reds")))
                 .containsEntry("__typename", "InsufficientLeagueRoleError");
-        assertThat(reschedule(member, gameId)).containsEntry("__typename", "InsufficientLeagueRoleError");
+        assertThat(move(member, gameId)).containsEntry("__typename", "RefusedError");
     }
 
     @Test
@@ -134,8 +127,8 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void admin_forfeitsAndReschedulesLeagueGame() {
-        assertThat(reschedule(admin, publicGameId)).containsEntry("__typename", "RescheduleGameResponse");
+    void admin_forfeitsAndMovesLeagueGame() {
+        assertThat(move(admin, publicGameId)).containsEntry("__typename", "UpdateGameResponse");
         assertThat(forfeit(admin, publicGameId, publicGameTi)).containsEntry("__typename", "ForfeitGameResponse");
         assertThat(forfeit(admin, unlistedLeagueGameId, unlistedLeagueTi))
                 .containsEntry("__typename", "ForfeitGameResponse");
@@ -149,16 +142,15 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
                 String.valueOf(error.get("message")).replace(id, "<id>"));
     }
 
-    private Map<String, Object> reschedule(HttpGraphQlTester tester, String gameId) {
+    private Map<String, Object> move(HttpGraphQlTester tester, String gameId) {
         return tester.document("""
-                        mutation { rescheduleGame(input: { gameId: "%s", newLocalStart: "%s" }) {
+                        mutation { updateGame(input: { id: "%s", localStart: "%s" }) {
                           __typename
                           ... on Error { message }
-                          ... on GameNotFoundError { gameId }
                         } }
                         """.formatted(gameId, NEW_START))
                 .execute()
-                .path("rescheduleGame")
+                .path("updateGame")
                 .entity(ERROR_SHAPE)
                 .get();
     }

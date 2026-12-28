@@ -1,15 +1,21 @@
 package com.wilton.playground.notification.service.impl;
 
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
+import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedNotificationEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -22,12 +28,15 @@ class CoreEventNotificationListenerTest {
     private CoreEventNotificationListener listener;
 
     @Mock
+    private GameParticipantUserIdResolver participants;
+
+    @Mock
     private NotificationPublisher notificationPublisher;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        listener = new CoreEventNotificationListener(notificationPublisher);
+        listener = new CoreEventNotificationListener(participants, notificationPublisher);
     }
 
     @Nested
@@ -64,6 +73,36 @@ class CoreEventNotificationListenerTest {
                                     event.eventId(), NotificationTemplate.GAME_STARTED, 1L, tokens),
                             new CreateNotificationRequest(
                                     event.eventId(), NotificationTemplate.GAME_STARTED, 2L, tokens)));
+        }
+    }
+
+    @Nested
+    class OnGameMoved {
+
+        @Test
+        void tellsEachPlayerButTheMover_andNamesThePreviousStart() {
+            when(participants.resolveParticipantUserIds(5L)).thenReturn(Set.of(2L, 9L));
+            var event = new GameMovedEvent(5L, 9L, Instant.parse("2026-05-01T18:00:00Z"));
+
+            listener.onGameMoved(event);
+
+            verify(notificationPublisher)
+                    .publish(List.of(new CreateNotificationRequest(
+                            event.eventId(),
+                            NotificationTemplate.GAME_RESCHEDULED,
+                            2L,
+                            Map.of("gameId", 5L, "previousStartDate", "2026-05-01T18:00:00Z"))));
+        }
+
+        @Test
+        void withoutAnotherPlayer_orOnceTheGameIsGone_tellsNobody() {
+            when(participants.resolveParticipantUserIds(5L)).thenReturn(Set.of(9L));
+            when(participants.resolveParticipantUserIds(6L)).thenReturn(Set.of());
+
+            listener.onGameMoved(new GameMovedEvent(5L, 9L, null));
+            listener.onGameMoved(new GameMovedEvent(6L, 9L, null));
+
+            verifyNoInteractions(notificationPublisher);
         }
     }
 

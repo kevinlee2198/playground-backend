@@ -50,7 +50,6 @@ class AfterCommitWorkConventionsTest {
                 "GameCancelledEvent",
                 "GameForfeitedEvent",
                 "GameIssueReportedEvent",
-                "GameRescheduledEvent",
                 "GameResultConfirmedEvent",
                 "GameResultDisputedEvent",
                 "GameResultReportedEvent",
@@ -68,7 +67,10 @@ class AfterCommitWorkConventionsTest {
             reasons.put("LeagueNotificationFanoutListener(" + event + ")", oncePerCause);
         }
         for (String event : List.of(
-                "AddedToGameNotificationEvent", "GameInvitationNotificationEvent", "GameStartedNotificationEvent")) {
+                "AddedToGameNotificationEvent",
+                "GameInvitationNotificationEvent",
+                "GameMovedEvent",
+                "GameStartedNotificationEvent")) {
             reasons.put("CoreEventNotificationListener(" + event + ")", oncePerCause);
         }
         for (String event : List.of(

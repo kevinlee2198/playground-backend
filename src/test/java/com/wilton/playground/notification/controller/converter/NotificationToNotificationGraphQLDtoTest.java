@@ -171,6 +171,14 @@ class NotificationToNotificationGraphQLDtoTest {
         }
 
         @Test
+        void gameRescheduled_toAnotherPlaceOnly_hasNoPreviousStartDate() {
+            var dto = (GameRescheduledNotificationGraphQLDto)
+                    convert(NotificationTemplate.GAME_RESCHEDULED, Map.of("gameId", 200));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+            assertThat(dto.getPreviousStartDate()).isNull();
+        }
+
+        @Test
         void gameCancelled() {
             var dto = (GameCancelledNotificationGraphQLDto)
                     convert(NotificationTemplate.GAME_CANCELLED, Map.of("gameId", 200));

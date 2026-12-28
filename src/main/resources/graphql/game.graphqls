@@ -870,6 +870,8 @@ input UpdateGameInput {
   """
   The day and clock time at the place. Omit to leave it unchanged. Null is refused.
   Refused on a game whose result was entered after it was played.
+  A game that has not started keeps its length: its end moves with its start. On any other game, a start after the end
+  is not accepted.
   When the place of a game that has not started changes to another time zone, the clock time stays.
   """
   localStart: LocalDateTime

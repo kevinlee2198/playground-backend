@@ -200,22 +200,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void rescheduleGame_archived_admin_returnsLeagueArchivedError_startUnchanged() {
-        Competition competition = competition("UNLISTED");
-        Timestamp start = startDate(competition.gameId());
-        archive(competition.leagueId());
-
-        assertLeagueArchived(
-                answer(
-                        admin,
-                        "rescheduleGame(input: { gameId: \"%d\", newLocalStart: \"%s\" })"
-                                .formatted(competition.gameId(), LocalDateTime.now()),
-                        "rescheduleGame"),
-                competition);
-        assertThat(startDate(competition.gameId())).isEqualTo(start);
-    }
-
-    @Test
     void forfeitGame_archived_admin_returnsLeagueArchivedError_gameStaysScheduled_noResultRow() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
@@ -746,10 +730,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private int gameRows(Long leagueId) {
         return jdbcTemplate.queryForObject("select count(*) from game where league_id = ?", Integer.class, leagueId);
-    }
-
-    private Timestamp startDate(Long gameId) {
-        return jdbcTemplate.queryForObject("select start_date from game where id = ?", Timestamp.class, gameId);
     }
 
     private int seasonRows(Long leagueId) {

@@ -21,13 +21,6 @@ extend type Mutation {
   createScheduledGames(input: CreateScheduledGamesBatchInput!): CreateScheduledGamesBatchResult!
 
   """
-  Moves a SCHEDULED Game to a new start. Other states reject — once
-  a game starts, scheduling is no longer the right verb. League admins only.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  rescheduleGame(input: RescheduleGameInput!): RescheduleGameResult!
-
-  """
   Admin-forced forfeit. Sets `gameStatus = FORFEITED` and atomically writes a
   GameResult with the admin as both reporter and confirmer (bypassing the
   participant report → confirm flow). The `winnerTeamInstanceId` must belong
@@ -71,12 +64,6 @@ input CreateScheduledGamesBatchInput {
   games: [CreateScheduledGameInput!]!
 }
 
-input RescheduleGameInput {
-  gameId: ID!
-  """The new day and clock time at the place, as typed. Read in the game's timeZone."""
-  newLocalStart: LocalDateTime!
-}
-
 input ForfeitGameInput {
   gameId: ID!
   winnerTeamInstanceId: ID!
@@ -87,10 +74,6 @@ input RefreshTeamInstanceInput {
 }
 
 type CreateScheduledGameResponse {
-  game: Game!
-}
-
-type RescheduleGameResponse {
   game: Game!
 }
 
@@ -157,14 +140,6 @@ union CreateScheduledGameResult =
 union CreateScheduledGamesBatchResult =
     CreateScheduledGamesBatchResponse
   | BatchCapExceededError
-
-union RescheduleGameResult =
-    RescheduleGameResponse
-  | GameNotFoundError
-  | LeagueArchivedError
-  | InvalidGameStatusTransitionError
-  | InvalidScheduleInputError
-  | InsufficientLeagueRoleError
 
 union ForfeitGameResult =
     ForfeitGameResponse
