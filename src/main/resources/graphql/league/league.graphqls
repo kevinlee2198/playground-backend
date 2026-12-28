@@ -139,8 +139,8 @@ type LeagueArchivePreview {
   """
   unconfirmedResultCount: Int!
   """
-  Games, not cancelled, whose start time has arrived with no result reported. They stay
-  without a result.
+  Games, not cancelled, that were started or whose planned start has arrived, with no result
+  reported. They stay without a result.
   """
   unreportedPastGameCount: Int!
   """ACTIVE seasons. Archiving completes them."""

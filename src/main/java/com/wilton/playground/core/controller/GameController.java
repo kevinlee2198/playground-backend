@@ -299,8 +299,8 @@ class GameController {
     @MutationMapping
     public Object startGame(
             @Argument StartGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
-        Game game = gameLifecycleService.startGame(input.id(), startDate, principal);
+        Instant startedAt = Objects.requireNonNullElse(input.startedAt(), Instant.now());
+        Game game = gameLifecycleService.startGame(input.id(), startedAt, principal);
         return new StartGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
@@ -308,8 +308,8 @@ class GameController {
     @MutationMapping
     public Object endGame(
             @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
-        Game game = gameLifecycleService.endGame(input.id(), endDate, principal);
+        Instant endedAt = Objects.requireNonNullElse(input.endedAt(), Instant.now());
+        Game game = gameLifecycleService.endGame(input.id(), endedAt, principal);
         return new EndGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 

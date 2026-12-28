@@ -93,6 +93,8 @@ CREATE TABLE game
     description        TEXT,
     start_date         TIMESTAMPTZ NOT NULL,
     end_date           TIMESTAMPTZ,
+    started_at         TIMESTAMPTZ,
+    ended_at           TIMESTAMPTZ,
     time_zone          TEXT        NOT NULL,
     place_name         TEXT,
     place_street       TEXT,

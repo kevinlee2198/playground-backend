@@ -13,7 +13,7 @@ import java.time.ZoneId;
 final class GameStartResolver {
 
     private static final int MAX_AGE_YEARS = 2;
-    private static final Duration CLOCK_SKEW_ALLOWANCE = Duration.ofSeconds(60);
+    static final Duration CLOCK_SKEW_ALLOWANCE = Duration.ofSeconds(60);
 
     private GameStartResolver() {}
 

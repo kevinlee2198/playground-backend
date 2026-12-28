@@ -458,12 +458,13 @@ type Mutation {
   """
   Start a game.
   Enables saving of statistics to the game.
-  Refused when the game is not scheduled, the caller may not start it, or its League or Group is archived.
+  Refused when the game is not scheduled, the caller may not start it, its League or Group is archived, or the start lies
+  in the future.
   """
   startGame(input: StartGameInput!): StartGameResult!
   """
   End a game.
-  Refused when the game is not in progress, is archived, or would end before it started.
+  Refused when the game is not in progress, is archived, or would end before it was really started or in the future.
   """
   endGame(input: EndGameInput!): EndGameResult!
   """

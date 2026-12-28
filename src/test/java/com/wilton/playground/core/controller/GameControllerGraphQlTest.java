@@ -900,7 +900,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          endGame(input: { id: 70, endDate: "2026-03-09T12:00:00Z" }) {
+                          endGame(input: { id: 70, endedAt: "2026-03-09T12:00:00Z" }) {
                             ... on EndGameResponse {
                               game {
                                 id
