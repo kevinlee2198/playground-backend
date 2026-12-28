@@ -46,7 +46,6 @@ public final class SecurityUtil {
     private static final String LAST_NAME_CLAIM = "family_name";
     private static final String RESOURCE_ACCESS_CLAIM = "resource_access";
 
-    private static final String ROLE_ANONYMOUS = ROLE_PREFIX + "ANONYMOUS";
     private static final String ROLE_SYSTEM = ROLE_PREFIX + "SYSTEM";
 
     private SecurityUtil() {}
@@ -126,33 +125,8 @@ public final class SecurityUtil {
                 .collect(Collectors.toSet());
     }
 
-    public static PlaygroundPrincipal getAnonymousUser() {
-        return new PlaygroundPrincipal(
-                SecurityConstants.ANONYMOUS_USER_ID,
-                "",
-                "",
-                "",
-                "",
-                "",
-                Collections.singleton(new SimpleGrantedAuthority(ROLE_ANONYMOUS)),
-                Locale.US,
-                new ConcurrentHashMap<>());
-    }
-
-    public static PlaygroundPrincipal orAnonymous(PlaygroundPrincipal principal) {
-        return Objects.requireNonNullElse(principal, getAnonymousUser());
-    }
-
-    public static boolean isSignedIn(PlaygroundPrincipal principal) {
-        return principal != null && isSignedIn(principal.id());
-    }
-
-    public static boolean isSignedIn(Long userId) {
-        return userId != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(userId);
-    }
-
     public static Long signedInId(PlaygroundPrincipal principal) {
-        return isSignedIn(principal) ? principal.id() : null;
+        return principal != null ? principal.id() : null;
     }
 
     public static PlaygroundPrincipal principalIn(GraphQLContext context) {
@@ -181,7 +155,7 @@ public final class SecurityUtil {
             String outcome) {
         logger.warn(
                 "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                principal.id(),
+                signedInId(principal),
                 kind,
                 id,
                 action,
@@ -299,8 +273,8 @@ public final class SecurityUtil {
             PlaygroundPrincipal playgroundPrincipal) {
         if (playgroundPrincipal == null) {
             return PermissionPrincipal.builder()
-                    .id("")
-                    .roles(Collections.emptySet())
+                    .id(SecurityConstants.ANONYMOUS_USER_ID.toString())
+                    .roles(Set.of("anonymous"))
                     .build();
         }
         return PermissionPrincipal.builder()

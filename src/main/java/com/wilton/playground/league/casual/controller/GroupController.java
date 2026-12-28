@@ -185,12 +185,11 @@ class GroupController {
             @Argument GameSort sort,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
         Scrollable scrollable = new Scrollable(
                 GraphQLScrollUtil.defaultKeysetPosition(subrange),
                 GraphQLScrollUtil.defaultLimit(subrange),
                 GameSort.toSort(sort));
-        Window<Game> games = groupService.findGamesForGroup(source.getId(), status, scrollable, effective);
+        Window<Game> games = groupService.findGamesForGroup(source.getId(), status, scrollable, principal);
         Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(games.getContent());
         return games.map(game -> dtosById.get(game.getId()));
     }
@@ -249,7 +248,7 @@ class GroupController {
             V anonymousValue,
             Function<GroupMembership, V> mapper) {
         Map<GroupGraphQLDto, V> result = new HashMap<>();
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             for (GroupGraphQLDto group : sources) {
                 result.put(group, anonymousValue);
             }

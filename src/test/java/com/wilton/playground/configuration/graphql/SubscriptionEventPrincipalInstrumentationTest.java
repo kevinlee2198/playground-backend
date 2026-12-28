@@ -113,21 +113,6 @@ class SubscriptionEventPrincipalInstrumentationTest {
         }
 
         @Test
-        void eachEvent_anonymousPrincipal_emptyContext_factoryNotCalled() {
-            GraphQLContext context = GraphQLContext.newContext()
-                    .of(SecurityUtil.PRINCIPAL_CONTEXT_KEY, SecurityUtil.getAnonymousUser())
-                    .of(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY, mock(BlockedUserContext.class))
-                    .build();
-            when(executionContext.getGraphQLContext()).thenReturn(context);
-
-            instrumentation.beginSubscribedFieldEvent(parameters, null);
-
-            assertThat((Object) context.get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY))
-                    .isSameAs(BlockedUserContext.empty());
-            verifyNoInteractions(blockedUserContextFactory);
-        }
-
-        @Test
         void eachEvent_noContextUnderTheKey_noneAdded() {
             GraphQLContext context = GraphQLContext.newContext()
                     .of(SecurityUtil.PRINCIPAL_CONTEXT_KEY, TestConstants.principal(1L))

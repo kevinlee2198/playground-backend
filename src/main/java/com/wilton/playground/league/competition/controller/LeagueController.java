@@ -117,9 +117,8 @@ class LeagueController {
 
     @QueryMapping
     public LeagueGraphQLDto league(@Argument String idOrSlug, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
         return leagueService
-                .resolveByIdOrSlug(idOrSlug, effective)
+                .resolveByIdOrSlug(idOrSlug, principal)
                 .map(this::toLeagueDto)
                 .orElse(null);
     }
@@ -361,7 +360,7 @@ class LeagueController {
             @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
                     PlaygroundPrincipal principal) {
         Map<LeagueGraphQLDto, Boolean> result = new HashMap<>();
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             for (LeagueGraphQLDto league : sources) {
                 result.put(league, false);
             }
@@ -409,7 +408,7 @@ class LeagueController {
             @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
                     PlaygroundPrincipal principal) {
         Map<LeagueGraphQLDto, LeagueMembershipGraphQLDto> result = new HashMap<>();
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             for (LeagueGraphQLDto league : sources) {
                 result.put(league, null);
             }
@@ -520,9 +519,8 @@ class LeagueController {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").descending();
-        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
         return leagueService
-                .findByOrganization(source.getId(), effective, new Scrollable(position, limit, sort))
+                .findByOrganization(source.getId(), principal, new Scrollable(position, limit, sort))
                 .map(this::toLeagueDto);
     }
 

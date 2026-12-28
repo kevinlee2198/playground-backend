@@ -263,14 +263,13 @@ class GameServiceImpl implements GameService {
 
     @Override
     public boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
-        PlaygroundPrincipal viewer = SecurityUtil.orAnonymous(principal);
         var ownership = gameOwnershipResolver.resolve(game.getId());
         List<Long> participantUserIds =
                 List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()));
         var invitees = gameInviteeResolver.resolve(game.getId());
         return SecurityUtil.canUserPerformAction(
                 permissionService,
-                gamePermissionPrincipals.build(viewer),
+                gamePermissionPrincipals.build(principal),
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.READ,
@@ -350,7 +349,7 @@ class GameServiceImpl implements GameService {
     }
 
     private Specification<Game> readableBy(PlaygroundPrincipal principal, Set<Long> linkGrantedGameIds) {
-        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(SecurityUtil.orAnonymous(principal));
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<Game>> attrMap = linkGrantedGameIds.isEmpty()
                 ? GAME_ATTR_MAP
@@ -375,7 +374,7 @@ class GameServiceImpl implements GameService {
 
     @Override
     public boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal) {
-        return SecurityUtil.isSignedIn(principal) && request.getUserId() != null;
+        return principal != null && request.getUserId() != null;
     }
 
     @Override
@@ -396,10 +395,9 @@ class GameServiceImpl implements GameService {
 
         Map<String, SqlAttributeMapping> sqlAttrMap =
                 isLinkScoped(request, principal) ? GAME_SQL_ATTR_MAP_LINKED : GAME_SQL_ATTR_MAP;
-        if (SecurityUtil.isSignedIn(principal)) {
+        if (principal != null) {
             request.setViewerUserId(principal.id());
         }
-        principal = SecurityUtil.orAnonymous(principal);
 
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");

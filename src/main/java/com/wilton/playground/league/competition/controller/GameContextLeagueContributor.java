@@ -1,7 +1,6 @@
 package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
@@ -80,6 +79,6 @@ class GameContextLeagueContributor {
                 leagueIds.add(game.getLeagueId());
             }
         }
-        return leagueService.findReadableByIds(leagueIds, SecurityUtil.orAnonymous(principal));
+        return leagueService.findReadableByIds(leagueIds, principal);
     }
 }

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -299,17 +298,6 @@ class GameResultSchemaContributorTest {
 
     @Nested
     class ViewerLeagueRole {
-
-        @Test
-        void anonymous_returnsNull() {
-            GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
-
-            Map<GameGraphQLDto, LeagueGameRole> result =
-                    contributor.viewerLeagueRole(List.of(game), SecurityUtil.getAnonymousUser());
-
-            assertThat(result).containsEntry(game, null);
-            verifyNoInteractions(leagueService);
-        }
 
         @Test
         void nullPrincipal_returnsNull() {

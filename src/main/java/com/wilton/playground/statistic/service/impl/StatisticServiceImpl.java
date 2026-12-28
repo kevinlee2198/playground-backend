@@ -3,7 +3,6 @@ package com.wilton.playground.statistic.service.impl;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
@@ -80,8 +79,6 @@ class StatisticServiceImpl implements StatisticService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds) {
-        principal = SecurityUtil.orAnonymous(principal);
-
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);

@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
@@ -283,11 +282,8 @@ class RecordedGamePlayersTest {
         }
 
         @Test
-        void selfRemovedVisibleTo_nullOrAnonymousViewer_empty_noQuery() {
+        void selfRemovedVisibleTo_nobodySignedIn_empty_noQuery() {
             assertThat(players.selfRemovedVisibleTo(Set.of(1L), null)).isEmpty();
-            assertThat(players.selfRemovedVisibleTo(
-                            Set.of(1L), SecurityUtil.getAnonymousUser().id()))
-                    .isEmpty();
 
             verifyNoInteractions(gameMemberRepository, gameSelfRemovalRepository);
         }

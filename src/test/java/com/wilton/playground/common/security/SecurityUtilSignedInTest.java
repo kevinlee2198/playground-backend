@@ -2,6 +2,7 @@ package com.wilton.playground.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import graphql.GraphQLContext;
 import org.junit.jupiter.api.Nested;
@@ -11,23 +12,15 @@ class SecurityUtilSignedInTest {
 
     private static final PlaygroundPrincipal PERSON = TestConstants.principal(7L);
 
-    private static final PlaygroundPrincipal VISITOR = SecurityUtil.getAnonymousUser();
-
     @Nested
-    class IsSignedIn {
+    class PermissionPrincipalOf {
 
         @Test
-        void aPersonIs_anAnonymousOrMissingPrincipalIsNot() {
-            assertThat(SecurityUtil.isSignedIn(PERSON)).isTrue();
-            assertThat(SecurityUtil.isSignedIn(VISITOR)).isFalse();
-            assertThat(SecurityUtil.isSignedIn((PlaygroundPrincipal) null)).isFalse();
-        }
+        void aVisitorHasTheRoleOfAVisitor_andNobodysId() {
+            PermissionPrincipal visitor = SecurityUtil.convertPlaygroundUserToPermissionPrincipal(null);
 
-        @Test
-        void aPersonsIdIs_theAnonymousOrAMissingIdIsNot() {
-            assertThat(SecurityUtil.isSignedIn(PERSON.id())).isTrue();
-            assertThat(SecurityUtil.isSignedIn(VISITOR.id())).isFalse();
-            assertThat(SecurityUtil.isSignedIn((Long) null)).isFalse();
+            assertThat(visitor.getRoles()).containsExactly("anonymous");
+            assertThat(visitor.getId()).isEqualTo("-1");
         }
     }
 
@@ -37,7 +30,6 @@ class SecurityUtilSignedInTest {
         @Test
         void isThePersonsId_andNullWhenNobodyIsSignedIn() {
             assertThat(SecurityUtil.signedInId(PERSON)).isEqualTo(PERSON.id());
-            assertThat(SecurityUtil.signedInId(VISITOR)).isNull();
             assertThat(SecurityUtil.signedInId(null)).isNull();
         }
     }

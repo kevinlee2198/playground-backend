@@ -6,7 +6,6 @@ import static com.wilton.playground.common.security.service.dto.PlaygroundResour
 import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.UPDATE;
 
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -37,7 +36,7 @@ class StatPolicyIntegrationTest extends AbstractIntegrationTest {
         PARTICIPANT(5L, "user", Map.of()),
         OTHER_PARTICIPANT(6L, "user", Map.of()),
         STRANGER(7L, "user", Map.of()),
-        SIGNED_OUT(SecurityUtil.getAnonymousUser().id(), "anonymous", Map.of());
+        SIGNED_OUT(-1L, "anonymous", Map.of());
 
         private final Long id;
         private final String role;

@@ -51,12 +51,11 @@ class GameSubscriptionController {
     @SubscriptionMapping
     public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
             @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        PlaygroundPrincipal subscriber = SecurityUtil.orAnonymous(principal);
-        gameService.getGame(gameId, subscriber).orElseThrow(GameSubscriptionController::notAccessible);
+        gameService.getGame(gameId, principal).orElseThrow(GameSubscriptionController::notAccessible);
         return gameEventPublisher
-                .subscribe(gameId, subscriber.id())
+                .subscribe(gameId, SecurityUtil.signedInId(principal))
                 .concatMap(
-                        event -> Mono.fromCallable(() -> forSubscriber(subscriber, event))
+                        event -> Mono.fromCallable(() -> forSubscriber(principal, event))
                                 .subscribeOn(UNINTERRUPTED),
                         0);
     }
@@ -74,7 +73,8 @@ class GameSubscriptionController {
     }
 
     private GameGraphQLDto gameFor(PlaygroundPrincipal subscriber, Long gameId) {
-        return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), subscriber.withEmptyAttributes()).stream()
+        PlaygroundPrincipal viewer = subscriber == null ? null : subscriber.withEmptyAttributes();
+        return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), viewer).stream()
                 .findFirst()
                 .map(gameGraphQLDtoFactory::create)
                 .orElseThrow(GameSubscriptionController::notAccessible);

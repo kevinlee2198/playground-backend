@@ -1,7 +1,6 @@
 package com.wilton.playground.league.shared.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
@@ -136,7 +135,7 @@ class InvitationFieldController {
         for (S source : sources) {
             (ownerTypeOf.apply(source) == OwnerType.LEAGUE ? leagueIds : groupIds).add(ownerIdOf.apply(source));
         }
-        ReadableOwners owners = ownerReadGate.readableOwners(leagueIds, groupIds, SecurityUtil.orAnonymous(principal));
+        ReadableOwners owners = ownerReadGate.readableOwners(leagueIds, groupIds, principal);
 
         Map<Long, LeagueGraphQLDto> leagues = new HashMap<>();
         for (League league : owners.leagues().values()) {

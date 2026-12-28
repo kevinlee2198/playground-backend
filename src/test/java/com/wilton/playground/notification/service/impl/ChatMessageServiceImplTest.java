@@ -17,7 +17,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -452,9 +451,6 @@ class ChatMessageServiceImplTest {
         @Test
         void nobodySignedIn_orNoMessageAskedFor_findsNothing_withoutAQuery() {
             assertThat(chatMessageService.findMessagesWhereMember(Set.of(100L), null))
-                    .isEmpty();
-            assertThat(chatMessageService.findMessagesWhereMember(
-                            Set.of(100L), SecurityUtil.getAnonymousUser().id()))
                     .isEmpty();
             assertThat(chatMessageService.findMessagesWhereMember(Set.of(), 1L)).isEmpty();
 

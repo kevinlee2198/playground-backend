@@ -66,7 +66,6 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
                         .doFinally(_ -> MDC.clear());
             } else {
                 log.debug("WebSocket GraphQL request: anonymous");
-                putPrincipalInContext(request, SecurityUtil.getAnonymousUser());
             }
         } else {
             SecurityUtil.getPrincipal()
@@ -85,16 +84,9 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     private void putPrincipalInContext(WebGraphQlRequest request, PlaygroundPrincipal principal) {
         request.configureExecutionInput((_, builder) -> builder.graphQLContext(ctx -> {
                     ctx.put(SecurityUtil.PRINCIPAL_CONTEXT_KEY, principal);
-                    ctx.put(BLOCKED_CONTEXT_KEY, blockedUserContextFor(principal, blockedUserContextFactory));
+                    ctx.put(BLOCKED_CONTEXT_KEY, blockedUserContextFactory.create(principal.id()));
                 })
                 .build());
-    }
-
-    static BlockedUserContext blockedUserContextFor(
-            PlaygroundPrincipal principal, BlockedUserContext.Factory blockedUserContextFactory) {
-        return SecurityUtil.isSignedIn(principal)
-                ? blockedUserContextFactory.create(principal.id())
-                : BlockedUserContext.empty();
     }
 
     @Override

@@ -104,9 +104,78 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                 }
                 """);
 
-        assertThat(post(document).body().path("data")).isEqualTo(nothing);
+        assertThatAVisitorIsAnswered(document, nothing);
+    }
+
+    @Test
+    void aSignedOutVisitor_readsAPublicLeagueButNoUnlistedOne_overHttpAndOverASocket() {
+        var fixtures = new LeagueTestFixtures(authenticatedTester("anonymous-case-owner"));
+        String organizationId = fixtures.createOrganization("Visited Org");
+        String document = """
+                {
+                  open: league(idOrSlug: "%s") {
+                    name
+                    viewerIsAdmin
+                    viewerMembership { id }
+                    archivePreview { activeSeasonCount }
+                    chatRoom { id }
+                    members(first: 5) { edges { cursor } }
+                    calendarFeed { isPersonal }
+                    organization { viewerIsAdmin leagues(first: 5) { edges { node { name } } } }
+                  }
+                  unlisted: league(idOrSlug: "%s") { name }
+                }
+                """.formatted(
+                        fixtures.createLeague(organizationId, "Open League", "PUBLIC"),
+                        fixtures.createLeague(organizationId, "Unlisted League", "UNLISTED"));
+
+        assertThatAVisitorIsAnswered(document, json.readTree("""
+                {
+                  "open": {
+                    "name": "Open League",
+                    "viewerIsAdmin": false,
+                    "viewerMembership": null,
+                    "archivePreview": null,
+                    "chatRoom": null,
+                    "members": { "edges": [] },
+                    "calendarFeed": { "isPersonal": false },
+                    "organization": {
+                      "viewerIsAdmin": false,
+                      "leagues": { "edges": [{ "node": { "name": "Open League" } }] }
+                    }
+                  },
+                  "unlisted": null
+                }
+                """));
+    }
+
+    @Test
+    void socket_aVisitorFollowsAPublicGame() {
+        String gameId = createPublicBasketballGameAndGetId(authenticatedTester("anonymous-case-owner"));
+
         try (GraphQlSocket socket = connect()) {
-            assertThat(socket.ask(document).at("/payload/data")).isEqualTo(nothing);
+            JsonNode first = socket.ask("""
+                    subscription { gameEvents(gameId: %s) {
+                      __typename
+                      ... on GameSubscriptionStartedEvent {
+                        game { id can(action: UPDATE) viewerInvitation { id } viewerLeagueRole }
+                      }
+                    } }
+                    """.formatted(gameId));
+
+            assertThat(first.at("/payload/data/gameEvents")).isEqualTo(json.readTree("""
+                    {
+                      "__typename": "GameSubscriptionStartedEvent",
+                      "game": { "id": "%s", "can": false, "viewerInvitation": null, "viewerLeagueRole": null }
+                    }
+                    """.formatted(gameId)));
+        }
+    }
+
+    private void assertThatAVisitorIsAnswered(String document, JsonNode expected) {
+        assertThat(post(document).body().path("data")).isEqualTo(expected);
+        try (GraphQlSocket socket = connect()) {
+            assertThat(socket.ask(document).at("/payload/data")).isEqualTo(expected);
         }
     }
 

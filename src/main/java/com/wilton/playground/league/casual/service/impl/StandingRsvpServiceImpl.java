@@ -1,7 +1,6 @@
 package com.wilton.playground.league.casual.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
@@ -175,7 +174,7 @@ class StandingRsvpServiceImpl implements StandingRsvpService {
     @Transactional(readOnly = true)
     public Map<Long, StandingRsvp> findMineForSeries(Collection<Long> seriesIds, PlaygroundPrincipal principal) {
         Map<Long, StandingRsvp> result = new HashMap<>();
-        if (seriesIds.isEmpty() || !SecurityUtil.isSignedIn(principal)) {
+        if (seriesIds.isEmpty() || principal == null) {
             return result;
         }
         for (StandingRsvp standing : standingRsvpRepository.findBySeriesIdInAndUserId(seriesIds, principal.id())) {

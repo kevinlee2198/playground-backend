@@ -2,7 +2,6 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -184,7 +183,7 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
             MembershipState state,
             Scrollable scrollable,
             PlaygroundPrincipal principal) {
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             return emptyWindow();
         }
         if (state == MembershipState.DEPARTED) {
@@ -211,7 +210,7 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
     @Override
     @Transactional(readOnly = true)
     public Set<Long> departedVisibleLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        if (!SecurityUtil.isSignedIn(principal) || leagueIds.isEmpty()) {
+        if (principal == null || leagueIds.isEmpty()) {
             return Set.of();
         }
         ConcurrentMap<Long, Boolean> memo =

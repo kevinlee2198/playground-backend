@@ -3,7 +3,6 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.AcceptGameInvitationInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AcceptGameInvitationResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.CancelGameInvitationInputGraphQLDto;
@@ -116,8 +115,7 @@ class GameInvitationController {
             @Argument GameInvitationStatus status,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        if (!SecurityUtil.isSignedIn(principal)
-                || gameMemberService.getViewerRole(game.getId(), principal.id()) == null) {
+        if (principal == null || gameMemberService.getViewerRole(game.getId(), principal.id()) == null) {
             return Window.from(List.of(), ignored -> ScrollPosition.keyset(), false);
         }
 
@@ -135,7 +133,7 @@ class GameInvitationController {
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         // Use HashMap -- Collectors.toMap throws NPE on null values
         Map<GameGraphQLDto, GameInvitationGraphQLDto> result = new HashMap<>();
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             for (GameGraphQLDto game : games) {
                 result.put(game, null);
             }

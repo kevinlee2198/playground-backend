@@ -64,7 +64,7 @@ class ActionController {
             GameQuestion question,
             PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             return CompletableFuture.completedFuture(false);
         }
         DataLoader<GameQuestion, Boolean> loader = environment.getDataLoader(loaderName);

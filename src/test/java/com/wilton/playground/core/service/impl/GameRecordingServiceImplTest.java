@@ -23,7 +23,6 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.repository.geo.LocationRepository;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -217,8 +216,7 @@ class GameRecordingServiceImplTest {
                     .thenReturn(Map.of(PlaygroundResourceAction.CREATE, false));
             LogGameRequest request = request(SINGLES, side(null, me()), side(null, guest("Dave")));
 
-            assertThatThrownBy(() -> service.logGame(request, SecurityUtil.getAnonymousUser()))
-                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.logGame(request, null)).isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> service.logGame(request, caller)).isInstanceOf(AccessDeniedException.class);
 
             verify(gameRepository, never()).findByResultRecordedByIdAndRecordRequestId(any(), any());

@@ -3,7 +3,6 @@ package com.wilton.playground.league.competition.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.league.competition.controller.dto.AddOrganizationAdminInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.AddOrganizationAdminResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ArchiveOrganizationResponseGraphQLDto;
@@ -227,7 +226,7 @@ class OrganizationController {
             @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
                     PlaygroundPrincipal principal) {
         Map<OrganizationGraphQLDto, Boolean> result = new HashMap<>();
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             for (OrganizationGraphQLDto org : sources) {
                 result.put(org, false);
             }

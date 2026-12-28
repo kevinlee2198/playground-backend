@@ -18,7 +18,6 @@ import com.google.protobuf.Value;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -425,27 +424,6 @@ class GameActionsImplTest {
             denied.clear();
             assertThatThrownBy(() -> require(archived(), start)).isInstanceOf(GameReadOnlyException.class);
             assertThatThrownBy(() -> require(open(), start)).isInstanceOf(WrongStateException.class);
-        }
-
-        @Test
-        void anAnonymousCaller_isRefusedByThePolicyToo() {
-            game(GAME_ID, GameStatus.IN_PROGRESS);
-            denied.add(PlaygroundResourceAction.UPDATE);
-            denied.add(PlaygroundResourceAction.CREATE);
-            Game game = gamesById.get(GAME_ID);
-            PlaygroundPrincipal anonymous = SecurityUtil.getAnonymousUser();
-            when(gamePermissionPrincipals.build(anonymous))
-                    .thenReturn(PermissionPrincipal.builder()
-                            .id(anonymous.id().toString())
-                            .roles(Set.of("anonymous"))
-                            .attributes(Map.of())
-                            .build());
-
-            assertThatThrownBy(() -> gameActions.require(Set.of(update), game, open(), anonymous))
-                    .isInstanceOf(AccessDeniedException.class);
-            assertThatThrownBy(
-                            () -> gameActions.require(GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA), game, anonymous))
-                    .isInstanceOf(AccessDeniedException.class);
         }
 
         @Test

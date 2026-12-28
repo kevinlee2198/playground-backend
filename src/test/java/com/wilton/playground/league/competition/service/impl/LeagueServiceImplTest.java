@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -19,7 +20,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -776,16 +776,13 @@ class LeagueServiceImplTest {
         }
 
         @Test
-        void nullPrincipal_checksAsAnonymous() {
+        void aVisitor_isAskedAboutToo_andGetsOnlyWhatIsAllowed() {
             stubRealLeagueResource();
-            when(leagueRepository.findByIdIn(Set.of(1L))).thenReturn(List.of(league(1L, LeagueVisibility.PUBLIC)));
-            when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(allow(Set.of(1L)));
+            when(leagueRepository.findByIdIn(Set.of(1L, 2L)))
+                    .thenReturn(List.of(league(1L, LeagueVisibility.PUBLIC), league(2L, LeagueVisibility.UNLISTED)));
+            when(permissionContext.isAllowedMany(isNull(), anyList())).thenAnswer(allow(Set.of(1L)));
 
-            assertThat(service.readableLeagueIds(Set.of(1L), null)).containsExactly(1L);
-
-            ArgumentCaptor<PlaygroundPrincipal> principalCaptor = ArgumentCaptor.forClass(PlaygroundPrincipal.class);
-            verify(permissionContext).isAllowedMany(principalCaptor.capture(), anyList());
-            assertThat(principalCaptor.getValue()).isEqualTo(SecurityUtil.getAnonymousUser());
+            assertThat(service.readableLeagueIds(Set.of(1L, 2L), null)).containsExactly(1L);
         }
 
         @Test
@@ -844,8 +841,6 @@ class LeagueServiceImplTest {
         @Test
         void anonymous_emptyWithoutCall() {
             assertThat(service.administrableLeagueIds(Set.of(1L), null)).isEmpty();
-            assertThat(service.administrableLeagueIds(Set.of(1L), SecurityUtil.getAnonymousUser()))
-                    .isEmpty();
 
             verifyNoInteractions(permissionContext);
         }
@@ -926,8 +921,6 @@ class LeagueServiceImplTest {
         @Test
         void anonymous_returnsNothing_noCerbos() {
             assertThat(service.archivePreviews(Set.of(1L), null)).isEmpty();
-            assertThat(service.archivePreviews(Set.of(1L), SecurityUtil.getAnonymousUser()))
-                    .isEmpty();
 
             verifyNoInteractions(leagueRepository, permissionContext, gameResultRepository, seasonRepository);
         }

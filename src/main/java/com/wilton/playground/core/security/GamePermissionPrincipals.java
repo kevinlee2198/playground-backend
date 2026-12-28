@@ -48,7 +48,7 @@ public class GamePermissionPrincipals {
 
     public PermissionPrincipal build(PlaygroundPrincipal principal) {
         PermissionPrincipal base = SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             return base;
         }
         GroupAccess access =

@@ -3,7 +3,6 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.CancelGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.CancelGameResponseGraphQLDto;
@@ -114,7 +113,7 @@ class GameController {
     @QueryMapping
     public GameGraphQLDto game(
             @Argument Long id, @Argument String token, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game = gameService.getGameStrict(id, SecurityUtil.orAnonymous(principal), token);
+        Game game = gameService.getGameStrict(id, principal, token);
         GameGraphQLDto dto = gameGraphQLDtoFactory.create(game);
         dto.setLinkAuthorized(ShareTokens.matches(game.getShareToken(), token));
         return dto;
@@ -228,7 +227,7 @@ class GameController {
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         List<GameGraphQLDto> publicLogged =
                 games.stream().filter(GameController::isPublicLogged).toList();
-        Set<Long> candidateIds = SecurityUtil.isSignedIn(principal)
+        Set<Long> candidateIds = principal != null
                 ? publicLogged.stream()
                         .filter(game -> !game.isLinkAuthorized())
                         .map(GameGraphQLDto::getId)
@@ -261,7 +260,7 @@ class GameController {
     @BatchMapping(typeName = "Game", field = "viewerFollowingUsers")
     public Map<GameGraphQLDto, ViewerFollowingUsersGraphQLDto> viewerFollowingUsers(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             ViewerFollowingUsersGraphQLDto empty = new ViewerFollowingUsersGraphQLDto(List.of());
             return games.stream().collect(Collectors.toMap(Function.identity(), _ -> empty));
         }

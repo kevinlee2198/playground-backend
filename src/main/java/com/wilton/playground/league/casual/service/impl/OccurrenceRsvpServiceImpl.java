@@ -334,7 +334,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     public Map<SeriesDate, OccurrenceRsvp> findMineForOccurrences(
             Collection<SeriesDate> occurrences, PlaygroundPrincipal principal) {
         Map<SeriesDate, OccurrenceRsvp> result = new HashMap<>();
-        if (occurrences.isEmpty() || !SecurityUtil.isSignedIn(principal)) {
+        if (occurrences.isEmpty() || principal == null) {
             return result;
         }
         for (OccurrenceRsvp row : rsvpRepository.findBySeriesIdInAndLocalOccurrenceDateInAndUserIdAndTombstonedAtIsNull(

@@ -1,7 +1,6 @@
 package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -139,7 +138,7 @@ class GameResultSchemaContributor {
         for (GameGraphQLDto game : games) {
             out.put(game, null);
         }
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             return out;
         }
 

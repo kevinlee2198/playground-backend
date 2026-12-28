@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
@@ -124,8 +123,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
         teamDto.setId(TEAM_ID);
         teamDto.setGameId(GAME_ID);
 
-        when(gameService.getGameStrict(eq(GAME_ID), any(PlaygroundPrincipal.class), isNull()))
-                .thenReturn(game);
+        when(gameService.getGameStrict(eq(GAME_ID), any(), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameParticipantService.getTeamInstancesByGameId(eq(GAME_ID), any(Scrollable.class), any()))
                 .thenReturn(Window.from(List.of(team), ScrollPosition::offset, false));
@@ -164,9 +162,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void signedOut_isAnsweredFalse_withoutAskingTheRules() {
         signOut();
-        assertEverythingIsFalse();
 
-        setAuthentication(SecurityUtil.getAnonymousUser());
         assertEverythingIsFalse();
 
         verifyNoInteractions(gameActions);

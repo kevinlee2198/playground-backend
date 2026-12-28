@@ -3,7 +3,6 @@ package com.wilton.playground.league.shared.controller;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
@@ -484,7 +483,7 @@ class LeagueNotificationController {
         return aggregates(
                 notifications,
                 leagueId,
-                ids -> leagueService.findReadableByIds(ids, SecurityUtil.orAnonymous(principal)),
+                ids -> leagueService.findReadableByIds(ids, principal),
                 League::getId,
                 LeagueGraphQLDto.class);
     }
@@ -494,9 +493,7 @@ class LeagueNotificationController {
         return aggregates(
                 notifications,
                 groupId,
-                ids -> groupService
-                        .findReadableByIds(ids, SecurityUtil.orAnonymous(principal))
-                        .values(),
+                ids -> groupService.findReadableByIds(ids, principal).values(),
                 Group::getId,
                 GroupGraphQLDto.class);
     }
@@ -505,7 +502,7 @@ class LeagueNotificationController {
         List<Season> seasons = seasonRepository.findAllById(seasonIds);
         Set<Long> leagueIds = collectIds(seasons, Season::getLeagueId);
         Set<Long> readableLeagueIds = new HashSet<>();
-        for (League league : leagueService.findReadableByIds(leagueIds, SecurityUtil.orAnonymous(principal))) {
+        for (League league : leagueService.findReadableByIds(leagueIds, principal)) {
             readableLeagueIds.add(league.getId());
         }
         return seasons.stream()
@@ -526,9 +523,7 @@ class LeagueNotificationController {
         return aggregates(
                 notifications,
                 seriesId,
-                ids -> gameSeriesService
-                        .findReadableByIds(ids, SecurityUtil.orAnonymous(principal))
-                        .values(),
+                ids -> gameSeriesService.findReadableByIds(ids, principal).values(),
                 GameSeries::getId,
                 GameSeriesGraphQLDto.class);
     }
@@ -543,8 +538,7 @@ class LeagueNotificationController {
             keys.add(new SeriesDate(seriesId.apply(notification), occurrenceDate.apply(notification)));
         }
         keys.removeIf(key -> key.seriesId() == null || key.date() == null);
-        Map<SeriesDate, GameSeriesOccurrence> found =
-                gameSeriesService.findOccurrences(keys, SecurityUtil.orAnonymous(principal));
+        Map<SeriesDate, GameSeriesOccurrence> found = gameSeriesService.findOccurrences(keys, principal);
         Map<Long, GameGraphQLDto> gamesById = gameGraphQLDtoFactory.createMap(found.values().stream()
                 .map(GameSeriesOccurrence::materializedGame)
                 .filter(Objects::nonNull)

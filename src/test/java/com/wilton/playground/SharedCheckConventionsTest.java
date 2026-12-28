@@ -27,8 +27,6 @@ class SharedCheckConventionsTest {
 
     private static final String IS_NOT_NULL_AND = VALUE + "\\s*!=\\s*null\\s*&&\\s*";
 
-    private static final String ANONYMOUS_USER = "SecurityUtil(?:\\.getAnonymousUser\\(\\)|::getAnonymousUser)";
-
     private static final String CONSTANT = "(?:\"[^\"]*\"|-?\\d[\\w.]*|true|false"
             + "|(?:[A-Z]\\w*\\.)*[A-Z]\\w*(?:\\.(?:of|empty\\w*)\\(\\))?)(?![\\w.(])";
 
@@ -53,16 +51,6 @@ class SharedCheckConventionsTest {
             "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*\\1\\s*=\\s*" + CONSTANT + "\\s*;\\s*\\}(?!\\s*else)",
             "Optional\\s*\\.ofNullable\\(" + VALUE + "\\)\\s*\\.orElse\\(" + NEVER_NULL);
 
-    private static final SharedCheck PERSON = new SharedCheck(
-            "SecurityUtil.orAnonymous(principal) (com.wilton.playground.common.security)",
-            VALUE + "\\s*!=\\s*null\\s*\\?\\s*\\1\\s*:\\s*" + ANONYMOUS_USER,
-            VALUE + "\\s*==\\s*null\\s*\\?\\s*" + ANONYMOUS_USER + "\\s*:\\s*\\1(?=\\s*[;,)])",
-            "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*\\1\\s*=\\s*" + ANONYMOUS_USER,
-            "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*return\\s+" + ANONYMOUS_USER
-                    + "\\s*;\\s*\\}\\s*return\\s+\\1\\s*;",
-            "requireNonNullElse(?:Get)?\\([^,;]*,\\s*" + ANONYMOUS_USER,
-            "ofNullable\\(" + VALUE + "\\)\\s*\\.orElse(?:Get)?\\(" + ANONYMOUS_USER);
-
     private static final SharedCheck REFUSAL = new SharedCheck(
             "SecurityUtil.logDenied(log, principal, kind, id, action, outcome) (com.wilton.playground.common.security)",
             "\\blog\\s*\\.\\w+\\(\\s*\"authz_denied");
@@ -72,8 +60,7 @@ class SharedCheckConventionsTest {
                     + " (com.wilton.playground.common.security)",
             "(?<!public static final String PRINCIPAL_CONTEXT_KEY = )\"principal\"");
 
-    private static final List<SharedCheck> SHARED_CHECKS =
-            List.of(EMPTY, BLANK, DEFAULT, PERSON, REFUSAL, CONTEXT_PRINCIPAL);
+    private static final List<SharedCheck> SHARED_CHECKS = List.of(EMPTY, BLANK, DEFAULT, REFUSAL, CONTEXT_PRINCIPAL);
 
     @Test
     void aCheckWithASharedWayToWriteItIsNotWrittenByHand() throws IOException {
@@ -139,21 +126,6 @@ class SharedCheckConventionsTest {
             assertNamesOnly(DEFAULT, source);
         }
 
-        @ParameterizedTest
-        @ValueSource(
-                strings = {
-                    "return principal != null ? principal : SecurityUtil.getAnonymousUser();",
-                    "build(principal == null ? SecurityUtil.getAnonymousUser() : principal);",
-                    "viewer = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());",
-                    "viewer = Objects.requireNonNullElseGet(principal, SecurityUtil::getAnonymousUser);",
-                    "viewer = Optional.ofNullable(principal).orElseGet(SecurityUtil::getAnonymousUser);",
-                    "if (principal == null) {\n    principal = SecurityUtil.getAnonymousUser();\n}",
-                    "if (principal == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn principal;"
-                })
-        void aMissingPersonByHandNamesTheMethod(String source) {
-            assertNamesOnly(PERSON, source);
-        }
-
         @Test
         void aRefusalLoggedByHandNamesTheMethod() {
             assertNamesOnly(
@@ -185,11 +157,7 @@ class SharedCheckConventionsTest {
                     "if (id == null || id.length() > 4) {",
                     "if (twoPointers == null) {\n    twoPointers = new GenericShotGroup();\n}",
                     "if (name == null) {\n    name = DEFAULT_NAME;\n} else {\n    name = name.strip();\n}",
-                    "return Objects.requireNonNullElse(first, DEFAULT_FIRST);",
-                    "return reader(token).orElseGet(SecurityUtil::getAnonymousUser);",
-                    "if (token == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn reader(token);",
-                    "return verified ? reader(token) : SecurityUtil.getAnonymousUser();",
-                    "putPrincipalInContext(request, SecurityUtil.getAnonymousUser());"
+                    "return Objects.requireNonNullElse(first, DEFAULT_FIRST);"
                 })
         void ordinaryMappingAndOtherQuestionsAboutNullPass(String source) {
             assertThat(violationsIn("Example.java", source)).isEmpty();

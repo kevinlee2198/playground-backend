@@ -51,7 +51,7 @@ public class LeaguePermissionContext {
     }
 
     public PermissionPrincipal buildPrincipal(PlaygroundPrincipal principal) {
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             return SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
         }
         Set<Long> orgAdminIds = orgAdminIds(principal);
@@ -76,11 +76,17 @@ public class LeaguePermissionContext {
     }
 
     public Set<Long> orgAdminIds(PlaygroundPrincipal principal) {
+        if (principal == null) {
+            return Set.of();
+        }
         return principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS, () -> leagueAttrs.loadOrgAdminIds(principal.id()));
     }
 
     public Map<Long, LeagueRole> leagueRoles(PlaygroundPrincipal principal) {
+        if (principal == null) {
+            return Map.of();
+        }
         return principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> leagueAttrs.loadLeagueRoles(principal.id()));
     }
@@ -89,8 +95,8 @@ public class LeaguePermissionContext {
             PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
         if (!isAllowed(principal, resource, action)) {
             SecurityUtil.logDenied(log, principal, resource.getKind(), resource.getId(), action, "DENIED");
-            throw new AccessDeniedException(
-                    "User " + principal.id() + " is not permitted to " + action + " on " + resource.getKind());
+            throw new AccessDeniedException("User " + SecurityUtil.signedInId(principal) + " is not permitted to "
+                    + action + " on " + resource.getKind());
         }
     }
 
@@ -170,7 +176,7 @@ public class LeaguePermissionContext {
             OwnerType ownerType,
             Long ownerId,
             Long organizationId) {
-        if (!SecurityUtil.isSignedIn(principal)) {
+        if (principal == null) {
             return false;
         }
         PermissionResource resource = PermissionResource.builder()

@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
@@ -463,8 +462,7 @@ class StandingRsvpServiceImplTest {
 
         @Test
         void anonymous_isEmptyWithoutQuerying() {
-            assertThat(service.findMineForSeries(Set.of(SERIES_ID), SecurityUtil.getAnonymousUser()))
-                    .isEmpty();
+            assertThat(service.findMineForSeries(Set.of(SERIES_ID), null)).isEmpty();
             verify(standingRsvpRepository, never()).findBySeriesIdInAndUserId(any(), any());
         }
 

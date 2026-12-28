@@ -49,8 +49,8 @@ class GraphQLExceptionAdvice {
     @GraphQlExceptionHandler
     public GraphQLError handleAccessDeniedException(AccessDeniedException ex, DataFetchingEnvironment env) {
         log.warn("Access denied at {}: {}", FailureLog.place(env), ex.getClass().getSimpleName());
-        boolean needsSignIn = ex instanceof AuthorizationDeniedException
-                && !SecurityUtil.isSignedIn(SecurityUtil.principalIn(env.getGraphQlContext()));
+        boolean needsSignIn =
+                ex instanceof AuthorizationDeniedException && SecurityUtil.principalIn(env.getGraphQlContext()) == null;
         return error(needsSignIn ? ErrorType.UNAUTHORIZED : ErrorType.FORBIDDEN, env);
     }
 

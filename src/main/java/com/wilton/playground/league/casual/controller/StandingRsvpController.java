@@ -1,7 +1,6 @@
 package com.wilton.playground.league.casual.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.RemoveStandingRsvpResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.StandingRsvpGraphQLDto;
@@ -88,8 +87,7 @@ class StandingRsvpController {
         for (GameSeriesGraphQLDto source : sources) {
             seriesIds.add(source.getId());
         }
-        Map<Long, StandingRsvp> mine =
-                standingRsvpService.findMineForSeries(seriesIds, SecurityUtil.orAnonymous(principal));
+        Map<Long, StandingRsvp> mine = standingRsvpService.findMineForSeries(seriesIds, principal);
         Map<GameSeriesGraphQLDto, StandingRsvpGraphQLDto> result = new HashMap<>();
         for (GameSeriesGraphQLDto source : sources) {
             StandingRsvp standing = mine.get(source.getId());
@@ -112,8 +110,7 @@ class StandingRsvpController {
         for (StandingRsvpGraphQLDto source : sources) {
             seriesIds.add(source.seriesId());
         }
-        Map<Long, GameSeries> readable =
-                gameSeriesService.findReadableByIds(seriesIds, SecurityUtil.orAnonymous(principal));
+        Map<Long, GameSeries> readable = gameSeriesService.findReadableByIds(seriesIds, principal);
         Map<StandingRsvpGraphQLDto, GameSeriesGraphQLDto> result = new HashMap<>();
         for (StandingRsvpGraphQLDto source : sources) {
             GameSeries series = readable.get(source.seriesId());

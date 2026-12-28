@@ -156,7 +156,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId) {
-        if (!SecurityUtil.isSignedIn(userId) || chatRoomIds.isEmpty()) {
+        if (userId == null || chatRoomIds.isEmpty()) {
             return Map.of();
         }
         Map<Long, ChatRoom> result = new HashMap<>();

@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -105,7 +104,7 @@ class LeaguePermissionContextTest {
 
     @Test
     void aVisitor_isAskedAboutWithTheRoleOfAVisitor_andNoRolesAreLookedUp() {
-        PermissionPrincipal asked = principalAskedAbout(SecurityUtil.getAnonymousUser());
+        PermissionPrincipal asked = principalAskedAbout(null);
 
         assertThat(asked.getRoles()).containsExactly("anonymous");
         verifyNoInteractions(leagueAttrs);

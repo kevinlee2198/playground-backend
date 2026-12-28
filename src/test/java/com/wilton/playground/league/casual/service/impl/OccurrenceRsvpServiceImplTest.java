@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
@@ -976,8 +975,7 @@ class OccurrenceRsvpServiceImplTest {
 
         @Test
         void findMine_anonymous_isEmptyWithoutQuerying() {
-            assertThat(service.findMineForOccurrences(
-                            List.of(new SeriesDate(SERIES_ID, DATE)), SecurityUtil.getAnonymousUser()))
+            assertThat(service.findMineForOccurrences(List.of(new SeriesDate(SERIES_ID, DATE)), null))
                     .isEmpty();
             verify(rsvpRepository, never())
                     .findBySeriesIdInAndLocalOccurrenceDateInAndUserIdAndTombstonedAtIsNull(any(), any(), any());

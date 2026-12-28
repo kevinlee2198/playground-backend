@@ -63,7 +63,7 @@ class GamePermissionPrincipalsTest {
 
     @Test
     void build_anonymous_skipsLeagueLookup() {
-        PermissionPrincipal result = principals.build(SecurityUtil.getAnonymousUser());
+        PermissionPrincipal result = principals.build(null);
 
         verify(leagueAccessLookup, never()).loadAdminLeagueIds(any());
         assertThat(result.getAttributes()).doesNotContainKey(GamePermissionPrincipals.LEAGUE_ADMIN_IDS);
@@ -104,8 +104,8 @@ class GamePermissionPrincipalsTest {
     }
 
     @Test
-    void build_anonymousPrincipal_skipsLookupAndOmitsGroupAttributes() {
-        PermissionPrincipal result = principals.build(SecurityUtil.getAnonymousUser());
+    void build_anonymous_skipsGroupLookup() {
+        PermissionPrincipal result = principals.build(null);
 
         verify(groupAccessLookup, never()).load(any());
         assertThat(result.getAttributes())
