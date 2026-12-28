@@ -287,6 +287,14 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return new Sides(gameId, ids.getFirst(), ids.getLast());
     }
 
+    void removeSecondTeam(Account caller, String gameId) {
+        assertThat(mutationTypename(
+                        caller,
+                        "removeGameParticipant(input: { teamInstance: { id: %d } })"
+                                .formatted(sidesOf(gameId).second())))
+                .isEqualTo("RemoveGameParticipantResponse");
+    }
+
     static String saveGameScore(Sides sides, String first, String second) {
         return "saveGameScore(input: { gameId: %s, sides: [{ participantId: %d, score: %s }, { participantId: %d, score: %s }] })"
                 .formatted(sides.gameId(), sides.first(), first, sides.second(), second);

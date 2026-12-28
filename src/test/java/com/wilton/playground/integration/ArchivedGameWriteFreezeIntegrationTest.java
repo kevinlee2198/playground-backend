@@ -295,6 +295,12 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     @Test
     void addGameParticipant_team_archived_admin_isRefused_noTeamInstanceRow() {
         Competition competition = competition("UNLISTED");
+        assertThat(typename(
+                        admin,
+                        "removeGameParticipant(input: { teamInstance: { id: \"%d\" } })"
+                                .formatted(competition.awayTeamInstanceId()),
+                        "removeGameParticipant"))
+                .isEqualTo("RemoveGameParticipantResponse");
         archive(competition.leagueId());
 
         assertRefused(
@@ -302,7 +308,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: \"%d\", name: \"Third\" } })"
                         .formatted(UUID.randomUUID(), competition.gameId()),
                 "addGameParticipant");
-        assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
+        assertThat(teamInstanceNames(competition.gameId())).containsExactly("Home");
     }
 
     @Test

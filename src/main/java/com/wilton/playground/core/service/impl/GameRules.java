@@ -53,6 +53,11 @@ final class GameRules {
             rule(Action.MANAGE_EDITORS, game(PlaygroundResourceAction.MANAGE_EDITORS), EDITORS, always()),
             rule(Action.INVITE, game(PlaygroundResourceAction.SEND_INVITATION), INVITE, during(SCHEDULED, IN_PROGRESS)),
             rule(Action.ADD_PARTICIPANTS, GameRules::createTeamInstance, ROSTER, notCalledOff()),
+            rule(
+                    Action.ADD_TEAM,
+                    GameRules::createTeamInstance,
+                    ROSTER,
+                    notCalledOff().and(when(GameState::hasRoomForATeam))),
             rule(Action.ENTER_STATS, GameRules::enterAnyStats, STATS, always()),
             rule(Action.ENTER_OWN_STATS, GameRules::enterOwnStats, STATS, when(GameState::viewerPlays)),
             rule(

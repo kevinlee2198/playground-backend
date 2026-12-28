@@ -33,6 +33,7 @@ import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
 import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
 import com.wilton.playground.league.casual.service.dto.OccurrenceNotificationUnit.Materialized;
 import com.wilton.playground.league.casual.service.dto.OccurrenceNotificationUnit.Unmaterialized;
+import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
@@ -50,9 +51,12 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 class OccurrenceNotificationServiceImplTest {
 
@@ -170,12 +174,17 @@ class OccurrenceNotificationServiceImplTest {
         }
 
         @Test
-        void brokenSeries_isSkippedWithoutBlockingOthers() {
+        @ExtendWith(OutputCaptureExtension.class)
+        void brokenSeries_isSkippedWithoutBlockingOthers_andLoggedWithoutItsMessage(CapturedOutput output) {
             GameSeries broken = series(301L);
             broken.setRrule("FREQ=DAILY");
             when(gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE)).thenReturn(List.of(broken, series));
 
             assertThat(service.findDueReminders(REMINDER_NOW)).containsExactly(new Unmaterialized(SERIES_ID, DATE));
+            assertThat(output.getAll())
+                    .contains("series 301 ")
+                    .contains(RRuleInvalidException.class.getName() + "\n\tat ")
+                    .doesNotContain("FREQ=DAILY");
         }
     }
 

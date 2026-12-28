@@ -1,5 +1,6 @@
 package com.wilton.playground.league.job;
 
+import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.league.casual.service.OccurrenceNotificationService;
 import com.wilton.playground.league.casual.service.dto.OccurrenceNotificationUnit;
 import com.wilton.playground.league.competition.service.LeagueGameReminderService;
@@ -46,7 +47,7 @@ public class PreGameReminderJob implements Job {
                     sent++;
                 }
             } catch (RuntimeException e) {
-                log.warn("Pre-game reminder for {} failed; retrying next run", unit, e);
+                log.warn("Pre-game reminder for {} failed; retrying next run{}", unit, FailureLog.traceOf(e));
             }
         }
         for (Long gameId : leagueGameReminderService.findDueGameIds(now)) {
@@ -55,7 +56,10 @@ public class PreGameReminderJob implements Job {
                     sent++;
                 }
             } catch (RuntimeException e) {
-                log.warn("Pre-game reminder for league game {} failed; retrying next run", gameId, e);
+                log.warn(
+                        "Pre-game reminder for league game {} failed; retrying next run{}",
+                        gameId,
+                        FailureLog.traceOf(e));
             }
         }
         if (sent > 0) {

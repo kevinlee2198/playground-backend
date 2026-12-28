@@ -54,6 +54,7 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
+import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -73,10 +74,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.ArgumentValue;
@@ -694,10 +698,25 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void alreadyEnded_isIdempotentNoWrite() {
+        void locksTheGroupAndThenTheSeries_andLoadsTheSeriesOnlyWithTheLock() {
+            stubSeries(series());
+
+            service.endGameSeries(SERIES_ID, principal());
+
+            InOrder order = inOrder(gameSeriesRepository, permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.END));
+            order.verify(ownerArchiveGate).lockArchived(OwnerType.GROUP, GROUP_ID);
+            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+            verify(gameSeriesRepository, never()).findById(any());
+        }
+
+        @Test
+        void alreadyEnded_alsoByAnArchiveOfTheGroup_isIdempotentNoWrite() {
             GameSeries ended = series();
             ended.setStatus(GameSeriesStatus.ENDED);
             stubSeries(ended);
+            when(ownerArchiveGate.lockArchived(OwnerType.GROUP, GROUP_ID)).thenReturn(true);
+            groupIsArchived();
 
             GameSeries result = service.endGameSeries(SERIES_ID, principal());
 
@@ -905,7 +924,8 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void seriesThatFailsToExpand_isOmitted() {
+        @ExtendWith(OutputCaptureExtension.class)
+        void seriesThatFailsToExpand_isOmitted_andLoggedWithoutItsMessage(CapturedOutput output) {
             GameSeries broken = series();
             broken.setId(301L);
             broken.setRrule("FREQ=BOGUS");
@@ -916,6 +936,10 @@ class GameSeriesServiceImplTest {
                     GROUP_ID, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-22T00:00:00Z"));
 
             assertThat(result).extracting(o -> o.series().getId()).containsExactly(SERIES_ID);
+            assertThat(output.getAll())
+                    .contains("Series 301 ")
+                    .contains(RRuleInvalidException.class.getName() + "\n\tat ")
+                    .doesNotContain("FREQ=BOGUS");
         }
 
         @Test

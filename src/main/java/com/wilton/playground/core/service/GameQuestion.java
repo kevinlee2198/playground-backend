@@ -15,6 +15,7 @@ public record GameQuestion(Long gameId, Long teamInstanceId, Action action) {
             Action.MANAGE_EDITORS,
             Action.INVITE,
             Action.ADD_PARTICIPANTS,
+            Action.ADD_TEAM,
             Action.ENTER_STATS,
             Action.ENTER_OWN_STATS,
             Action.ADD_MEDIA,

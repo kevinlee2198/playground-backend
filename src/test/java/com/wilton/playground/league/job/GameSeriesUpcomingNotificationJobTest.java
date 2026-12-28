@@ -1,5 +1,6 @@
 package com.wilton.playground.league.job;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,9 +16,12 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.quartz.JobExecutionContext;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 class GameSeriesUpcomingNotificationJobTest {
 
@@ -38,21 +42,28 @@ class GameSeriesUpcomingNotificationJobTest {
     }
 
     @Nested
+    @ExtendWith(OutputCaptureExtension.class)
     class Execute {
 
         @Test
-        void sendsEveryDueUnitWithTheSameInstant_continuingPastAFailure() {
+        void sendsEveryDueUnitWithTheSameInstant_continuingPastAFailure_whichIsLoggedWithoutItsMessage(
+                CapturedOutput output) {
             OccurrenceNotificationUnit first = new Unmaterialized(300L, LocalDate.of(2026, 5, 5));
             OccurrenceNotificationUnit failing = new Materialized(900L);
             OccurrenceNotificationUnit last = new Unmaterialized(301L, LocalDate.of(2026, 5, 5));
             when(occurrenceNotificationService.findDueUpcoming(NOW)).thenReturn(List.of(first, failing, last));
-            when(occurrenceNotificationService.sendUpcoming(failing, NOW)).thenThrow(new IllegalStateException());
+            when(occurrenceNotificationService.sendUpcoming(failing, NOW))
+                    .thenThrow(new IllegalStateException("Rec Center"));
 
             job.execute(jobExecutionContext);
 
             verify(occurrenceNotificationService).sendUpcoming(first, NOW);
             verify(occurrenceNotificationService).sendUpcoming(failing, NOW);
             verify(occurrenceNotificationService).sendUpcoming(last, NOW);
+            assertThat(output.getAll())
+                    .contains(failing + " failed; retrying next run\n" + IllegalStateException.class.getName()
+                            + "\n\tat ")
+                    .doesNotContain("Rec Center");
         }
     }
 }

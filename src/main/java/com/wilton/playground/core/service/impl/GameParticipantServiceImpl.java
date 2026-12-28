@@ -23,7 +23,6 @@ import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
@@ -284,7 +283,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     public TeamInstance createTeamInstance(
             LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         Game game = locked.game();
-        gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), Action.ADD_PARTICIPANTS)), locked, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), Action.ADD_TEAM)), locked, principal);
 
         TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
         TeamInstance saved = teamInstanceRepository.save(teamInstanceToSave);
@@ -293,11 +292,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private TeamInstance createTeamInstanceFromRequest(CreateTeamInstanceRequest request, Game game) {
-        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
-        if (ParticipationType.TEAM != metadata.getParticipationType()) {
-            throw new InvalidRequestException();
-        }
-
         Set<Long> rosterUserIds = Objects.requireNonNullElse(request.getUserIds(), Collections.emptySet());
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setName(request.getName());

@@ -583,6 +583,7 @@ input GameSortInput {
 Add a team instance to a game.
 Use for team sports (5v5 basketball, doubles tennis, football).
 It takes nobody who is already on another team of the game, and no more people than the team size.
+Refused when the game has two teams.
 """
 input AddTeamInstanceInput {
   """Made by the app when the form opens. Sending it again returns the team that was created the first time."""

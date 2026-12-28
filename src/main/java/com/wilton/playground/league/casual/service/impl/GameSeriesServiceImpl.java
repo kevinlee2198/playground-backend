@@ -5,6 +5,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -55,7 +56,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -177,7 +177,10 @@ class GameSeriesServiceImpl implements GameSeriesService {
             try {
                 result.addAll(virtualOccurrencesInWindow(series, from, to));
             } catch (RRuleInvalidException e) {
-                log.warn("Series {} has an invalid rule; omitted from the window", series.getId(), e);
+                log.warn(
+                        "Series {} has an invalid rule; omitted from the window{}",
+                        series.getId(),
+                        FailureLog.traceOf(e));
             }
         }
         return result;
@@ -270,12 +273,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Transactional
     public GameSeries createGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal) {
         Group group = requireGroup(request.groupId());
-        authorize(
-                principal,
-                group.getId(),
-                null,
-                PlaygroundResourceAction.CREATE,
-                () -> new GroupNotFoundException(group.getId()));
+        requireMayCreateIn(group.getId(), principal);
         ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
 
         rruleValidator.validate(request.recurrence(), request.dtstart().toLocalDate(), RecurrenceField.UNTIL_DATE);
@@ -372,8 +370,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Override
     @Transactional
     public GameSeries endGameSeries(Long seriesId, PlaygroundPrincipal principal) {
-        GameSeries series = requireSeries(seriesId);
-        authorizeOnSeries(principal, series, PlaygroundResourceAction.END);
+        GameSeries series = seriesAccess.lockAsAdmin(seriesId, PlaygroundResourceAction.END, principal);
         if (series.getStatus() == GameSeriesStatus.ENDED) {
             return series;
         }
@@ -419,27 +416,13 @@ class GameSeriesServiceImpl implements GameSeriesService {
         return saved;
     }
 
-    private void authorizeOnSeries(PlaygroundPrincipal principal, GameSeries series, PlaygroundResourceAction action) {
-        authorize(
-                principal,
-                series.getGroupId(),
-                series.getId(),
-                action,
-                () -> new GameSeriesNotFoundException(series.getId()));
-    }
-
-    private void authorize(
-            PlaygroundPrincipal principal,
-            Long groupId,
-            Long seriesId,
-            PlaygroundResourceAction action,
-            Supplier<RuntimeException> notVisible) {
-        PermissionResource resource = resource(groupId, seriesId);
-        if (permissionContext.isAllowed(principal, resource, action)) {
+    private void requireMayCreateIn(Long groupId, PlaygroundPrincipal principal) {
+        PermissionResource resource = resource(groupId, null);
+        if (permissionContext.isAllowed(principal, resource, PlaygroundResourceAction.CREATE)) {
             return;
         }
         if (!permissionContext.isAllowed(principal, resource, PlaygroundResourceAction.READ)) {
-            throw notVisible.get();
+            throw new GroupNotFoundException(groupId);
         }
         throw new InsufficientGroupRoleException(groupId, "GROUP_ADMIN");
     }

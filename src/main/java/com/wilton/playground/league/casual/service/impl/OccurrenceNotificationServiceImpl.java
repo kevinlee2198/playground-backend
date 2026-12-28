@@ -1,5 +1,6 @@
 package com.wilton.playground.league.casual.service.impl;
 
+import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
@@ -121,7 +122,10 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
                     units.add(new Unmaterialized(series.getId(), date));
                 }
             } catch (RuntimeException e) {
-                log.warn("Skipping series {} this run: {}", series.getId(), e.getMessage());
+                log.warn(
+                        "Finding due dates of series {} failed; retrying next run{}",
+                        series.getId(),
+                        FailureLog.traceOf(e));
             }
         }
         for (Game game :

@@ -120,6 +120,36 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
     }
 
+    @Test
+    void twoOrganizersAddTheSecondTeamAtOnce_theFirstIsAdded_theOtherIsRefused() throws Exception {
+        String gameId = plannedGame("DOUBLES");
+        addTeam(gameId, "Home");
+        assertThat(mutationTypename(
+                        owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, other.id())))
+                .isEqualTo("AddGameEditorResponse");
+
+        List<String> answers = oneAfterTheOtherWaited(
+                gameId,
+                () -> mutationTypename(owner, newTeam(gameId, "Away")),
+                () -> mutationTypename(other, newTeam(gameId, "Late")));
+
+        assertThat(answers).containsExactly("AddGameParticipantResponse", "RefusedError");
+        assertThat(jdbcTemplate.queryForList("SELECT name FROM team_instance ORDER BY id", String.class))
+                .containsExactly("Home", "Away");
+    }
+
+    @Test
+    void theSecondTeamSentAgain_returnsThatTeam() {
+        String gameId = plannedGame("DOUBLES");
+        addTeam(gameId, "Home");
+        String away = newTeam(gameId, "Away");
+
+        assertThat(mutationTypename(owner, away)).isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(owner, away)).isEqualTo("AddGameParticipantResponse");
+
+        assertThat(rosters.teamsOf(Long.valueOf(gameId))).hasSize(2);
+    }
+
     @Nested
     class APlannedTeamGame {
 
@@ -375,11 +405,15 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private String addTeam(String gameId, String name) {
         Map<String, Object> added = mutation(
                 owner,
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
-                        .formatted(UUID.randomUUID(), gameId, name),
+                newTeam(gameId, name),
                 "... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }");
         assertThat(added).containsEntry("__typename", "AddGameParticipantResponse");
         return (String) map(added.get("participant")).get("id");
+    }
+
+    private static String newTeam(String gameId, String name) {
+        return "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
+                .formatted(UUID.randomUUID(), gameId, name);
     }
 
     private List<Map<String, Object>> saved() {

@@ -1,5 +1,6 @@
 package com.wilton.playground.league.job;
 
+import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.StandingRsvpService;
 import org.quartz.DisallowConcurrentExecution;
@@ -32,9 +33,9 @@ public class StandingRsvpMaterializationJob implements Job {
                 swept++;
             } catch (RuntimeException e) {
                 log.warn(
-                        "Standing-RSVP sweep of series {} failed with {}; retrying next run",
+                        "Standing-RSVP sweep of series {} failed; retrying next run{}",
                         seriesId,
-                        e.getClass().getName());
+                        FailureLog.traceOf(e));
             }
         }
         log.info("Swept standing RSVPs for {} series", swept);

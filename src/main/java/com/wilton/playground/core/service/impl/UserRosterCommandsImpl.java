@@ -223,7 +223,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private void admitIndividual(Game game, Long newcomer, PlaygroundPrincipal principal) {
-        if (!ParticipationRule.allowsSinglesOf(individualParticipantRepository.countByGame_Id(game.getId()) + 1)) {
+        if (!ParticipationRule.allowsSidesOf(individualParticipantRepository.countByGame_Id(game.getId()) + 1)) {
             throw new FullException();
         }
         if (game.isRecorded()) {
