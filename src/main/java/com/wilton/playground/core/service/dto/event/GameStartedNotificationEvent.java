@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.dto.event;
 
 import java.util.List;
+import java.util.UUID;
 
-public record GameStartedNotificationEvent(Long gameId, List<Long> recipientIds) {}
+public record GameStartedNotificationEvent(UUID eventId, Long gameId, List<Long> recipientIds) {}

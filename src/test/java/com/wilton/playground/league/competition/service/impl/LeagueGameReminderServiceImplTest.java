@@ -83,10 +83,11 @@ class LeagueGameReminderServiceImplTest {
             verify(notificationPublisher).publish(captor.capture());
             assertThat(captor.getValue())
                     .allSatisfy(request -> {
-                        assertThat(request.getTemplate()).isEqualTo(NotificationTemplate.GAME_REMINDER);
-                        assertThat(request.getTokenMap()).isEqualTo(Map.of("gameId", GAME_ID));
+                        assertThat(request.causeId()).isNotNull();
+                        assertThat(request.template()).isEqualTo(NotificationTemplate.GAME_REMINDER);
+                        assertThat(request.tokenMap()).isEqualTo(Map.of("gameId", GAME_ID));
                     })
-                    .extracting(CreateNotificationRequest::getRecipientId)
+                    .extracting(CreateNotificationRequest::recipientId)
                     .containsExactlyInAnyOrder(1L, 2L);
         }
 

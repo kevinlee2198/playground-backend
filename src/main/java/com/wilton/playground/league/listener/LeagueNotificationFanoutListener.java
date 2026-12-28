@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,6 +57,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "invitation " + event.invitationId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.INVITATION_RECEIVED,
                         Set.of(event.inviteeUserId()),
                         event.invitedById(),
@@ -67,6 +69,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "invitation " + event.invitationId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.INVITATION_ACCEPTED,
                         Set.of(event.invitedById()),
                         event.acceptedByUserId(),
@@ -78,6 +81,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "invitation " + event.invitationId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.INVITATION_DECLINED,
                         Set.of(event.invitedById()),
                         event.declinedByUserId(),
@@ -89,6 +93,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "invite link " + event.inviteLinkId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.INVITE_LINK_REDEEMED,
                         Set.of(event.createdById()),
                         event.redeemedByUserId(),
@@ -99,6 +104,7 @@ class LeagueNotificationFanoutListener {
     public void on(LeagueMembershipChangedEvent event) {
         Map<String, Object> tokens = withActor("leagueId", event.leagueId(), event.actorUserId());
         List<CreateNotificationRequest> requests = new ArrayList<>(requests(
+                event.eventId(),
                 NotificationTemplate.LEAGUE_MEMBER_ADDED,
                 event.added().stream()
                         .map(LeagueMembershipChangedEvent.MembershipAdded::userId)
@@ -106,7 +112,11 @@ class LeagueNotificationFanoutListener {
                 event.actorUserId(),
                 tokens));
         requests.addAll(requests(
-                NotificationTemplate.LEAGUE_MEMBER_REMOVED, event.removedUserIds(), event.actorUserId(), tokens));
+                event.eventId(),
+                NotificationTemplate.LEAGUE_MEMBER_REMOVED,
+                event.removedUserIds(),
+                event.actorUserId(),
+                tokens));
         publish("league " + event.leagueId(), requests);
     }
 
@@ -114,6 +124,7 @@ class LeagueNotificationFanoutListener {
     public void on(GroupMembershipChangedEvent event) {
         Map<String, Object> tokens = withActor("groupId", event.groupId(), event.actorUserId());
         List<CreateNotificationRequest> requests = new ArrayList<>(requests(
+                event.eventId(),
                 NotificationTemplate.GROUP_MEMBER_ADDED,
                 event.added().stream()
                         .map(GroupMembershipChangedEvent.MembershipAdded::userId)
@@ -121,7 +132,11 @@ class LeagueNotificationFanoutListener {
                 event.actorUserId(),
                 tokens));
         requests.addAll(requests(
-                NotificationTemplate.GROUP_MEMBER_REMOVED, event.removedUserIds(), event.actorUserId(), tokens));
+                event.eventId(),
+                NotificationTemplate.GROUP_MEMBER_REMOVED,
+                event.removedUserIds(),
+                event.actorUserId(),
+                tokens));
         publish("group " + event.groupId(), requests);
     }
 
@@ -132,6 +147,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "league " + event.leagueId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.LEAGUE_ARCHIVED,
                         recipients.leagueMembers(event.leagueId()),
                         event.archivedById(),
@@ -143,6 +159,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "season " + event.seasonId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.SEASON_STATUS_CHANGED,
                         recipients.leagueMembers(event.leagueId()),
                         event.changedById(),
@@ -157,6 +174,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "game " + event.gameId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.GAME_SCHEDULED,
                         recipients.gameRosters(event.gameId()),
                         event.scheduledById(),
@@ -168,6 +186,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "game " + event.gameId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.GAME_RESCHEDULED,
                         recipients.gameRosters(event.gameId()),
                         event.rescheduledById(),
@@ -184,6 +203,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "game " + event.gameId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.GAME_CANCELLED,
                         recipients.gameRosters(event.gameId()),
                         event.actorId(),
@@ -197,6 +217,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "game " + event.gameId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.GAME_FORFEITED,
                         recipientIds,
                         event.forfeitedById(),
@@ -213,7 +234,12 @@ class LeagueNotificationFanoutListener {
         }
         publish(
                 "series " + event.seriesId(),
-                requests(NotificationTemplate.RSVP_WAITLIST_PROMOTED, Set.of(event.userId()), null, tokens));
+                requests(
+                        event.eventId(),
+                        NotificationTemplate.RSVP_WAITLIST_PROMOTED,
+                        Set.of(event.userId()),
+                        null,
+                        tokens));
     }
 
     @ApplicationModuleListener
@@ -233,7 +259,12 @@ class LeagueNotificationFanoutListener {
         }
         publish(
                 "game " + event.gameId(),
-                requests(NotificationTemplate.GAME_ISSUE_REPORTED, recipientIds, event.reporterUserId(), tokens));
+                requests(
+                        event.eventId(),
+                        NotificationTemplate.GAME_ISSUE_REPORTED,
+                        recipientIds,
+                        event.reporterUserId(),
+                        tokens));
     }
 
     @ApplicationModuleListener
@@ -241,6 +272,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "game " + event.gameId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.GAME_RESULT_REPORTED,
                         recipients.gameCaptains(event.gameId()),
                         event.reportedById(),
@@ -254,6 +286,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "game " + event.gameId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.GAME_RESULT_CONFIRMED,
                         recipientIds,
                         event.confirmedById(),
@@ -272,7 +305,12 @@ class LeagueNotificationFanoutListener {
         }
         publish(
                 "game " + event.gameId(),
-                requests(NotificationTemplate.GAME_RESULT_DISPUTED, recipientIds, event.disputedById(), tokens));
+                requests(
+                        event.eventId(),
+                        NotificationTemplate.GAME_RESULT_DISPUTED,
+                        recipientIds,
+                        event.disputedById(),
+                        tokens));
     }
 
     @ApplicationModuleListener
@@ -280,6 +318,7 @@ class LeagueNotificationFanoutListener {
         publish(
                 "game " + event.gameId(),
                 requests(
+                        event.eventId(),
                         NotificationTemplate.GAME_RESULT_VOIDED,
                         recipients.gameCaptains(event.gameId()),
                         event.actorId(),
@@ -296,6 +335,7 @@ class LeagueNotificationFanoutListener {
     }
 
     private static List<CreateNotificationRequest> requests(
+            UUID causeId,
             NotificationTemplate template,
             Collection<Long> recipientIds,
             Long actorUserId,
@@ -305,11 +345,7 @@ class LeagueNotificationFanoutListener {
             targets.remove(actorUserId);
         }
         return targets.stream()
-                .map(recipientId -> CreateNotificationRequest.builder()
-                        .template(template)
-                        .recipientId(recipientId)
-                        .tokenMap(tokens)
-                        .build())
+                .map(recipientId -> new CreateNotificationRequest(causeId, template, recipientId, tokens))
                 .toList();
     }
 

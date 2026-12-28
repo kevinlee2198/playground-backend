@@ -42,37 +42,27 @@ class UserEventNotificationListener {
     @ApplicationModuleListener
     public void onNewFollower(NewFollowerEvent event) {
         log.debug("Processing new follower notification for recipient {}", event.recipientId());
-        notificationPublisher.publish(CreateNotificationRequest.builder()
-                .template(NotificationTemplate.NEW_FOLLOWER)
-                .recipientId(event.recipientId())
-                .tokenMap(Map.of("followerId", event.followerId()))
-                .build());
+        notificationPublisher.publish(new CreateNotificationRequest(
+                event.eventId(),
+                NotificationTemplate.NEW_FOLLOWER,
+                event.recipientId(),
+                Map.of("followerId", event.followerId())));
     }
 
     @ApplicationModuleListener
     public void onFollowRequestReceived(FollowRequestReceivedEvent event) {
         log.debug("Processing follow request notification for recipient {}", event.recipientId());
-        notificationPublisher.publish(CreateNotificationRequest.builder()
-                .template(NotificationTemplate.FOLLOW_REQUEST_RECEIVED)
-                .recipientId(event.recipientId())
-                .tokenMap(Map.of("requesterId", event.requesterId(), "requestId", event.requestId()))
-                .build());
+        notificationPublisher.publish(new CreateNotificationRequest(
+                event.eventId(),
+                NotificationTemplate.FOLLOW_REQUEST_RECEIVED,
+                event.recipientId(),
+                Map.of("requesterId", event.requesterId(), "requestId", event.requestId())));
     }
 
     @ApplicationModuleListener
     public void onFollowRequestApproved(FollowRequestApprovedEvent event) {
         log.debug("Processing follow request approved notifications for requester {}", event.requesterId());
-        notificationPublisher.publish(List.of(
-                CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.FOLLOW_REQUEST_APPROVED)
-                        .recipientId(event.requesterId())
-                        .tokenMap(Map.of("approverId", event.approverId()))
-                        .build(),
-                CreateNotificationRequest.builder()
-                        .template(NotificationTemplate.NEW_FOLLOWER)
-                        .recipientId(event.approverId())
-                        .tokenMap(Map.of("followerId", event.requesterId()))
-                        .build()));
+        notificationPublisher.publish(requests(event));
     }
 
     @ApplicationModuleListener
@@ -82,30 +72,35 @@ class UserEventNotificationListener {
                 event.approvals().size());
         List<CreateNotificationRequest> requests = new ArrayList<>();
         for (FollowRequestApprovedEvent approval : event.approvals()) {
-            requests.add(CreateNotificationRequest.builder()
-                    .template(NotificationTemplate.FOLLOW_REQUEST_APPROVED)
-                    .recipientId(approval.requesterId())
-                    .tokenMap(Map.of("approverId", approval.approverId()))
-                    .build());
-            requests.add(CreateNotificationRequest.builder()
-                    .template(NotificationTemplate.NEW_FOLLOWER)
-                    .recipientId(approval.approverId())
-                    .tokenMap(Map.of("followerId", approval.requesterId()))
-                    .build());
+            requests.addAll(requests(approval));
         }
         if (!requests.isEmpty()) {
             notificationPublisher.publish(requests);
         }
     }
 
+    private static List<CreateNotificationRequest> requests(FollowRequestApprovedEvent approval) {
+        return List.of(
+                new CreateNotificationRequest(
+                        approval.eventId(),
+                        NotificationTemplate.FOLLOW_REQUEST_APPROVED,
+                        approval.requesterId(),
+                        Map.of("approverId", approval.approverId())),
+                new CreateNotificationRequest(
+                        approval.eventId(),
+                        NotificationTemplate.NEW_FOLLOWER,
+                        approval.approverId(),
+                        Map.of("followerId", approval.requesterId())));
+    }
+
     @ApplicationModuleListener
     public void onFollowRequestCancelled(FollowRequestCancelledEvent event) {
         log.debug(
-                "Cleaning up follow request notifications for target {} requester {}",
+                "Cleaning up follow request notifications for target {} request {}",
                 event.targetId(),
-                event.requesterId());
+                event.requestId());
         int deleted =
-                notificationRepository.deleteFollowRequestReceivedNotifications(event.targetId(), event.requesterId());
+                notificationRepository.deleteFollowRequestReceivedNotifications(event.targetId(), event.requestId());
         if (deleted > 0) {
             notificationEventPublisher.publishAfterCommit(new NotificationEvent(event.targetId(), null));
         }

@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.service.impl;
 
+import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -63,8 +64,8 @@ class GameIssueReportServiceImplTest {
                     principal);
 
             verify(eventPublisher)
-                    .publishEvent(new GameIssueReportedEvent(
-                            GAME_ID, 7L, null, REPORTER_ID, GameIssueConcernType.INCORRECT_SCORE, "wrong score"));
+                    .publishEvent(sameEventAs(new GameIssueReportedEvent(
+                            GAME_ID, 7L, null, REPORTER_ID, GameIssueConcernType.INCORRECT_SCORE, "wrong score")));
         }
 
         @Test
@@ -74,8 +75,8 @@ class GameIssueReportServiceImplTest {
             service.reportGameIssue(new ReportGameIssueRequest(GAME_ID, GameIssueConcernType.CONDUCT, null), principal);
 
             verify(eventPublisher)
-                    .publishEvent(new GameIssueReportedEvent(
-                            GAME_ID, null, 9L, REPORTER_ID, GameIssueConcernType.CONDUCT, null));
+                    .publishEvent(sameEventAs(new GameIssueReportedEvent(
+                            GAME_ID, null, 9L, REPORTER_ID, GameIssueConcernType.CONDUCT, null)));
         }
 
         @Test

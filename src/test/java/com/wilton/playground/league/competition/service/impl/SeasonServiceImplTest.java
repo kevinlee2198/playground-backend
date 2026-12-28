@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -222,8 +223,8 @@ class SeasonServiceImplTest {
             service.setSeasonStatus(SEASON_ID, SeasonStatus.COMPLETED, principal());
 
             verify(eventPublisher)
-                    .publishEvent(new SeasonStatusChangedEvent(
-                            SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, SeasonStatus.COMPLETED, USER_ID));
+                    .publishEvent(sameEventAs(new SeasonStatusChangedEvent(
+                            SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, SeasonStatus.COMPLETED, USER_ID)));
         }
 
         @Test
@@ -299,8 +300,8 @@ class SeasonServiceImplTest {
             verify(seasonRepository).save(saved.capture());
             assertThat(saved.getValue().getStatus()).isEqualTo(SeasonStatus.COMPLETED);
             verify(eventPublisher)
-                    .publishEvent(new SeasonStatusChangedEvent(
-                            SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, SeasonStatus.COMPLETED, null));
+                    .publishEvent(sameEventAs(new SeasonStatusChangedEvent(
+                            SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, SeasonStatus.COMPLETED, null)));
         }
 
         @Test

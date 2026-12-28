@@ -1,6 +1,5 @@
 package com.wilton.playground.notification.service.impl;
 
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -17,6 +16,7 @@ import com.wilton.playground.user.service.dto.event.FollowRequestCancelledEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestReceivedEvent;
 import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -53,10 +53,8 @@ class UserEventNotificationListenerTest {
             listener.onNewFollower(event);
 
             verify(notificationPublisher)
-                    .publish(argThat((CreateNotificationRequest req) ->
-                            req.getRecipientId().equals(1L)
-                                    && req.getTemplate() == NotificationTemplate.NEW_FOLLOWER
-                                    && req.getTokenMap().get("followerId").equals(2L)));
+                    .publish(new CreateNotificationRequest(
+                            event.eventId(), NotificationTemplate.NEW_FOLLOWER, 1L, Map.of("followerId", 2L)));
         }
     }
 
@@ -70,11 +68,11 @@ class UserEventNotificationListenerTest {
             listener.onFollowRequestReceived(event);
 
             verify(notificationPublisher)
-                    .publish(argThat((CreateNotificationRequest req) ->
-                            req.getRecipientId().equals(1L)
-                                    && req.getTemplate() == NotificationTemplate.FOLLOW_REQUEST_RECEIVED
-                                    && req.getTokenMap().get("requesterId").equals(2L)
-                                    && req.getTokenMap().get("requestId").equals(99L)));
+                    .publish(new CreateNotificationRequest(
+                            event.eventId(),
+                            NotificationTemplate.FOLLOW_REQUEST_RECEIVED,
+                            1L,
+                            Map.of("requesterId", 2L, "requestId", 99L)));
         }
     }
 
@@ -87,16 +85,7 @@ class UserEventNotificationListenerTest {
 
             listener.onFollowRequestApproved(event);
 
-            verify(notificationPublisher)
-                    .publish(argThat((List<CreateNotificationRequest> requests) -> requests.size() == 2
-                            && requests.stream()
-                                    .anyMatch(r -> r.getTemplate() == NotificationTemplate.FOLLOW_REQUEST_APPROVED
-                                            && r.getRecipientId().equals(1L)
-                                            && r.getTokenMap().get("approverId").equals(2L))
-                            && requests.stream()
-                                    .anyMatch(r -> r.getTemplate() == NotificationTemplate.NEW_FOLLOWER
-                                            && r.getRecipientId().equals(2L)
-                                            && r.getTokenMap().get("followerId").equals(1L))));
+            verify(notificationPublisher).publish(List.of(approved(event), newFollower(event)));
         }
     }
 
@@ -104,14 +93,14 @@ class UserEventNotificationListenerTest {
     class OnBulkFollowRequestApproved {
 
         @Test
-        void publishesTwoNotificationsPerApproval() {
-            var event = new BulkFollowRequestApprovedEvent(
-                    List.of(new FollowRequestApprovedEvent(1L, 3L), new FollowRequestApprovedEvent(2L, 3L)));
+        void publishesTwoNotificationsPerApproval_eachWithTheIdOfItsApproval() {
+            var first = new FollowRequestApprovedEvent(1L, 3L);
+            var second = new FollowRequestApprovedEvent(2L, 3L);
 
-            listener.onBulkFollowRequestApproved(event);
+            listener.onBulkFollowRequestApproved(new BulkFollowRequestApprovedEvent(List.of(first, second)));
 
             verify(notificationPublisher)
-                    .publish(argThat((List<CreateNotificationRequest> requests) -> requests.size() == 4));
+                    .publish(List.of(approved(first), newFollower(first), approved(second), newFollower(second)));
         }
 
         @Test
@@ -129,19 +118,35 @@ class UserEventNotificationListenerTest {
 
         @Test
         void aNotificationWent_thePersonGetsAnEventWithoutANotification() {
-            when(notificationRepository.deleteFollowRequestReceivedNotifications(1L, 2L))
+            when(notificationRepository.deleteFollowRequestReceivedNotifications(1L, 99L))
                     .thenReturn(1);
 
-            listener.onFollowRequestCancelled(new FollowRequestCancelledEvent(1L, 2L));
+            listener.onFollowRequestCancelled(new FollowRequestCancelledEvent(1L, 99L));
 
             verify(notificationEventPublisher).publishAfterCommit(new NotificationEvent(1L, null));
         }
 
         @Test
         void noNotificationWent_noEvent() {
-            listener.onFollowRequestCancelled(new FollowRequestCancelledEvent(1L, 2L));
+            listener.onFollowRequestCancelled(new FollowRequestCancelledEvent(1L, 99L));
 
             verifyNoInteractions(notificationEventPublisher);
         }
+    }
+
+    private static CreateNotificationRequest approved(FollowRequestApprovedEvent event) {
+        return new CreateNotificationRequest(
+                event.eventId(),
+                NotificationTemplate.FOLLOW_REQUEST_APPROVED,
+                event.requesterId(),
+                Map.of("approverId", event.approverId()));
+    }
+
+    private static CreateNotificationRequest newFollower(FollowRequestApprovedEvent event) {
+        return new CreateNotificationRequest(
+                event.eventId(),
+                NotificationTemplate.NEW_FOLLOWER,
+                event.approverId(),
+                Map.of("followerId", event.requesterId()));
     }
 }

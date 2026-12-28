@@ -1,6 +1,5 @@
 package com.wilton.playground.notification.service.impl;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.notification.domain.NotificationTemplate;
@@ -8,10 +7,10 @@ import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.notification.service.impl.dto.CreateNotificationApplicationEvent;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -33,20 +32,11 @@ class NotificationPublisherImplTest {
     class PublishSingle {
         @Test
         void publishesSingleRequestAsEvent() {
-            CreateNotificationRequest request = CreateNotificationRequest.builder()
-                    .template(NotificationTemplate.GAME_STARTED)
-                    .recipientId(1L)
-                    .tokenMap(Map.of("gameId", 42L))
-                    .build();
+            CreateNotificationRequest request = gameStartedFor(1L);
 
             publisher.publish(request);
 
-            ArgumentCaptor<CreateNotificationApplicationEvent> captor =
-                    ArgumentCaptor.forClass(CreateNotificationApplicationEvent.class);
-            verify(applicationEventPublisher).publishEvent(captor.capture());
-            CreateNotificationApplicationEvent event = captor.getValue();
-            assertThat(event.requests()).hasSize(1);
-            assertThat(event.requests().get(0).getRecipientId()).isEqualTo(1L);
+            verify(applicationEventPublisher).publishEvent(new CreateNotificationApplicationEvent(List.of(request)));
         }
     }
 
@@ -54,24 +44,16 @@ class NotificationPublisherImplTest {
     class PublishBatch {
         @Test
         void publishesBatchRequestsAsEvent() {
-            List<CreateNotificationRequest> requests = List.of(
-                    CreateNotificationRequest.builder()
-                            .template(NotificationTemplate.GAME_STARTED)
-                            .recipientId(1L)
-                            .tokenMap(Map.of("gameId", 1L))
-                            .build(),
-                    CreateNotificationRequest.builder()
-                            .template(NotificationTemplate.GAME_STARTED)
-                            .recipientId(2L)
-                            .tokenMap(Map.of("gameId", 1L))
-                            .build());
+            List<CreateNotificationRequest> requests = List.of(gameStartedFor(1L), gameStartedFor(2L));
 
             publisher.publish(requests);
 
-            ArgumentCaptor<CreateNotificationApplicationEvent> captor =
-                    ArgumentCaptor.forClass(CreateNotificationApplicationEvent.class);
-            verify(applicationEventPublisher).publishEvent(captor.capture());
-            assertThat(captor.getValue().requests()).hasSize(2);
+            verify(applicationEventPublisher).publishEvent(new CreateNotificationApplicationEvent(requests));
         }
+    }
+
+    private static CreateNotificationRequest gameStartedFor(Long recipientId) {
+        return new CreateNotificationRequest(
+                UUID.randomUUID(), NotificationTemplate.GAME_STARTED, recipientId, Map.of("gameId", 42L));
     }
 }

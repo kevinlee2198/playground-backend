@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
 import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -319,7 +320,7 @@ class GameLifecycleServiceImplTest {
 
             lifecycleService.startGame(1L, Instant.parse("2025-06-01T12:30:00Z"), TestConstants.principal(1L));
 
-            verify(applicationEventPublisher).publishEvent(new GameStartedEvent(1L));
+            verify(applicationEventPublisher).publishEvent(sameEventAs(new GameStartedEvent(1L)));
             verify(gameEventPublisher).pushGameChanged(1L);
             verifyNoMoreInteractions(applicationEventPublisher, gameEventPublisher);
         }
@@ -663,7 +664,8 @@ class GameLifecycleServiceImplTest {
             Game result = lifecycleService.cancelGame(1L, "rain", TestConstants.principal(1L));
 
             assertThat(result.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
-            verify(applicationEventPublisher).publishEvent(new GameCancelledEvent(1L, 7L, null, 1L, "rain"));
+            verify(applicationEventPublisher)
+                    .publishEvent(sameEventAs(new GameCancelledEvent(1L, 7L, null, 1L, "rain")));
             verify(gameEventPublisher).pushGameChanged(1L);
             verifyNoMoreInteractions(applicationEventPublisher, gameEventPublisher);
         }

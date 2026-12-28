@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.service.impl;
 
+import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -314,7 +315,8 @@ class InvitationServiceImplTest {
             assertThat(persisted.getToken()).isNotBlank();
             assertThat(persisted.getExpiresAt()).isAfter(Instant.now());
             verify(eventPublisher)
-                    .publishEvent(new InvitationSentEvent(persisted.getId(), OwnerType.GROUP, 11L, 42L, SENDER_ID));
+                    .publishEvent(sameEventAs(
+                            new InvitationSentEvent(persisted.getId(), OwnerType.GROUP, 11L, 42L, SENDER_ID)));
         }
 
         @Test
@@ -674,7 +676,8 @@ class InvitationServiceImplTest {
             verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(42L), any(), anyLong());
             verify(leaguePlayerFacade).createOrReactivate(eq(10L), eq(42L), any());
             verify(groupMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
-            verify(eventPublisher).publishEvent(new InvitationAcceptedEvent(5L, OwnerType.LEAGUE, 10L, 1L, 42L));
+            verify(eventPublisher)
+                    .publishEvent(sameEventAs(new InvitationAcceptedEvent(5L, OwnerType.LEAGUE, 10L, 1L, 42L)));
         }
 
         @Test
@@ -877,7 +880,8 @@ class InvitationServiceImplTest {
             Invitation updated = service.declineInvitation(5L, principal(INVITEE_ID));
 
             assertThat(updated.getStatus()).isEqualTo(InvitationStatus.DECLINED);
-            verify(eventPublisher).publishEvent(new InvitationDeclinedEvent(5L, OwnerType.LEAGUE, 10L, 1L, 42L));
+            verify(eventPublisher)
+                    .publishEvent(sameEventAs(new InvitationDeclinedEvent(5L, OwnerType.LEAGUE, 10L, 1L, 42L)));
             InOrder order = inOrder(permissionContext, entityManager, invitationRepository);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.DECLINE));
             order.verify(entityManager).refresh(inv, LockModeType.PESSIMISTIC_WRITE);

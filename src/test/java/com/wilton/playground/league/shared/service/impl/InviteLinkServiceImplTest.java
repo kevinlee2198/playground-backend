@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.service.impl;
 
+import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -377,7 +378,8 @@ class InviteLinkServiceImplTest {
             verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any(), anyLong());
             verify(leaguePlayerFacade).createOrReactivate(10L, REDEEMER_ID, "Redeemer");
             verify(eventPublisher)
-                    .publishEvent(new InviteLinkRedeemedEvent(5L, OwnerType.LEAGUE, 10L, CREATOR_ID, REDEEMER_ID));
+                    .publishEvent(sameEventAs(
+                            new InviteLinkRedeemedEvent(5L, OwnerType.LEAGUE, 10L, CREATOR_ID, REDEEMER_ID)));
         }
 
         @Test

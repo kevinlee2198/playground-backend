@@ -16,6 +16,7 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.util.Map;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -31,6 +32,10 @@ public class Notification extends AbstractAuditingEntity<Long> {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", updatable = false)
     private PlaygroundUser user;
+
+    @NotNull
+    @Column(name = "cause_id", updatable = false)
+    private UUID causeId;
 
     @NotNull
     @Column(name = "template")
@@ -58,6 +63,14 @@ public class Notification extends AbstractAuditingEntity<Long> {
 
     public void setUser(PlaygroundUser user) {
         this.user = user;
+    }
+
+    public UUID getCauseId() {
+        return causeId;
+    }
+
+    public void setCauseId(UUID causeId) {
+        this.causeId = causeId;
     }
 
     public NotificationTemplate getTemplate() {

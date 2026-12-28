@@ -32,11 +32,11 @@ class CoreEventNotificationListener {
                 "Processing game invitation notification for recipient {} game {}",
                 event.recipientId(),
                 event.gameId());
-        notificationPublisher.publish(CreateNotificationRequest.builder()
-                .recipientId(event.recipientId())
-                .template(NotificationTemplate.GAME_INVITATION_RECEIVED)
-                .tokenMap(event.toTokenMap())
-                .build());
+        notificationPublisher.publish(new CreateNotificationRequest(
+                event.eventId(),
+                NotificationTemplate.GAME_INVITATION_RECEIVED,
+                event.recipientId(),
+                event.toTokenMap()));
     }
 
     @ApplicationModuleListener
@@ -46,11 +46,11 @@ class CoreEventNotificationListener {
                 event.gameId(),
                 event.recipientIds().size());
         List<CreateNotificationRequest> requests = event.recipientIds().stream()
-                .map(recipientId -> CreateNotificationRequest.builder()
-                        .recipientId(recipientId)
-                        .template(NotificationTemplate.GAME_STARTED)
-                        .tokenMap(Map.of("gameId", event.gameId()))
-                        .build())
+                .map(recipientId -> new CreateNotificationRequest(
+                        event.eventId(),
+                        NotificationTemplate.GAME_STARTED,
+                        recipientId,
+                        Map.of("gameId", event.gameId())))
                 .toList();
         notificationPublisher.publish(requests);
     }
@@ -59,11 +59,8 @@ class CoreEventNotificationListener {
     public void onAddedToGameNotification(AddedToGameNotificationEvent event) {
         Map<String, Object> tokenMap = Map.of("gameId", event.gameId(), "actorId", event.actorId());
         notificationPublisher.publish(event.recipientIds().stream()
-                .map(recipientId -> CreateNotificationRequest.builder()
-                        .recipientId(recipientId)
-                        .template(NotificationTemplate.ADDED_TO_GAME)
-                        .tokenMap(tokenMap)
-                        .build())
+                .map(recipientId -> new CreateNotificationRequest(
+                        event.eventId(), NotificationTemplate.ADDED_TO_GAME, recipientId, tokenMap))
                 .toList());
     }
 }

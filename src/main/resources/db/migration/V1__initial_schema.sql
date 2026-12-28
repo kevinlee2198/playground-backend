@@ -528,6 +528,7 @@ CREATE TABLE notification
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('notification_seq'),
     user_id            BIGINT,
+    cause_id           UUID    NOT NULL,
     template           TEXT    NOT NULL,
     token_map          JSONB,
     is_read            BOOLEAN NOT NULL,
@@ -536,6 +537,7 @@ CREATE TABLE notification
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
+    CONSTRAINT notification_cause_uq UNIQUE (cause_id, user_id, template),
     CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 

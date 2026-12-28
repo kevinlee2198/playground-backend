@@ -341,8 +341,9 @@ class OccurrenceNotificationServiceImplTest {
         verify(notificationPublisher).publish(captor.capture());
         Map<Long, Map<String, Object>> actual = new HashMap<>();
         for (CreateNotificationRequest request : captor.getValue()) {
-            assertThat(request.getTemplate()).isEqualTo(template);
-            actual.put(request.getRecipientId(), request.getTokenMap());
+            assertThat(request.causeId()).isNotNull();
+            assertThat(request.template()).isEqualTo(template);
+            actual.put(request.recipientId(), request.tokenMap());
         }
         assertThat(actual).isEqualTo(expected);
     }
