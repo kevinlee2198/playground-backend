@@ -16,7 +16,6 @@ public class GameSeriesGraphQLDto {
     private LocalDateTime dtstart;
     private Integer durationMinutes;
     private Place place;
-    private String court;
     private SportType sportType;
     private GameMetadataRequest gameDefaults;
     private List<LocalDate> skipDates;
@@ -80,11 +79,7 @@ public class GameSeriesGraphQLDto {
     }
 
     public String getCourt() {
-        return court;
-    }
-
-    public void setCourt(String court) {
-        this.court = court;
+        return place == null ? null : place.court();
     }
 
     public SportType getSportType() {

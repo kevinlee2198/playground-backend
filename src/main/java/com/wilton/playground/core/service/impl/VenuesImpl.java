@@ -28,14 +28,13 @@ class VenuesImpl implements Venues {
     @Override
     @Transactional(readOnly = true)
     public Map<Place, PlaceDetails> detailsOf(Collection<Place> places) {
+        Set<Place> known = places.stream().filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> venueIds =
-                places.stream().map(Place::venueId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Venue> venuesById = venueIds.isEmpty()
-                ? Map.of()
-                : venueRepository.findAllById(venueIds).stream()
-                        .collect(Collectors.toMap(Venue::getId, venue -> venue));
+                known.stream().map(Place::venueId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Venue> venuesById =
+                venueRepository.findAllById(venueIds).stream().collect(Collectors.toMap(Venue::getId, venue -> venue));
         Map<Place, PlaceDetails> details = new HashMap<>();
-        for (Place place : places) {
+        for (Place place : known) {
             details.put(
                     place,
                     place.venueId() == null ? own(place) : atVenue(venuesById.get(place.venueId()), place.court()));

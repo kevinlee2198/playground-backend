@@ -7,6 +7,9 @@ import java.util.Map;
 
 public interface Venues {
 
-    /** Each place with what its venue says, or as it is without one. Reads all the venues at once. */
+    /**
+     * Each place with what its venue says, or as it is without one. A null among the places is left out. Reads all the
+     * venues at once.
+     */
     Map<Place, PlaceDetails> detailsOf(Collection<Place> places);
 }

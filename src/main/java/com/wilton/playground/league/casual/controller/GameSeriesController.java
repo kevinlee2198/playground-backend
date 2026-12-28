@@ -239,15 +239,11 @@ class GameSeriesController {
 
     @BatchMapping(typeName = "GameSeries", field = "place")
     public Map<GameSeriesGraphQLDto, PlaceGraphQLDto> seriesPlace(List<GameSeriesGraphQLDto> sources) {
-        Map<Place, PlaceDetails> details = venues.detailsOf(sources.stream()
-                .map(GameSeriesGraphQLDto::getPlace)
-                .filter(Objects::nonNull)
-                .toList());
+        Map<Place, PlaceDetails> details = venues.detailsOf(
+                sources.stream().map(GameSeriesGraphQLDto::getPlace).toList());
         Map<GameSeriesGraphQLDto, PlaceGraphQLDto> result = new HashMap<>();
         for (GameSeriesGraphQLDto series : sources) {
-            if (series.getPlace() != null) {
-                result.put(series, conversionService.convert(details.get(series.getPlace()), PlaceGraphQLDto.class));
-            }
+            result.put(series, conversionService.convert(details.get(series.getPlace()), PlaceGraphQLDto.class));
         }
         return result;
     }

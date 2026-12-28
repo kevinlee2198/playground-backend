@@ -242,11 +242,9 @@ class IcalFeedServiceImpl implements IcalFeedService {
                 gameSeriesService.expandAllSeriesInWindow(group.getId(), now, now.plus(WINDOW));
         Map<Place, PlaceDetails> seriesPlaces = venues.detailsOf(occurrences.stream()
                 .map(occurrence -> occurrence.series().getPlace())
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet()));
+                .toList());
         for (GameSeriesOccurrence occurrence : occurrences) {
-            Place place = occurrence.series().getPlace();
-            String location = place == null ? null : formatPlace(seriesPlaces.get(place));
+            String location = formatPlace(seriesPlaces.get(occurrence.series().getPlace()));
             events.add(occurrenceEvent(occurrence, group, location));
         }
         events.sort(Comparator.comparing(IcalEvent::start).thenComparing(IcalEvent::uid));
