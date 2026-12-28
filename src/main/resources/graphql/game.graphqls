@@ -530,8 +530,9 @@ input GameFilterInput {
   Only games that are current from this moment on:
   - every game that is IN_PROGRESS, however long ago it started;
   - a SCHEDULED game whose startDate is at or after this moment;
-  - a game that is over (COMPLETE, FINALIZED, CANCELLED or FORFEITED) and ended at or after this moment: endedAt, or
-    startedAt when no end was entered, or startDate when no start was entered either.
+  - a game that is over (COMPLETE, FINALIZED, CANCELLED or FORFEITED) and whose endedAt is at or after this moment, or
+    startedAt when no end was entered, or startDate when no start was entered either. A game cancelled ahead of its date
+    is therefore listed until that date has passed.
   """
   activeAfter: DateTime
   """
