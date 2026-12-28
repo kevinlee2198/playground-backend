@@ -6,7 +6,7 @@ import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 
 record ParticipationRule(ParticipationType type, Integer maxTeamSize) {
 
-    private static final int SINGLES_SIDES = 2;
+    private static final int SIDES = 2;
 
     static ParticipationRule of(GameMetadataRequest metadata) {
         return new ParticipationRule(metadata.getParticipationType(), metadata.getMaxTeamSize());
@@ -24,7 +24,7 @@ record ParticipationRule(ParticipationType type, Integer maxTeamSize) {
         return maxTeamSize == null || players <= maxTeamSize;
     }
 
-    static boolean allowsSinglesOf(long sides) {
-        return sides <= SINGLES_SIDES;
+    static boolean allowsSidesOf(long sides) {
+        return sides <= SIDES;
     }
 }

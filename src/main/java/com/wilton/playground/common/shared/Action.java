@@ -10,6 +10,7 @@ public enum Action {
     MANAGE_EDITORS,
     INVITE,
     ADD_PARTICIPANTS,
+    ADD_TEAM,
     ENTER_STATS,
     ENTER_OWN_STATS,
     ADD_MEDIA,

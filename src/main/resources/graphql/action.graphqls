@@ -11,7 +11,10 @@ enum Action {
   UNFINALIZE_RESULTS
   MANAGE_EDITORS
   INVITE
+  """Add, move and remove other people, and remove teams. Stays true when the game is full."""
   ADD_PARTICIPANTS
+  """Add a team to a team game. False when the game has two."""
+  ADD_TEAM
   """The statistics of every player."""
   ENTER_STATS
   """The viewer's own statistics."""

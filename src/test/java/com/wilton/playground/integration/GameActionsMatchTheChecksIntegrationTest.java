@@ -22,6 +22,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.STRANGER;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_LEAGUE;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_ONE_TEAM;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FOOTBALL;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FULL_SINGLES;
@@ -32,6 +33,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LOGGED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MANAGER_ONLY;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MEMBER_AND_GUEST;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ONE_TEAM;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PICKUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED_SINGLES;
@@ -157,6 +159,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     enum Place {
         PICKUP,
+        ONE_TEAM,
         SELF_REPORT,
         MANAGER_ONLY,
         FOOTBALL,
@@ -172,6 +175,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         ARCHIVED_LEAGUE,
         GROUP,
         ARCHIVED_GROUP,
+        ARCHIVED_ONE_TEAM,
         ARCHIVED_SINGLES
     }
 
@@ -366,9 +370,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
                 row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
                 row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, CANCELLED, REFUSED),
-                row(ADD_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                row(ADD_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
-                row(ADD_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(ADD_TEAM, Action.ADD_TEAM, OWNER, ONE_TEAM, SCHEDULED, ALLOWED),
+                row(ADD_TEAM, Action.ADD_TEAM, EDITOR, ONE_TEAM, SCHEDULED, ALLOWED),
+                row(ADD_TEAM, Action.ADD_TEAM, PLAYER, ONE_TEAM, SCHEDULED, REFUSED),
+                row(ADD_TEAM, Action.ADD_TEAM, OWNER, ONE_TEAM, CANCELLED, REFUSED),
+                row(ADD_TEAM, Action.ADD_TEAM, OWNER, PICKUP, SCHEDULED, REFUSED),
+                row(ADD_TEAM, Action.ADD_TEAM, OWNER, SINGLES, SCHEDULED, REFUSED),
+                row(ADD_TEAM, Action.ADD_TEAM, OWNER, ARCHIVED_ONE_TEAM, SCHEDULED, REFUSED),
                 row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
                 row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED));
     }
@@ -498,6 +506,11 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         people.put(OWNER, owner);
         return switch (place) {
             case PICKUP -> finished(teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC"), row, people);
+            case ONE_TEAM -> {
+                String gameId = game(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC");
+                addTeam(owner, gameId, "Home");
+                yield finished(gameId, row, people);
+            }
             case SELF_REPORT, MANAGER_ONLY -> {
                 String gameId = teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC");
                 change(owner, "updateGame(input: { id: %s, statEntryMode: %s })".formatted(gameId, place));
@@ -562,7 +575,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 }
                 yield scene;
             }
-            case GROUP, ARCHIVED_GROUP, ARCHIVED_SINGLES -> {
+            case GROUP, ARCHIVED_GROUP, ARCHIVED_ONE_TEAM, ARCHIVED_SINGLES -> {
                 Account groupOwner = account("match-group-owner");
                 GroupTestFixtures groups = new GroupTestFixtures(groupOwner.tester());
                 String groupId = groups.createGroup("Match");
@@ -576,7 +589,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         place == ARCHIVED_SINGLES
                                 ? groups.createSinglesSeries(groupId)
                                 : groups.createGameSeries(groupId));
-                if (place != ARCHIVED_SINGLES) {
+                if (place == ARCHIVED_ONE_TEAM) {
+                    addTeam(owner, gameId, "Home");
+                } else if (place != ARCHIVED_SINGLES) {
                     addTeams(owner, gameId);
                 }
                 jdbcTemplate.update(
@@ -694,12 +709,15 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     }
 
     private static void addTeams(Account owner, String gameId) {
-        for (String name : List.of("Home", "Away")) {
-            change(
-                    owner,
-                    "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
-                            .formatted(UUID.randomUUID(), gameId, name));
-        }
+        addTeam(owner, gameId, "Home");
+        addTeam(owner, gameId, "Away");
+    }
+
+    private static void addTeam(Account owner, String gameId, String name) {
+        change(
+                owner,
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
+                        .formatted(UUID.randomUUID(), gameId, name));
     }
 
     private static String addTo(Long teamId, Account player) {

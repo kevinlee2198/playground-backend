@@ -25,7 +25,11 @@ record GameState(
     }
 
     boolean hasRoomForSingles() {
-        return isSingles() && ParticipationRule.allowsSinglesOf(singlesSides + 1);
+        return isSingles() && ParticipationRule.allowsSidesOf(singlesSides + 1);
+    }
+
+    boolean hasRoomForATeam() {
+        return !isSingles() && ParticipationRule.allowsSidesOf(playersByTeam.size() + 1);
     }
 
     boolean hasRoomOn(Long teamInstanceId) {

@@ -284,7 +284,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     public TeamInstance createTeamInstance(
             LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         Game game = locked.game();
-        gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), Action.ADD_PARTICIPANTS)), locked, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), Action.ADD_TEAM)), locked, principal);
 
         TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
         TeamInstance saved = teamInstanceRepository.save(teamInstanceToSave);

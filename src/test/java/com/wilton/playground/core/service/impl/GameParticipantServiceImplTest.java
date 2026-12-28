@@ -641,14 +641,18 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void createTeamInstance_asksForAddingParticipants_beforeSaving() {
+        void createTeamInstance_asksForAddingATeam_beforeSaving() {
             Game game = teamGame();
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
 
             service.createTeamInstance(locked(game), teamRequest("Team A"), TestConstants.principal(1L));
 
             InOrder order = inOrder(gameActions, teamInstanceRepository);
-            order.verify(gameActions).require(eq(Set.of(ADDING)), lockOf(game), eq(TestConstants.principal(1L)));
+            order.verify(gameActions)
+                    .require(
+                            eq(Set.of(GameQuestion.ofGame(1L, Action.ADD_TEAM))),
+                            lockOf(game),
+                            eq(TestConstants.principal(1L)));
             order.verify(teamInstanceRepository).save(any(TeamInstance.class));
         }
 

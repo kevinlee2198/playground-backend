@@ -55,6 +55,7 @@ class GameRulesTest {
             entry(Action.MANAGE_EDITORS, EVERY_STATUS),
             entry(Action.INVITE, EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS)),
             entry(Action.ADD_PARTICIPANTS, NOT_CALLED_OFF),
+            entry(Action.ADD_TEAM, NOT_CALLED_OFF),
             entry(Action.ENTER_STATS, EVERY_STATUS),
             entry(Action.ENTER_OWN_STATS, EVERY_STATUS),
             entry(Action.ADD_MEDIA, EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED)),
@@ -136,8 +137,7 @@ class GameRulesTest {
         @MethodSource("everyActionButJoin")
         void whenOnlyOthersPlay_theViewerCannotLeaveOrEnterTheirOwnStatistics(Action action) {
             GameStatus status = POSSIBLE_WHEN.get(action).iterator().next();
-            GameState othersPlay =
-                    teamGame(status, false, null, Map.of(TEAM_ID, Set.of(), OTHER_TEAM_ID, Set.of(OTHER_PLAYER_ID)));
+            GameState othersPlay = teamGame(status, false, null, Map.of(TEAM_ID, Set.of(OTHER_PLAYER_ID)));
 
             assertThat(possible(action, othersPlay)).isEqualTo(!ONLY_FOR_A_PLAYER.contains(action));
         }
@@ -168,6 +168,17 @@ class GameRulesTest {
 
             assertThat(possible(Action.JOIN, alone)).isTrue();
             assertThat(possible(Action.JOIN, withAGuest)).isFalse();
+        }
+
+        @Test
+        void addingATeam_needsAFreeSideOfATeamGame_andChangingTheOthersDoesNot() {
+            GameState oneTeam = scheduledTeamGame(null, Map.of(TEAM_ID, Set.of()));
+            GameState twoTeams = scheduledTeamGame(null, Map.of(TEAM_ID, Set.of(), OTHER_TEAM_ID, Set.of()));
+
+            assertThat(possible(Action.ADD_TEAM, oneTeam)).isTrue();
+            assertThat(possible(Action.ADD_TEAM, twoTeams)).isFalse();
+            assertThat(possible(Action.ADD_TEAM, scheduledSinglesGame())).isFalse();
+            assertThat(possible(Action.ADD_PARTICIPANTS, twoTeams)).isTrue();
         }
 
         @Test
@@ -251,6 +262,7 @@ class GameRulesTest {
                     Arguments.of(Action.MANAGE_EDITORS, "game", PlaygroundResourceAction.MANAGE_EDITORS),
                     Arguments.of(Action.INVITE, "game", PlaygroundResourceAction.SEND_INVITATION),
                     Arguments.of(Action.ADD_PARTICIPANTS, "team-instance", PlaygroundResourceAction.CREATE),
+                    Arguments.of(Action.ADD_TEAM, "team-instance", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.ENTER_STATS, "player_stats", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.ENTER_OWN_STATS, "player_stats", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.ADD_MEDIA, "game_media", PlaygroundResourceAction.CREATE),
