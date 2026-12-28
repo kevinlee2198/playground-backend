@@ -1,5 +1,6 @@
 package com.wilton.playground.configuration;
 
+import com.wilton.playground.common.job.AfterCommitRetryJob;
 import com.wilton.playground.league.job.GameSeriesUpcomingNotificationJob;
 import com.wilton.playground.league.job.InvitationExpirySweepJob;
 import com.wilton.playground.league.job.PreGameReminderJob;
@@ -96,9 +97,24 @@ class QuartzConfiguration {
 
     @Bean
     public Trigger publicAccountFollowRequestApprovalTrigger(JobDetail publicAccountFollowRequestApprovalJobDetail) {
+        return fiveMinuteTrigger(
+                publicAccountFollowRequestApprovalJobDetail, "publicAccountFollowRequestApprovalTrigger");
+    }
+
+    @Bean
+    public JobDetail afterCommitRetryJobDetail() {
+        return durableJob(AfterCommitRetryJob.class, "afterCommitRetryJob");
+    }
+
+    @Bean
+    public Trigger afterCommitRetryTrigger(JobDetail afterCommitRetryJobDetail) {
+        return fiveMinuteTrigger(afterCommitRetryJobDetail, "afterCommitRetryTrigger");
+    }
+
+    private static Trigger fiveMinuteTrigger(JobDetail jobDetail, String identity) {
         return TriggerBuilder.newTrigger()
-                .forJob(publicAccountFollowRequestApprovalJobDetail)
-                .withIdentity("publicAccountFollowRequestApprovalTrigger")
+                .forJob(jobDetail)
+                .withIdentity(identity)
                 .withSchedule(SimpleScheduleBuilder.simpleSchedule()
                         .withIntervalInMinutes(5)
                         .repeatForever())
