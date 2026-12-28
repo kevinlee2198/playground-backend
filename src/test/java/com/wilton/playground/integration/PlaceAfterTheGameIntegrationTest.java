@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
 import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -178,6 +179,36 @@ class PlaceAfterTheGameIntegrationTest extends AbstractGameRecordingIntegrationT
         assertThat(read(coAdmin.tester(), gameId)).isEqualTo(THE_WHOLE_PLACE);
         assertThat(read(member.tester(), gameId)).isEqualTo(ONLY_ITS_CITY);
         assertThat(locationsIn(calendar)).isEqualTo("LOCATION:Test City\\, TX\\, US");
+    }
+
+    @Test
+    void aGroupsGame_showsItsWholePlaceToMembers_untilTheyLeaveTheGroup() {
+        Account member = account("place-after-group-member");
+        GroupTestFixtures groups = new GroupTestFixtures(organizer.tester());
+        String groupId = groups.createGroup("Places");
+        groups.addGroupMember(groupId, member.id());
+        String gameId = created(inDays(3), GameVisibility.PUBLIC, AT_A_YARD);
+        jdbcTemplate.update("UPDATE game SET group_id = ? WHERE id = ?", Long.valueOf(groupId), Long.valueOf(gameId));
+        String calendar = groupFeedPath(member.tester(), groupId);
+
+        end(organizer, gameId);
+
+        assertThat(read(member.tester(), gameId)).isEqualTo(THE_WHOLE_PLACE);
+        assertThat(locationsIn(calendar)).contains("12 Example Street");
+        assertThat(read(readers.get(Reader.STRANGER), gameId)).isEqualTo(ONLY_ITS_CITY);
+
+        change(member, "leaveGroup(groupId: %s)".formatted(groupId));
+
+        assertThat(read(member.tester(), gameId)).isEqualTo(ONLY_ITS_CITY);
+    }
+
+    @Test
+    void aCancelledGame_showsItsWholePlaceOnlyToThePeopleInIt_alsoBeforeItsDate() {
+        String gameId = gameWithPeople(GameVisibility.PUBLIC);
+
+        change(organizer, "cancelGame(input: { gameId: %s })".formatted(gameId));
+
+        assertThat(readByEverybody(gameId)).isEqualTo(shownTo(Reader.INSIDE));
     }
 
     @Test
