@@ -20,8 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
 
-    private static final String REFUSED = "RefusedError";
-
     private enum Way {
         DIRECT_CHAT("CreateDirectMessageResponse"),
         NEW_GROUP("CreateGroupChatResponse"),
@@ -217,12 +215,6 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
         follow(other, chooser);
         follow(chooser, other);
         assertThat(requests(chooser.id(), other.id())).isEqualTo(1);
-    }
-
-    private void followEachOther(Account one, Account two) {
-        follow(one, two);
-        follow(two, one);
-        assertThat(follows(one.id(), two.id()) + follows(two.id(), one.id())).isEqualTo(2);
     }
 
     private String call(Way way, String existingRoom, Account person) {

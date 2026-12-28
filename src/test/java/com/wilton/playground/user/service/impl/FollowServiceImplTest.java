@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
@@ -19,7 +20,6 @@ import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserBlock;
-import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.UserBlockPairRow;
@@ -92,14 +92,13 @@ class FollowServiceImplTest {
     class FollowUser {
 
         @Test
-        void selfFollow_throwsSelfActionException() {
+        void oneself_isRefusedBeforeTheLock() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
 
             assertThatThrownBy(() -> followService.followUser(1L, principal))
-                    .isInstanceOf(SelfActionException.class)
-                    .hasMessage("Cannot follow yourself");
+                    .isInstanceOf(InvalidRequestException.class);
 
-            verify(followRepository, never()).save(any(Follow.class));
+            verifyNoInteractions(userPairLock, followRepository, followRequestRepository);
         }
 
         @Test
@@ -262,7 +261,7 @@ class FollowServiceImplTest {
         }
 
         @Test
-        void privateTarget_alreadyRequested_returnsAlreadyExists() {
+        void privateTarget_alreadyRequested_returnsTheExistingRequest() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             PlaygroundUser principalUser = createUser(1L);
             PlaygroundUser targetUser = createUser(2L);
@@ -280,9 +279,8 @@ class FollowServiceImplTest {
 
             FollowUserResult result = followService.followUser(2L, principal);
 
-            assertThat(result).isInstanceOf(FollowUserResult.RequestAlreadyExists.class);
-            assertThat(((FollowUserResult.RequestAlreadyExists) result).followRequest())
-                    .isSameAs(existingRequest);
+            assertThat(result).isEqualTo(new FollowUserResult.RequestSent(existingRequest));
+            verify(followRequestService, never()).create(any(), any());
         }
     }
 
@@ -290,48 +288,33 @@ class FollowServiceImplTest {
     class UnfollowUser {
 
         @Test
-        void selfUnfollow_throwsSelfActionException() {
+        void oneself_isRefusedBeforeTheLock() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
 
             assertThatThrownBy(() -> followService.unfollowUser(1L, principal))
-                    .isInstanceOf(SelfActionException.class)
-                    .hasMessage("Cannot unfollow yourself");
+                    .isInstanceOf(InvalidRequestException.class);
+
+            verifyNoInteractions(userPairLock, followRepository);
         }
 
         @Test
-        void targetNotFound_throwsResourceNotFoundException() {
+        void notFollowing_returnsEmpty_withoutLookingThePersonUp() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
-                    .thenThrow(new ResourceNotFoundException("user", "id", 2L));
-
-            assertThatThrownBy(() -> followService.unfollowUser(2L, principal))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void notFollowing_returnsEmpty() {
-            PlaygroundPrincipal principal = TestConstants.principal(1L);
-            PlaygroundUser targetUser = createUser(2L);
-
-            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
-                    .thenReturn(targetUser);
             when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
 
             Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
 
             assertThat(result).isEmpty();
             verify(followRepository, never()).delete(any(Follow.class));
+            verifyNoInteractions(playgroundUserService);
         }
 
         @Test
         void followingNotMutual_returnsResultWithFalse() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
-            PlaygroundUser targetUser = createUser(2L);
             Follow follow = createFollow(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
-                    .thenReturn(targetUser);
             when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.of(follow));
             when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(false);
 
@@ -346,11 +329,8 @@ class FollowServiceImplTest {
         @Test
         void mutualFollow_returnsResultWithTrue() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
-            PlaygroundUser targetUser = createUser(2L);
             Follow follow = createFollow(1L, 2L);
 
-            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
-                    .thenReturn(targetUser);
             when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.of(follow));
             when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(true);
 
@@ -367,12 +347,13 @@ class FollowServiceImplTest {
     class RemoveFollower {
 
         @Test
-        void selfRemove_throwsSelfActionException() {
+        void oneself_isRefusedBeforeTheLock() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
 
             assertThatThrownBy(() -> followService.removeFollower(1L, principal))
-                    .isInstanceOf(SelfActionException.class)
-                    .hasMessage("Cannot remove yourself as a follower");
+                    .isInstanceOf(InvalidRequestException.class);
+
+            verifyNoInteractions(userPairLock, followRepository);
         }
 
         @Test
@@ -406,14 +387,13 @@ class FollowServiceImplTest {
     class BlockUser {
 
         @Test
-        void selfBlock_throwsSelfActionException() {
+        void oneself_isRefusedBeforeTheLock() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
 
             assertThatThrownBy(() -> followService.blockUser(1L, principal))
-                    .isInstanceOf(SelfActionException.class)
-                    .hasMessage("Cannot block yourself");
+                    .isInstanceOf(InvalidRequestException.class);
 
-            verify(userBlockRepository, never()).save(any(UserBlock.class));
+            verifyNoInteractions(userPairLock, userBlockRepository);
         }
 
         @Test
@@ -514,13 +494,22 @@ class FollowServiceImplTest {
     class UnblockUser {
 
         @Test
-        void blockNotFound_throwsResourceNotFoundException() {
+        void oneself_isRefusedBeforeTheLock() {
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+
+            assertThatThrownBy(() -> followService.unblockUser(1L, principal))
+                    .isInstanceOf(InvalidRequestException.class);
+
+            verifyNoInteractions(userPairLock, userBlockRepository);
+        }
+
+        @Test
+        void notBlocked_doesNothing() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
 
             when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> followService.unblockUser(2L, principal))
-                    .isInstanceOf(ResourceNotFoundException.class);
+            followService.unblockUser(2L, principal);
 
             verify(userBlockRepository, never()).delete(any(UserBlock.class));
         }
@@ -536,6 +525,22 @@ class FollowServiceImplTest {
 
             verify(userBlockRepository).delete(existingBlock);
         }
+    }
+
+    @Test
+    void unfollowingRemovingBlockingAndUnblocking_tellNobody() {
+        PlaygroundPrincipal principal = TestConstants.principal(1L);
+        when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.of(createFollow(1L, 2L)));
+        when(followRepository.findByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(Optional.of(createFollow(2L, 1L)));
+
+        followService.unfollowUser(2L, principal);
+        followService.removeFollower(2L, principal);
+        followService.blockUser(2L, principal);
+        when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L))
+                .thenReturn(Optional.of(createUserBlock(1L, 2L)));
+        followService.unblockUser(2L, principal);
+
+        verifyNoInteractions(applicationEventPublisher);
     }
 
     @Nested

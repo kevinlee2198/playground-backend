@@ -26,7 +26,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 abstract class AbstractFollowIntegrationTest extends AbstractIntegrationTest {
 
     static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
-    static final String NOT_FOUND = "FollowRequestNotFoundError";
+    static final String REFUSED = "RefusedError";
     static final Instant BACKLOG_START = Instant.parse("2026-01-01T00:00:00Z");
     static final String BULK_EVENT = "com.wilton.playground.user.service.impl.dto.AcceptAllFollowRequestsEvent";
     static final long WAITER_SECONDS = 10;
@@ -64,6 +64,10 @@ abstract class AbstractFollowIntegrationTest extends AbstractIntegrationTest {
     static String follow(Account follower, Account target) {
         return (String) mutation(follower, "followUser(input: { userId: %s })".formatted(target.id()), "")
                 .get("__typename");
+    }
+
+    void followEachOther(Account one, Account two) {
+        makeMutualFollows(one.tester(), one.id(), two.tester(), two.id());
     }
 
     static String block(Account blocker, Account blocked) {

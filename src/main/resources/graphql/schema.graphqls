@@ -99,7 +99,8 @@ input CoordinatesInput {
 
 type Query {
   """
-  Get a user by ID or username
+  Get a user by ID or username. Null, with a NOT_FOUND error, when there is no such user or one of you has blocked the
+  other.
   """
   user(input: QueryUserInput!): User
   """
@@ -342,7 +343,7 @@ When performing an update, only fields specified in the input will be updated
 """
 type Mutation {
   """
-  Update the current user's profile.
+  Update your display name or biography. Refused when the display name is null.
   """
   updateUser(input: UpdateUserInput!): UpdateUserResult!
   """
@@ -440,7 +441,7 @@ type Mutation {
   """
   removeUsersFromTeamInstance(input: RemoveUsersFromTeamInstanceInput!): RemoveUsersFromTeamInstanceResult!
   """
-  Update the current user's athletic profile (birth date, height, weight, visibility).
+  Update your athletic profile (birth date, height, weight, visibility). Refused when the visibility is null.
   """
   updateAthleticProfile(input: UpdateAthleticProfileInput!): UpdateAthleticProfileResult!
   """
@@ -501,35 +502,40 @@ type Mutation {
   """
   deleteGameMedia(input: DeleteGameMediaInput!): DeleteGameMediaResult!
   """
-  Follow a user. Idempotent.
+  Follow a user, or ask to when their profile is private. Following someone you already follow, or asking twice, changes
+  nothing. Refused when you may not follow this user.
   """
   followUser(input: FollowUserInput!): FollowUserResult!
   """
-  Unfollow a user.
+  Stop following a user. Does nothing when you do not follow them. Refused for yourself.
   """
   unfollowUser(input: UnfollowUserInput!): UnfollowUserResult!
   """
-  Remove a user from your followers list without blocking them.
+  Remove a user from your followers without blocking them. Does nothing when they do not follow you. Refused for
+  yourself.
   """
   removeFollower(input: RemoveFollowerInput!): RemoveFollowerResult!
   """
-  Block a user. Removes any existing follow relationships in both directions.
+  Block a user. Removes the follows and follow requests between the two of you. Blocking twice changes nothing.
+  Refused when there is no such user, and for yourself.
   """
   blockUser(input: BlockUserInput!): BlockUserResult!
   """
-  Unblock a user you previously blocked.
+  Unblock a user. Does nothing when you have not blocked them. The follows from before do not come back. Refused for
+  yourself.
   """
   unblockUser(input: UnblockUserInput!): UnblockUserResult!
   """
-  Approve a follow request. Only the target can approve.
+  Approve a follow request that was sent to you. Refused when the request is gone.
   """
   approveFollowRequest(input: ApproveFollowRequestInput!): ApproveFollowRequestResult!
   """
-  Decline a follow request. Only the target can decline. Silent — no notification sent.
+  Decline a follow request that was sent to you. The other person gets no notification. Refused when the request is
+  gone.
   """
   declineFollowRequest(input: DeclineFollowRequestInput!): DeclineFollowRequestResult!
   """
-  Cancel an outgoing follow request. Only the requester can cancel.
+  Withdraw a follow request you sent. Refused when the request is gone.
   """
   cancelFollowRequest(input: CancelFollowRequestInput!): CancelFollowRequestResult!
   """

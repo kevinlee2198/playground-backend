@@ -43,6 +43,9 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
             "createGroupChat", A_REPEAT_GETS_THE_FIRST_ANSWER,
             "sendChatMessage", A_REPEAT_GETS_THE_FIRST_ANSWER);
 
+    private static final Map<String, String> UNIONS_WITH_AN_ERROR_NOBODY_RETURNS =
+            Map.of("FollowUserResult", "FollowRequestAlreadyExistsError", "UpdateUserResult", "InvalidInputError");
+
     private static final Pattern ERROR_TYPE_NAME = Pattern.compile("\\w+Error\\b");
 
     @Autowired
@@ -141,6 +144,7 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
         Set<String> errors = union.getTypes().stream()
                 .map(GraphQLNamedType::getName)
                 .filter(errorTypes()::contains)
+                .filter(error -> !error.equals(UNIONS_WITH_AN_ERROR_NOBODY_RETURNS.get(union.getName())))
                 .collect(Collectors.toSet());
         return errors.contains("RefusedError") && REFUSALS.containsAll(errors);
     }

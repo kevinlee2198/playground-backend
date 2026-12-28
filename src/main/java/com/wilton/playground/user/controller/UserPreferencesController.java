@@ -130,6 +130,11 @@ class UserPreferencesController {
         return result;
     }
 
+    @SchemaMapping(typeName = "User", field = "profileVisible")
+    public CompletableFuture<Boolean> profileVisible(UserGraphQLDto user, DataFetchingEnvironment environment) {
+        return isVisible(PROFILE_VISIBLE_LOADER, user, environment);
+    }
+
     @SchemaMapping(typeName = "User", field = "firstName")
     public CompletableFuture<String> firstName(UserGraphQLDto user, DataFetchingEnvironment environment) {
         return ifProfileVisible(user, environment, UserGraphQLDto::getFirstName);
@@ -175,8 +180,13 @@ class UserPreferencesController {
             UserGraphQLDto user,
             DataFetchingEnvironment environment,
             Function<UserGraphQLDto, T> field) {
+        return isVisible(loaderName, user, environment).thenApply(visible -> visible ? field.apply(user) : null);
+    }
+
+    private static CompletableFuture<Boolean> isVisible(
+            String loaderName, UserGraphQLDto user, DataFetchingEnvironment environment) {
         DataLoader<UserGraphQLDto, Boolean> loader = environment.getDataLoader(loaderName);
-        return loader.load(user).thenApply(visible -> visible ? field.apply(user) : null);
+        return loader.load(user);
     }
 
     @BatchMapping(typeName = "CurrentUser", field = "profileVisibility")

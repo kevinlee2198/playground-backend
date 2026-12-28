@@ -50,7 +50,7 @@ import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedE
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.UserActions;
 import com.wilton.playground.user.service.UserPairLock;
 import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
@@ -97,7 +97,7 @@ class ChatRoomServiceImplTest {
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
-    private FollowService followService;
+    private UserActions userActions;
 
     @Mock
     private UserPairLock userPairLock;
@@ -123,7 +123,7 @@ class ChatRoomServiceImplTest {
                 chatRoomMemberRepository,
                 chatMessageRepository,
                 playgroundUserRepository,
-                followService,
+                userActions,
                 userPairLock,
                 chatEventPublisher,
                 permissionService,
@@ -230,7 +230,7 @@ class ChatRoomServiceImplTest {
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(followService.filterMutualFollows(10L, Set.of(40L))).thenReturn(Set.of(40L));
+            when(userActions.mayMessage(10L, Set.of(40L))).thenReturn(Set.of(40L));
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
             when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
@@ -254,7 +254,7 @@ class ChatRoomServiceImplTest {
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(followService.filterMutualFollows(10L, Set.of(40L))).thenReturn(Set.of(40L));
+            when(userActions.mayMessage(10L, Set.of(40L))).thenReturn(Set.of(40L));
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
             when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
@@ -273,7 +273,7 @@ class ChatRoomServiceImplTest {
         @Test
         void whenRefused_addsNobody() {
             refused(createGroupChatRoom(1L));
-            when(followService.filterMutualFollows(10L, Set.of(40L))).thenReturn(Set.of(40L));
+            when(userActions.mayMessage(10L, Set.of(40L))).thenReturn(Set.of(40L));
 
             assertThrows(
                     WrongStateException.class,
@@ -475,7 +475,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember otherMember = createMember(11L, 2L, ChatRoomRole.MEMBER);
 
             stubPermissionAlwaysAllowed();
-            when(followService.filterMutualFollows(1L, Set.of(2L))).thenReturn(Set.of(2L));
+            when(userActions.mayMessage(1L, Set.of(2L))).thenReturn(Set.of(2L));
             when(directMessageChatRoomRepository.findByMembers_User_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
             when(chatRoomRepository.save(any(DirectMessageChatRoom.class))).thenReturn(savedRoom);

@@ -26,8 +26,6 @@ import org.springframework.util.StringUtils;
 
 class ChatRequestIdIntegrationTest extends AbstractFollowIntegrationTest {
 
-    private static final String REFUSED = "RefusedError";
-
     @MockitoSpyBean
     private ChatEventPublisher chatEventPublisher;
 

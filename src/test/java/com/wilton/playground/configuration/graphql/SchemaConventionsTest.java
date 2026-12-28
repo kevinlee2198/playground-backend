@@ -234,7 +234,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             pinned(
                     "Query.user",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
-                    "UserControllerGraphQlTest#user_returnsNull_whenBlocked"),
+                    "UserIntegrationTest.UserQuery#someoneInABlock_isAnsweredLikeAMissingPerson"),
             pinned(
                     "FollowRequest.requester",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
@@ -246,7 +246,11 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             pinned(
                     "FollowUserResponse.user",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
-                    "FollowIntegrationTest.Blocking#cannotFollowBlockedUser_returnsUserBlockedError"),
+                    "PeopleActionsIntegrationTest#aBlockedPersonAndAMissingPerson_getTheSameAnswer"),
+            pinned(
+                    "UnfollowUserResponse.user",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "PeopleActionsIntegrationTest#aBlockedPersonAndAMissingPerson_getTheSameAnswer"),
             pinned(
                     "ViewerFollowingUsers.nodes",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
@@ -263,7 +267,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "Follow.follower",
                     BlockTreatment.SHOWN_ON_PURPOSE,
                     "FollowIntegrationTest.FollowListsAcrossABlock#viewerReadsUsersFollowers_personInABlockNotListed",
-                    "FollowBlockRaceIntegrationTest#blockHolds_approveWaits_notFound_noFollow"),
+                    "FollowBlockRaceIntegrationTest#blockHolds_approveWaits_refused_noFollow"),
             pinned(
                     "Follow.following",
                     BlockTreatment.SHOWN_ON_PURPOSE,
@@ -335,7 +339,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("StandingRsvp.user"),
             statsUser("TennisStats.user"),
             shown("TextChatMessage.user"),
-            shown("UnfollowUserResponse.user"),
             shown("UserChatMessage.user"),
             shown("VideoMedia.addedBy"),
             statsUser("VolleyballStats.user"),

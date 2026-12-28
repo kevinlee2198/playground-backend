@@ -2,7 +2,6 @@ package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.ApproveFollowRequestInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.ApproveFollowRequestResponseGraphQLDto;
@@ -13,7 +12,6 @@ import com.wilton.playground.user.controller.dto.DeclineFollowRequestResponseGra
 import com.wilton.playground.user.controller.dto.FollowGraphQLDto;
 import com.wilton.playground.user.controller.dto.FollowRequestGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
-import com.wilton.playground.user.controller.dto.error.FollowRequestNotFoundError;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.FollowRequestDirection;
@@ -96,13 +94,9 @@ class FollowRequestController {
     public Object approveFollowRequest(
             @Argument ApproveFollowRequestInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Follow follow = followRequestService.approve(input.requestId(), principal);
-            FollowGraphQLDto followDto = conversionService.convert(follow, FollowGraphQLDto.class);
-            return new ApproveFollowRequestResponseGraphQLDto(followDto);
-        } catch (ResourceNotFoundException e) {
-            return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
-        }
+        Follow follow = followRequestService.approve(input.requestId(), principal);
+        FollowGraphQLDto followDto = conversionService.convert(follow, FollowGraphQLDto.class);
+        return new ApproveFollowRequestResponseGraphQLDto(followDto);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -110,12 +104,8 @@ class FollowRequestController {
     public Object declineFollowRequest(
             @Argument DeclineFollowRequestInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            followRequestService.decline(input.requestId(), principal);
-            return new DeclineFollowRequestResponseGraphQLDto(input.requestId());
-        } catch (ResourceNotFoundException e) {
-            return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
-        }
+        followRequestService.decline(input.requestId(), principal);
+        return new DeclineFollowRequestResponseGraphQLDto(input.requestId());
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -123,12 +113,8 @@ class FollowRequestController {
     public Object cancelFollowRequest(
             @Argument CancelFollowRequestInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            followRequestService.cancel(input.requestId(), principal);
-            return new CancelFollowRequestResponseGraphQLDto(input.requestId());
-        } catch (ResourceNotFoundException e) {
-            return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
-        }
+        followRequestService.cancel(input.requestId(), principal);
+        return new CancelFollowRequestResponseGraphQLDto(input.requestId());
     }
 
     @BatchMapping(typeName = "FollowRequest", field = "requester")

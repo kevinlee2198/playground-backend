@@ -281,10 +281,6 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
         return (String) ((Map<?, ?>) created.get("chatRoom")).get("id");
     }
 
-    private void followEachOther(Account one, Account two) {
-        makeMutualFollows(one.tester(), one.id(), two.tester(), two.id());
-    }
-
     private static String typename(Account caller, String call) {
         return (String) mutation(caller, call, "").get("__typename");
     }

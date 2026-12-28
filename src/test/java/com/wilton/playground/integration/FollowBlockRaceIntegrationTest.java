@@ -92,7 +92,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
         String answer = waiterBehind(
                 "block", () -> followService.blockUser(other.id(), owner.principal()), () -> follow(other, owner));
 
-        assertThat(answer).isEqualTo("UserBlockedError");
+        assertThat(answer).isEqualTo(REFUSED);
         assertThat(follows(other.id(), owner.id())).isZero();
     }
 
@@ -115,7 +115,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
         String answer = waiterBehind(
                 "block", () -> followService.blockUser(other.id(), owner.principal()), () -> follow(other, owner));
 
-        assertThat(answer).isEqualTo("UserBlockedError");
+        assertThat(answer).isEqualTo(REFUSED);
         assertThat(requests(other.id(), owner.id())).isZero();
     }
 
@@ -134,7 +134,27 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void blockHolds_approveWaits_notFound_noFollow() throws Exception {
+    void bothFollowAtOnce_twoFollows() throws Exception {
+        String answer = waiterBehind(
+                "follow", () -> followService.followUser(owner.id(), other.principal()), () -> follow(owner, other));
+
+        assertThat(answer).isEqualTo("FollowUserResponse");
+        assertThat(follows(other.id(), owner.id())).isOne();
+        assertThat(follows(owner.id(), other.id())).isOne();
+    }
+
+    @Test
+    void bothBlockAtOnce_twoBlocks() throws Exception {
+        String answer = waiterBehind(
+                "block", () -> followService.blockUser(owner.id(), other.principal()), () -> block(owner, other));
+
+        assertThat(answer).isEqualTo("BlockUserResponse");
+        assertThat(blocks(other.id(), owner.id())).isOne();
+        assertThat(blocks(owner.id(), other.id())).isOne();
+    }
+
+    @Test
+    void blockHolds_approveWaits_refused_noFollow() throws Exception {
         Long requestId = pendingRequest();
 
         Map<String, Object> answer = waiterBehind(
@@ -208,7 +228,20 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void approveHolds_declineWaits_notFound() throws Exception {
+    void approveHolds_cancelWaits_refused_followStays() throws Exception {
+        Long requestId = pendingRequest();
+
+        Map<String, Object> answer = waiterBehind(
+                "approve",
+                () -> followRequestService.approve(requestId, owner.principal()),
+                () -> cancel(other, requestId));
+
+        assertUnknownRequest(answer);
+        assertThat(follows(other.id(), owner.id())).isOne();
+    }
+
+    @Test
+    void approveHolds_declineWaits_refused() throws Exception {
         Long requestId = pendingRequest();
 
         Map<String, Object> answer = waiterBehind(
@@ -221,7 +254,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void declineHolds_approveWaits_notFound_noFollow() throws Exception {
+    void declineHolds_approveWaits_refused_noFollow() throws Exception {
         Long requestId = pendingRequest();
 
         Map<String, Object> answer = waiterBehind(
@@ -235,7 +268,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void cancelHolds_approveWaits_notFound_noFollow() throws Exception {
+    void cancelHolds_approveWaits_refused_noFollow() throws Exception {
         Long requestId = pendingRequest();
 
         Map<String, Object> answer = waiterBehind(
@@ -309,13 +342,13 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void unblockHolds_secondUnblockWaits_blockNotFound() throws Exception {
+    void unblockHolds_secondUnblockWaits_bothWork() throws Exception {
         assertThat(block(owner, other)).isEqualTo("BlockUserResponse");
 
         Map<String, Object> answer = waiterBehind(
                 "unblock", () -> followService.unblockUser(other.id(), owner.principal()), () -> unblock(owner, other));
 
-        assertThat(answer.get("__typename")).isEqualTo("BlockNotFoundError");
+        assertThat(answer.get("__typename")).isEqualTo("UnblockUserResponse");
         assertThat(blocks(owner.id(), other.id())).isZero();
     }
 
@@ -504,8 +537,6 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     private static void assertUnknownRequest(Map<String, Object> answer) {
-        assertThat(answer.equals(Map.of("__typename", NOT_FOUND, "message", "FollowRequest not found")))
-                .as("the answer is the unknown-request answer, word for word")
-                .isTrue();
+        assertThat(answer).isEqualTo(Map.of("__typename", REFUSED, "message", "This can't be done now"));
     }
 }

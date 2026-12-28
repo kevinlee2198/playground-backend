@@ -1,3 +1,3 @@
 package com.wilton.playground.user.controller.dto;
 
-public record UnfollowUserResponseGraphQLDto(UserGraphQLDto user, boolean wasMutualFollow) {}
+public record UnfollowUserResponseGraphQLDto(Long userId, UserGraphQLDto user, boolean wasMutualFollow) {}

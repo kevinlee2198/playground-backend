@@ -12,11 +12,6 @@ class InvalidInputErrorTest {
     class MessageFor {
 
         @Test
-        void nullNotAllowed() {
-            assertThat(InvalidInputError.messageFor("NULL_NOT_ALLOWED")).isEqualTo("This field cannot be cleared.");
-        }
-
-        @Test
         void mustBePositive() {
             assertThat(InvalidInputError.messageFor("MUST_BE_POSITIVE")).isEqualTo("Must be greater than zero.");
         }
@@ -37,15 +32,13 @@ class InvalidInputErrorTest {
 
         @Test
         void passesFieldAndCodeThroughAndNeverUsesExceptionMessage() {
-            InvalidInputException exception = new InvalidInputException("displayName", "NULL_NOT_ALLOWED");
+            InvalidInputException exception = new InvalidInputException("expiresAt", "MUST_BE_FUTURE");
 
             InvalidInputError error = InvalidInputError.from(exception);
 
-            assertThat(error.field()).isEqualTo("displayName");
-            assertThat(error.code()).isEqualTo("NULL_NOT_ALLOWED");
-            assertThat(error.message())
-                    .isEqualTo("This field cannot be cleared.")
-                    .isNotEqualTo(exception.getMessage());
+            assertThat(error.field()).isEqualTo("expiresAt");
+            assertThat(error.code()).isEqualTo("MUST_BE_FUTURE");
+            assertThat(error.message()).isEqualTo("Must be in the future.").isNotEqualTo(exception.getMessage());
         }
 
         @Test

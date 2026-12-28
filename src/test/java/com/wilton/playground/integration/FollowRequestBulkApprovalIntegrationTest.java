@@ -88,7 +88,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
     }
 
     @Test
-    void bulkHolds_cancelWaits_cancelNotFound_requesterFollows() throws Exception {
+    void bulkHolds_cancelWaits_cancelRefused_requesterFollows() throws Exception {
         Account canceller = account("fba-canceller");
         assertThat(follow(canceller, owner)).isEqualTo("FollowRequestSentResponse");
         Long requestId = requestId(canceller.id(), owner.id());
@@ -99,7 +99,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
                 () -> followRequestService.approveNextChunk(owner.id(), 100),
                 () -> cancel(canceller, requestId));
 
-        assertThat(answer.get("__typename")).isEqualTo(NOT_FOUND);
+        assertThat(answer.get("__typename")).isEqualTo(REFUSED);
         assertThat(follows(canceller.id(), owner.id())).isOne();
     }
 

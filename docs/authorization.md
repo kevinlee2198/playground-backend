@@ -87,15 +87,31 @@ Derived roles are computed per-request based on the relationship between the aut
 
 Any authenticated user can update their own profile fields. There is no way to update another user's profile.
 
-| Operation           | Who Can Do It          | GraphQL       |
-| ------------------- | ---------------------- | ------------- |
-| Read (direct query) | Any user or anonymous  | `user(input)` |
-| Read (own)          | Any authenticated user | `me { ... }`  |
-| Update (own)        | Any authenticated user | `updateUser`  |
+| Operation           | Who Can Do It          | GraphQL                               |
+| ------------------- | ---------------------- | ------------------------------------- |
+| Read (direct query) | Any user or anonymous  | `user(input)`                         |
+| Read (own)          | Any authenticated user | `me { ... }`                          |
+| Update (own)        | Any authenticated user | `updateUser`, `updateAthleticProfile` |
 
-`updateUser` uses partial update semantics — only fields included in the input are changed. Currently supports `biography` (nullable) and `displayName` (non-nullable). Authorization is enforced via `@PreAuthorize("isAuthenticated()")` and `principal.id()` scoping.
+Both use partial update semantics — only fields included in the input are changed. `updateUser` supports `biography` (nullable) and `displayName` (non-nullable). `updateAthleticProfile` supports `birthDate`, `height` and `weight` (nullable) and `athleticProfileVisibility` (non-nullable). `null` for a non-nullable field is refused with `RefusedError`, and then nothing is changed. Authorization is enforced via `@PreAuthorize("isAuthenticated()")` and `principal.id()` scoping.
 
 For profile visibility behavior, see [Profile Visibility](#profile-visibility). For blocking behavior on user reads, see [Blocking Behavior by Query](#blocking-behavior-by-query).
+
+### Frontend Fields for a User
+
+| Field                 | Type       | Description                                                                                                                                       |
+| --------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `User.can(action)`    | `Boolean!` | Whether the viewer may do this now. `false` for anonymous users. The mutation checks again.                                                       |
+| `User.profileVisible` | `Boolean!` | Whether the viewer may see the full profile, by the rule under [Profile Visibility](#profile-visibility). Blocks are not considered.              |
+
+**The actions.** Show a button when its action is `true`. Asking a user about any other action is an error.
+
+| Action | Who, and when | Mutation |
+| --- | --- | --- |
+| `UPDATE` | The user themselves | `updateUser`, `updateAthleticProfile` |
+| `SEND_MESSAGE` | Somebody else; the two follow each other | `createDirectMessage` when the two have no DM yet, `sendChatMessage` in the one they have |
+
+A DM that exists still opens when `SEND_MESSAGE` is `false`.
 
 ---
 
@@ -392,6 +408,8 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 
 Every refusal of a chat mutation, by the policy or by one of these rules, is the same `RefusedError`. One table, `ChatRules`, says when it is possible to send, add, remove, change a role, leave or delete somebody else's message; the policies say who may do it.
 
+**Who may message whom** is one rule, checked in one place: `UserActions.mayMessage`. The mutations below, `ChatRoom.can(SEND_MESSAGE)` of a DM and `User.can(SEND_MESSAGE)` all ask it. Two lists of people offer by the same rule without asking it, and have to change with it: the query `mutualFollows` and the people picker of the app's chat.
+
 - **Mutual follow required for DM creation**: `createDirectMessage` requires the two users to be mutual follows. A block is answered the same way, since blocking destroys the follow relationship. An existing DM is returned regardless of follows and blocks. Nobody can open a DM with themselves.
 - **Mutual follow required for sending messages in DMs**: `sendChatMessage` in a DirectMessageChatRoom is refused once the two are no longer mutual follows.
 - **Mutual follow required for creating a group**: `createGroupChat` requires mutual follow between the creator and everyone chosen, and creates nothing if one of them is not. A block is answered the same way. A group needs at least one person besides its creator.
@@ -491,45 +509,24 @@ For a PRIVATE profile, the viewer's access is determined as follows:
 2. If the viewer is a follower of the target → full profile
 3. Otherwise (anonymous or authenticated non-follower) → partial User with restricted fields set to `null`
 
-Restricted fields that are nulled for non-followers: `firstName`, `lastName`, `biography`. Fields that remain visible: `id`, `username`, `displayName`, `profileVisibility`, `profilePicture`, `player`, `followerCount`, `followingCount`, `viewerFollowsUser`.
+Restricted fields that are nulled for non-followers: `firstName`, `lastName`, `biography`, `birthDate`, `age`, `height`, `weight`, `followers`, `following`. Every other field of `User` remains visible, `profileVisible` and `can` among them.
 
-**Interaction with blocking:** The blocked-user check runs before the visibility check. If user A has blocked user B, `user(input)` returns `null` for B regardless of visibility settings.
+`birthDate`, `age`, `height` and `weight` have a setting of their own as well, `athleticProfileVisibility`, on a PUBLIC profile too: `PUBLIC` shows them to everyone who may see the full profile, `FOLLOWERS_ONLY` to followers, and `PRIVATE` (the default) only to the user themselves. So they can be `null` although `profileVisible` is `true`.
 
-#### Masking Paths (where enforcement is applied)
+**Interaction with blocking:** The blocked-user check runs before the visibility check. When either of two users has blocked the other, `user(input)` answers each of them as if there were no such user (`NOT_FOUND`), regardless of visibility settings.
 
-Profile visibility masking is applied in all of the following paths:
+#### Where Masking Applies
 
-| Path                                                  | Description                                                                                          |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `user(input)` query                                   | Direct profile lookup — returns partial User for PRIVATE non-followers                               |
-| `searchUsers`                                         | Search results — PRIVATE profiles appear but with restricted fields nulled                           |
-| `HasUser` batch mapping                               | `GameMember.user`, `ChatRoomMember.user`, `UserChatMessage.user` — partial User for PRIVATE profiles |
-| `Player.user` batch mapping                           | Players in game rosters — partial User for PRIVATE profiles                                          |
-| `Follow.follower` / `Follow.following` batch mappings | Users in follower/following lists — partial User for PRIVATE profiles                                |
-
-#### Consent-Based Paths (intentionally unmasked)
-
-These paths expose User fields regardless of `profileVisibility` because the target user took an action implying consent:
-
-| Path                                                                                                 | Reason                                           |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `NewFollowerNotification.follower`                                                                   | They chose to follow you                         |
-| `GameInvitation.inviter` / `GameInvitation.invitee`                                                  | Mutual game invitation action                    |
-| `GameInvitationReceivedNotification.inviter`                                                         | They invited you to a game                       |
-| `MemberJoinedChatMessage.member` / `MemberLeftChatMessage.member`                                    | Voluntary group chat action                      |
-| `mutualFollows`                                                                                      | Your own social graph data                       |
-| `blockedUsers`                                                                                       | You blocked them — you already know who they are |
-| `FollowUserResponse.user` / `UnfollowUserResponse.user`                                              | Mutation response on your own action             |
-| `GameMedia.addedBy` (all concrete types: `ImageMedia`, `VideoMedia`, `LinkMedia`)                    | They chose to add media publicly                 |
+Wherever a `User` is returned: the check is on the fields of the type, not on the query that leads to it. There are no exceptions. Someone who invites you to a game, asks to follow you or follows you is masked too, as long as their profile is PRIVATE and you do not follow them.
 
 #### Games and Statistics
 
-Profile visibility does **not** filter game or statistics data. Games and box scores are always returned regardless of participant visibility settings. The frontend controls profile-page UX (e.g., showing a "private profile" overlay) using the `profileVisibility` field on the User.
+Profile visibility does **not** filter game or statistics data. Games and box scores are always returned regardless of participant visibility settings. The frontend controls profile-page UX (e.g., showing a "private profile" overlay) using the `profileVisible` field on the User.
 
 **Frontend guidance:**
 
-- When `user(input)` returns a partial User (check `profileVisibility: PRIVATE`), the profile is private — show a "private profile" state
-- When `user(input)` returns `null`, the user is blocked — show a generic "profile unavailable" message (do not distinguish between blocked and private)
+- When `user(input)` returns a partial User (`profileVisible` is `false`), the profile is private — show a "private profile" state
+- When `user(input)` answers `NOT_FOUND`, show the "not found" page. There is no such user, or a block stands between the two; the answer does not say which
 - The `me { preferences { profileVisibility } }` query tells the current user their own visibility setting for the settings UI
 
 ---
@@ -542,7 +539,7 @@ For **PUBLIC** profiles, follows are instant. For **PRIVATE** profiles, `followU
 
 | Operation            | Who Can Do It                          | GraphQL                                                                                                                   |
 | -------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Follow a user        | Any authenticated user                 | `followUser` → `FollowUserResponse` (PUBLIC), `FollowRequestSentResponse` (PRIVATE), or `FollowRequestAlreadyExistsError` |
+| Follow a user        | Any authenticated user                 | `followUser` → `FollowUserResponse` (PUBLIC) or `FollowRequestSentResponse` (PRIVATE)                                      |
 | Unfollow a user      | The follower                           | `unfollowUser`                                                                                                            |
 | Remove a follower    | The followed user                      | `removeFollower`                                                                                                          |
 | Query followers      | Any authenticated user                 | `followers(userId, ...)`                                                                                                  |
@@ -553,8 +550,10 @@ For **PUBLIC** profiles, follows are instant. For **PRIVATE** profiles, `followU
 ### Follow Rules
 
 - `followUser` routes based on target's `profileVisibility`: PUBLIC → instant follow, PRIVATE → pending request.
-- `followUser` is rejected if either user has blocked the other — returns `UserBlockedError`.
-- `unfollowUser` returns `UnfollowUserResponse` with a `wasMutualFollow` flag indicating whether the relationship was mutual before unfollowing.
+- `followUser` is refused with `RefusedError` when either user has blocked the other, and answers the same when there is no such user.
+- **Already so is a success.** Following someone you follow returns the follow, and asking twice returns the request already sent, without a second notification. Unfollowing someone you do not follow, removing someone who does not follow you, blocking twice and unblocking someone you have not blocked succeed and change nothing.
+- Doing any of the five to yourself (`followUser`, `unfollowUser`, `removeFollower`, `blockUser`, `unblockUser`) is refused with `RefusedError`.
+- `unfollowUser` returns `UnfollowUserResponse` with the `userId` that was sent and a `wasMutualFollow` flag indicating whether the relationship was mutual before unfollowing. `user` is the person who was unfollowed, and `null` when nobody was: it is the same for a stranger, for someone with whom there is a block and for a user who does not exist.
 - `mutualFollows` is used for the DM recipient selector (creating a DM requires mutual follow).
 - Blocked users are automatically excluded from `followers`, `following`, and `mutualFollows` results.
 
@@ -564,8 +563,8 @@ The User type includes viewer-relative fields for rendering follow buttons and d
 
 | Field                        | Type              | Description                                                                                                                                    |
 | ---------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `viewerFollowsUser`         | `Boolean?`        | Whether the authenticated viewer follows this user. Use to render follow/unfollow button state and to determine access to private profiles.    |
-| `userFollowsViewer`         | `Boolean?`        | Whether this user follows the viewer. Use to display "Follows you" badges. Combined with `viewerFollowsUser`, determines mutual follow status. |
+| `viewerFollowsUser`         | `Boolean?`        | Whether the authenticated viewer follows this user. Use to render follow/unfollow button state. Whether the full profile is visible is `profileVisible`. |
+| `userFollowsViewer`         | `Boolean?`        | Whether this user follows the viewer. Use to display "Follows you" badges. Combined with `viewerFollowsUser`, determines mutual follow status. Whether the two may chat is `can(action: SEND_MESSAGE)`. |
 | `viewerSentFollowRequest`   | `FollowRequest?`  | The viewer's pending outgoing follow request to this user, if any. Use to render "Requested" button state for private profiles.                |
 | `viewerReceivedFollowRequest`| `FollowRequest?` | A pending incoming follow request from this user to the viewer, if any. Available for inline approve/decline UX on profile pages.              |
 
@@ -595,7 +594,7 @@ When the target has `profileVisibility = PRIVATE`, `followUser` creates a `Follo
 
 - `approveFollowRequest` and `declineFollowRequest` are restricted to the **target** of the request.
 - `cancelFollowRequest` is restricted to the **requester** of the request.
-- **Oracle prevention:** All three mutations return `FollowRequestNotFoundError` for both "request doesn't exist" and "request exists but you're not authorized." The caller cannot distinguish these cases.
+- **One refusal:** All three mutations answer `RefusedError` when there is no such request, when it is gone (answered, cancelled or removed by a block) and when it is not the caller's to answer. The caller cannot distinguish these cases.
 
 **Lifecycle:**
 
@@ -605,12 +604,11 @@ When the target has `profileVisibility = PRIVATE`, `followUser` creates a `Follo
 - Block: `blockUser` deletes any pending requests in both directions.
 - PRIVATE → PUBLIC: `updateUserPreferences` auto-approves all pending requests for the user.
 
-**Consent-based masking:** `FollowRequest.requester` and `FollowRequest.target` resolve full `User` objects without partial masking. The requester consented by sending the request, and the target is viewing their own inbox. Same applies to `FollowRequestReceivedNotification.requester` and `FollowRequestApprovedNotification.approver`.
+**Two people at once:**
 
-**TOCTOU protections:**
-
-- `FollowRequestService.create()` re-reads `profileVisibility` inside the transaction. If the target switched to PUBLIC between the check and create, an instant follow is created instead.
-- `FollowRequestService.approve()` re-checks for blocks after inserting the follow. If a concurrent block was created, the follow is deleted and an error is thrown.
+- Every follow, unfollow, removal, block, unblock and answer to a request takes one lock per pair of users first, so that two of them for the same pair run one after the other. `followUser` looks for a block only once it has the lock.
+- `followUser` reads the target's `profileVisibility` under a lock that a change of the setting waits for, so no request is left on an account that has just become public.
+- Approving, declining and cancelling delete the request and count the deleted rows. When another answer or a block was first, none is deleted and the answer is `RefusedError`.
 - `bulkApprove` uses `INSERT ... ON CONFLICT DO NOTHING` to safely handle concurrent single-approve + bulk-approve races.
 
 ---
@@ -629,7 +627,7 @@ Any authenticated user can block any other user regardless of current relationsh
 1. **Existing follow relationships** in both directions are deleted (A stops following B and B stops following A)
 2. **Pending follow requests** in both directions are deleted
 3. **DM creation** with the blocked user is refused as for any two people who do not follow each other (bidirectional). An existing DM still opens and takes no new messages
-4. **Follow attempts** between blocked users are rejected — returns `UserBlockedError`
+4. **Follow attempts** between blocked users are refused with `RefusedError` (bidirectional)
 5. **Game invitations** to/from blocked users are not sent (bidirectional — the person is in `notInvited`, without a reason)
 6. **Content visibility** changes immediately (see below)
 
@@ -653,10 +651,10 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`user(id)` / `user(username)`** — Direct user query
 
-- **Behavior:** Returns **`null`** — the user profile is completely hidden
+- **Behavior:** Answers **`NOT_FOUND`**, the same as for a user who does not exist — the user profile is completely hidden
 - This is a social content query (direct profile lookup), so the blocked user is invisible
 - Anonymous (unauthenticated) users see the full user — blocking only applies to authenticated viewers
-- **Note:** Profile visibility (`PRIVATE`) is also checked after the blocking check. For non-blocked PRIVATE profiles, returns a partial User (not `null`) — see [Profile Visibility](#profile-visibility)
+- **Note:** Profile visibility (`PRIVATE`) is also checked after the blocking check. For non-blocked PRIVATE profiles, returns a partial User — see [Profile Visibility](#profile-visibility)
 
 **`searchUsers(query)`** — User search
 
@@ -754,23 +752,23 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`followUser(userId)`** — Follow a user
 
-- **Behavior:** **Rejected** if either user has blocked the other. Returns `UserBlockedError` via result union.
+- **Behavior:** **Refused** if either user has blocked the other. Returns `RefusedError`, the same as for a user who does not exist.
 
 **`unfollowUser(userId)`** — Unfollow a user
 
-- **Behavior:** Returns `UnfollowUserResponse` with a `wasMutualFollow` flag.
+- **Behavior:** Returns `UnfollowUserResponse`. A block has already ended the follows between the two, so nobody is unfollowed: `user` is `null` and `wasMutualFollow` is `false`, the same as for a user who does not exist.
 
 **`removeFollower(userId)`** — Remove a user from your followers
 
-- **Behavior:** Removes the follow relationship where the specified user follows you.
+- **Behavior:** Removes the follow relationship where the specified user follows you. Returns `RemoveFollowerResponse` with `userId`, also when they do not follow you, when either user has blocked the other and when the user does not exist.
 
 **`blockUser(userId)`** — Block a user
 
-- **Behavior:** Returns `SelfActionError` if you try to block yourself. Returns `UserNotFoundError` if the target does not exist. On success, returns `BlockUserResponse` with `userId`. Existing follow relationships in both directions are removed.
+- **Behavior:** Returns `RefusedError` if you try to block yourself or the target does not exist. Otherwise returns `BlockUserResponse` with `userId`, also when you blocked them already or they blocked you. Existing follow relationships and follow requests in both directions are removed.
 
 **`unblockUser(userId)`** — Unblock a user
 
-- **Behavior:** Only the person who initiated the block can unblock. Returns `BlockNotFoundError` if no block exists or if the other user blocked you (you can only unblock blocks you initiated). On success, returns `UnblockUserResponse`.
+- **Behavior:** Removes only a block you initiated. Returns `UnblockUserResponse` with `userId`, and changes nothing when you have not blocked them, whether or not they blocked you or exist. The follows from before the block do not come back.
 
 #### Notification & Subscription Queries
 
@@ -819,7 +817,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `player(id)`                    | **Hidden** — returns `null` for blocked players                                                                                                                                                                    |
 | `me { player }`                 | **Unaffected** — always returns your own full player                                                                                                                                                               |
-| `user(id)` / `user(username)`   | **Hidden** — returns `null` for blocked users. **Partial** — returns partial User with restricted fields nulled for PRIVATE profiles when viewer is not a follower (see [Profile Visibility](#profile-visibility)) |
+| `user(id)` / `user(username)`   | **Hidden** — `NOT_FOUND` for blocked users, the same as for a missing one. **Partial** — returns partial User with restricted fields nulled for PRIVATE profiles when viewer is not a follower (see [Profile Visibility](#profile-visibility)) |
 | `searchUsers`                   | **Hidden** — blocked users excluded from results. **Partial** — PRIVATE profile users appear with restricted fields nulled (see [Profile Visibility](#profile-visibility))                                         |
 | `game(id)`                      | **Unaffected** — always returns the game                                                                                                                                                                           |
 | `games(...)`                    | **Hidden** — games of a blocked owner left out, unless the viewer plays in them                                                                                                                                    |
@@ -839,9 +837,11 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `following(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `sendGameInvitations`           | **Filtered** — someone blocked in either direction gets no new invitation and is in `notInvited`, without a reason                                                                                                 |
 | `notifications`                 | **Unaffected** — blocking enforced at creation time (mutations reject blocked users)                                                                                                                               |
-| `followUser`                    | **Blocked** — returns `UserBlockedError` via result union                                                                                                                                                          |
-| `blockUser`                     | **Restricted** — returns `SelfActionError` if self, `UserNotFoundError` if target doesn't exist                                                                                                                    |
-| `unblockUser`                   | **Restricted** — `BlockNotFoundError` if no block exists or if they blocked you                                                                                                                                    |
+| `followUser`                    | **Refused** — returns `RefusedError`, the same as for a missing user                                                                                                                                               |
+| `unfollowUser`                  | **Unaffected** — succeeds without a `user`, the same as for a missing user                                                                                                                                         |
+| `removeFollower`                | **Unaffected** — succeeds, the same as for a missing user                                                                                                                                                          |
+| `blockUser`                     | **Unaffected** — succeeds, whoever blocked first                                                                                                                                                                   |
+| `unblockUser`                   | **Unaffected** — succeeds, and removes only your own block                                                                                                                                                         |
 
 ---
 
@@ -1015,10 +1015,10 @@ Common error scenarios:
 - Attempting to accept an invitation you already accepted -> success
 - Attempting to accept a cancelled invitation, or to decline one that is not PENDING -> `RefusedError` via result union
 - Attempting to create a DM with a blocked user -> `RefusedError` via result union
-- Attempting to follow a blocked user -> `UserBlockedError` via result union
+- Attempting to follow a blocked user -> `RefusedError` via result union
 - Attempting to remove a chat admin as another admin -> `RefusedError` via result union
 - Chat owner attempting to leave without transferring ownership -> `RefusedError` via result union
-- Attempting to block yourself -> `SelfActionError` via result union
+- Attempting to block yourself -> `RefusedError` via result union
 
 ---
 

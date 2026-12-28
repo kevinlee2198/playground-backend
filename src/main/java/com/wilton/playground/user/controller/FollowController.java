@@ -1,10 +1,7 @@
 package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.UserBlockedError;
-import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.BlockUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.BlockUserResponseGraphQLDto;
@@ -21,13 +18,9 @@ import com.wilton.playground.user.controller.dto.UnblockUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfollowUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UnfollowUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
-import com.wilton.playground.user.controller.dto.error.BlockNotFoundError;
-import com.wilton.playground.user.controller.dto.error.FollowRequestAlreadyExistsError;
-import com.wilton.playground.user.controller.dto.error.SelfActionError;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -57,7 +50,6 @@ import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -142,87 +134,55 @@ class FollowController {
     @MutationMapping
     public Object followUser(
             @Argument FollowUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            FollowUserResult result = followService.followUser(input.userId(), principal);
-            return switch (result) {
-                case FollowUserResult.InstantFollow(Follow follow) -> {
-                    UserGraphQLDto userDto = conversionService.convert(follow.getFollowing(), UserGraphQLDto.class);
-                    yield new FollowUserResponseGraphQLDto(userDto);
-                }
-                case FollowUserResult.RequestSent(FollowRequest request) -> {
-                    FollowRequestGraphQLDto dto = conversionService.convert(request, FollowRequestGraphQLDto.class);
-                    yield new FollowRequestSentResponseGraphQLDto(dto);
-                }
-                case FollowUserResult.RequestAlreadyExists(FollowRequest request) ->
-                    new FollowRequestAlreadyExistsError("Follow request already pending", request.getId());
-            };
-        } catch (SelfActionException e) {
-            return new SelfActionError(e.getMessage());
-        } catch (ResourceNotFoundException e) {
-            return new UserNotFoundError(e.getMessage(), input.userId());
-        } catch (AccessDeniedException e) {
-            return new UserBlockedError(e.getMessage());
-        }
+        FollowUserResult result = followService.followUser(input.userId(), principal);
+        return switch (result) {
+            case FollowUserResult.InstantFollow(Follow follow) -> {
+                UserGraphQLDto userDto = conversionService.convert(follow.getFollowing(), UserGraphQLDto.class);
+                yield new FollowUserResponseGraphQLDto(userDto);
+            }
+            case FollowUserResult.RequestSent(FollowRequest request) -> {
+                FollowRequestGraphQLDto dto = conversionService.convert(request, FollowRequestGraphQLDto.class);
+                yield new FollowRequestSentResponseGraphQLDto(dto);
+            }
+        };
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object unfollowUser(
             @Argument UnfollowUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Optional<UnfollowResult> result = followService.unfollowUser(input.userId(), principal);
-            if (result.isEmpty()) {
-                PlaygroundUser targetUser = playgroundUserService.getUserStrict(input.userId(), principal);
-                UserGraphQLDto userDto = conversionService.convert(targetUser, UserGraphQLDto.class);
-                return new UnfollowUserResponseGraphQLDto(userDto, false);
-            }
-            UnfollowResult unfollowResult = result.get();
-            UserGraphQLDto userDto =
-                    conversionService.convert(unfollowResult.deletedFollow().getFollowing(), UserGraphQLDto.class);
-            return new UnfollowUserResponseGraphQLDto(userDto, unfollowResult.wasMutualFollow());
-        } catch (SelfActionException e) {
-            return new SelfActionError(e.getMessage());
-        } catch (ResourceNotFoundException e) {
-            return new UserNotFoundError(e.getMessage(), input.userId());
+        Optional<UnfollowResult> result = followService.unfollowUser(input.userId(), principal);
+        if (result.isEmpty()) {
+            return new UnfollowUserResponseGraphQLDto(input.userId(), null, false);
         }
+        UnfollowResult unfollowResult = result.get();
+        UserGraphQLDto userDto =
+                conversionService.convert(unfollowResult.deletedFollow().getFollowing(), UserGraphQLDto.class);
+        return new UnfollowUserResponseGraphQLDto(input.userId(), userDto, unfollowResult.wasMutualFollow());
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object removeFollower(
             @Argument RemoveFollowerInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            followService.removeFollower(input.userId(), principal);
-            return new RemoveFollowerResponseGraphQLDto(input.userId());
-        } catch (SelfActionException e) {
-            return new SelfActionError(e.getMessage());
-        }
+        followService.removeFollower(input.userId(), principal);
+        return new RemoveFollowerResponseGraphQLDto(input.userId());
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object blockUser(
             @Argument BlockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            followService.blockUser(input.userId(), principal);
-            return new BlockUserResponseGraphQLDto(input.userId());
-        } catch (SelfActionException e) {
-            return new SelfActionError(e.getMessage());
-        } catch (ResourceNotFoundException e) {
-            return new UserNotFoundError(e.getMessage(), input.userId());
-        }
+        followService.blockUser(input.userId(), principal);
+        return new BlockUserResponseGraphQLDto(input.userId());
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object unblockUser(
             @Argument UnblockUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            followService.unblockUser(input.userId(), principal);
-            return new UnblockUserResponseGraphQLDto(input.userId());
-        } catch (ResourceNotFoundException e) {
-            return new BlockNotFoundError(e.getMessage());
-        }
+        followService.unblockUser(input.userId(), principal);
+        return new UnblockUserResponseGraphQLDto(input.userId());
     }
 
     @BatchMapping(typeName = "User", field = "viewerFollowsUser")

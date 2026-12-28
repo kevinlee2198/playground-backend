@@ -1,10 +1,8 @@
 package com.wilton.playground.user.controller;
 
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
@@ -110,36 +108,6 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
                     .entity(String.class)
                     .isEqualTo("10");
         }
-
-        @Test
-        void notFound_returnsFollowRequestNotFoundError() {
-            var principal = TestConstants.principal(1L);
-            setAuthentication(principal);
-            stubNoBlockedUsers(principal.id());
-
-            when(followRequestService.approve(eq(99L), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("FollowRequest", "id", 99L));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              approveFollowRequest(input: { requestId: "99" }) {
-                                __typename
-                                ... on FollowRequestNotFoundError {
-                                  message
-                                  requestId
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("approveFollowRequest.__typename")
-                    .entity(String.class)
-                    .isEqualTo("FollowRequestNotFoundError")
-                    .path("approveFollowRequest.requestId")
-                    .entity(String.class)
-                    .isEqualTo("99");
-        }
     }
 
     @Nested
@@ -170,37 +138,6 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
                     .entity(String.class)
                     .isEqualTo("2");
         }
-
-        @Test
-        void notFound_returnsFollowRequestNotFoundError() {
-            var principal = TestConstants.principal(1L);
-            setAuthentication(principal);
-            stubNoBlockedUsers(principal.id());
-
-            doThrow(new ResourceNotFoundException("FollowRequest", "id", 99L))
-                    .when(followRequestService)
-                    .decline(eq(99L), eq(principal));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              declineFollowRequest(input: { requestId: "99" }) {
-                                __typename
-                                ... on FollowRequestNotFoundError {
-                                  message
-                                  requestId
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("declineFollowRequest.__typename")
-                    .entity(String.class)
-                    .isEqualTo("FollowRequestNotFoundError")
-                    .path("declineFollowRequest.requestId")
-                    .entity(String.class)
-                    .isEqualTo("99");
-        }
     }
 
     @Nested
@@ -230,37 +167,6 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("cancelFollowRequest.id")
                     .entity(String.class)
                     .isEqualTo("3");
-        }
-
-        @Test
-        void notFound_returnsFollowRequestNotFoundError() {
-            var principal = TestConstants.principal(1L);
-            setAuthentication(principal);
-            stubNoBlockedUsers(principal.id());
-
-            doThrow(new ResourceNotFoundException("FollowRequest", "id", 99L))
-                    .when(followRequestService)
-                    .cancel(eq(99L), eq(principal));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              cancelFollowRequest(input: { requestId: "99" }) {
-                                __typename
-                                ... on FollowRequestNotFoundError {
-                                  message
-                                  requestId
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("cancelFollowRequest.__typename")
-                    .entity(String.class)
-                    .isEqualTo("FollowRequestNotFoundError")
-                    .path("cancelFollowRequest.requestId")
-                    .entity(String.class)
-                    .isEqualTo("99");
         }
     }
 }

@@ -12,6 +12,17 @@ type User implements Node {
     """The user's profile visibility setting."""
     profileVisibility: ProfileVisibility!
     """
+    Whether you may see this user's full profile: it is public, you follow them, or it is your own. Blocks are not
+    considered.
+    """
+    profileVisible: Boolean!
+    """
+    Whether you may do this right now. UPDATE: change this profile, true only for your own. SEND_MESSAGE: start a chat
+    with this user or write in the one you have, never true for yourself. False when you are not signed in. Only these
+    two can be asked about a user.
+    """
+    can(action: Action!): Boolean!
+    """
     Whether you may see this user's game list: their profile is visible to you (public, or private and you follow them)
     and their Show game history setting is on. Always true for yourself. When false, games filtered by this user's id
     return no games. Blocks are not considered: games filtered by this user's id still leave out games whose owner is
@@ -199,14 +210,16 @@ type FollowUserResponse {
 }
 
 type UnfollowUserResponse {
-    """The unfollowed user with updated counts and follow state."""
-    user: User!
+    """The ID of the person who is no longer followed."""
+    userId: ID!
+    """The unfollowed user with updated counts and follow state. Null when nobody was unfollowed."""
+    user: User
     """Whether the unfollow broke a mutual follow (the other user still follows the caller)."""
     wasMutualFollow: Boolean!
 }
 
 type RemoveFollowerResponse {
-    """The ID of the removed follower."""
+    """The ID of the person who does not follow you now."""
     userId: ID!
 }
 
@@ -224,7 +237,7 @@ input UnblockUserInput {
 }
 
 type UnblockUserResponse {
-    """The ID of the unblocked user."""
+    """The ID of the person you do not block now."""
     userId: ID!
 }
 
@@ -334,10 +347,12 @@ Fields not specified will not be updated.
 input UpdateUserInput {
     """
     Omit to leave unchanged. Setting to null will clear the biography.
+    At most 6000 characters; more is rejected with a BAD_REQUEST error.
     """
     biography: String
     """
     Omit to leave unchanged. Cannot be set to null.
+    At most 50 characters and not only spaces; anything else is rejected with a BAD_REQUEST error.
     """
     displayName: String
 }
@@ -346,13 +361,13 @@ type UpdateUserResponse {
     user: CurrentUser!
 }
 
-union UpdateUserResult = UpdateUserResponse | InvalidInputError
+union UpdateUserResult = UpdateUserResponse | RefusedError | InvalidInputError
 
-union FollowUserResult = FollowUserResponse | FollowRequestSentResponse | FollowRequestAlreadyExistsError | UserNotFoundError | SelfActionError | UserBlockedError
-union UnfollowUserResult = UnfollowUserResponse | SelfActionError | UserNotFoundError
-union RemoveFollowerResult = RemoveFollowerResponse | SelfActionError
-union BlockUserResult = BlockUserResponse | SelfActionError | UserNotFoundError
-union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
+union FollowUserResult = FollowUserResponse | FollowRequestSentResponse | RefusedError | FollowRequestAlreadyExistsError
+union UnfollowUserResult = UnfollowUserResponse | RefusedError
+union RemoveFollowerResult = RemoveFollowerResponse | RefusedError
+union BlockUserResult = BlockUserResponse | RefusedError
+union UnblockUserResult = UnblockUserResponse | RefusedError
 
 union ReadNotificationsResult = ReadNotificationsResponse | RefusedError
 
@@ -373,6 +388,7 @@ input UpdateAthleticProfileInput {
   birthDate: Date
   height: Float
   weight: Float
+  """Omit to leave unchanged. Cannot be set to null."""
   athleticProfileVisibility: AthleticProfileVisibility
 }
 
@@ -380,4 +396,4 @@ type UpdateAthleticProfileResponse {
   user: CurrentUser!
 }
 
-union UpdateAthleticProfileResult = UpdateAthleticProfileResponse | UserNotFoundError
+union UpdateAthleticProfileResult = UpdateAthleticProfileResponse | RefusedError

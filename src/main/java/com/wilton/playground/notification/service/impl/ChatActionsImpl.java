@@ -19,7 +19,7 @@ import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.notification.service.impl.ChatRules.ChatRule;
 import com.wilton.playground.notification.service.impl.ChatState.Kind;
-import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.UserActions;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -40,7 +40,7 @@ class ChatActionsImpl implements ChatActions {
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
-    private final FollowService followService;
+    private final UserActions userActions;
     private final PermissionService permissionService;
     private final EntityManager entityManager;
 
@@ -48,12 +48,12 @@ class ChatActionsImpl implements ChatActions {
     ChatActionsImpl(
             ChatRoomRepository chatRoomRepository,
             ChatRoomMemberRepository chatRoomMemberRepository,
-            FollowService followService,
+            UserActions userActions,
             PermissionService permissionService,
             EntityManager entityManager) {
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
-        this.followService = followService;
+        this.userActions = userActions;
         this.permissionService = permissionService;
         this.entityManager = entityManager;
     }
@@ -241,7 +241,7 @@ class ChatActionsImpl implements ChatActions {
                 .filter(chat -> chat.kind() == Kind.DIRECT)
                 .flatMap(chat -> chat.othersThan(viewerId).stream())
                 .collect(Collectors.toSet());
-        return others.isEmpty() ? others : ChatRules.mayChatWith(viewerId, others, followService);
+        return userActions.mayMessage(viewerId, others);
     }
 
     private static ChatState stateOf(ChatQuestion question, Chat chat, Set<Long> mayChatWith, Long viewerId) {
