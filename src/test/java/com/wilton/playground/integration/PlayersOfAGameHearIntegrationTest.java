@@ -8,7 +8,12 @@ import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.integration.StatementCounter.Statement;
 import com.wilton.playground.integration.StatementCounter.Statements;
+import com.wilton.playground.notification.domain.NotificationTemplate;
+import com.wilton.playground.notification.service.NotificationPublisher;
+import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +29,9 @@ class PlayersOfAGameHearIntegrationTest extends AbstractGameRecordingIntegration
 
     @Autowired
     private ApplicationEventPublisher applicationEventPublisher;
+
+    @Autowired
+    private NotificationPublisher notificationPublisher;
 
     private Account owner;
     private Account player;
@@ -85,6 +93,18 @@ class PlayersOfAGameHearIntegrationTest extends AbstractGameRecordingIntegration
         eventsOf(Long.valueOf(gameId)).forEach(this::publish);
 
         assertThat(unfinishedWork()).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notification", Long.class))
+                .isZero();
+    }
+
+    @Test
+    void theWorkThatTellsIsRolledBack_nobodyIsTold() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            notificationPublisher.publish(new CreateNotificationRequest(
+                    UUID.randomUUID(), NotificationTemplate.GAME_REMINDER, player.id(), Map.of("gameId", 1L)));
+            status.setRollbackOnly();
+        });
+
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notification", Long.class))
                 .isZero();
     }
