@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.core.support.AbstractRepositoryMetadata;
 
 @Tag("conventions")
 class GameWritesConventionsTest {
@@ -171,6 +173,21 @@ class GameWritesConventionsTest {
                         + " in com.wilton.playground.core.service instead, and add a method there if none answers the"
                         + " question. Do not add the class to USE_THE_REPOSITORIES_UNTIL_A_SERVICE_ANSWERS: that list"
                         + " only shrinks")
+                .isEmpty();
+    }
+
+    @Test
+    void onlyTheCoreHasARepositoryForItsEntities() {
+        assertThat(outsideTheCore()
+                        .filter(type -> type.isAssignableTo(Repository.class))
+                        .filter(type -> AbstractRepositoryMetadata.getMetadata(type.reflect())
+                                .getDomainType()
+                                .getName()
+                                .startsWith(CORE))
+                        .map(GameWritesConventionsTest::nameOf))
+                .as("These repositories load and write entities of the core past its own repositories. Delete them and"
+                        + " ask a service in com.wilton.playground.core.service, and add a method there if none"
+                        + " answers the question")
                 .isEmpty();
     }
 
