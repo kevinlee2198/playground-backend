@@ -200,6 +200,9 @@ class AfterCommitRetryIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(notificationsOf(recipientId)).isOne();
         assertThat(publications()).containsExactly(Map.of("status", "FAILED", "completion_attempts", ATTEMPTS));
+        assertThat(eventPublicationRepository.findIncompletePublications())
+                .as("the library reads the events of all stored rows when the server stops")
+                .allSatisfy(row -> assertThat(row.getEvent()).isNotNull());
         assertThat(output.getAll().lines().filter(line -> line.contains("after_commit_work_given_up")))
                 .singleElement()
                 .asString()

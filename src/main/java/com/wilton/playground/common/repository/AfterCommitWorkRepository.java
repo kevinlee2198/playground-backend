@@ -21,9 +21,16 @@ public class AfterCommitWorkRepository {
         return jdbcTemplate.queryForList("select distinct event_type from event_publication", String.class);
     }
 
+    /**
+     * Also gives the row an event type that fits any stored text: the library reads the event of every row again when
+     * the server stops, and the failure would write the text to the log.
+     */
     public void giveUp(UUID publicationId, int attempts) {
         jdbcTemplate.update(
-                "update event_publication set completion_attempts = ? where id = ?", attempts, publicationId);
+                "update event_publication set completion_attempts = ?, event_type = ? where id = ?",
+                attempts,
+                Object.class.getName(),
+                publicationId);
     }
 
     /**
