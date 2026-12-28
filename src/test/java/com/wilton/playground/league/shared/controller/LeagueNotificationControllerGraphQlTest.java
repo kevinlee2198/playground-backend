@@ -35,11 +35,9 @@ import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.notification.controller.TestNotificationControllerConfiguration;
-import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
@@ -368,15 +366,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         scheduled.setGameId(200L);
         add(scheduled);
 
-        var rescheduled = new GameRescheduledNotificationGraphQLDto();
-        rescheduled.setGameId(200L);
-        rescheduled.setPreviousStartDate(Instant.parse("2026-05-01T18:00:00Z"));
-        add(rescheduled);
-
-        var cancelled = new GameCancelledNotificationGraphQLDto();
-        cancelled.setGameId(200L);
-        add(cancelled);
-
         var forfeited = new GameForfeitedNotificationGraphQLDto();
         forfeited.setGameId(200L);
         add(forfeited);
@@ -420,8 +409,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                               ... on GroupMemberRemovedNotification { group { id } groupName removedBy { id } }
                               ... on SeasonStatusChangedNotification { season { id } previousStatus newStatus }
                               ... on GameScheduledNotification { game { id } }
-                              ... on GameRescheduledNotification { game { id } previousStartDate }
-                              ... on GameCancelledNotification { game { id } }
                               ... on GameForfeitedNotification { game { id } }
                               ... on RsvpWaitlistPromotedNotification { series { id } occurrenceDate game { id } }
                               ... on GameIssueReportedNotification { game { id } reporter { id } concernType note }
@@ -493,37 +480,31 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[9].node.game.id")
                 .entity(String.class)
                 .isEqualTo("200")
-                .path("notifications.edges[10].node.previousStartDate")
-                .entity(String.class)
-                .isEqualTo("2026-05-01T18:00:00Z")
-                .path("notifications.edges[11].node.__typename")
-                .entity(String.class)
-                .isEqualTo("GameCancelledNotification")
-                .path("notifications.edges[12].node.__typename")
+                .path("notifications.edges[10].node.__typename")
                 .entity(String.class)
                 .isEqualTo("GameForfeitedNotification")
-                .path("notifications.edges[13].node.series.id")
+                .path("notifications.edges[11].node.series.id")
                 .entity(String.class)
                 .isEqualTo("8")
-                .path("notifications.edges[13].node.occurrenceDate")
+                .path("notifications.edges[11].node.occurrenceDate")
                 .entity(String.class)
                 .isEqualTo("2026-06-02")
-                .path("notifications.edges[13].node.game.id")
+                .path("notifications.edges[11].node.game.id")
                 .entity(String.class)
                 .isEqualTo("200")
-                .path("notifications.edges[14].node.reporter.id")
+                .path("notifications.edges[12].node.reporter.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("notifications.edges[14].node.concernType")
+                .path("notifications.edges[12].node.concernType")
                 .entity(String.class)
                 .isEqualTo("INCORRECT_SCORE")
-                .path("notifications.edges[14].node.note")
+                .path("notifications.edges[12].node.note")
                 .entity(String.class)
                 .isEqualTo("Final was 21-19")
-                .path("notifications.edges[15].node.reporter.id")
+                .path("notifications.edges[13].node.reporter.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("notifications.edges[16].node.confirmedBy.id")
+                .path("notifications.edges[14].node.confirmedBy.id")
                 .entity(String.class)
                 .isEqualTo("43");
     }

@@ -1,6 +1,5 @@
 package com.wilton.playground.league.listener;
 
-import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.event.WaitlistPromotedEvent;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
@@ -177,21 +176,6 @@ class LeagueNotificationFanoutListener {
                         NotificationTemplate.GAME_SCHEDULED,
                         recipients.gameRosters(event.gameId()),
                         event.scheduledById(),
-                        Map.of("gameId", event.gameId())));
-    }
-
-    @ApplicationModuleListener
-    public void on(GameCancelledEvent event) {
-        if (event.leagueId() == null) {
-            return;
-        }
-        publish(
-                "game " + event.gameId(),
-                requests(
-                        event.eventId(),
-                        NotificationTemplate.GAME_CANCELLED,
-                        recipients.gameRosters(event.gameId()),
-                        event.actorId(),
                         Map.of("gameId", event.gameId())));
     }
 

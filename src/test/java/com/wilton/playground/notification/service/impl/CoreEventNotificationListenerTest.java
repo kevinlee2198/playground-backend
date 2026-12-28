@@ -6,9 +6,10 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
+import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
-import com.wilton.playground.core.service.dto.event.GameStartedNotificationEvent;
+import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
@@ -16,7 +17,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -58,21 +58,34 @@ class CoreEventNotificationListenerTest {
     }
 
     @Nested
-    class OnGameStartedNotification {
+    class OnGameStarted {
 
         @Test
-        void publishesNotificationForEachRecipient() {
-            var event = new GameStartedNotificationEvent(UUID.randomUUID(), 5L, List.of(1L, 2L));
+        void tellsThePlayers() {
+            when(participants.resolveParticipantUserIds(5L)).thenReturn(Set.of(2L));
+            var event = new GameStartedEvent(5L);
 
-            listener.onGameStartedNotification(event);
+            listener.onGameStarted(event);
 
-            Map<String, Object> tokens = Map.of("gameId", 5L);
             verify(notificationPublisher)
-                    .publish(List.of(
-                            new CreateNotificationRequest(
-                                    event.eventId(), NotificationTemplate.GAME_STARTED, 1L, tokens),
-                            new CreateNotificationRequest(
-                                    event.eventId(), NotificationTemplate.GAME_STARTED, 2L, tokens)));
+                    .publish(List.of(new CreateNotificationRequest(
+                            event.eventId(), NotificationTemplate.GAME_STARTED, 2L, Map.of("gameId", 5L))));
+        }
+    }
+
+    @Nested
+    class OnGameCancelled {
+
+        @Test
+        void tellsEachPlayerButTheCanceller() {
+            when(participants.resolveParticipantUserIds(5L)).thenReturn(Set.of(2L, 9L));
+            var event = new GameCancelledEvent(5L, 9L, "rain");
+
+            listener.onGameCancelled(event);
+
+            verify(notificationPublisher)
+                    .publish(List.of(new CreateNotificationRequest(
+                            event.eventId(), NotificationTemplate.GAME_CANCELLED, 2L, Map.of("gameId", 5L))));
         }
     }
 

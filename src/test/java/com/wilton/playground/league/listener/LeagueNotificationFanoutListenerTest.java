@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.test.SampleRecords;
-import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.event.WaitlistPromotedEvent;
@@ -277,22 +276,6 @@ class LeagueNotificationFanoutListenerTest {
         }
 
         @Test
-        void onCoreGameCancelled_leagueGame_notifiesRostersMinusActor() {
-            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(1L, 2L));
-
-            listener.on(new GameCancelledEvent(GAME_ID, LEAGUE_ID, null, 1L, "rain"));
-
-            assertPublished(NotificationTemplate.GAME_CANCELLED, Map.of(2L, Map.of("gameId", GAME_ID)));
-        }
-
-        @Test
-        void onCoreGameCancelled_nonLeagueGame_publishesNothing() {
-            listener.on(new GameCancelledEvent(GAME_ID, null, GROUP_ID, 1L, null));
-
-            verifyNoInteractions(recipients, notificationPublisher);
-        }
-
-        @Test
         void forfeited_notifiesRostersAndCaptainsDeduped() {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L, 3L));
             when(recipients.gameCaptains(GAME_ID)).thenReturn(Set.of(3L, 7L));
@@ -307,7 +290,7 @@ class LeagueNotificationFanoutListenerTest {
         void emptyRoster_publishesNothing() {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of());
 
-            listener.on(new GameCancelledEvent(GAME_ID, LEAGUE_ID, null, 1L, null));
+            listener.on(new GameScheduledEvent(GAME_ID, LEAGUE_ID, 3L, 1L));
 
             verify(notificationPublisher, never()).publish(anyList());
         }

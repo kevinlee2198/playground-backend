@@ -2,6 +2,7 @@ package com.wilton.playground.notification.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,8 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
@@ -27,6 +30,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -281,16 +285,69 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .valueIsNull();
     }
 
+    @Test
+    void movedAndCancelledGame_theGameResolves_andIsNullWhenItCannotBeRead() {
+        setAuthentication(TestConstants.principal(1L));
+        var moved = new GameRescheduledNotificationGraphQLDto();
+        moved.setGameId(30L);
+        moved.setPreviousStartDate(Instant.parse("2026-05-01T18:00:00Z"));
+        var cancelled = new GameCancelledNotificationGraphQLDto();
+        cancelled.setGameId(30L);
+        var cancelledUnreadable = new GameCancelledNotificationGraphQLDto();
+        cancelledUnreadable.setGameId(31L);
+        stubNotifications(moved, cancelled, cancelledUnreadable);
+        Game game = new Game();
+        game.setId(30L);
+        GameGraphQLDto gameDto = new GameGraphQLDto();
+        gameDto.setId(30L);
+        when(gameService.getGames(any(), any(Scrollable.class), any()))
+                .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
+        when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(30L, gameDto));
+
+        graphQlTester
+                .document("""
+                        query {
+                          notifications(first: 10) {
+                            edges { node {
+                              ... on GameRescheduledNotification { game { id } previousStartDate }
+                              ... on GameCancelledNotification { game { id } }
+                            } }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("notifications.edges[0].node.game.id")
+                .entity(String.class)
+                .isEqualTo("30")
+                .path("notifications.edges[0].node.previousStartDate")
+                .entity(String.class)
+                .isEqualTo("2026-05-01T18:00:00Z")
+                .path("notifications.edges[1].node.game.id")
+                .entity(String.class)
+                .isEqualTo("30")
+                .path("notifications.edges[2].node.game")
+                .valueIsNull();
+    }
+
     private void stubAddedToGameNotification() {
-        Notification notification = new Notification();
-        notification.setId(4L);
         AddedToGameNotificationGraphQLDto dto = new AddedToGameNotificationGraphQLDto();
-        dto.setId(4L);
         dto.setGameId(30L);
         dto.setActorId(9L);
+        stubNotifications(dto);
+    }
+
+    private void stubNotifications(NotificationGraphQLDto... dtos) {
+        List<Notification> notifications = new ArrayList<>();
+        for (NotificationGraphQLDto dto : dtos) {
+            Notification notification = new Notification();
+            dto.setId((long) notifications.size() + 1);
+            notifications.add(notification);
+            when(conversionService.convert(same(notification), eq(NotificationGraphQLDto.class)))
+                    .thenReturn(dto);
+        }
         when(notificationService.getNotifications(any(), any()))
-                .thenReturn(Window.from(List.of(notification), ScrollPosition::offset, false));
-        when(conversionService.convert(eq(notification), eq(NotificationGraphQLDto.class)))
-                .thenReturn(dto);
+                .thenReturn(Window.from(notifications, ScrollPosition::offset, false));
     }
 }

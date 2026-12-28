@@ -482,6 +482,7 @@ type Mutation {
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
   """
   Cancel a SCHEDULED game. Owner, editor, group admin (group games) or league admin (league games).
+  Each account that plays in it, except the one that cancelled it, is told with a GameCancelledNotification.
   Refused when the game is not SCHEDULED, the caller is none of these, or its League or Group is archived.
   """
   cancelGame(input: CancelGameInput!): CancelGameResult!

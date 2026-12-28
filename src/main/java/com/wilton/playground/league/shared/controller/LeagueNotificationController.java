@@ -29,11 +29,9 @@ import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
-import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameReminderNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultDisputedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
@@ -280,20 +278,6 @@ class LeagueNotificationController {
             List<GameScheduledNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return games(notifications, GameScheduledNotificationGraphQLDto::getGameId, principal);
-    }
-
-    @BatchMapping(typeName = "GameRescheduledNotification", field = "game")
-    public Map<GameRescheduledNotificationGraphQLDto, GameGraphQLDto> gameRescheduledGame(
-            List<GameRescheduledNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return games(notifications, GameRescheduledNotificationGraphQLDto::getGameId, principal);
-    }
-
-    @BatchMapping(typeName = "GameCancelledNotification", field = "game")
-    public Map<GameCancelledNotificationGraphQLDto, GameGraphQLDto> gameCancelledGame(
-            List<GameCancelledNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return games(notifications, GameCancelledNotificationGraphQLDto::getGameId, principal);
     }
 
     @BatchMapping(typeName = "GameForfeitedNotification", field = "game")

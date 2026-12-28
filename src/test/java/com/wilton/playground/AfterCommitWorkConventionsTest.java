@@ -45,9 +45,10 @@ class AfterCommitWorkConventionsTest {
 
     private static Map<String, String> safeToRunTwice() {
         Map<String, String> reasons = new HashMap<>();
-        String oncePerCause = "gives each notification the event's id as its causeId, and a cause is written once";
+        String oncePerCause =
+                "gives each notification the event's id as its causeId; NotificationPublisher skips what is"
+                        + " written, and notification_cause_uq refuses it when two run at once";
         for (String event : List.of(
-                "GameCancelledEvent",
                 "GameForfeitedEvent",
                 "GameIssueReportedEvent",
                 "GameResultConfirmedEvent",
@@ -68,9 +69,10 @@ class AfterCommitWorkConventionsTest {
         }
         for (String event : List.of(
                 "AddedToGameNotificationEvent",
+                "GameCancelledEvent",
                 "GameInvitationNotificationEvent",
                 "GameMovedEvent",
-                "GameStartedNotificationEvent")) {
+                "GameStartedEvent")) {
             reasons.put("CoreEventNotificationListener(" + event + ")", oncePerCause);
         }
         for (String event : List.of(
@@ -83,10 +85,6 @@ class AfterCommitWorkConventionsTest {
         reasons.put(
                 "UserEventNotificationListener(FollowRequestCancelledEvent)",
                 "deletes the notification of that one request, never of a later one");
-        reasons.put(
-                "NotificationEventListener(CreateNotificationApplicationEvent)",
-                "skips what is written, and notification_cause_uq refuses it when two run at once");
-        reasons.put("GameNotificationListener(GameStartedEvent)", "passes the event's id on to the event it publishes");
         reasons.put(
                 "BulkFollowEventListener(AcceptAllFollowRequestsEvent)",
                 "approves the requests that are still pending, after checking the account again");

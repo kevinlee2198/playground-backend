@@ -9,8 +9,8 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameMemberRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
@@ -35,10 +35,10 @@ class NotificationRecipientsTest {
     private static final Long GROUP_ID = 11L;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
+    private GameParticipantUserIdResolver participants;
 
     @Mock
-    private IndividualParticipantRepository individualParticipantRepository;
+    private TeamInstanceRepository teamInstanceRepository;
 
     @Mock
     private LeagueTeamRepository leagueTeamRepository;
@@ -58,24 +58,12 @@ class NotificationRecipientsTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         recipients = new NotificationRecipients(
+                participants,
                 teamInstanceRepository,
-                individualParticipantRepository,
                 leagueTeamRepository,
                 leagueMembershipRepository,
                 groupMembershipRepository,
                 gameMemberRepository);
-    }
-
-    @Nested
-    class GameRosters {
-
-        @Test
-        void unionsTeamRostersAndIndividualParticipants() {
-            when(teamInstanceRepository.findUserIdsByGameId(GAME_ID)).thenReturn(Set.of(1L, 2L));
-            when(individualParticipantRepository.findUserIdsByGameId(GAME_ID)).thenReturn(Set.of(2L, 3L));
-
-            assertThat(recipients.gameRosters(GAME_ID)).containsExactlyInAnyOrder(1L, 2L, 3L);
-        }
     }
 
     @Nested

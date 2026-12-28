@@ -132,7 +132,7 @@ type GameRescheduledNotification implements Notification & Node {
   previousStartDate: DateTime
 }
 
-"""#10 — A league game you play in was cancelled."""
+"""#10 — A planned game you play in was cancelled."""
 type GameCancelledNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
