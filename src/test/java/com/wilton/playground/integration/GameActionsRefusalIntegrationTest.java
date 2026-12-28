@@ -123,14 +123,14 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void anUpdateWithTheStartAfterTheEnd_isInput_andNothingIsSaved() {
-        String gameId = createPublicBasketballGameAndGetId(owner.tester());
+    void anUpdateWithTheStartAfterThePlannedEnd_isInput_andNothingIsSaved() {
+        GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
+        String gameId = gameFromSeries(owner, groups.createSinglesSeries(groups.createGroup("Refusal Group")));
         change("startGame(input: { id: %s })", gameId, "StartGameResponse");
-        change("endGame(input: { id: %s })", gameId, "EndGameResponse");
         Map<String, Object> before = savedGame(gameId);
 
         String call = "updateGame(input: { id: %s, localStart: \"%s\", description: \"Later\", visibility: PRIVATE })"
-                .formatted(gameId, LocalDateTime.now(ZoneOffset.UTC).plusDays(1));
+                .formatted(gameId, LocalDateTime.now(ZoneOffset.UTC).plusDays(3));
 
         assertThat(mutationTypename(owner, call)).isEqualTo("InputError");
         assertThat(savedGame(gameId)).isEqualTo(before);
