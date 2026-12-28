@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -160,12 +161,16 @@ class GameActionsImpl implements GameActions {
                 players.add(row.getUserId());
             }
         }
+        ParticipationRule rule = ParticipationRule.of(gameMetadataService.getGameMetadata(game));
         return new GameState(
                 game.getGameStatus(),
                 game.isRecorded(),
-                ParticipationRule.of(gameMetadataService.getGameMetadata(game)),
+                rule,
                 playersByTeam,
                 individualParticipantRepository.findUserIdsByGameId(game.getId()),
+                rule.type() == ParticipationType.INDIVIDUAL
+                        ? individualParticipantRepository.countByGame_Id(game.getId())
+                        : 0,
                 viewerId);
     }
 

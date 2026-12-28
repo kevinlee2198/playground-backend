@@ -13,6 +13,7 @@ record GameState(
         ParticipationRule rule,
         Map<Long, Set<Long>> playersByTeam,
         Set<Long> singlesPlayers,
+        long singlesSides,
         Long viewerId) {
 
     boolean isSingles() {
@@ -22,6 +23,10 @@ record GameState(
     boolean viewerPlays() {
         return singlesPlayers.contains(viewerId)
                 || playersByTeam.values().stream().anyMatch(players -> players.contains(viewerId));
+    }
+
+    boolean hasRoomForSingles() {
+        return isSingles() && ParticipationRule.allowsSinglesOf(singlesSides + 1);
     }
 
     boolean hasRoomOn(Long teamInstanceId) {

@@ -65,7 +65,7 @@ final class GameRules {
                     Action.JOIN,
                     individualParticipant(PlaygroundResourceAction.CREATE),
                     ROSTER,
-                    openToTheViewer().and(when(GameState::isSingles))),
+                    openToTheViewer().and(when(GameState::hasRoomForSingles))),
             rule(Action.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
 
     static final Map<Action, GameRule> TEAM_RULES = Map.ofEntries(rule(
