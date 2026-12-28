@@ -141,6 +141,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
         CreateGameRequest request = new CreateGameRequest();
         request.setLocalStart(occurrenceCalculator.localStart(series, occurrenceDate));
         request.setTimeZone(timeZone);
+        request.setPlace(series.getPlace());
         request.setDuration(Duration.ofMinutes(series.getDurationMinutes()));
         request.setVisibility(GameVisibility.PRIVATE);
         request.setGroupId(series.getGroupId());

@@ -1,9 +1,11 @@
 package com.wilton.playground.league.casual.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -20,7 +22,6 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import org.locationtech.jts.geom.Point;
 
 @Entity
 @Table(name = "game_series")
@@ -51,11 +52,11 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
     @Column(name = "duration_minutes")
     private Integer durationMinutes;
 
-    @Column(name = "location_name")
-    private String locationName;
+    @Column(name = "time_zone")
+    private String timeZone;
 
-    @Column(name = "location_geo", columnDefinition = "geography(Point, 4326)")
-    private Point locationGeo;
+    @Embedded
+    private Place place;
 
     @NotNull
     @Column(name = "sport_type")
@@ -132,20 +133,20 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
         this.durationMinutes = durationMinutes;
     }
 
-    public String getLocationName() {
-        return locationName;
+    public String getTimeZone() {
+        return timeZone;
     }
 
-    public void setLocationName(String locationName) {
-        this.locationName = locationName;
+    public void setTimeZone(String timeZone) {
+        this.timeZone = timeZone;
     }
 
-    public Point getLocationGeo() {
-        return locationGeo;
+    public Place getPlace() {
+        return place;
     }
 
-    public void setLocationGeo(Point locationGeo) {
-        this.locationGeo = locationGeo;
+    public void setPlace(Place place) {
+        this.place = place;
     }
 
     public SportType getSportType() {

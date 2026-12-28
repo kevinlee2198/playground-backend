@@ -36,7 +36,7 @@ group member.
 type OccurrenceRsvp implements Node {
   id: ID!
   series: GameSeries!
-  """The occurrence's date in the group's timezone."""
+  """The occurrence's date in the series' time zone."""
   localOccurrenceDate: Date!
   user: User!
   status: RsvpStatus!
@@ -83,7 +83,7 @@ extend type GameSeries {
 
 input UpsertOccurrenceRsvpInput {
   seriesId: ID!
-  """Occurrence date in the group's timezone."""
+  """Occurrence date in the series' time zone."""
   occurrenceDate: Date!
   answer: RsvpAnswer!
   """
@@ -95,7 +95,7 @@ input UpsertOccurrenceRsvpInput {
 
 input OccurrenceRsvpTargetInput {
   seriesId: ID!
-  """Occurrence date in the group's timezone."""
+  """Occurrence date in the series' time zone."""
   occurrenceDate: Date!
 }
 

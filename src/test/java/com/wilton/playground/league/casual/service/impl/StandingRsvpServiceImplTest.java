@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
@@ -108,7 +110,7 @@ class StandingRsvpServiceImplTest {
                 standingRsvpRepository,
                 rsvpRepository,
                 gameSeriesRepository,
-                new SeriesTimeZones(groupRepository),
+                new SeriesTimeZones(groupRepository, mock(PlaceTimeZones.class)),
                 gameRepository,
                 seriesAccess,
                 new OccurrenceWaitlist(eventPublisher, membershipRepository),

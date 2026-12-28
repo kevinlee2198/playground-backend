@@ -14,10 +14,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
@@ -114,6 +116,9 @@ class GameSeriesServiceImplTest {
     @Mock
     private OwnerArchiveGate ownerArchiveGate;
 
+    @Mock
+    private PlaceTimeZones placeTimeZones;
+
     private GameSeriesServiceImpl service;
     private Group group;
 
@@ -126,7 +131,7 @@ class GameSeriesServiceImplTest {
                 groupRepository,
                 permissionContext,
                 new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
-                new SeriesTimeZones(groupRepository),
+                new SeriesTimeZones(groupRepository, placeTimeZones),
                 rruleValidator,
                 new SeriesOccurrenceCalculator(rruleValidator, new WeeklyRruleExpander()),
                 gameRepository,
@@ -205,11 +210,13 @@ class GameSeriesServiceImplTest {
                 new ConcurrentHashMap<>());
     }
 
+    private static final Place REC_CENTER = new Place("Rec Center", null, null, "Court 1");
+
     private static final WeeklyRecurrence WEEKLY = new WeeklyRecurrence(1, Set.of(), null, null);
 
     private static CreateGameSeriesRequest createRequest(WeeklyRecurrence recurrence) {
         return new CreateGameSeriesRequest(
-                GROUP_ID, "Tuesday Run", recurrence, DTSTART, 90, "Rec Center", null, BASKETBALL_DEFAULTS, 12);
+                GROUP_ID, "Tuesday Run", recurrence, DTSTART, 90, REC_CENTER, BASKETBALL_DEFAULTS, 12);
     }
 
     private static CreateGameSeriesRequest validCreateRequest() {
@@ -218,17 +225,59 @@ class GameSeriesServiceImplTest {
 
     private static UpdateGameSeriesRequest defaultsUpdate(GameMetadataRequest defaults) {
         return new UpdateGameSeriesRequest(
-                SERIES_ID, null, null, ArgumentValue.omitted(), null, null, null, null, defaults, null);
+                SERIES_ID,
+                null,
+                null,
+                ArgumentValue.omitted(),
+                null,
+                null,
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
+                defaults,
+                null);
     }
 
     private static UpdateGameSeriesRequest updateRequest(Long expectedVersion) {
         return new UpdateGameSeriesRequest(
-                SERIES_ID, expectedVersion, "Renamed", ArgumentValue.omitted(), null, null, null, null, null, null);
+                SERIES_ID,
+                expectedVersion,
+                "Renamed",
+                ArgumentValue.omitted(),
+                null,
+                null,
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
+                null,
+                null);
+    }
+
+    private static UpdateGameSeriesRequest capUpdate(int maxParticipants) {
+        return new UpdateGameSeriesRequest(
+                SERIES_ID,
+                null,
+                null,
+                ArgumentValue.omitted(),
+                null,
+                null,
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
+                null,
+                maxParticipants);
     }
 
     private static UpdateGameSeriesRequest recurrenceUpdate(
             ArgumentValue<WeeklyRecurrence> recurrence, LocalDateTime dtstart) {
-        return new UpdateGameSeriesRequest(SERIES_ID, null, null, recurrence, dtstart, null, null, null, null, null);
+        return new UpdateGameSeriesRequest(
+                SERIES_ID,
+                null,
+                null,
+                recurrence,
+                dtstart,
+                null,
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
+                null,
+                null);
     }
 
     @Nested
@@ -243,7 +292,7 @@ class GameSeriesServiceImplTest {
             assertThat(result.getRrule()).isEqualTo("FREQ=WEEKLY;INTERVAL=1;BYDAY=TU");
             assertThat(result.getDtstart()).isEqualTo(DTSTART);
             assertThat(result.getDurationMinutes()).isEqualTo(90);
-            assertThat(result.getLocationName()).isEqualTo("Rec Center");
+            assertThat(result.getPlace()).isEqualTo(REC_CENTER);
             assertThat(result.getSportType()).isEqualTo(SportType.BASKETBALL);
             assertThat(result.getGameDefaults()).isEqualTo(BASKETBALL_DEFAULTS);
             assertThat(result.getMaxParticipants()).isEqualTo(12);
@@ -346,8 +395,8 @@ class GameSeriesServiceImplTest {
 
         @Test
         void nonPositiveDuration_throwsIllegalArgument() {
-            CreateGameSeriesRequest request = new CreateGameSeriesRequest(
-                    GROUP_ID, null, WEEKLY, DTSTART, 0, null, null, BASKETBALL_DEFAULTS, null);
+            CreateGameSeriesRequest request =
+                    new CreateGameSeriesRequest(GROUP_ID, null, WEEKLY, DTSTART, 0, null, BASKETBALL_DEFAULTS, null);
 
             assertThatThrownBy(() -> service.createGameSeries(request, principal()))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -355,8 +404,8 @@ class GameSeriesServiceImplTest {
 
         @Test
         void nonPositiveMaxParticipants_throwsIllegalArgument() {
-            CreateGameSeriesRequest request = new CreateGameSeriesRequest(
-                    GROUP_ID, null, WEEKLY, DTSTART, 60, null, null, BASKETBALL_DEFAULTS, 0);
+            CreateGameSeriesRequest request =
+                    new CreateGameSeriesRequest(GROUP_ID, null, WEEKLY, DTSTART, 60, null, BASKETBALL_DEFAULTS, 0);
 
             assertThatThrownBy(() -> service.createGameSeries(request, principal()))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -465,10 +514,7 @@ class GameSeriesServiceImplTest {
             existing.setMaxParticipants(4);
             stubSeries(existing);
 
-            service.updateGameSeries(
-                    new UpdateGameSeriesRequest(
-                            SERIES_ID, null, null, ArgumentValue.omitted(), null, null, null, null, null, 6),
-                    principal());
+            service.updateGameSeries(capUpdate(6), principal());
 
             InOrder order = inOrder(gameSeriesRepository, occurrenceRsvpService);
             order.verify(gameSeriesRepository).save(existing);
@@ -481,10 +527,7 @@ class GameSeriesServiceImplTest {
             existing.setMaxParticipants(4);
             stubSeries(existing);
 
-            service.updateGameSeries(
-                    new UpdateGameSeriesRequest(
-                            SERIES_ID, null, null, ArgumentValue.omitted(), null, null, null, null, null, 3),
-                    principal());
+            service.updateGameSeries(capUpdate(3), principal());
             service.updateGameSeries(updateRequest(null), principal());
 
             verify(occurrenceRsvpService, never()).promoteUpToCapForFutureOccurrences(any());

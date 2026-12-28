@@ -1,6 +1,9 @@
 package com.wilton.playground.league.casual.service.impl;
 
+import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
+
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -285,8 +288,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         series.setRrule(request.recurrence().toRrule());
         series.setDtstart(request.dtstart());
         series.setDurationMinutes(request.durationMinutes());
-        series.setLocationName(request.locationName());
-        series.setLocationGeo(request.locationGeo());
+        seriesTimeZones.setPlace(series, request.place());
         series.setSportType(request.gameDefaults().sportType());
         series.setGameDefaults(request.gameDefaults());
         series.setMaxParticipants(request.maxParticipants());
@@ -341,12 +343,8 @@ class GameSeriesServiceImpl implements GameSeriesService {
         if (request.name() != null) {
             series.setName(request.name());
         }
-        if (request.locationName() != null) {
-            series.setLocationName(request.locationName());
-        }
-        if (request.locationGeo() != null) {
-            series.setLocationGeo(request.locationGeo());
-        }
+        callIfNotOmitted(request.place(), place -> seriesTimeZones.setPlace(series, place));
+        callIfNotOmitted(request.court(), court -> series.setPlace(Place.atCourt(series.getPlace(), court)));
 
         GameSeries saved;
         try {

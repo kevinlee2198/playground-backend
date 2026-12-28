@@ -5,7 +5,6 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
-import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.util.TimeZones;
@@ -35,7 +34,7 @@ class GameMover {
             ArgumentValue<LocalDateTime> newLocalStart) {
         Game game = locked.game();
         callIfNotOmitted(newPlace, place -> changePlace(game, place));
-        callIfNotOmitted(newCourt, court -> changeCourt(game, court));
+        callIfNotOmitted(newCourt, court -> game.setPlace(Place.atCourt(game.getPlace(), court)));
         callIfNotOmittedRejectNull(
                 newLocalStart,
                 localStart -> changeStart(game, TimeZones.momentOf(localStart, game.getTimeZone())),
@@ -49,14 +48,6 @@ class GameMover {
         game.setTimeZone(after);
         if (game.getGameStatus() == GameStatus.SCHEDULED && !after.equals(before)) {
             changeStart(game, TimeZones.momentOf(TimeZones.clockTimeOf(game.getStartDate(), before), after));
-        }
-    }
-
-    private static void changeCourt(Game game, String court) {
-        if (game.getPlace() != null) {
-            game.setPlace(game.getPlace().withCourt(court));
-        } else if (court != null) {
-            throw new WrongStateException();
         }
     }
 

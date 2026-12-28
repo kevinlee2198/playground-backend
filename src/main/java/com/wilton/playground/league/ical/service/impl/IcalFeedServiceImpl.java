@@ -226,7 +226,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                         seriesUid(series, game.getSourceOccurrenceDate()),
                         seriesTitle(series, group),
                         group.getName(),
-                        location != null ? location : nonBlank(series.getLocationName())));
+                        location));
             }
         }
         for (GameSeriesOccurrence occurrence :
@@ -347,7 +347,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                         + " — "
                         + sportName(series.getSportType()),
                 description(group.getName(), url),
-                nonBlank(series.getLocationName()),
+                formatPlace(series.getPlace()),
                 url,
                 occurrence.skipped());
     }

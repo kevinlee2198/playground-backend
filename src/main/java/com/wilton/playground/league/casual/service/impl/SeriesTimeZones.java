@@ -1,5 +1,7 @@
 package com.wilton.playground.league.casual.service.impl;
 
+import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.exception.GroupNotFoundException;
@@ -10,13 +12,24 @@ import org.springframework.stereotype.Component;
 class SeriesTimeZones {
 
     private final GroupRepository groupRepository;
+    private final PlaceTimeZones placeTimeZones;
 
     @Autowired
-    SeriesTimeZones(GroupRepository groupRepository) {
+    SeriesTimeZones(GroupRepository groupRepository, PlaceTimeZones placeTimeZones) {
         this.groupRepository = groupRepository;
+        this.placeTimeZones = placeTimeZones;
+    }
+
+    void setPlace(GameSeries series, Place place) {
+        series.setPlace(place);
+        series.setTimeZone(
+                placeTimeZones.zoneOf(place == null ? null : place.geo()).orElse(null));
     }
 
     String zoneOf(GameSeries series) {
+        if (series.getTimeZone() != null) {
+            return series.getTimeZone();
+        }
         return groupRepository
                 .findById(series.getGroupId())
                 .orElseThrow(() -> new GroupNotFoundException(series.getGroupId()))

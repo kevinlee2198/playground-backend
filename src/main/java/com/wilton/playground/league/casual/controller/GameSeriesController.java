@@ -4,6 +4,7 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -140,9 +141,9 @@ class GameSeriesController {
             return new GameSeriesEndedError(e.getMessage(), e.getSeriesId());
         } catch (RecurrenceInvalidException e) {
             return recurrenceInvalidError(e);
-        } catch (InvalidRequestException e) {
+        } catch (InvalidRequestException | WrongStateException e) {
             String reference = RequestReference.current();
-            log.info("Refused Mutation.updateGameSeries: defaults of another sport, reference {}", reference);
+            log.info("Refused Mutation.updateGameSeries: {}, reference {}", e.getMessage(), reference);
             return new RefusedError(reference);
         } catch (StaleWriteException e) {
             return new StaleWriteError(e.getMessage(), "GameSeries", input.seriesId());

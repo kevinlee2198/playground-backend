@@ -445,7 +445,7 @@ class IcalFeedServiceImplTest {
             series.setName("Tuesday Run");
             series.setDurationMinutes(90);
             series.setSportType(SportType.BASKETBALL);
-            series.setLocationName("Rec Center");
+            series.setPlace(new Place("Rec Center", null, null, "Court 1"));
         }
 
         @Test
@@ -505,10 +505,10 @@ class IcalFeedServiceImplTest {
             assertThat(virtual.cancelled()).isTrue();
             assertThat(virtual.end()).isEqualTo(skippedStart.plus(Duration.ofMinutes(90)));
             assertThat(virtual.url()).isEqualTo(BASE + "/group/tuesday-hoops");
-            assertThat(virtual.location()).isEqualTo("Rec Center");
+            assertThat(virtual.location()).isEqualTo("Rec Center, Court 1");
             IcalEvent fromSeries = calendar.events().get(2);
             assertThat(fromSeries.url()).isEqualTo(BASE + "/game/200");
-            assertThat(fromSeries.location()).isEqualTo("Rec Center");
+            assertThat(fromSeries.location()).isNull();
             assertThat(fromSeries.description())
                     .isEqualTo("Tuesday Hoops\n\nOpen in Playground: " + BASE + "/game/200");
             assertThat(calendar.events().getFirst().location()).isEqualTo("A park, Court 3");

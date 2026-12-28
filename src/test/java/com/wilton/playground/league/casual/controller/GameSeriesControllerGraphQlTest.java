@@ -6,8 +6,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
@@ -19,7 +19,6 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.controller.converter.CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest;
-import com.wilton.playground.league.casual.controller.converter.GameSeriesCoordinates;
 import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest;
 import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesInputGraphQLDto;
@@ -63,6 +62,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.context.annotation.Import;
@@ -128,8 +128,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
         series.setDurationMinutes(90);
         series.setSportType(SportType.BASKETBALL);
         series.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
-        series.setLocationName("Rec Center");
-        series.setLocationGeo(GameSeriesCoordinates.toPoint(new CoordinatesInputGraphQLDto(40.7, -74.0)));
+        series.setPlace(new Place("Rec Center", null, null, "Court 3"));
         series.setStatus(GameSeriesStatus.ACTIVE);
         return series;
     }
@@ -139,14 +138,14 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
               createGameSeries(input: {
                 groupId: 99, name: "Tuesday Run", recurrence: { byDay: [TUESDAY] },
                 dtstart: "2026-04-21T19:00", durationMinutes: 90,
-                locationCoordinates: { latitude: 40.7, longitude: -74.0 },
+                place: { own: { name: "Rec Center" } }, court: "Court 3",
                 gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
               }) {
                 __typename
                 ... on CreateGameSeriesResponse {
                   series {
-                    id rrule durationMinutes locationName status skipDates
-                    locationCoordinates { latitude longitude }
+                    id rrule durationMinutes status skipDates court
+                    place { name }
                     gameDefaults { __typename ... on BasketballGameMetadata { format periods } }
                   }
                 }
@@ -168,24 +167,54 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
     void aPointThatIsNotOnTheEarth_isABadRequest(String call) {
         when(gameSeriesService.createGameSeries(any(), any())).thenReturn(series());
         when(gameSeriesService.updateGameSeries(any(), any())).thenReturn(series());
-        String mutation = "mutation { " + call + ", locationCoordinates: { latitude: %s, longitude: 180 } })"
-                + " { __typename } }";
+        String mutation = "mutation { " + call + ", place: { own: { address: { city: \"Test City\", country: \"US\" },"
+                + " coordinates: { latitude: %s, longitude: 180 } } } }) { __typename } }";
 
+        assertBadRequest(mutation.formatted("90.1"));
+        graphQlTester.document(mutation.formatted("90")).execute().errors().verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "createGameSeries(input: { groupId: 99, recurrence: {}, dtstart: \"2026-04-21T19:00\","
+                        + " durationMinutes: 90, gameDefaults: { basketball: { format: FIVE_ON_FIVE } }",
+                "updateGameSeries(input: { seriesId: 300"
+            })
+    void aCourtIsAtMost50Characters(String call) {
+        when(gameSeriesService.createGameSeries(any(), any())).thenReturn(series());
+        when(gameSeriesService.updateGameSeries(any(), any())).thenReturn(series());
+        String mutation =
+                "mutation { " + call + ", place: { own: { name: \"Rec Center\" } }, court: \"%s\" }) { __typename } }";
+
+        assertBadRequest(mutation.formatted("a".repeat(51)));
         graphQlTester
-                .document(mutation.formatted("90.1"))
+                .document(mutation.formatted("a".repeat(50)))
+                .execute()
+                .errors()
+                .verify();
+    }
+
+    @Test
+    void aNewSeriesWithACourtButNoPlace_isABadRequest() {
+        assertBadRequest(CREATE.replace("place: { own: { name: \"Rec Center\" } }, ", ""));
+    }
+
+    private void assertBadRequest(String mutation) {
+        graphQlTester
+                .document(mutation)
                 .execute()
                 .errors()
                 .satisfy(errors -> assertThat(errors)
                         .extracting(ResponseError::getErrorType)
                         .containsExactly(ErrorType.BAD_REQUEST));
-        graphQlTester.document(mutation.formatted("90")).execute().errors().verify();
     }
 
     @Nested
     class CreateGameSeries {
 
         @Test
-        void happyPath_returnsSeriesWithDefaultsAndCoordinates() {
+        void happyPath_returnsSeriesWithDefaultsAndPlace() {
             when(gameSeriesService.createGameSeries(any(), any())).thenReturn(series());
 
             graphQlTester
@@ -203,9 +232,12 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("createGameSeries.series.gameDefaults.periods")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("createGameSeries.series.locationCoordinates.longitude")
-                    .entity(Double.class)
-                    .isEqualTo(-74.0)
+                    .path("createGameSeries.series.place.name")
+                    .entity(String.class)
+                    .isEqualTo("Rec Center")
+                    .path("createGameSeries.series.court")
+                    .entity(String.class)
+                    .isEqualTo("Court 3")
                     .path("createGameSeries.series.status")
                     .entity(String.class)
                     .isEqualTo("ACTIVE");

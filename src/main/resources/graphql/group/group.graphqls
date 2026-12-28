@@ -57,7 +57,7 @@ type Group implements Owner & Node {
   description: String
   visibility: GroupVisibility!
   status: GroupStatus!
-  """IANA timezone id (e.g., `America/New_York`). Drives series materialization."""
+  """IANA timezone id (e.g., `America/New_York`). A series whose place has no coordinates is played in it."""
   timezone: String!
   """
   Current logo, always an ImageResource. Null when no logo is set. Set it with requestUpload (groupLogo)
@@ -169,7 +169,7 @@ input CreateGroupInput {
   sportSubtype: String
   description: String
   visibility: GroupVisibility = UNLISTED
-  """IANA timezone id. Required — drives game-series materialization."""
+  """IANA timezone id. A series whose place has no coordinates is played in it."""
   timezone: String!
 }
 

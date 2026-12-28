@@ -1,8 +1,10 @@
 package com.wilton.playground.league.casual.controller.dto;
 
-import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
+import com.wilton.playground.common.api.HasPlaceInput;
+import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSportInputGraphQLDto;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 
 public record CreateGameSeriesInputGraphQLDto(
@@ -11,7 +13,8 @@ public record CreateGameSeriesInputGraphQLDto(
         WeeklyRecurrenceInputGraphQLDto recurrence,
         LocalDateTime dtstart,
         Integer durationMinutes,
-        String locationName,
-        @Valid CoordinatesInputGraphQLDto locationCoordinates,
+        @Valid PlaceInputGraphQLDto place,
+        @Size(max = 50) String court,
         GameSportInputGraphQLDto gameDefaults,
-        Integer maxParticipants) {}
+        Integer maxParticipants)
+        implements HasPlaceInput {}

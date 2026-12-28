@@ -1088,7 +1088,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 LocalDateTime.parse("2030-01-08T19:00"),
                 90,
                 null,
-                null,
                 new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4),
                 null);
     }
