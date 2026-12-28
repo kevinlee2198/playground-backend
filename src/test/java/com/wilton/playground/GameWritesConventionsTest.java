@@ -6,6 +6,7 @@ import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.wilton.playground.core.domain.Game;
@@ -46,9 +47,7 @@ class GameWritesConventionsTest {
 
     private static final String SPRING_DATA = "org.springframework.data";
 
-    private static final Pattern WRITES_BY_NAME = Pattern.compile("(save|delete|remove|flush).*");
-
-    private static final Pattern CHANGES_BY_NAME = Pattern.compile("(set|add)[A-Z].*");
+    private static final Pattern WRITES_BY_NAME = Pattern.compile("(save|update|delete|remove|flush).*");
 
     private static final String TABLE_WITHOUT_AN_ENTITY = "game_revision";
 
@@ -224,7 +223,8 @@ class GameWritesConventionsTest {
 
     private static Set<String> changesOfAnEntity() {
         return callsOutsideTheCore(call -> isInside(call.getTargetOwner(), Game.class.getPackageName())
-                && CHANGES_BY_NAME.matcher(call.getName()).matches());
+                && !call.getName().equals(JavaConstructor.CONSTRUCTOR_NAME)
+                && call.getTarget().getRawReturnType().isEquivalentTo(void.class));
     }
 
     private static Set<String> announcements() {
