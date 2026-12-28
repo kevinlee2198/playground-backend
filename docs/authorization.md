@@ -511,7 +511,9 @@ For a PRIVATE profile, the viewer's access is determined as follows:
 
 Restricted fields that are nulled for non-followers: `firstName`, `lastName`, `biography`, `birthDate`, `age`, `height`, `weight`, `followers`, `following`. Every other field of `User` remains visible, `profileVisible` and `can` among them.
 
-**Interaction with blocking:** The blocked-user check runs before the visibility check. If user A has blocked user B, `user(input)` answers A about B as if there were no such user (`NOT_FOUND`), regardless of visibility settings.
+`birthDate`, `age`, `height` and `weight` have a setting of their own as well, `athleticProfileVisibility`, on a PUBLIC profile too: `PUBLIC` shows them to everyone who may see the full profile, `FOLLOWERS_ONLY` to followers, and `PRIVATE` (the default) only to the user themselves. So they can be `null` although `profileVisible` is `true`.
+
+**Interaction with blocking:** The blocked-user check runs before the visibility check. When either of two users has blocked the other, `user(input)` answers each of them as if there were no such user (`NOT_FOUND`), regardless of visibility settings.
 
 #### Where Masking Applies
 
