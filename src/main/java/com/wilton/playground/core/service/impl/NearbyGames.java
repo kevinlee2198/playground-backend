@@ -30,7 +30,7 @@ final class NearbyGames {
         return "ST_Distance(g.point, " + HERE + ")";
     }
 
-    static SqlFragment pointIsReadable(NearLocation here, SqlFragment wholePlaceReadable, Instant now) {
+    static SqlFragment readableNear(NearLocation here, SqlFragment wholePlaceReadable, Instant now) {
         SqlFragment open = OpenPlaces.isOpen(now);
         Map<String, Object> parameters = new HashMap<>(open.parameters());
         parameters.putAll(wholePlaceReadable.parameters());

@@ -28,7 +28,7 @@ class GameQueryBuilderTest {
     private static SqlFragment nearby(QueryGameRequest request) {
         return request.getNearLocation() == null
                 ? null
-                : NearbyGames.pointIsReadable(
+                : NearbyGames.readableNear(
                         request.getNearLocation(), new SqlFragment("g.id = :inside", Map.of("inside", 7L)), NOW);
     }
 
