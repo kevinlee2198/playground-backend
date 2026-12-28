@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Nested;
@@ -25,7 +26,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: {
                             requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
-                            localStart: "2026-04-01T18:00", timeZone: "UTC",
+                            localStart: "%sT18:00", timeZone: "UTC",
                             place: { own: {
                               name: "Test Court %s",
                               address: { street: "%s Test St", city: "Test City", postalCode: "12345", country: "US" },
@@ -35,7 +36,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(UUID.randomUUID(), seq, seq, lat, lng))
+                        """.formatted(UUID.randomUUID(), LocalDate.now().plusDays(3), seq, seq, lat, lng))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -109,7 +110,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: {
                             requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
-                            localStart: "2026-04-01T18:00", timeZone: "UTC",
+                            localStart: "%sT18:00", timeZone: "UTC",
                             visibility: PRIVATE,
                             place: { own: {
                               name: "Private Court %s",
@@ -120,7 +121,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(UUID.randomUUID(), seq, seq, lat, lng))
+                        """.formatted(UUID.randomUUID(), LocalDate.now().plusDays(3), seq, seq, lat, lng))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
