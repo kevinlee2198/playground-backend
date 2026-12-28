@@ -53,10 +53,10 @@ class EndGameRefusalIntegrationTest extends AbstractIntegrationTest {
     @Test
     void anEndBeforeTheRealStart_isRefused_andNothingIsSaved_evenAfterThePlannedStart() {
         String gameId = createPublicBasketballGameAndGetId(owner);
-        change("startGame", "id: %s, startDate: \"2026-04-01T18:20:00Z\"".formatted(gameId), "StartGameResponse");
+        change("startGame", "id: %s, startedAt: \"2026-04-01T18:20:00Z\"".formatted(gameId), "StartGameResponse");
         long revision = gameRevision(owner, gameId);
 
-        assertRefused(owner, "id: %s, endDate: \"2026-04-01T18:10:00Z\"".formatted(gameId));
+        assertRefused(owner, "id: %s, endedAt: \"2026-04-01T18:10:00Z\"".formatted(gameId));
 
         assertThat(savedGame(gameId))
                 .containsEntry("game_status", "IN_PROGRESS")

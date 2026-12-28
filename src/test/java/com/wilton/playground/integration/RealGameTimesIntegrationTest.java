@@ -52,11 +52,11 @@ class RealGameTimesIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     private Map<String, Object> start(Instant moment) {
-        return change("startGame", "startDate: \"%s\"".formatted(moment), "StartGameResponse");
+        return change("startGame", "startedAt: \"%s\"".formatted(moment), "StartGameResponse");
     }
 
     private Map<String, Object> end(Instant moment) {
-        return change("endGame", "endDate: \"%s\"".formatted(moment), "EndGameResponse");
+        return change("endGame", "endedAt: \"%s\"".formatted(moment), "EndGameResponse");
     }
 
     private Map<String, Object> change(String mutation, String input, String success) {

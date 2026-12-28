@@ -971,7 +971,7 @@ Start a game. The planned times stay as they are.
 input StartGameInput {
   id: ID!
   """When the game was really started. Defaults to the current time."""
-  startDate: DateTime
+  startedAt: DateTime
 }
 
 type StartGameResponse {
@@ -984,7 +984,7 @@ End a game. The planned times stay as they are.
 input EndGameInput {
   id: ID!
   """When the game really ended, not before it was really started. Defaults to the current time."""
-  endDate: DateTime
+  endedAt: DateTime
 }
 
 type EndGameResponse {
