@@ -29,8 +29,6 @@ class SharedCheckConventionsTest {
 
     private static final String ANONYMOUS_USER = "SecurityUtil(?:\\.getAnonymousUser\\(\\)|::getAnonymousUser)";
 
-    private static final String ANONYMOUS_ID = "SecurityConstants\\.ANONYMOUS_USER_ID";
-
     private static final String CONSTANT = "(?:\"[^\"]*\"|-?\\d[\\w.]*|true|false"
             + "|(?:[A-Z]\\w*\\.)*[A-Z]\\w*(?:\\.(?:of|empty\\w*)\\(\\))?)(?![\\w.(])";
 
@@ -57,10 +55,8 @@ class SharedCheckConventionsTest {
 
     private static final SharedCheck PERSON = new SharedCheck(
             "SecurityUtil.orAnonymous(principal) (com.wilton.playground.common.security)",
-            VALUE + "\\s*!=\\s*null\\s*\\?\\s*\\1(?:\\s*:\\s*" + ANONYMOUS_USER + "|\\.id\\(\\)\\s*:\\s*" + ANONYMOUS_ID
-                    + ")",
-            VALUE + "\\s*==\\s*null\\s*\\?\\s*(?:" + ANONYMOUS_USER + "\\s*:\\s*\\1|" + ANONYMOUS_ID
-                    + "\\s*:\\s*\\1\\.id\\(\\))(?=\\s*[;,)])",
+            VALUE + "\\s*!=\\s*null\\s*\\?\\s*\\1\\s*:\\s*" + ANONYMOUS_USER,
+            VALUE + "\\s*==\\s*null\\s*\\?\\s*" + ANONYMOUS_USER + "\\s*:\\s*\\1(?=\\s*[;,)])",
             "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*\\1\\s*=\\s*" + ANONYMOUS_USER,
             "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*return\\s+" + ANONYMOUS_USER
                     + "\\s*;\\s*\\}\\s*return\\s+\\1\\s*;",
@@ -137,8 +133,7 @@ class SharedCheckConventionsTest {
                     "return ids != null ? ids : new ArrayList<>();",
                     "if (visibility == null) {\n    visibility = GameVisibility.PUBLIC;\n}",
                     "if (input == null) {\n    input = Filter.empty();\n}",
-                    "return Optional.ofNullable(role).orElse(Role.MEMBER);",
-                    "return userId != null ? userId : SecurityConstants.ANONYMOUS_USER_ID;"
+                    "return Optional.ofNullable(role).orElse(Role.MEMBER);"
                 })
         void aNullDefaultByHandNamesTheMethod(String source) {
             assertNamesOnly(DEFAULT, source);
@@ -153,8 +148,7 @@ class SharedCheckConventionsTest {
                     "viewer = Objects.requireNonNullElseGet(principal, SecurityUtil::getAnonymousUser);",
                     "viewer = Optional.ofNullable(principal).orElseGet(SecurityUtil::getAnonymousUser);",
                     "if (principal == null) {\n    principal = SecurityUtil.getAnonymousUser();\n}",
-                    "if (principal == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn principal;",
-                    "Long id = principal != null ? principal.id() : SecurityConstants.ANONYMOUS_USER_ID;"
+                    "if (principal == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn principal;"
                 })
         void aMissingPersonByHandNamesTheMethod(String source) {
             assertNamesOnly(PERSON, source);
@@ -191,7 +185,7 @@ class SharedCheckConventionsTest {
                     "if (id == null || id.length() > 4) {",
                     "if (twoPointers == null) {\n    twoPointers = new GenericShotGroup();\n}",
                     "if (name == null) {\n    name = DEFAULT_NAME;\n} else {\n    name = name.strip();\n}",
-                    "return Objects.requireNonNullElse(userId, SecurityConstants.ANONYMOUS_USER_ID);",
+                    "return Objects.requireNonNullElse(first, DEFAULT_FIRST);",
                     "return reader(token).orElseGet(SecurityUtil::getAnonymousUser);",
                     "if (token == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn reader(token);",
                     "return verified ? reader(token) : SecurityUtil.getAnonymousUser();",

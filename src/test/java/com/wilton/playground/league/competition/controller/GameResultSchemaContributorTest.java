@@ -107,19 +107,6 @@ class GameResultSchemaContributorTest {
                 new ConcurrentHashMap<>());
     }
 
-    private static PlaygroundPrincipal anonymousPrincipal() {
-        return new PlaygroundPrincipal(
-                SecurityUtil.getAnonymousUser().id(),
-                "anon",
-                "",
-                "",
-                "",
-                "",
-                Set.of(),
-                Locale.US,
-                new ConcurrentHashMap<>());
-    }
-
     private static GameGraphQLDto game(Long id, GameStatus status, Long leagueId) {
         GameGraphQLDto dto = new GameGraphQLDto();
         dto.setId(id);
@@ -318,7 +305,7 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
             Map<GameGraphQLDto, LeagueGameRole> result =
-                    contributor.viewerLeagueRole(List.of(game), anonymousPrincipal());
+                    contributor.viewerLeagueRole(List.of(game), SecurityUtil.getAnonymousUser());
 
             assertThat(result).containsEntry(game, null);
             verifyNoInteractions(leagueService);

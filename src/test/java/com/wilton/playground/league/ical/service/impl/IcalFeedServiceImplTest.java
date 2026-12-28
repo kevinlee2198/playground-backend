@@ -323,11 +323,7 @@ class IcalFeedServiceImplTest {
             service.leagueFeed(null, "metro", "hoops");
 
             verify(permissionContext, times(2))
-                    .isAllowed(
-                            argThat(p -> p.id().equals(
-                                            SecurityUtil.getAnonymousUser().id())),
-                            any(),
-                            eq(PlaygroundResourceAction.READ));
+                    .isAllowed(eq(SecurityUtil.getAnonymousUser()), any(), eq(PlaygroundResourceAction.READ));
             assertSingleInfoLog("ical_feed_token_rejected userId=null kind=LEAGUE reason=MALFORMED", "rotated-away");
         }
 
@@ -340,11 +336,7 @@ class IcalFeedServiceImplTest {
             service.leagueFeed(null, "metro", "hoops");
 
             verify(permissionContext, times(3))
-                    .isAllowed(
-                            argThat(p -> p.id().equals(
-                                            SecurityUtil.getAnonymousUser().id())),
-                            any(),
-                            eq(PlaygroundResourceAction.READ));
+                    .isAllowed(eq(SecurityUtil.getAnonymousUser()), any(), eq(PlaygroundResourceAction.READ));
             verify(userIcalTokenService, never()).findIcalToken(any());
             assertThat(logs.list).noneMatch(event -> event.getFormattedMessage().contains("ical_feed_token_rejected"));
         }
