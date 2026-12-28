@@ -143,6 +143,7 @@ CREATE TABLE game
 CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
 CREATE INDEX game_status_played_at_idx ON game (game_status, COALESCE(started_at, start_date));
 CREATE INDEX game_sport_played_at_idx ON game (sport_type, COALESCE(started_at, start_date));
+CREATE INDEX game_last_played_at_idx ON game (COALESCE(ended_at, started_at, start_date));
 CREATE INDEX game_place_geo_idx ON game USING GIST (place_geo) WHERE place_geo IS NOT NULL;
 CREATE UNIQUE INDEX game_record_request_uidx ON game (result_recorded_by_id, record_request_id)
     INCLUDE (result_recorded_at, origin)

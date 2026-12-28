@@ -1,22 +1,29 @@
 package com.wilton.playground.common.security;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.test.TestConstants;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Optional;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 
 class SecurityUtilExtractPrincipalTest {
@@ -85,13 +92,27 @@ class SecurityUtilExtractPrincipalTest {
         }
 
         @Test
-        void returnsEmptyOnInvalidToken() {
-            when(jwtDecoder.decode(any())).thenThrow(new JwtException("invalid"));
+        @ExtendWith(OutputCaptureExtension.class)
+        void returnsEmptyOnInvalidToken_andLogsWhyWithoutTheMessage(CapturedOutput output) {
+            when(jwtDecoder.decode(any())).thenThrow(new BadJwtException("leaked-marker"));
 
             Optional<AuthenticationResult> result =
                     SecurityUtil.extractAuthenticationResult("Bearer bad-token", jwtDecoder, converter);
 
             assertThat(result).isEmpty();
+            assertThat(output.getAll()).contains("BadJwtException").doesNotContain("leaked-marker");
+        }
+
+        @Test
+        @ExtendWith(OutputCaptureExtension.class)
+        void aTokenThatCannotBeRead_leavesNoPartOfItInTheLog(CapturedOutput output) {
+            String header = Base64.getUrlEncoder().withoutPadding().encodeToString("leaked-marker".getBytes(UTF_8));
+            JwtDecoder decoder = NimbusJwtDecoder.withSecretKey(new SecretKeySpec(new byte[32], "HmacSHA256"))
+                    .build();
+
+            assertThat(SecurityUtil.extractAuthenticationResult(header + ".e30.e30", decoder, converter))
+                    .isEmpty();
+            assertThat(output.getAll()).contains("Exception").doesNotContain("leaked-marker", header);
         }
 
         @Test

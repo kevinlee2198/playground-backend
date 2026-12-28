@@ -403,8 +403,8 @@ type Mutation {
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
   Refused when the game is gone, cancelled, forfeited or takes the other kind of participant, the caller may not add one
-  of the accounts, one of them took itself off a game whose result was entered after it was played, both sides of
-  the game are taken, or the Game's League or Group is archived.
+  of the accounts, one of them took itself off a game whose result was entered after it was played, the game
+  has no room for another team or person, or the Game's League or Group is archived.
   Someone who is in the singles game already counts as added.
   """
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!

@@ -18,6 +18,8 @@ final class GameQueryBuilder {
 
     static final String PLAYED_AT = "COALESCE(g.started_at, g.start_date)";
 
+    private static final String LAST_PLAYED_AT = "COALESCE(g.ended_at, g.started_at, g.start_date)";
+
     static final String OWNER_NOT_IN_A_BLOCK = ownerNotInABlock("");
 
     private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS =
@@ -69,6 +71,11 @@ final class GameQueryBuilder {
         if (request.getStartBefore() != null) {
             whereClauses.add(PLAYED_AT + " <= :startBefore");
             parameters.put("startBefore", request.getStartBefore());
+        }
+
+        if (request.getActiveAfter() != null) {
+            whereClauses.add("(g.game_status = 'IN_PROGRESS' OR " + LAST_PLAYED_AT + " >= :activeAfter)");
+            parameters.put("activeAfter", request.getActiveAfter());
         }
 
         if (!CollectionUtils.isEmpty(request.getGameStatuses())) {

@@ -1,9 +1,12 @@
 package com.wilton.playground.configuration.api.exception;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.logging.FailureLog;
+import com.wilton.playground.common.reference.RequestReference;
 import java.net.URI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -18,8 +21,8 @@ class DefaultExceptionHandlerAdvice extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleBaseException(Exception e) {
-        log.error("Unhandled exception", e);
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+        FailureLog.write(log, Level.ERROR, "REST request", RequestReference.current(), e);
+        return ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

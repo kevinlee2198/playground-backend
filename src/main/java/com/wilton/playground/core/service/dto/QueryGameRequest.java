@@ -12,6 +12,7 @@ public class QueryGameRequest {
     private Long userId;
     private Instant startAfter;
     private Instant startBefore;
+    private Instant activeAfter;
     private SportType sportType;
     private List<GameStatus> gameStatuses;
     private Boolean organizedByMe;
@@ -42,6 +43,14 @@ public class QueryGameRequest {
 
     public void setStartBefore(Instant startBefore) {
         this.startBefore = startBefore;
+    }
+
+    public Instant getActiveAfter() {
+        return activeAfter;
+    }
+
+    public void setActiveAfter(Instant activeAfter) {
+        this.activeAfter = activeAfter;
     }
 
     public SportType getSportType() {

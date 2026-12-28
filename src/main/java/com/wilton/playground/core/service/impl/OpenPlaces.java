@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GamePlaceRow;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,8 +20,16 @@ final class OpenPlaces {
     private OpenPlaces() {}
 
     static boolean isOpen(GamePlaceRow game, Instant now) {
-        Instant end = Objects.requireNonNullElse(game.getEndDate(), game.getStartDate());
-        return OPEN_DURING.contains(game.getGameStatus()) && end.isAfter(now.minus(OPEN_AFTER_THE_END));
+        return isOpen(game.getGameStatus(), game.getStartDate(), game.getEndDate(), now);
+    }
+
+    static boolean isOpen(Game game, Instant now) {
+        return isOpen(game.getGameStatus(), game.getStartDate(), game.getEndDate(), now);
+    }
+
+    private static boolean isOpen(GameStatus status, Instant startDate, Instant endDate, Instant now) {
+        Instant end = Objects.requireNonNullElse(endDate, startDate);
+        return OPEN_DURING.contains(status) && end.isAfter(now.minus(OPEN_AFTER_THE_END));
     }
 
     static SqlFragment isOpen(Instant now) {

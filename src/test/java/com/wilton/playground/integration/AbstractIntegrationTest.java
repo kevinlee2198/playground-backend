@@ -216,7 +216,7 @@ public abstract class AbstractIntegrationTest {
                         mutation {
                           createGame(input: {
                             requestId: "%s", sport: { tennis: { format: SINGLES } },
-                            localStart: "2026-04-01T18:00", timeZone: "UTC"
+                            localStart: "2036-04-01T18:00", timeZone: "UTC"
                           }) {
                             ... on CreateGameResponse {
                               game { id }
@@ -235,7 +235,7 @@ public abstract class AbstractIntegrationTest {
                         mutation {
                           createGame(input: {
                             requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
-                            localStart: "2026-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
+                            localStart: "2036-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
                           }) {
                             ... on CreateGameResponse { game { id } }
                           }

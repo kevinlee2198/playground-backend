@@ -170,7 +170,7 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 | `MANAGE_EDITORS` | Owner; any status | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner or editor; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations` |
 | `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addGameParticipant` and `addUserToTeamInstance`, for other people; removing a team, or a person from one or from the game |
-| `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has fewer than two teams. `false` on a singles game | `addGameParticipant`, for a team |
+| `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addGameParticipant`, for a team |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
 | `ENTER_OWN_STATS` | The viewer plays and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
 | `ADD_MEDIA` | Owner, editor or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
@@ -179,7 +179,7 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 | `JOIN` on `TeamInstance` | Whoever may add themselves to this team, by the same section; the team has room and the viewer is on no team of the game | `addUserToTeamInstance`, for oneself |
 | `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. Allowed on a cancelled game | `removeUserFromTeamInstance`, `removeGameParticipant`, for oneself |
 
-Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts members only; guests do not count. Every game has two sides; in a singles game a guest takes one. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
+Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts members only; guests do not count. In a singles game a guest takes a side. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
 
 **To add an action:**
 
@@ -207,7 +207,7 @@ In a league game only the owner, editors and admins can put themselves on a side
 
 **One exception, by decision:** `Season.standings` counts every game of the season, PRIVATE ones included, for everyone who may read the season, because a league has one table. From the totals a viewer can work out that a PRIVATE game took place, between which teams and who won or that it was a tie, but not its score, date or place.
 
-**The place after a game:** While a game is planned or played, everyone who may read it sees where. From when it is over, and at the latest a day after its planned end, only the people involved (the policy action `read_whole_place`) see the whole place. Everybody else gets the city, the state and the country, no court, and does not find the game with `nearLocation`. This holds for `Game.place`, live events and calendar feeds alike, because all of them ask `GamePlaces`.
+**The place after a game:** While a game is planned or played, everyone who may read it sees where. From when it is over, and at the latest a day after its planned end, only the people involved (the policy action `read_whole_place`) see the whole place. Everybody else gets the city, the state and the country, no court, and does not find the game with `nearLocation`. This holds for `Game.place`, live events and calendar feeds alike, because all of them ask `GamePlaces`. From the same moment only the people involved can add themselves to the game, see [Joining a game yourself](#individual-participant).
 
 **Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Visibility controls discovery and future access, not retroactive removal.
 
@@ -267,7 +267,7 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 | Create    | Game owner, editor or admin | `addGameParticipant`    |
 | Delete    | Game owner, editor or admin | `removeGameParticipant` |
 
-A team cannot be created in a cancelled or forfeited game or in one that has two teams, nor removed from a forfeited one. Nobody can add or remove a team, a participant or a player on a team when the game's league or group is archived. This holds for every table in this section. Who may save the score is described under [Scores](#scores).
+A team cannot be created in a cancelled or forfeited game or in one that has no room for another team, nor removed from a forfeited one. Nobody can add or remove a team, a participant or a player on a team when the game's league or group is archived. This holds for every table in this section. Who may save the score is described under [Scores](#scores).
 
 ### Individual Participant
 
@@ -280,7 +280,7 @@ A team cannot be created in a cancelled or forfeited game or in one that has two
 | Delete (remove)      | Game owner, editor or admin | Any status                                  | `removeGameParticipant` |
 | Delete (self-remove) | The participant themselves  | Game is not finalized                       | `removeGameParticipant` |
 
-**Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, you play on no other team of the game, and no block stands between you and one of its organizers. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
+**Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, you play on no other team of the game, and no block stands between you and one of its organizers. Once the game's place is no longer open to everyone ([The place after a game](#visibility-based-access)), only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
 
 ### Players on a Team
 

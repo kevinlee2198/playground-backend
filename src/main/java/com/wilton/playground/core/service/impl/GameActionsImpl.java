@@ -23,6 +23,7 @@ import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.LockedGame;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -164,6 +165,7 @@ class GameActionsImpl implements GameActions {
         return new GameState(
                 game.getGameStatus(),
                 game.isRecorded(),
+                OpenPlaces.isOpen(game, Instant.now()),
                 rule,
                 playersByTeam,
                 individualParticipantRepository.findUserIdsByGameId(game.getId()),
@@ -194,16 +196,16 @@ class GameActionsImpl implements GameActions {
             Map<Long, PolicyFacts> facts,
             Map<Long, GameState> states,
             PlaygroundPrincipal principal) {
-        Map<GameQuestion, PermissionActionsOnResource> requests = new HashMap<>();
+        Map<GameQuestion, List<PermissionActionsOnResource>> requests = new HashMap<>();
         for (GameQuestion question : questions) {
             Long gameId = question.gameId();
-            requests.put(
-                    question, GameRules.ruleFor(question).policy().of(question, facts.get(gameId), states.get(gameId)));
+            requests.put(question, GameRules.policiesFor(question, facts.get(gameId), states.get(gameId)));
         }
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionService.hasPermission(
-                gamePermissionPrincipals.build(principal), List.copyOf(requests.values()));
+                gamePermissionPrincipals.build(principal),
+                requests.values().stream().flatMap(List::stream).toList());
         return questions.stream()
-                .filter(question -> isPermitted(requests.get(question), answers))
+                .filter(question -> requests.get(question).stream().allMatch(request -> isPermitted(request, answers)))
                 .collect(Collectors.toSet());
     }
 

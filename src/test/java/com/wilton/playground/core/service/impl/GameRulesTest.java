@@ -349,6 +349,30 @@ class GameRulesTest {
             assertThat(request.getResource().getAttributes()).doesNotContainKey("game_media_creator_id");
         }
 
+        static Stream<GameQuestion> everyQuestion() {
+            return Stream.concat(
+                    Stream.of(GameQuestion.ofTeam(GAME_ID, TEAM_ID, Action.JOIN)),
+                    GameQuestion.ACTIONS_ON_A_GAME.stream().map(action -> GameQuestion.ofGame(GAME_ID, action)));
+        }
+
+        @ParameterizedTest
+        @MethodSource("everyQuestion")
+        void onceThePlaceIsClosed_joiningAlsoAsksWhetherTheViewerIsInvolved_andNothingElseDoes(GameQuestion question) {
+            assertThat(GameRules.policiesFor(question, factsOf(TEAM_GAME), TEAM_GAME))
+                    .hasSize(1);
+
+            List<PermissionActionsOnResource> requests =
+                    GameRules.policiesFor(question, factsOf(TEAM_GAME), withClosedPlace(TEAM_GAME));
+            if (question.action() == Action.JOIN) {
+                assertThat(requests).hasSize(2);
+                assertThat(requests.getLast().getResource().getKind()).isEqualTo("game");
+                assertThat(requests.getLast().getResourceActions())
+                        .containsExactly(PlaygroundResourceAction.READ_WHOLE_PLACE);
+            } else {
+                assertThat(requests).hasSize(1);
+            }
+        }
+
         private static PermissionActionsOnResource assertAsks(
                 GameQuestion question, GameState state, String kind, PlaygroundResourceAction expected) {
             PermissionActionsOnResource request = ask(question, state);
@@ -359,13 +383,16 @@ class GameRulesTest {
         }
 
         private static PermissionActionsOnResource ask(GameQuestion question, GameState state) {
-            PolicyFacts facts = new PolicyFacts(
+            return GameRules.ruleFor(question).policy().of(question, factsOf(state), state);
+        }
+
+        private static PolicyFacts factsOf(GameState state) {
+            return new PolicyFacts(
                     new GameAuthScope(GAME_ID, state.status(), GameVisibility.PUBLIC, null, null, state.recorded()),
                     new GameOwnership(OWNER_ID, List.of()),
                     new GameInvitees(List.of(), List.of()),
                     true,
                     StatEntryMode.SELF_REPORT);
-            return GameRules.ruleFor(question).policy().of(question, facts, state);
         }
 
         private static String attribute(PermissionActionsOnResource request, String name) {
@@ -380,7 +407,19 @@ class GameRulesTest {
     private static GameState teamGame(
             GameStatus status, boolean recorded, Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.TEAM, maxTeamSize);
-        return new GameState(status, recorded, rule, playersByTeam, Set.of(), 0, VIEWER_ID);
+        return new GameState(status, recorded, true, rule, playersByTeam, Set.of(), 0, VIEWER_ID);
+    }
+
+    private static GameState withClosedPlace(GameState state) {
+        return new GameState(
+                state.status(),
+                state.recorded(),
+                false,
+                state.rule(),
+                state.playersByTeam(),
+                state.singlesPlayers(),
+                state.singlesSides(),
+                state.viewerId());
     }
 
     private static GameState scheduledTeamGame(Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
@@ -397,6 +436,6 @@ class GameRulesTest {
 
     private static GameState singlesGame(GameStatus status, boolean recorded, Set<Long> players, int sides) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.INDIVIDUAL, null);
-        return new GameState(status, recorded, rule, Map.of(), players, sides, VIEWER_ID);
+        return new GameState(status, recorded, true, rule, Map.of(), players, sides, VIEWER_ID);
     }
 }

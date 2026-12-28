@@ -527,6 +527,15 @@ input GameFilterInput {
   """
   startBefore: DateTime
   """
+  Only games that are current from this moment on:
+  - every game that is IN_PROGRESS, however long ago it started;
+  - a SCHEDULED game whose startDate is at or after this moment;
+  - a game that is over (COMPLETE, FINALIZED, CANCELLED or FORFEITED) and whose endedAt is at or after this moment, or
+    startedAt when no end was entered, or startDate when no start was entered either. A game cancelled ahead of its date
+    is therefore listed until that date has passed.
+  """
+  activeAfter: DateTime
+  """
   Equals
   """
   sportType: SportType
@@ -588,7 +597,7 @@ input GameSortInput {
 Add a team instance to a game.
 Use for team sports (5v5 basketball, doubles tennis, football).
 It takes nobody who is already on another team of the game, and no more people than the team size.
-Refused when the game has two teams.
+Refused when the game has no room for another team.
 """
 input AddTeamInstanceInput {
   """Made by the app when the form opens. Sending it again returns the team that was created the first time."""
@@ -603,7 +612,7 @@ input AddTeamInstanceInput {
 """
 Add an individual participant to a game.
 Use for individual sports (singles tennis, 3v3 basketball).
-Adding someone who is already in the game returns their participant. Refused when both sides are taken.
+Adding someone who is already in the game returns their participant. Refused when the game has no room for another person.
 """
 input AddIndividualParticipantInput {
   gameId: ID!

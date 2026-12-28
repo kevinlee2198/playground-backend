@@ -442,7 +442,7 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
     private static String createGameAndGetId(Account owner, String sport, String metadata) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { sport: { %s: { %s } }, requestId: \"%s\", localStart: \"2026-04-01T18:00\", timeZone: \"UTC\", visibility: PUBLIC })"
+                "createGame(input: { sport: { %s: { %s } }, requestId: \"%s\", localStart: \"2036-04-01T18:00\", timeZone: \"UTC\", visibility: PUBLIC })"
                         .formatted(sport, metadata, UUID.randomUUID()),
                 "... on CreateGameResponse { game { id } }");
         assertThat(created).containsEntry("__typename", "CreateGameResponse");

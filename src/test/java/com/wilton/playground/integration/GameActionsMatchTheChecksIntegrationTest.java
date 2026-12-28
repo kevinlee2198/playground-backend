@@ -13,6 +13,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.EDITOR;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.EDITOR_BLOCKED_BY_AN_EDITOR;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.GROUP_ADMIN;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.GROUP_MEMBER;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.INVITED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.LEAGUE_ADMIN;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.LEAGUE_MEMBER;
@@ -37,8 +38,11 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PICKUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED_SINGLES;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PUBLIC_GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SELF_REPORT;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SINGLES;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TWO_DAYS_AGO;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TWO_DAYS_AGO_SINGLES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -88,6 +92,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String ADD_TO_TEAM = "addUserToTeamInstance(input: { teamInstanceId: %4$d, userId: %2$d })";
     private static final String JOIN_SINGLES =
             "addGameParticipant(input: { individual: { gameId: %1$s, userId: %5$d } })";
+    private static final String ADD_TO_SINGLES =
+            "addGameParticipant(input: { individual: { gameId: %1$s, userId: %2$d } })";
     private static final String ADD_TEAM =
             "addGameParticipant(input: { teamInstance: { requestId: \"%7$s\", gameId: %1$s, name: \"New\" } })";
     private static final String REMOVE_TEAM = "removeGameParticipant(input: { teamInstance: { id: %4$d } })";
@@ -149,6 +155,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         LEAGUE_ADMIN,
         LEAGUE_MEMBER,
         GROUP_ADMIN,
+        GROUP_MEMBER,
         STRANGER,
         INVITED,
         ON_THE_OTHER_TEAM,
@@ -170,10 +177,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         HALF_FULL_SINGLES,
         FULL_SINGLES,
         PROTECTED_SINGLES,
+        TWO_DAYS_AGO,
+        TWO_DAYS_AGO_SINGLES,
         LOGGED,
         LEAGUE,
         ARCHIVED_LEAGUE,
         GROUP,
+        PUBLIC_GROUP,
         ARCHIVED_GROUP,
         ARCHIVED_ONE_TEAM,
         ARCHIVED_SINGLES
@@ -208,6 +218,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         "invitations",
         "joiningATeam",
         "joiningSingles",
+        "joiningAfterTheGame",
         "addingOthers",
         "leaving",
         "enteringStats",
@@ -362,6 +373,27 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, CANCELLED, REFUSED),
                 row(JOIN_SINGLES, JOINING, INVITED, PROTECTED_SINGLES, SCHEDULED, ALLOWED),
                 row(JOIN_SINGLES, JOINING, BLOCKED_BY_AN_EDITOR, SINGLES, SCHEDULED, REFUSED));
+    }
+
+    private static Stream<Row> joiningAfterTheGame() {
+        return Stream.of(
+                row(JOIN_TEAM, JOINING, STRANGER, PICKUP, COMPLETE, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(JOIN_TEAM, JOINING, STRANGER, TWO_DAYS_AGO, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, TWO_DAYS_AGO, IN_PROGRESS, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, PUBLIC_GROUP, COMPLETE, REFUSED),
+                row(JOIN_TEAM, JOINING, GROUP_MEMBER, PUBLIC_GROUP, COMPLETE, ALLOWED),
+                row(JOIN_TEAM, JOINING, INVITED, PICKUP, COMPLETE, ALLOWED),
+                row(JOIN_TEAM, JOINING, INVITED, PICKUP, FINALIZED, REFUSED),
+                row(JOIN_TEAM, JOINING, INVITED, PROTECTED, COMPLETE, ALLOWED),
+                row(JOIN_TEAM, JOINING, INVITED, TWO_DAYS_AGO, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, EDITOR, PICKUP, COMPLETE, ALLOWED),
+                row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, COMPLETE, REFUSED),
+                row(JOIN_SINGLES, JOINING, STRANGER, TWO_DAYS_AGO_SINGLES, SCHEDULED, REFUSED),
+                row(JOIN_SINGLES, JOINING, INVITED, SINGLES, COMPLETE, ALLOWED),
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, COMPLETE, ALLOWED),
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, TWO_DAYS_AGO, SCHEDULED, ALLOWED),
+                row(ADD_TO_SINGLES, Action.ADD_PARTICIPANTS, OWNER, SINGLES, COMPLETE, ALLOWED));
     }
 
     private static Stream<Row> addingOthers() {
@@ -550,6 +582,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 yield finished(gameId, row, people);
             }
             case PROTECTED_SINGLES -> finished(game(owner, "tennis", "SINGLES", "PROTECTED"), row, people);
+            case TWO_DAYS_AGO, TWO_DAYS_AGO_SINGLES -> {
+                String gameId = place == TWO_DAYS_AGO
+                        ? teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC")
+                        : game(owner, "tennis", "SINGLES", "PUBLIC");
+                moveStart(gameId, Instant.now().minus(2, ChronoUnit.DAYS));
+                yield finished(gameId, row, people);
+            }
             case LOGGED -> finished(logTennisSingles(owner, me(), guest("Dave"), false), row, people);
             case LEAGUE, ARCHIVED_LEAGUE -> {
                 LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
@@ -568,14 +607,14 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         leagues.createTeam(seasonId, "Home"),
                         leagues.createTeam(seasonId, "Away"),
                         "PUBLIC",
-                        yesterday());
+                        lessThanADayAgo());
                 Scene scene = finished(gameId, row, people);
                 if (place == ARCHIVED_LEAGUE) {
                     change(owner, "archiveLeague(leagueId: %s)".formatted(leagueId));
                 }
                 yield scene;
             }
-            case GROUP, ARCHIVED_GROUP, ARCHIVED_ONE_TEAM, ARCHIVED_SINGLES -> {
+            case GROUP, PUBLIC_GROUP, ARCHIVED_GROUP, ARCHIVED_ONE_TEAM, ARCHIVED_SINGLES -> {
                 Account groupOwner = account("match-group-owner");
                 GroupTestFixtures groups = new GroupTestFixtures(groupOwner.tester());
                 String groupId = groups.createGroup("Match");
@@ -584,6 +623,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 groups.addGroupMember(groupId, admin.id());
                 groups.promoteToGroupAdmin(groupId, admin.id());
                 people.put(GROUP_ADMIN, admin);
+                Account member = account("match-group-member");
+                groups.addGroupMember(groupId, member.id());
+                people.put(GROUP_MEMBER, member);
                 String gameId = gameFromSeries(
                         owner,
                         place == ARCHIVED_SINGLES
@@ -594,12 +636,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 } else if (place != ARCHIVED_SINGLES) {
                     addTeams(owner, gameId);
                 }
-                jdbcTemplate.update(
-                        "UPDATE game SET start_date = ? WHERE id = ?",
-                        Timestamp.from(yesterday()),
-                        Long.parseLong(gameId));
+                moveStart(gameId, lessThanADayAgo());
+                if (place == PUBLIC_GROUP) {
+                    change(owner, "updateGame(input: { id: %s, visibility: PUBLIC })".formatted(gameId));
+                }
                 Scene scene = finished(gameId, row, people);
-                if (place != GROUP) {
+                if (place != GROUP && place != PUBLIC_GROUP) {
                     change(groupOwner, "archiveGroup(groupId: %s)".formatted(groupId));
                 }
                 yield scene;
@@ -664,7 +706,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 change(owner, ADD_EDITOR.formatted(gameId, arrived.id()));
                 block(people.get(EDITOR), arrived);
             }
-            case OWNER, EDITOR, LEAGUE_ADMIN, LEAGUE_MEMBER, GROUP_ADMIN ->
+            case OWNER, EDITOR, LEAGUE_ADMIN, LEAGUE_MEMBER, GROUP_ADMIN, GROUP_MEMBER ->
                 throw new IllegalStateException(person + " belongs to the place");
         }
         return arrived;
@@ -696,7 +738,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                                 sport,
                                 format,
                                 UUID.randomUUID(),
-                                LocalDateTime.ofInstant(yesterday(), ZoneOffset.UTC),
+                                LocalDateTime.ofInstant(lessThanADayAgo(), ZoneOffset.UTC),
                                 visibility),
                 "... on CreateGameResponse { game { id } }");
         return (String) map(created.get("game")).get("id");
@@ -772,7 +814,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         assertThat(mutationTypename(caller, call)).endsWith("Response");
     }
 
-    private static Instant yesterday() {
-        return Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+    private void moveStart(String gameId, Instant start) {
+        jdbcTemplate.update(
+                "UPDATE game SET start_date = ? WHERE id = ?", Timestamp.from(start), Long.parseLong(gameId));
+    }
+
+    private static Instant lessThanADayAgo() {
+        return Instant.now().minus(23, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
     }
 }

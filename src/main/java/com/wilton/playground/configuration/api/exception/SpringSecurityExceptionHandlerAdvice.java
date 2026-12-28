@@ -25,27 +25,27 @@ class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptionHandle
 
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthenticationException(AuthenticationException e) {
-        log.warn("REST authentication failure: {}", e.getMessage());
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+        log.warn("REST authentication failure: {}", e.getClass().getSimpleName());
+        return ProblemDetail.forStatus(HttpStatus.UNAUTHORIZED);
     }
 
     @ExceptionHandler(InvalidBearerTokenException.class)
     public ProblemDetail handleInvalidBearerTokenException(InvalidBearerTokenException e) {
-        log.warn("Invalid bearer token: {}", e.getMessage());
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+        log.warn("Invalid bearer token: {}", e.getClass().getSimpleName());
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.UNAUTHORIZED);
         problemDetail.setType(URI.create(BearerTokenErrorCodes.INVALID_TOKEN));
         return problemDetail;
     }
 
     @ExceptionHandler(OAuth2AuthenticationException.class)
     public ProblemDetail handleOAuth2AuthenticationException(OAuth2AuthenticationException e) {
-        log.warn("OAuth2 authentication failure: {}", e.getMessage());
+        log.warn("OAuth2 authentication failure: {}", e.getClass().getSimpleName());
         OAuth2Error error = e.getError();
         ProblemDetail problemDetail;
         if (error instanceof BearerTokenError bearerTokenError) {
-            problemDetail = ProblemDetail.forStatusAndDetail(bearerTokenError.getHttpStatus(), e.getMessage());
+            problemDetail = ProblemDetail.forStatus(bearerTokenError.getHttpStatus());
         } else {
-            problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+            problemDetail = ProblemDetail.forStatus(HttpStatus.UNAUTHORIZED);
         }
         problemDetail.setType(URI.create(e.getError().getErrorCode()));
         return problemDetail;
@@ -53,16 +53,16 @@ class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptionHandle
 
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDeniedException(AccessDeniedException e) {
-        log.warn("REST access denied: {}", e.getMessage());
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+        log.warn("REST access denied: {}", e.getClass().getSimpleName());
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.FORBIDDEN);
         problemDetail.setType(URI.create("access_denied"));
         return problemDetail;
     }
 
     @ExceptionHandler(InsufficientAuthenticationException.class)
     public ProblemDetail handleInsufficientAuthenticationException(InsufficientAuthenticationException e) {
-        log.warn("REST insufficient authentication: {}", e.getMessage());
-        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+        log.warn("REST insufficient authentication: {}", e.getClass().getSimpleName());
+        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.FORBIDDEN);
         problemDetail.setType(URI.create("access_denied"));
         return problemDetail;
     }

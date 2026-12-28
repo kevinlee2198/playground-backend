@@ -10,6 +10,7 @@ public record GameFilterInputGraphQLDto(
         Long userId,
         Instant startAfter,
         Instant startBefore,
+        Instant activeAfter,
         SportType sportType,
         List<GameStatus> gameStatuses,
         Boolean organizedByMe,
@@ -18,6 +19,6 @@ public record GameFilterInputGraphQLDto(
         @Valid NearLocationInputGraphQLDto nearLocation) {
 
     public static GameFilterInputGraphQLDto empty() {
-        return new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null);
+        return new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null, null);
     }
 }
