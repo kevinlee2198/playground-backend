@@ -25,6 +25,9 @@ public final class PlaceInputs {
     }
 
     public static Place toPlace(PlaceInputGraphQLDto source) {
+        if (source.venueId() != null) {
+            return Place.atVenue(source.venueId());
+        }
         return new Place(
                 textOrNull(source.own().name()),
                 toAddress(source.own().address()),

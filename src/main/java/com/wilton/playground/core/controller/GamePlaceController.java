@@ -1,7 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
-import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -32,16 +32,16 @@ class GamePlaceController {
             GamePlaces gamePlaces, ConversionService conversionService, BatchLoaderRegistry batchLoaderRegistry) {
         this.conversionService = conversionService;
         batchLoaderRegistry
-                .<GameGraphQLDto, Place>forName(GAME_PLACES_LOADER)
+                .<GameGraphQLDto, PlaceDetails>forName(GAME_PLACES_LOADER)
                 .registerMappedBatchLoader((games, environment) -> Mono.fromCallable(
                         () -> placesByGame(gamePlaces, games, SecurityUtil.principalIn(environment.getContext()))));
     }
 
-    private static Map<GameGraphQLDto, Place> placesByGame(
+    private static Map<GameGraphQLDto, PlaceDetails> placesByGame(
             GamePlaces gamePlaces, Set<GameGraphQLDto> games, PlaygroundPrincipal viewer) {
-        Map<Long, Place> placesById =
+        Map<Long, PlaceDetails> placesById =
                 gamePlaces.placesOf(games.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet()), viewer);
-        Map<GameGraphQLDto, Place> placesByGame = new HashMap<>();
+        Map<GameGraphQLDto, PlaceDetails> placesByGame = new HashMap<>();
         games.forEach(game -> placesByGame.put(game, placesById.get(game.getId())));
         return placesByGame;
     }
@@ -57,8 +57,8 @@ class GamePlaceController {
         return placeOf(game, environment).thenApply(place -> place == null ? null : place.court());
     }
 
-    private static CompletableFuture<Place> placeOf(GameGraphQLDto game, DataFetchingEnvironment environment) {
-        DataLoader<GameGraphQLDto, Place> loader = environment.getDataLoader(GAME_PLACES_LOADER);
+    private static CompletableFuture<PlaceDetails> placeOf(GameGraphQLDto game, DataFetchingEnvironment environment) {
+        DataLoader<GameGraphQLDto, PlaceDetails> loader = environment.getDataLoader(GAME_PLACES_LOADER);
         return loader.load(game);
     }
 }

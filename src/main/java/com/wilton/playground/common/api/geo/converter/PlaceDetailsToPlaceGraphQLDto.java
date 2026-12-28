@@ -3,15 +3,21 @@ package com.wilton.playground.common.api.geo.converter;
 import com.wilton.playground.common.api.geo.dto.AddressGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.CoordinatesGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
+import com.wilton.playground.common.api.geo.dto.VenueGraphQLDto;
 import com.wilton.playground.common.domain.geo.Address;
-import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.domain.geo.PlaceDetails;
 import org.locationtech.jts.geom.Point;
 import org.springframework.core.convert.converter.Converter;
 
-public class PlaceToPlaceGraphQLDto implements Converter<Place, PlaceGraphQLDto> {
+public class PlaceDetailsToPlaceGraphQLDto implements Converter<PlaceDetails, PlaceGraphQLDto> {
     @Override
-    public PlaceGraphQLDto convert(Place source) {
-        return new PlaceGraphQLDto(source.name(), toAddress(source.address()), toCoordinates(source.geo()));
+    public PlaceGraphQLDto convert(PlaceDetails source) {
+        AddressGraphQLDto address = toAddress(source.address());
+        CoordinatesGraphQLDto coordinates = toCoordinates(source.geo());
+        VenueGraphQLDto venue = source.venueId() == null
+                ? null
+                : new VenueGraphQLDto(source.venueId(), source.name(), address, coordinates);
+        return new PlaceGraphQLDto(source.name(), address, coordinates, venue);
     }
 
     private static AddressGraphQLDto toAddress(Address source) {

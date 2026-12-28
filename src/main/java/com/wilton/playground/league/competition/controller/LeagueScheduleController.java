@@ -1,8 +1,10 @@
 package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
@@ -15,7 +17,6 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResult;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameRowOutcomeGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchResponseGraphQLDto;
@@ -73,7 +74,7 @@ class LeagueScheduleController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public CreateScheduledGameResult createScheduledGame(
+    public Object createScheduledGame(
             @Argument @Valid CreateScheduledGameInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
@@ -86,7 +87,8 @@ class LeagueScheduleController {
                 | LeagueTeamNotFoundException
                 | ArchivedLeagueTeamException
                 | InsufficientLeagueRoleException
-                | InvalidScheduleInputException e) {
+                | InvalidScheduleInputException
+                | ResourceNotFoundException e) {
             return mapCreateScheduledGameError(e, input.leagueId(), input.seasonId());
         }
     }
@@ -180,7 +182,7 @@ class LeagueScheduleController {
         return dto;
     }
 
-    private CreateScheduledGameResult mapCreateScheduledGameError(Exception e, Long leagueId, Long seasonId) {
+    private Object mapCreateScheduledGameError(Exception e, Long leagueId, Long seasonId) {
         return switch (e) {
             case LeagueNotFoundException ex -> new LeagueNotFoundError(ex.getMessage(), leagueId);
             case LeagueArchivedException ex -> new LeagueArchivedError(ex.getMessage(), leagueId);
@@ -190,6 +192,11 @@ class LeagueScheduleController {
             case InsufficientLeagueRoleException ex ->
                 new InsufficientLeagueRoleError(ex.getMessage(), ex.getLeagueId());
             case InvalidScheduleInputException ex -> new InvalidScheduleInputError(ex.getMessage());
+            case ResourceNotFoundException ex -> {
+                String reference = RequestReference.current();
+                log.info("Refused a scheduled game: {}, reference {}", ex.getMessage(), reference);
+                yield new RefusedError(reference);
+            }
             default -> {
                 FailureLog.write(log, Level.ERROR, "Mutation.createScheduledGames", RequestReference.current(), e);
                 yield new InvalidScheduleInputError(UNEXPECTED_ROW_FAILURE_MESSAGE);

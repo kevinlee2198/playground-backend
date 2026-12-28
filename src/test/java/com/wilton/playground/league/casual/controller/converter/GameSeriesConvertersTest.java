@@ -3,7 +3,6 @@ package com.wilton.playground.league.casual.controller.converter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.api.geo.dto.OwnPlaceInputGraphQLDto;
-import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.SportType;
@@ -37,7 +36,7 @@ class GameSeriesConvertersTest {
             new GameSportInputGraphQLDto(null, BASKETBALL, null, null, null, null, null);
 
     private static final PlaceInputGraphQLDto REC_CENTER =
-            new PlaceInputGraphQLDto(new OwnPlaceInputGraphQLDto("Rec Center", null, null));
+            new PlaceInputGraphQLDto(null, new OwnPlaceInputGraphQLDto("Rec Center", null, null));
 
     @Nested
     class CreateInput {
@@ -191,7 +190,7 @@ class GameSeriesConvertersTest {
             assertThat(dto.getId()).isEqualTo(300L);
             assertThat(dto.getGroupId()).isEqualTo(99L);
             assertThat(dto.getSkipDates()).containsExactly(LocalDate.of(2026, 5, 5));
-            assertThat(dto.getPlace()).isEqualTo(new PlaceGraphQLDto("Rec Center", null, null));
+            assertThat(dto.getPlace()).isEqualTo(series.getPlace());
             assertThat(dto.getCourt()).isEqualTo("Court 3");
             assertThat(dto.getStatus()).isEqualTo(GameSeriesStatus.ACTIVE);
             assertThat(dto.getGameDefaults()).isEqualTo(series.getGameDefaults());

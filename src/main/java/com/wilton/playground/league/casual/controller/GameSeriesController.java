@@ -1,9 +1,13 @@
 package com.wilton.playground.league.casual.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
+import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
 import com.wilton.playground.common.controller.dto.error.RefusedError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -11,6 +15,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.league.casual.controller.dto.AddGameSeriesSkipDateResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesResponseGraphQLDto;
@@ -81,6 +86,7 @@ class GameSeriesController {
 
     private final GameSeriesService gameSeriesService;
     private final GroupService groupService;
+    private final Venues venues;
     private final ConversionService conversionService;
     private final GameMetadataResponseFactory gameMetadataResponseFactory;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
@@ -90,12 +96,14 @@ class GameSeriesController {
     GameSeriesController(
             GameSeriesService gameSeriesService,
             GroupService groupService,
+            Venues venues,
             ConversionService conversionService,
             GameMetadataResponseFactory gameMetadataResponseFactory,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             RruleValidator rruleValidator) {
         this.gameSeriesService = gameSeriesService;
         this.groupService = groupService;
+        this.venues = venues;
         this.conversionService = conversionService;
         this.gameMetadataResponseFactory = gameMetadataResponseFactory;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
@@ -119,6 +127,8 @@ class GameSeriesController {
             return new GroupArchivedError(e.getMessage(), e.getGroupId());
         } catch (RecurrenceInvalidException e) {
             return recurrenceInvalidError(e);
+        } catch (ResourceNotFoundException e) {
+            return refusedError("createGameSeries", e);
         }
     }
 
@@ -141,10 +151,8 @@ class GameSeriesController {
             return new GameSeriesEndedError(e.getMessage(), e.getSeriesId());
         } catch (RecurrenceInvalidException e) {
             return recurrenceInvalidError(e);
-        } catch (InvalidRequestException | WrongStateException e) {
-            String reference = RequestReference.current();
-            log.info("Refused Mutation.updateGameSeries: {}, reference {}", e.getMessage(), reference);
-            return new RefusedError(reference);
+        } catch (InvalidRequestException | WrongStateException | ResourceNotFoundException e) {
+            return refusedError("updateGameSeries", e);
         } catch (StaleWriteException e) {
             return new StaleWriteError(e.getMessage(), "GameSeries", input.seriesId());
         }
@@ -229,6 +237,21 @@ class GameSeriesController {
         return result;
     }
 
+    @BatchMapping(typeName = "GameSeries", field = "place")
+    public Map<GameSeriesGraphQLDto, PlaceGraphQLDto> seriesPlace(List<GameSeriesGraphQLDto> sources) {
+        Map<Place, PlaceDetails> details = venues.detailsOf(sources.stream()
+                .map(GameSeriesGraphQLDto::getPlace)
+                .filter(Objects::nonNull)
+                .toList());
+        Map<GameSeriesGraphQLDto, PlaceGraphQLDto> result = new HashMap<>();
+        for (GameSeriesGraphQLDto series : sources) {
+            if (series.getPlace() != null) {
+                result.put(series, conversionService.convert(details.get(series.getPlace()), PlaceGraphQLDto.class));
+            }
+        }
+        return result;
+    }
+
     @SchemaMapping(typeName = "GameSeries", field = "recurrence")
     public WeeklyRecurrenceGraphQLDto recurrence(GameSeriesGraphQLDto source) {
         WeeklyRecurrence recurrence = rruleValidator.parse(source.getRrule());
@@ -268,6 +291,12 @@ class GameSeriesController {
 
     private GameSeriesGraphQLDto toDto(GameSeries series) {
         return conversionService.convert(series, GameSeriesGraphQLDto.class);
+    }
+
+    private static RefusedError refusedError(String mutation, RuntimeException e) {
+        String reference = RequestReference.current();
+        log.info("Refused Mutation.{}: {}, reference {}", mutation, e.getMessage(), reference);
+        return new RefusedError(reference);
     }
 
     private static RecurrenceInvalidError recurrenceInvalidError(RecurrenceInvalidException e) {

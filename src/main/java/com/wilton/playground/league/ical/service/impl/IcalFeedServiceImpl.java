@@ -2,6 +2,7 @@ package com.wilton.playground.league.ical.service.impl;
 
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -15,6 +16,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GamePlaces;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
@@ -79,6 +81,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     private final GameSeriesService gameSeriesService;
     private final GameService gameService;
     private final GamePlaces gamePlaces;
+    private final Venues venues;
     private final GameRepository gameRepository;
     private final TeamInstanceRepository teamInstanceRepository;
     private final LeaguePermissionContext permissionContext;
@@ -97,6 +100,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             GameSeriesService gameSeriesService,
             GameService gameService,
             GamePlaces gamePlaces,
+            Venues venues,
             GameRepository gameRepository,
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
@@ -112,6 +116,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                 gameSeriesService,
                 gameService,
                 gamePlaces,
+                venues,
                 gameRepository,
                 teamInstanceRepository,
                 permissionContext,
@@ -130,6 +135,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             GameSeriesService gameSeriesService,
             GameService gameService,
             GamePlaces gamePlaces,
+            Venues venues,
             GameRepository gameRepository,
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
@@ -145,6 +151,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         this.gameSeriesService = gameSeriesService;
         this.gameService = gameService;
         this.gamePlaces = gamePlaces;
+        this.venues = venues;
         this.gameRepository = gameRepository;
         this.teamInstanceRepository = teamInstanceRepository;
         this.permissionContext = permissionContext;
@@ -169,7 +176,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         Instant now = clock.instant();
         List<Game> games = gameService.getGamesOfLeague(league.getId(), now.minus(WINDOW), now.plus(WINDOW), reader);
 
-        Map<Long, Place> places = placesOf(games, reader);
+        Map<Long, PlaceDetails> places = placesOf(games, reader);
         Map<Long, List<String>> teamNamesByGameId = teamNamesByGameId(games);
         Map<Long, String> seasonNames = new HashMap<>();
         for (Season season : seasonRepository.findAllById(
@@ -206,7 +213,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         Instant now = clock.instant();
         List<Game> games = gameRepository.findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
                 group.getId(), now.minus(WINDOW), now.plus(WINDOW));
-        Map<Long, Place> places = placesOf(games, reader);
+        Map<Long, PlaceDetails> places = placesOf(games, reader);
 
         Map<Long, GameSeries> seriesById = new HashMap<>();
         for (GameSeries series : gameSeriesRepository.findAllById(games.stream()
@@ -231,9 +238,16 @@ class IcalFeedServiceImpl implements IcalFeedService {
                         location));
             }
         }
-        for (GameSeriesOccurrence occurrence :
-                gameSeriesService.expandAllSeriesInWindow(group.getId(), now, now.plus(WINDOW))) {
-            events.add(occurrenceEvent(occurrence, group));
+        List<GameSeriesOccurrence> occurrences =
+                gameSeriesService.expandAllSeriesInWindow(group.getId(), now, now.plus(WINDOW));
+        Map<Place, PlaceDetails> seriesPlaces = venues.detailsOf(occurrences.stream()
+                .map(occurrence -> occurrence.series().getPlace())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
+        for (GameSeriesOccurrence occurrence : occurrences) {
+            Place place = occurrence.series().getPlace();
+            String location = place == null ? null : formatPlace(seriesPlaces.get(place));
+            events.add(occurrenceEvent(occurrence, group, location));
         }
         events.sort(Comparator.comparing(IcalEvent::start).thenComparing(IcalEvent::uid));
         return new IcalCalendar(group.getName(), group.getTimezone(), events);
@@ -295,7 +309,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         MAC_MISMATCH
     }
 
-    private Map<Long, Place> placesOf(List<Game> games, PlaygroundPrincipal reader) {
+    private Map<Long, PlaceDetails> placesOf(List<Game> games, PlaygroundPrincipal reader) {
         return gamePlaces.placesOf(games.stream().map(Game::getId).toList(), reader);
     }
 
@@ -337,7 +351,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                 status == GameStatus.CANCELLED || status == GameStatus.FORFEITED);
     }
 
-    private IcalEvent occurrenceEvent(GameSeriesOccurrence occurrence, Group group) {
+    private IcalEvent occurrenceEvent(GameSeriesOccurrence occurrence, Group group, String location) {
         GameSeries series = occurrence.series();
         String url = webBaseUrl + "/group/" + group.getSlug();
         return new IcalEvent(
@@ -349,7 +363,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                         + " — "
                         + sportName(series.getSportType()),
                 description(group.getName(), url),
-                formatPlace(series.getPlace()),
+                location,
                 url,
                 occurrence.skipped());
     }
@@ -376,7 +390,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
-    private static String formatPlace(Place place) {
+    private static String formatPlace(PlaceDetails place) {
         if (place == null) {
             return null;
         }

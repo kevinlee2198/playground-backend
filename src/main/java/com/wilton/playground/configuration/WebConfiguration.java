@@ -1,6 +1,6 @@
 package com.wilton.playground.configuration;
 
-import com.wilton.playground.common.api.geo.converter.PlaceToPlaceGraphQLDto;
+import com.wilton.playground.common.api.geo.converter.PlaceDetailsToPlaceGraphQLDto;
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.core.controller.converter.AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest;
 import com.wilton.playground.core.controller.converter.AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest;
@@ -179,7 +179,7 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new NotificationToNotificationGraphQLDto());
         registry.addConverter(new PickleballGameMetadataToPickleballGameMetadataGraphQLDto());
         registry.addConverter(new PickleballStatsToPickleballStatsGraphQLDto());
-        registry.addConverter(new PlaceToPlaceGraphQLDto());
+        registry.addConverter(new PlaceDetailsToPlaceGraphQLDto());
         registry.addConverter(new PlaygroundUserToUserGraphQLDto());
         registry.addConverter(new ResourceMetadataToResourceGraphQLDto());
         registry.addConverter(new SaveGameScoreInputGraphQLDtoToSaveGameScoreRequest());

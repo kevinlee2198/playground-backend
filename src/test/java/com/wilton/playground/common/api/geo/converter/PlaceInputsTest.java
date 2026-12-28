@@ -56,6 +56,12 @@ class PlaceInputsTest {
     }
 
     @Test
+    void aVenue_isItsIdAndTheCourt() {
+        assertThat(PlaceInputs.toPlace(new Input(new PlaceInputGraphQLDto(7L, null), " Court 3 ")))
+                .isEqualTo(new Place(7L, null, null, null, "Court 3"));
+    }
+
+    @Test
     void withoutAPlace_thereIsNone() {
         assertThat(PlaceInputs.toPlace(new Input(null, null))).isNull();
     }
@@ -66,6 +72,6 @@ class PlaceInputsTest {
 
     private static PlaceInputGraphQLDto own(
             String name, AddressInputGraphQLDto address, CoordinatesInputGraphQLDto coordinates) {
-        return new PlaceInputGraphQLDto(new OwnPlaceInputGraphQLDto(name, address, coordinates));
+        return new PlaceInputGraphQLDto(null, new OwnPlaceInputGraphQLDto(name, address, coordinates));
     }
 }

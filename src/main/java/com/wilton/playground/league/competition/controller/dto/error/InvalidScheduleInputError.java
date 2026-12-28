@@ -1,5 +1,3 @@
 package com.wilton.playground.league.competition.controller.dto.error;
 
-import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResult;
-
-public record InvalidScheduleInputError(String message) implements CreateScheduledGameResult {}
+public record InvalidScheduleInputError(String message) {}

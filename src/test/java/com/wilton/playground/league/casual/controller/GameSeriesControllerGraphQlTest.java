@@ -6,8 +6,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.api.geo.converter.PlaceDetailsToPlaceGraphQLDto;
+import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
@@ -17,6 +20,7 @@ import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.controller.converter.CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest;
 import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
@@ -87,6 +91,9 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
     private GroupService groupService;
 
     @MockitoBean
+    private Venues venues;
+
+    @MockitoBean
     private GroupMembershipService groupMembershipService;
 
     @MockitoBean
@@ -110,6 +117,10 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
         stubNoBlockedUsers(principal.id());
         when(conversionService.convert(any(GameSeries.class), eq(GameSeriesGraphQLDto.class)))
                 .thenAnswer(inv -> new GameSeriesToGameSeriesGraphQLDto().convert(inv.getArgument(0)));
+        when(venues.detailsOf(any()))
+                .thenReturn(Map.of(series().getPlace(), new PlaceDetails(null, "Rec Center", null, null, "Court 3")));
+        when(conversionService.convert(any(PlaceDetails.class), eq(PlaceGraphQLDto.class)))
+                .thenAnswer(inv -> new PlaceDetailsToPlaceGraphQLDto().convert(inv.getArgument(0)));
         when(conversionService.convert(any(CreateGameSeriesInputGraphQLDto.class), eq(CreateGameSeriesRequest.class)))
                 .thenAnswer(inv ->
                         new CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest().convert(inv.getArgument(0)));
