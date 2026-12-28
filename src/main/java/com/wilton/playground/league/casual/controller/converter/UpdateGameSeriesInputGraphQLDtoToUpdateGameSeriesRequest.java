@@ -1,11 +1,10 @@
 package com.wilton.playground.league.casual.controller.converter;
 
+import static com.wilton.playground.common.util.ArgumentValueUtil.convertIfPresent;
+
 import com.wilton.playground.league.casual.controller.dto.UpdateGameSeriesInputGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.WeeklyRecurrenceInputGraphQLDto;
-import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import org.springframework.core.convert.converter.Converter;
-import org.springframework.graphql.data.ArgumentValue;
 
 public class UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest
         implements Converter<UpdateGameSeriesInputGraphQLDto, UpdateGameSeriesRequest> {
@@ -16,20 +15,12 @@ public class UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest
                 source.seriesId(),
                 source.expectedVersion(),
                 source.name(),
-                recurrence(source.recurrence()),
+                convertIfPresent(source.recurrence(), WeeklyRecurrenceInputs::toWeeklyRecurrence),
                 source.dtstart(),
                 source.durationMinutes(),
                 source.locationName(),
                 GameSeriesCoordinates.toPoint(source.locationCoordinates()),
                 source.gameDefaults() == null ? null : source.gameDefaults().metadata(),
                 source.maxParticipants());
-    }
-
-    private static ArgumentValue<WeeklyRecurrence> recurrence(ArgumentValue<WeeklyRecurrenceInputGraphQLDto> source) {
-        if (source.isOmitted()) {
-            return ArgumentValue.omitted();
-        }
-        return ArgumentValue.ofNullable(
-                source.isPresent() ? WeeklyRecurrenceInputs.toWeeklyRecurrence(source.value()) : null);
     }
 }

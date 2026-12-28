@@ -12,7 +12,7 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.util.StringUtils;
 
-/** Reads a place and a court as they were sent. Texts are stored without the spaces around them, and empty as null. */
+/** Every text is kept without the spaces around it, and a blank one as null. */
 public final class PlaceInputs {
 
     private static final int SRID = 4326;
