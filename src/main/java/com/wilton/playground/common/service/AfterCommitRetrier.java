@@ -54,15 +54,19 @@ public class AfterCommitRetrier {
     }
 
     public void retry() {
-        workRepository.findEventTypes().stream()
-                .filter(eventType -> !ClassUtils.isPresent(eventType, getClass().getClassLoader()))
-                .forEach(eventType -> workRepository.giveUpAll(eventType, MAX_ATTEMPTS));
+        giveUpWorkOfLostEventTypes();
         registry.markStalePublicationsFailed(_ -> CUT_OFF_AFTER);
         Instant now = clock.instant();
         // The library cuts the batch before it filters, so a smaller one could hold nothing but given-up publications.
         failedPublications.resubmit(ResubmissionOptions.defaults()
                 .withBatchSize(Integer.MAX_VALUE)
                 .withFilter(publication -> isDue(publication, now)));
+    }
+
+    private void giveUpWorkOfLostEventTypes() {
+        workRepository.findEventTypes().stream()
+                .filter(eventType -> !ClassUtils.isPresent(eventType, getClass().getClassLoader()))
+                .forEach(eventType -> workRepository.giveUpAll(eventType, MAX_ATTEMPTS));
     }
 
     private boolean isDue(EventPublication publication, Instant now) {
@@ -74,16 +78,22 @@ public class AfterCommitRetrier {
         Instant lastAttempt =
                 Objects.requireNonNullElse(publication.getLastResubmissionDate(), publication.getPublicationDate());
         Duration wait = FIRST_WAIT.multipliedBy(1L << Math.max(0, attempts - 1));
-        return !lastAttempt.plus(wait).isAfter(now) && canBeRead(publication);
+        if (lastAttempt.plus(wait).isAfter(now)) {
+            return false;
+        }
+        if (!canBeRead(publication)) {
+            workRepository.giveUp(publication.getIdentifier(), MAX_ATTEMPTS);
+            reportGivenUp(publication, MAX_ATTEMPTS);
+            return false;
+        }
+        return true;
     }
 
-    private boolean canBeRead(EventPublication publication) {
+    private static boolean canBeRead(EventPublication publication) {
         try {
             publication.getEvent();
             return true;
-        } catch (RuntimeException e) {
-            workRepository.giveUp(publication.getIdentifier(), MAX_ATTEMPTS);
-            reportGivenUp(publication, MAX_ATTEMPTS);
+        } catch (RuntimeException _) {
             return false;
         }
     }
