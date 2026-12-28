@@ -122,6 +122,19 @@ class AccountReferencesConventionsTest extends AbstractDataJpaTest {
                 .isEmpty();
     }
 
+    @Test
+    void everyColumnNamedForAnAccount_isAForeignKey() {
+        assertThat(jdbc.queryForList("""
+                        select table_name || '.' || column_name
+                        from information_schema.columns
+                        where table_schema = 'public' and column_name ~ '(^|_)(user|by)_id$'
+                        """, String.class))
+                .filteredOn(column -> !rulesInTheDatabase.containsKey(column))
+                .as("These columns are named for an account, but the database does not know that they point at one:"
+                        + " add REFERENCES playground_user (id) in the migration file")
+                .isEmpty();
+    }
+
     enum WhenTheAccountIsDeleted {
         GOES_WITH_THE_ACCOUNT,
         STAYS_WITHOUT_THE_ACCOUNT,
