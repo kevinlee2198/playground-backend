@@ -542,8 +542,8 @@ For **PUBLIC** profiles, follows are instant. For **PRIVATE** profiles, `followU
 | Follow a user        | Any authenticated user                 | `followUser` → `FollowUserResponse` (PUBLIC) or `FollowRequestSentResponse` (PRIVATE)                                      |
 | Unfollow a user      | The follower                           | `unfollowUser`                                                                                                            |
 | Remove a follower    | The followed user                      | `removeFollower`                                                                                                          |
-| Query followers      | Any authenticated user                 | `followers(userId, ...)`                                                                                                  |
-| Query following      | Any authenticated user                 | `following(userId, ...)`                                                                                                  |
+| Query followers      | Any authenticated user                 | `User.followers(...)`                                                                                                     |
+| Query following      | Any authenticated user                 | `User.following(...)`                                                                                                     |
 | Query mutual follows | Any authenticated user                 | `mutualFollows(...)`                                                                                                      |
 | Query blocked users  | Any authenticated user (own list only) | `blockedUsers(...)`                                                                                                       |
 
@@ -609,7 +609,7 @@ When the target has `profileVisibility = PRIVATE`, `followUser` creates a `Follo
 - Every follow, unfollow, removal, block, unblock and answer to a request takes one lock per pair of users first, so that two of them for the same pair run one after the other. `followUser` looks for a block only once it has the lock.
 - `followUser` reads the target's `profileVisibility` under a lock that a change of the setting waits for, so no request is left on an account that has just become public.
 - Approving, declining and cancelling delete the request and count the deleted rows. When another answer or a block was first, none is deleted and the answer is `RefusedError`.
-- `bulkApprove` uses `INSERT ... ON CONFLICT DO NOTHING` to safely handle concurrent single-approve + bulk-approve races.
+- Approving many requests at once (`approveNextChunk`) uses `INSERT ... ON CONFLICT DO NOTHING`, so a single approval of the same request at the same moment is safe.
 
 ---
 
@@ -734,11 +734,11 @@ This section documents the **exact behavior** for every query and nested field w
 
 #### Follow Queries & Mutations
 
-**`followers(userId, ...)`** — Query a user's followers
+**`User.followers(...)`** — A user's followers
 
 - **Behavior:** Blocked users are **excluded** from results (database-level filter).
 
-**`following(userId, ...)`** — Query users someone follows
+**`User.following(...)`** — The users someone follows
 
 - **Behavior:** Blocked users are **excluded** from results (database-level filter).
 
