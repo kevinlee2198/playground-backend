@@ -596,7 +596,7 @@ input GameSortInput {
 Add a team instance to a game.
 Use for team sports (5v5 basketball, doubles tennis, football).
 It takes nobody who is already on another team of the game, and no more people than the team size.
-Refused when the game has two teams.
+Refused when the game has no room for another team.
 """
 input AddTeamInstanceInput {
   """Made by the app when the form opens. Sending it again returns the team that was created the first time."""
@@ -611,7 +611,7 @@ input AddTeamInstanceInput {
 """
 Add an individual participant to a game.
 Use for individual sports (singles tennis, 3v3 basketball).
-Adding someone who is already in the game returns their participant. Refused when both sides are taken.
+Adding someone who is already in the game returns their participant. Refused when the game has no room for another person.
 """
 input AddIndividualParticipantInput {
   gameId: ID!

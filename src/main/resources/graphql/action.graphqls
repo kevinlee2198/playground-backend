@@ -13,7 +13,7 @@ enum Action {
   INVITE
   """Add, move and remove other people, and remove teams. Stays true when the game is full."""
   ADD_PARTICIPANTS
-  """Add a team to a team game. False when the game has two."""
+  """Add a team to a team game. False when the game has no room for another team."""
   ADD_TEAM
   """The statistics of every player."""
   ENTER_STATS
