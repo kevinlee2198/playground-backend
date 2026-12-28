@@ -357,7 +357,9 @@ class IcalFeedServiceImplTest {
             cancelled.setEndDate(cancelled.getStartDate().minus(Duration.ofMinutes(5)));
             Game forfeited = game(102L, NOW.plus(Duration.ofDays(3)), GameStatus.FORFEITED);
             forfeited.setEndDate(forfeited.getStartDate().plus(Duration.ofMinutes(45)));
-            when(gamePlaces.placesOf(List.of(100L, 101L, 102L)))
+            when(gamePlaces.placesOf(
+                            eq(List.of(100L, 101L, 102L)),
+                            argThat(reader -> reader.id().equals(USER_ID))))
                     .thenReturn(Map.of(
                             100L,
                             new Place(
@@ -478,7 +480,9 @@ class IcalFeedServiceImplTest {
             when(gameRepository.findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
                             GROUP_ID, NOW.minus(Duration.ofDays(90)), NOW.plus(Duration.ofDays(90))))
                     .thenReturn(List.of(adHoc, materialized));
-            when(gamePlaces.placesOf(List.of(201L, 200L)))
+            when(gamePlaces.placesOf(
+                            eq(List.of(201L, 200L)),
+                            argThat(reader -> reader.id().equals(USER_ID))))
                     .thenReturn(Map.of(201L, new Place("A park", null, null, "Court 3")));
             when(gameSeriesRepository.findAllById(anyCollection())).thenReturn(List.of(series));
             Instant skippedStart = NOW.plus(Duration.ofDays(2));

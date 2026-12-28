@@ -169,7 +169,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         Instant now = clock.instant();
         List<Game> games = gameService.getGamesOfLeague(league.getId(), now.minus(WINDOW), now.plus(WINDOW), reader);
 
-        Map<Long, Place> places = placesOf(games);
+        Map<Long, Place> places = placesOf(games, reader);
         Map<Long, List<String>> teamNamesByGameId = teamNamesByGameId(games);
         Map<Long, String> seasonNames = new HashMap<>();
         for (Season season : seasonRepository.findAllById(
@@ -194,17 +194,19 @@ class IcalFeedServiceImpl implements IcalFeedService {
     @Override
     @Transactional(readOnly = true)
     public IcalCalendar groupFeed(String token, String groupSlug) {
-        Optional<Group> readable = groupRepository
-                .findBySlug(groupSlug)
-                .filter(g -> canRead(reader(token, OwnerType.GROUP, g.getId()), OwnerType.GROUP, groupResource(g)));
-        if (readable.isEmpty()) {
+        Optional<Group> found = groupRepository.findBySlug(groupSlug);
+        if (found.isEmpty()) {
             return IcalCalendar.empty();
         }
-        Group group = readable.get();
+        Group group = found.get();
+        PlaygroundPrincipal reader = reader(token, OwnerType.GROUP, group.getId());
+        if (!canRead(reader, OwnerType.GROUP, groupResource(group))) {
+            return IcalCalendar.empty();
+        }
         Instant now = clock.instant();
         List<Game> games = gameRepository.findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
                 group.getId(), now.minus(WINDOW), now.plus(WINDOW));
-        Map<Long, Place> places = placesOf(games);
+        Map<Long, Place> places = placesOf(games, reader);
 
         Map<Long, GameSeries> seriesById = new HashMap<>();
         for (GameSeries series : gameSeriesRepository.findAllById(games.stream()
@@ -293,8 +295,8 @@ class IcalFeedServiceImpl implements IcalFeedService {
         MAC_MISMATCH
     }
 
-    private Map<Long, Place> placesOf(List<Game> games) {
-        return gamePlaces.placesOf(games.stream().map(Game::getId).toList());
+    private Map<Long, Place> placesOf(List<Game> games, PlaygroundPrincipal reader) {
+        return gamePlaces.placesOf(games.stream().map(Game::getId).toList(), reader);
     }
 
     private Map<Long, List<String>> teamNamesByGameId(List<Game> games) {

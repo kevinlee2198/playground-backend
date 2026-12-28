@@ -1,32 +1,78 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.core.repository.GamePlaceRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GamePlaces;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class GamePlacesImpl implements GamePlaces {
 
     private final GameRepository gameRepository;
+    private final GameAccessSql gameAccessSql;
+    private final EntityManager entityManager;
 
     @Autowired
-    GamePlacesImpl(GameRepository gameRepository) {
+    GamePlacesImpl(GameRepository gameRepository, GameAccessSql gameAccessSql, EntityManager entityManager) {
         this.gameRepository = gameRepository;
+        this.gameAccessSql = gameAccessSql;
+        this.entityManager = entityManager;
     }
 
     @Override
-    public Map<Long, Place> placesOf(Collection<Long> gameIds) {
+    @Transactional(readOnly = true)
+    public Map<Long, Place> placesOf(Collection<Long> gameIds, PlaygroundPrincipal viewer) {
         if (gameIds.isEmpty()) {
             return Map.of();
         }
-        return gameRepository.findPlaceRowsByIdIn(gameIds).stream()
-                .filter(row -> row.getPlace() != null)
-                .collect(Collectors.toMap(GamePlaceRow::getId, GamePlaceRow::getPlace));
+        Instant now = Instant.now();
+        Map<Long, Place> places = new HashMap<>();
+        Set<Long> onlyCity = new HashSet<>();
+        for (GamePlaceRow game : gameRepository.findPlaceRowsByIdIn(gameIds)) {
+            if (game.getPlace() != null) {
+                places.put(game.getId(), game.getPlace());
+                if (!OpenPlaces.isOpen(game, now)) {
+                    onlyCity.add(game.getId());
+                }
+            }
+        }
+        if (!onlyCity.isEmpty()) {
+            findWholePlaceReadable(onlyCity, viewer).forEach(onlyCity::remove);
+        }
+        onlyCity.forEach(gameId -> places.computeIfPresent(gameId, (_, place) -> cityOf(place)));
+        return places;
+    }
+
+    private List<Long> findWholePlaceReadable(Set<Long> gameIds, PlaygroundPrincipal viewer) {
+        SqlFragment readable = gameAccessSql.wholePlaceReadableBy(viewer).condition();
+        Query query = entityManager
+                .createNativeQuery("SELECT g.id FROM game g WHERE g.id IN (:gameIds) AND " + readable.sql(), Long.class)
+                .setParameter("gameIds", gameIds);
+        readable.parameters().forEach(query::setParameter);
+        List<?> ids = query.getResultList();
+        return ids.stream().map(Long.class::cast).toList();
+    }
+
+    private static Place cityOf(Place place) {
+        Address address = place.address();
+        if (address == null) {
+            return null;
+        }
+        return new Place(null, new Address(null, address.city(), address.state(), null, address.country()), null, null);
     }
 }
