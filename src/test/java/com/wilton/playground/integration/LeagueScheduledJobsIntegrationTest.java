@@ -20,28 +20,36 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
 import org.hibernate.StatelessSession;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
 import org.quartz.TriggerKey;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
+    private static final LocalDate IN_THREE_DAYS = LocalDate.now(NEW_YORK).plusDays(3);
 
     private static final String NOTIFICATIONS_QUERY = """
             query {
@@ -85,6 +93,12 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private Scheduler scheduler;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void theTriggersAreRegistered() throws SchedulerException {
@@ -305,6 +319,25 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             }
         }
 
+        @ParameterizedTest
+        @CsvSource({"1, 2", "0, 1"})
+        void movedAfterTheReminder_isRemindedAgain_onlyOnAnotherDay(int daysLater, int reminders) {
+            GroupFixture fx = new GroupFixture("j-moved-" + daysLater);
+            fx.rsvp(fx.maya, "YES");
+            String gameId = fx.materialize();
+            sendAllReminders(fx.start.minus(Duration.ofHours(1)));
+
+            LocalDateTime moved = fx.date.plusDays(daysLater).atTime(12, 0);
+            move(fx.admin, gameId, moved);
+            Instant beforeTheNewStart = moved.minusHours(1).atZone(NEW_YORK).toInstant();
+            sendAllReminders(beforeTheNewStart);
+            sendAllReminders(beforeTheNewStart);
+
+            assertThat(typenames(notifications(fx.maya)))
+                    .filteredOn("GameSeriesOccurrenceReminderNotification"::equals)
+                    .hasSize(reminders);
+        }
+
         @Test
         void standingSweep_recreatesDerivedRowsInTheWindow() {
             GroupFixture fx = new GroupFixture("j-sweep");
@@ -398,6 +431,105 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             awaitNoIncompletePublications();
             single(notifications(rick), "GameReminderNotification");
         }
+
+        @Test
+        void movedToAnotherDayAfterTheReminder_isRemindedAgain_once() {
+            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
+            LeagueGame game = leagueGame("j-lgm", planned);
+            assertThat(remindAnHourBefore(game, planned)).isTrue();
+
+            LocalDateTime moved = planned.plusDays(1);
+            move(game.admin(), game.id(), moved);
+
+            assertThat(remindAnHourBefore(game, moved)).isTrue();
+            assertThat(remindAnHourBefore(game, moved)).isFalse();
+            assertThat(remindersOf(game.player())).hasSize(2);
+        }
+
+        @Test
+        void movedWithinTheDayAtThePlace_isNotRemindedAgain() {
+            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
+            LeagueGame game = leagueGame("j-lgd", planned);
+            assertThat(remindAnHourBefore(game, planned)).isTrue();
+
+            LocalDateTime moved = IN_THREE_DAYS.atTime(21, 0);
+            move(game.admin(), game.id(), moved);
+
+            assertThat(remindAnHourBefore(game, moved)).isFalse();
+            assertThat(remindersOf(game.player())).hasSize(1);
+        }
+
+        @Test
+        void movedBeforeAnyReminder_isRemindedOnce() {
+            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
+            LeagueGame game = leagueGame("j-lgb", planned);
+            LocalDateTime moved = planned.plusDays(1);
+            move(game.admin(), game.id(), moved);
+
+            assertThat(remindAnHourBefore(game, moved)).isTrue();
+            assertThat(remindAnHourBefore(game, moved)).isFalse();
+            assertThat(remindersOf(game.player())).hasSize(1);
+        }
+
+        @Test
+        void movedWhileTheReminderIsBeingSent_isRemindedBeforeTheNewTimeOnly() throws Exception {
+            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
+            LeagueGame game = leagueGame("j-lgw", planned);
+
+            CompletableFuture<Boolean> reminded;
+            try (GameRowLockGate gate = GameRowLockGate.holding(
+                    transactionManager,
+                    jdbcTemplate,
+                    "the move",
+                    () -> jdbcTemplate.update(
+                            "UPDATE game SET start_date = start_date + interval '1 day' WHERE id = ?", game.id()))) {
+                gate.hold();
+                reminded = CompletableFuture.supplyAsync(() -> remindAnHourBefore(game, planned));
+                gate.awaitWaiters(1);
+            }
+
+            assertThat(reminded.get(10, TimeUnit.SECONDS)).isFalse();
+            assertThat(remindAnHourBefore(game, planned.plusDays(1))).isTrue();
+        }
+
+        private LeagueGame leagueGame(String prefix, LocalDateTime start) {
+            HttpGraphQlTester admin = provisionedTester(prefix + "-admin");
+            Long leagueId = createLeague(admin, prefix);
+            Long seasonId = createSeason(admin, leagueId, null);
+            HttpGraphQlTester player = authenticatedTester(prefix + "-player");
+            Long teamId = provisionLeagueMemberAsCaptain(admin, player, leagueId, seasonId, "Reds");
+            Long otherTeamId = createLeagueTeam(admin, seasonId, "Blues");
+            Long gameId = createScheduledGame(
+                    admin,
+                    leagueId,
+                    seasonId,
+                    teamId,
+                    otherTeamId,
+                    start.atZone(NEW_YORK).toInstant());
+            return new LeagueGame(admin, player, gameId);
+        }
+
+        private boolean remindAnHourBefore(LeagueGame game, LocalDateTime start) {
+            return leagueGameReminderService.remind(
+                    game.id(), start.minusHours(1).atZone(NEW_YORK).toInstant());
+        }
+
+        private List<String> remindersOf(HttpGraphQlTester player) {
+            return typenames(notifications(player)).stream()
+                    .filter("GameReminderNotification"::equals)
+                    .toList();
+        }
+
+        private record LeagueGame(HttpGraphQlTester admin, HttpGraphQlTester player, Long id) {}
+    }
+
+    private static void move(HttpGraphQlTester mover, Object gameId, LocalDateTime localStart) {
+        mover.document("mutation { updateGame(input: { id: %s, localStart: \"%s\" }) { __typename } }"
+                        .formatted(gameId, localStart))
+                .execute()
+                .path("updateGame.__typename")
+                .entity(String.class)
+                .isEqualTo("UpdateGameResponse");
     }
 
     private final class GroupFixture {

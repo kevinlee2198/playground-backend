@@ -3,6 +3,8 @@ package com.wilton.playground.league.casual.service.impl;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -47,6 +49,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
     private final GameSeriesRepository gameSeriesRepository;
     private final GroupRepository groupRepository;
     private final GameRepository gameRepository;
+    private final GameWriteGate gameWriteGate;
     private final OccurrenceRsvpRepository occurrenceRsvpRepository;
     private final OccurrenceNotificationSentRepository sentRepository;
     private final SeriesOccurrenceCalculator occurrenceCalculator;
@@ -58,6 +61,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
             GameSeriesRepository gameSeriesRepository,
             GroupRepository groupRepository,
             GameRepository gameRepository,
+            GameWriteGate gameWriteGate,
             OccurrenceRsvpRepository occurrenceRsvpRepository,
             OccurrenceNotificationSentRepository sentRepository,
             SeriesOccurrenceCalculator occurrenceCalculator,
@@ -66,6 +70,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
         this.gameSeriesRepository = gameSeriesRepository;
         this.groupRepository = groupRepository;
         this.gameRepository = gameRepository;
+        this.gameWriteGate = gameWriteGate;
         this.occurrenceRsvpRepository = occurrenceRsvpRepository;
         this.sentRepository = sentRepository;
         this.occurrenceCalculator = occurrenceCalculator;
@@ -201,7 +206,8 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
     }
 
     private DueOccurrence resolve(Materialized unit) {
-        Game game = gameRepository.findById(unit.gameId()).orElse(null);
+        Game game =
+                gameWriteGate.lockForWrite(unit.gameId()).map(LockedGame::game).orElse(null);
         if (game == null || game.getSourceSeriesId() == null || game.getGameStatus() != GameStatus.SCHEDULED) {
             return null;
         }

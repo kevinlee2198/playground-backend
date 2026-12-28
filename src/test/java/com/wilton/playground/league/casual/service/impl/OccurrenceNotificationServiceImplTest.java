@@ -1,5 +1,6 @@
 package com.wilton.playground.league.casual.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.locked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -14,6 +15,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
@@ -72,6 +74,9 @@ class OccurrenceNotificationServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
+    private GameWriteGate gameWriteGate;
+
+    @Mock
     private OccurrenceRsvpRepository occurrenceRsvpRepository;
 
     @Mock
@@ -94,6 +99,7 @@ class OccurrenceNotificationServiceImplTest {
                 gameSeriesRepository,
                 groupRepository,
                 gameRepository,
+                gameWriteGate,
                 occurrenceRsvpRepository,
                 sentRepository,
                 new SeriesOccurrenceCalculator(rruleValidator, new WeeklyRruleExpander()),
@@ -239,8 +245,7 @@ class OccurrenceNotificationServiceImplTest {
 
         @Test
         void materialized_goesToYesRespondersAndTheRoster_claimedOnTheOccurrence() {
-            Game game = game(GameStatus.SCHEDULED, START);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game));
+            stored(game(GameStatus.SCHEDULED, START));
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(8L));
 
             assertThat(service.sendReminder(new Materialized(GAME_ID), REMINDER_NOW))
@@ -255,7 +260,7 @@ class OccurrenceNotificationServiceImplTest {
         @Test
         void materializedGameMovedAWeekLater_usesTheGamesOwnStart() {
             Instant movedStart = START.plus(Duration.ofDays(6));
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game(GameStatus.SCHEDULED, movedStart)));
+            stored(game(GameStatus.SCHEDULED, movedStart));
 
             assertThat(service.sendReminder(new Materialized(GAME_ID), REMINDER_NOW))
                     .isFalse();
@@ -266,7 +271,7 @@ class OccurrenceNotificationServiceImplTest {
         @Test
         void materializedGameOfAnEndedSeries_isStillReminded() {
             series.setStatus(GameSeriesStatus.ENDED);
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game(GameStatus.SCHEDULED, START)));
+            stored(game(GameStatus.SCHEDULED, START));
 
             assertThat(service.sendReminder(new Materialized(GAME_ID), REMINDER_NOW))
                     .isTrue();
@@ -274,7 +279,7 @@ class OccurrenceNotificationServiceImplTest {
 
         @Test
         void cancelledGame_isNotClaimed() {
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game(GameStatus.CANCELLED, START)));
+            stored(game(GameStatus.CANCELLED, START));
 
             assertThat(service.sendReminder(new Materialized(GAME_ID), REMINDER_NOW))
                     .isFalse();
@@ -310,7 +315,7 @@ class OccurrenceNotificationServiceImplTest {
 
         @Test
         void materialized_goesToAttendeesOnly() {
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game(GameStatus.SCHEDULED, START)));
+            stored(game(GameStatus.SCHEDULED, START));
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
 
             assertThat(service.sendUpcoming(new Materialized(GAME_ID), UPCOMING_NOW))
@@ -327,6 +332,10 @@ class OccurrenceNotificationServiceImplTest {
                     .isFalse();
             verify(sentRepository, never()).claim(any(), any(), anyString());
         }
+    }
+
+    private void stored(Game game) {
+        when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(game)));
     }
 
     private void stubLiveRsvps(OccurrenceRsvp... rsvps) {

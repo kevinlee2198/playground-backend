@@ -33,8 +33,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * <p>Transactions that write a {@code game} row load it here first, and so do those that decide on
      * {@code game_status} before they write rosters, scores, results or invitations; several games go through
      * {@link #findWithLockByIdInOrderByIdAsc}. Statistic saves take the share lock instead (below). Adding a media link,
-     * asking for and confirming an upload and sending reminders take no game lock: they decide on the
-     * {@code game_status} of a plain read. Transactions that load the game here include {@code deleteGame}, which locks
+     * asking for and confirming an upload take no game lock: they decide on the {@code game_status} of a plain read.
+     * Sending a reminder of a game takes it, so that a move to another day never misses the mark of a reminder that is
+     * just being sent. Transactions that load the game here include {@code deleteGame}, which locks
      * before its cascade deletes the child rows, and changes of the owner or the editors, which write no {@code game}
      * row but decide on the members the lock protects. Sending game invitations takes it too, so that two
      * senders never insert invitations to one game at the same time. Roster writers (adds through

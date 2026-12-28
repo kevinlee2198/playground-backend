@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.locked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.league.competition.repository.GameReminderSentRepository;
 import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
@@ -38,6 +40,9 @@ class LeagueGameReminderServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
+    private GameWriteGate gameWriteGate;
+
+    @Mock
     private GameReminderSentRepository sentRepository;
 
     @Mock
@@ -51,7 +56,8 @@ class LeagueGameReminderServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new LeagueGameReminderServiceImpl(gameRepository, sentRepository, recipients, notificationPublisher);
+        service = new LeagueGameReminderServiceImpl(
+                gameRepository, gameWriteGate, sentRepository, recipients, notificationPublisher);
         when(sentRepository.claim(GAME_ID)).thenReturn(1);
         when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(1L, 2L));
     }
@@ -74,7 +80,7 @@ class LeagueGameReminderServiceImplTest {
 
         @Test
         void dueGame_claimsAndRemindsBothRosters() {
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game(GameStatus.SCHEDULED, START)));
+            stored(game(GameStatus.SCHEDULED, START));
 
             assertThat(service.remind(GAME_ID, NOW)).isTrue();
 
@@ -93,7 +99,7 @@ class LeagueGameReminderServiceImplTest {
 
         @Test
         void alreadyClaimed_sendsNothing() {
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game(GameStatus.SCHEDULED, START)));
+            stored(game(GameStatus.SCHEDULED, START));
             when(sentRepository.claim(GAME_ID)).thenReturn(0);
 
             assertThat(service.remind(GAME_ID, NOW)).isFalse();
@@ -102,11 +108,10 @@ class LeagueGameReminderServiceImplTest {
 
         @Test
         void cancelledOrRescheduledOutOfTheWindow_isNotClaimed() {
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game(GameStatus.CANCELLED, START)));
+            stored(game(GameStatus.CANCELLED, START));
             assertThat(service.remind(GAME_ID, NOW)).isFalse();
 
-            when(gameRepository.findById(GAME_ID))
-                    .thenReturn(Optional.of(game(GameStatus.SCHEDULED, START.plus(Duration.ofDays(1)))));
+            stored(game(GameStatus.SCHEDULED, START.plus(Duration.ofDays(1))));
             assertThat(service.remind(GAME_ID, NOW)).isFalse();
 
             verify(sentRepository, never()).claim(any());
@@ -114,13 +119,17 @@ class LeagueGameReminderServiceImplTest {
 
         @Test
         void emptyRosters_stillClaim_butPublishNothing() {
-            when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game(GameStatus.SCHEDULED, START)));
+            stored(game(GameStatus.SCHEDULED, START));
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of());
 
             assertThat(service.remind(GAME_ID, NOW)).isTrue();
             verify(sentRepository).claim(GAME_ID);
             verify(notificationPublisher, never()).publish(anyList());
         }
+    }
+
+    private void stored(Game game) {
+        when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(game)));
     }
 
     private static Game game(GameStatus status, Instant startDate) {
