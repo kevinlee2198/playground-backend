@@ -22,8 +22,8 @@ public interface ChatRoomService {
 
     /**
      * Batched membership lookup: the subset of {@code chatRoomIds} in which {@code userId} is a
-     * member, keyed by room id. No permission check — membership is the gate. A {@code null} or
-     * anonymous user, or empty ids, yields an empty map without querying.
+     * member, keyed by room id. No permission check — membership is the gate. A {@code null}
+     * user, or empty ids, yields an empty map without querying.
      */
     Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId);
 

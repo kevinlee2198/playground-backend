@@ -15,8 +15,8 @@ public interface ChatMessageService {
 
     /**
      * Those of the messages whose room {@code userId} is a member of, keyed by message id. No permission check:
-     * membership is the gate, the same rule as {@code read} in the policy of {@code chat-message}. A {@code null} or
-     * anonymous user, or empty ids, yields an empty map without querying.
+     * membership is the gate, the same rule as {@code read} in the policy of {@code chat-message}. A {@code null}
+     * user, or empty ids, yields an empty map without querying.
      */
     Map<Long, ChatMessage> findMessagesWhereMember(Set<Long> ids, Long userId);
 

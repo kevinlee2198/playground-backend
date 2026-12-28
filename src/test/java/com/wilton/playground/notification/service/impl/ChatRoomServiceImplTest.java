@@ -750,14 +750,6 @@ class ChatRoomServiceImplTest {
     class FindRoomsWhereMember {
 
         @Test
-        void anonymous_returnsEmptyWithoutQuery() {
-            Map<Long, ChatRoom> result = chatRoomService.findRoomsWhereMember(Set.of(1L, 2L), null);
-
-            assertTrue(result.isEmpty());
-            verifyNoInteractions(chatRoomMemberRepository);
-        }
-
-        @Test
         void nullUser_returnsEmptyWithoutQuery() {
             assertTrue(chatRoomService.findRoomsWhereMember(Set.of(1L), null).isEmpty());
             verifyNoInteractions(chatRoomMemberRepository);

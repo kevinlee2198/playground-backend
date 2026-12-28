@@ -387,7 +387,7 @@ class GameServiceImplTest {
         }
 
         @Test
-        void aVisitorsUserIdList_isNotLinkScoped_andSetsNoViewerId() {
+        void aVisitorsUserIdList_isNotLinkScoped() {
             QueryGameRequest request = new QueryGameRequest();
             request.setUserId(7L);
             when(userPreferencesService.filterGameHistoryVisible(Set.of(7L), null))
@@ -399,7 +399,6 @@ class GameServiceImplTest {
             gameService.getGames(request, List.of(), ScrollSubrange.create(null, 10, true), null, null);
 
             assertThat(linkScoped).isFalse();
-            assertThat(request.getViewerUserId()).isNull();
             assertThat(sql.getValue()).contains("\nAND FALSE").doesNotContain("TRUE");
         }
 

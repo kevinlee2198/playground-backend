@@ -293,7 +293,7 @@ public final class SecurityUtil {
      * the set of blocked user IDs from the given {@link BlockedUserContext}. If the context is null or
      * holds no blocked user IDs, the principal is returned without a {@code blocked_user_ids} attribute.
      *
-     * @param principal           the authenticated user
+     * @param principal           the signed-in person, or null for a visitor
      * @param blockedUserContext  the blocked-user context for the current request (may be null)
      * @return a {@link PermissionPrincipal} with optional {@code blocked_user_ids} attribute
      */
