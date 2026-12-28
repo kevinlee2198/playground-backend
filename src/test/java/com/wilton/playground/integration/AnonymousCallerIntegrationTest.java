@@ -163,19 +163,24 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                     } }
                     """.formatted(gameId));
 
-            assertThat(first.at("/payload/data/gameEvents")).isEqualTo(json.readTree("""
+            assertThat(first.path("payload")).isEqualTo(json.readTree("""
                     {
-                      "__typename": "GameSubscriptionStartedEvent",
-                      "game": { "id": "%s", "can": false, "viewerInvitation": null, "viewerLeagueRole": null }
+                      "data": {
+                        "gameEvents": {
+                          "__typename": "GameSubscriptionStartedEvent",
+                          "game": { "id": "%s", "can": false, "viewerInvitation": null, "viewerLeagueRole": null }
+                        }
+                      }
                     }
                     """.formatted(gameId)));
         }
     }
 
     private void assertThatAVisitorIsAnswered(String document, JsonNode expected) {
-        assertThat(post(document).body().path("data")).isEqualTo(expected);
+        JsonNode withoutErrors = json.createObjectNode().set("data", expected);
+        assertThat(post(document).body()).isEqualTo(withoutErrors);
         try (GraphQlSocket socket = connect()) {
-            assertThat(socket.ask(document).at("/payload/data")).isEqualTo(expected);
+            assertThat(socket.ask(document).path("payload")).isEqualTo(withoutErrors);
         }
     }
 
