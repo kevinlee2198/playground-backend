@@ -15,10 +15,14 @@ final class NearbyGames {
     static String gamesWithTheirPoint() {
         return "(SELECT played.*, venue.geo AS point"
                 + " FROM venue JOIN game played ON played.venue_id = venue.id"
-                + " WHERE ST_DWithin(venue.geo, " + HERE + ", :radiusMeters)"
+                + " WHERE " + isNear("venue.geo")
                 + " UNION ALL SELECT own.*, own.place_geo"
                 + " FROM game own"
-                + " WHERE ST_DWithin(own.place_geo, " + HERE + ", :radiusMeters))";
+                + " WHERE " + isNear("own.place_geo") + ")";
+    }
+
+    private static String isNear(String point) {
+        return "ST_DWithin(" + point + ", " + HERE + ", :radiusMeters)";
     }
 
     static String distance() {
