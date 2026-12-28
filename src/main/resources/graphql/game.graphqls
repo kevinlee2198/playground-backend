@@ -370,6 +370,10 @@ type Game implements Node {
   timeZone: String!
   """The planned end. Null when none was planned. Ending the game does not change it."""
   endDate: DateTime
+  """When the game was really started. Null when nobody started it, and on a game saved after it was played (logGame)."""
+  startedAt: DateTime
+  """When the game was really ended. Null when nobody ended it, also when a result or a forfeit closed it."""
+  endedAt: DateTime
   sportType: SportType!
   gameStatus: GameStatus!
   metadata: GameMetadata!

@@ -16,6 +16,8 @@ public class GameGraphQLDto {
     private String description;
     private Instant startDate;
     private Instant endDate;
+    private Instant startedAt;
+    private Instant endedAt;
     private String timeZone;
     private SportType sportType;
     private ParticipationType participationType;
@@ -64,6 +66,22 @@ public class GameGraphQLDto {
 
     public void setEndDate(Instant endDate) {
         this.endDate = endDate;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public void setStartedAt(Instant startedAt) {
+        this.startedAt = startedAt;
+    }
+
+    public Instant getEndedAt() {
+        return endedAt;
+    }
+
+    public void setEndedAt(Instant endedAt) {
+        this.endedAt = endedAt;
     }
 
     public String getTimeZone() {

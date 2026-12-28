@@ -2,7 +2,6 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -70,10 +69,12 @@ class RealGameTimesIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     private void assertRealTimes(Instant started, Instant ended) {
-        Map<String, Object> saved =
-                jdbcTemplate.queryForMap("SELECT started_at, ended_at FROM game WHERE id = ?", Long.valueOf(gameId));
-        assertThat(saved)
-                .containsEntry("started_at", Timestamp.from(started))
-                .containsEntry("ended_at", Timestamp.from(ended));
+        Map<String, Object> read = owner.tester()
+                .document("query { game(id: %s) { startedAt endedAt } }".formatted(gameId))
+                .execute()
+                .path("game")
+                .entity(MAP)
+                .get();
+        assertThat(read).containsEntry("startedAt", started.toString()).containsEntry("endedAt", ended.toString());
     }
 }
