@@ -25,6 +25,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
@@ -105,6 +106,9 @@ class GameSeriesServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
+    private GameCommands gameCommands;
+
+    @Mock
     private GroupMembershipRepository membershipRepository;
 
     @Mock
@@ -135,6 +139,7 @@ class GameSeriesServiceImplTest {
                 rruleValidator,
                 new SeriesOccurrenceCalculator(rruleValidator, new WeeklyRruleExpander()),
                 gameRepository,
+                gameCommands,
                 occurrenceRsvpService,
                 standingRsvpService,
                 ownerArchiveGate);
@@ -249,6 +254,26 @@ class GameSeriesServiceImplTest {
                 ArgumentValue.omitted(),
                 null,
                 null);
+    }
+
+    private void groupIsArchived() {
+        doThrow(new GroupArchivedException(GROUP_ID))
+                .when(ownerArchiveGate)
+                .requireNotArchived(OwnerType.GROUP, GROUP_ID);
+    }
+
+    private static UpdateGameSeriesRequest placeUpdate(Place place, String court, Integer maxParticipants) {
+        return new UpdateGameSeriesRequest(
+                SERIES_ID,
+                null,
+                null,
+                ArgumentValue.omitted(),
+                null,
+                null,
+                ArgumentValue.ofNullable(place),
+                ArgumentValue.ofNullable(court),
+                null,
+                maxParticipants);
     }
 
     private static UpdateGameSeriesRequest capUpdate(int maxParticipants) {
@@ -502,10 +527,41 @@ class GameSeriesServiceImplTest {
         @Test
         void archivedGroup_throwsGroupArchived() {
             stubSeries(series());
-            group.setStatus(GroupStatus.ARCHIVED);
+            groupIsArchived();
 
             assertThatThrownBy(() -> service.updateGameSeries(updateRequest(null), principal()))
                     .isInstanceOf(GroupArchivedException.class);
+            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
+        }
+
+        @Test
+        void aPlaceInAnotherZone_movesItsGames_afterTheSave_andBeforeAnswersArePromoted() {
+            GameSeries existing = series();
+            existing.setPlace(REC_CENTER);
+            existing.setMaxParticipants(4);
+            stubSeries(existing);
+            Place beachHall = new Place("Beach Hall", null, null, null);
+            when(placeTimeZones.zoneOf(any())).thenReturn(Optional.of("Europe/Paris"));
+
+            service.updateGameSeries(placeUpdate(beachHall, "Court 4", 6), principal());
+
+            InOrder order = inOrder(gameSeriesRepository, gameCommands, occurrenceRsvpService);
+            order.verify(gameSeriesRepository).save(existing);
+            order.verify(gameCommands)
+                    .moveWithSeries(SERIES_ID, REC_CENTER, beachHall.withCourt("Court 4"), "Europe/Paris", CALLER_ID);
+            order.verify(occurrenceRsvpService).promoteUpToCapForFutureOccurrences(existing);
+        }
+
+        @Test
+        void aPlaceInTheSameZone_leavesItsGamesTheirZone() {
+            GameSeries existing = series();
+            existing.setTimeZone("Europe/Paris");
+            stubSeries(existing);
+            when(placeTimeZones.zoneOf(any())).thenReturn(Optional.of("Europe/Paris"));
+
+            service.updateGameSeries(placeUpdate(REC_CENTER, null, null), principal());
+
+            verify(gameCommands).moveWithSeries(SERIES_ID, null, REC_CENTER.withCourt(null), null, CALLER_ID);
         }
 
         @Test
@@ -1125,7 +1181,7 @@ class GameSeriesServiceImplTest {
         @Test
         void archivedGroup_throwsGroupArchived() {
             stubSeries(series());
-            group.setStatus(GroupStatus.ARCHIVED);
+            groupIsArchived();
 
             assertThatThrownBy(() -> service.addGameSeriesSkipDate(SERIES_ID, date, principal()))
                     .isInstanceOf(GroupArchivedException.class);

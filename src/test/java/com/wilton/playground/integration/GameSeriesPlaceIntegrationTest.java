@@ -88,12 +88,60 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     }
 
     @Test
+    void theSeriesMoves_itsUntouchedGameFollows_andItsPlayerHears_butOtherGamesStay() {
+        String seriesId = everyEvening("place: %s, court: \"Court 1\"".formatted(REC_CENTER));
+        String past = gameOn(seriesId, today.minusDays(1));
+        String untouched = gameOn(seriesId, today.plusDays(2));
+        String movedByHand = gameOn(seriesId, today.plusDays(3));
+        String started = gameOn(seriesId, today.plusDays(4));
+        String finished = gameOn(seriesId, today.plusDays(5));
+        assertDone("addGameParticipant(input: { individual: { gameId: %s, userId: %d } })"
+                .formatted(untouched, member.id()));
+        assertDone("updateGame(input: { id: %s, place: { own: { name: \"A park\" } } })".formatted(movedByHand));
+        assertDone("startGame(input: { id: %s })".formatted(started));
+        assertDone("startGame(input: { id: %s })".formatted(finished));
+        assertDone("endGame(input: { id: %s })".formatted(finished));
+
+        update(seriesId, "place: %s, court: \"Court 4\"".formatted(BEACH_HALL));
+
+        assertThat(game(untouched)).isEqualTo(evening(today.plusDays(2), "Beach Hall", "Court 4", LOS_ANGELES));
+        assertThat(game(movedByHand)).isEqualTo(evening(today.plusDays(3), "A park", null, NEW_YORK));
+        assertThat(game(past)).isEqualTo(evening(today.minusDays(1), "Rec Center", "Court 1", NEW_YORK));
+        assertThat(game(started)).isEqualTo(evening(today.plusDays(4), "Rec Center", "Court 1", NEW_YORK));
+        assertThat(game(finished)).isEqualTo(evening(today.plusDays(5), "Rec Center", "Court 1", NEW_YORK));
+        awaitEventPublicationsDrained();
+        assertThat(jdbcTemplate.queryForList(
+                        "select user_id from notification where template = 'GAME_RESCHEDULED'", Long.class))
+                .containsExactly(member.id());
+    }
+
+    @Test
+    void aGameOnAnotherCourtForOneNight_followsToANewHall_butKeepsItsCourtWhenOnlyTheCourtChanges() {
+        String seriesId = everyEvening("place: %s, court: \"Court 1\"".formatted(REC_CENTER));
+        String untouched = gameOn(seriesId, today.plusDays(2));
+        String onAnotherCourt = gameOn(seriesId, today.plusDays(3));
+        assertDone("updateGame(input: { id: %s, court: \"Court 2\" })".formatted(onAnotherCourt));
+
+        update(seriesId, "court: \"Court 5\"");
+
+        assertThat(game(untouched)).isEqualTo(evening(today.plusDays(2), "Rec Center", "Court 5", NEW_YORK));
+        assertThat(game(onAnotherCourt)).isEqualTo(evening(today.plusDays(3), "Rec Center", "Court 2", NEW_YORK));
+
+        update(seriesId, "place: %s, court: \"Court 4\"".formatted(BEACH_HALL));
+
+        assertThat(game(untouched)).isEqualTo(evening(today.plusDays(2), "Beach Hall", "Court 4", LOS_ANGELES));
+        assertThat(game(onAnotherCourt)).isEqualTo(evening(today.plusDays(3), "Beach Hall", "Court 4", LOS_ANGELES));
+    }
+
+    @Test
     void aSeriesWhosePointIsTakenAway_goesBackToTheZoneOfItsGroup_andFollowsItFromThen() {
         String seriesId = everyEvening("place: " + BEACH_HALL);
+        String gameId = gameOn(seriesId, today.plusDays(2));
         assertThat(startsOf(seriesId, today.plusDays(3))).containsExactly(eveningStart(today.plusDays(3), LOS_ANGELES));
 
         update(seriesId, "place: { own: { name: \"Somewhere else\" } }");
 
+        assertThat(game(gameId)).isEqualTo(evening(today.plusDays(2), "Somewhere else", null, NEW_YORK));
         assertThat(startsOf(seriesId, today.plusDays(3))).containsExactly(eveningStart(today.plusDays(3), NEW_YORK));
 
         assertThat(mutationTypename(
@@ -101,6 +149,7 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
                 .isEqualTo("UpdateGroupResponse");
 
         assertThat(startsOf(seriesId, today.plusDays(3))).containsExactly(eveningStart(today.plusDays(3), CHICAGO));
+        assertThat(game(gameId)).isEqualTo(evening(today.plusDays(2), "Somewhere else", null, NEW_YORK));
     }
 
     @Test

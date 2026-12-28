@@ -174,7 +174,8 @@ input UpdateGameSeriesInput {
   """
   Omit to leave it unchanged. Null clears it, and the court with it. A place
   that is sent also clears the court, unless court is sent with it. When the
-  time zone changes with the place, the clock time stays.
+  time zone changes with the place, the clock time stays. The series' coming
+  games move with it, except those that somebody moved to another place.
   """
   place: PlaceInput
   """

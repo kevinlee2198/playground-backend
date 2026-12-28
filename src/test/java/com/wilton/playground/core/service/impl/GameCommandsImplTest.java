@@ -1,33 +1,48 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameParentLocks;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 class GameCommandsImplTest {
+
+    private static final Instant NOW = Instant.parse("2026-03-01T12:00:00Z");
 
     @Mock
     private GameRepository gameRepository;
@@ -35,12 +50,26 @@ class GameCommandsImplTest {
     @Mock
     private GameEventPublisher gameEventPublisher;
 
+    @Mock
+    private GameWriteGate gameWriteGate;
+
+    @Mock
+    private PlaceTimeZones placeTimeZones;
+
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
     private GameCommands gameCommands;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        gameCommands = new GameCommandsImpl(gameRepository, gameEventPublisher);
+        gameCommands = new GameCommandsImpl(
+                gameRepository,
+                gameEventPublisher,
+                gameWriteGate,
+                new GameMover(placeTimeZones, applicationEventPublisher),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Nested
@@ -140,6 +169,99 @@ class GameCommandsImplTest {
         private void stubLocked(List<Long> ids, Game... lockedRows) {
             when(gameRepository.findWithLockByIdInOrderByIdAsc(ids)).thenReturn(List.of(lockedRows));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+    }
+
+    @Nested
+    class MoveWithSeries {
+
+        private static final Long SERIES_ID = 300L;
+        private static final Long ADMIN_ID = 7L;
+        private static final Instant TOMORROW = NOW.plus(Duration.ofDays(1));
+
+        private static final Place REC_CENTER = new Place("Rec Center", null, null, "Court 1");
+        private static final Place BEACH_HALL = new Place("Beach Hall", null, null, "Court 4");
+
+        @Test
+        void decidesFromTheLockedRows_andTellsOnlyThePagesAndPlayersOfTheGamesItMoves() {
+            Game untouched = seriesGame(1L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER);
+            Game onAnotherCourt = seriesGame(2L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER.withCourt("Court 2"));
+            Game movedByHand =
+                    seriesGame(3L, GameStatus.SCHEDULED, TOMORROW, new Place("A park", null, null, "Court 1"));
+            Game started = seriesGame(4L, GameStatus.IN_PROGRESS, TOMORROW, REC_CENTER);
+            Game past = seriesGame(5L, GameStatus.SCHEDULED, NOW, REC_CENTER);
+            stubLocked(untouched, onAnotherCourt, movedByHand, started, past);
+
+            gameCommands.moveWithSeries(SERIES_ID, REC_CENTER, BEACH_HALL, "America/New_York", ADMIN_ID);
+
+            assertThat(List.of(untouched, onAnotherCourt)).allSatisfy(game -> {
+                assertThat(game.getPlace()).isEqualTo(BEACH_HALL);
+                assertThat(game.getTimeZone()).isEqualTo("America/New_York");
+                assertThat(game.getStartDate()).isEqualTo(TOMORROW.plus(Duration.ofHours(5)));
+                verify(gameEventPublisher).pushGameChanged(game.getId());
+            });
+            assertThat(List.of(movedByHand, started, past)).allSatisfy(game -> {
+                assertThat(game.getPlace()).isNotEqualTo(BEACH_HALL);
+                assertThat(game.getTimeZone()).isEqualTo("UTC");
+            });
+            verifyNoMoreInteractions(gameEventPublisher);
+            ArgumentCaptor<GameMovedEvent> moved = ArgumentCaptor.forClass(GameMovedEvent.class);
+            verify(applicationEventPublisher, times(2)).publishEvent(moved.capture());
+            assertThat(moved.getAllValues())
+                    .extracting(GameMovedEvent::gameId, GameMovedEvent::actorId, GameMovedEvent::previousStart)
+                    .containsExactly(tuple(1L, ADMIN_ID, null), tuple(2L, ADMIN_ID, null));
+        }
+
+        @Test
+        void onlyTheCourtChanges_soAGameOnAnotherCourtKeepsIt_andWithoutANewZoneAGameKeepsItsOwn() {
+            Game untouched = seriesGame(1L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER);
+            Game onAnotherCourt = seriesGame(2L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER.withCourt("Court 2"));
+            stubLocked(untouched, onAnotherCourt);
+
+            gameCommands.moveWithSeries(SERIES_ID, REC_CENTER, REC_CENTER.withCourt("Court 5"), null, ADMIN_ID);
+
+            assertThat(untouched.getPlace().court()).isEqualTo("Court 5");
+            assertThat(untouched.getTimeZone()).isEqualTo("UTC");
+            assertThat(onAnotherCourt.getPlace().court()).isEqualTo("Court 2");
+        }
+
+        @Test
+        void aSeriesThatHadNoPlace_givesItsFirstOneToGamesWithoutAPlace() {
+            Game withoutAPlace = seriesGame(1L, GameStatus.SCHEDULED, TOMORROW, null);
+            Game movedByHand = seriesGame(2L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER);
+            stubLocked(withoutAPlace, movedByHand);
+
+            gameCommands.moveWithSeries(SERIES_ID, null, BEACH_HALL, null, ADMIN_ID);
+
+            assertThat(withoutAPlace.getPlace()).isEqualTo(BEACH_HALL);
+            assertThat(movedByHand.getPlace()).isEqualTo(REC_CENTER);
+        }
+
+        @Test
+        void theSamePlace_readsAndLocksNothing() {
+            gameCommands.moveWithSeries(SERIES_ID, REC_CENTER, REC_CENTER, null, ADMIN_ID);
+
+            verifyNoInteractions(gameRepository, gameWriteGate);
+        }
+
+        private Game seriesGame(Long id, GameStatus status, Instant startDate, Place place) {
+            Game game = new Game();
+            game.setId(id);
+            game.setGameStatus(status);
+            game.setStartDate(startDate);
+            game.setTimeZone("UTC");
+            game.setPlace(place);
+            return game;
+        }
+
+        private void stubLocked(Game... games) {
+            List<Long> ids = Stream.of(games).map(Game::getId).toList();
+            when(gameRepository.findIdsBySourceSeriesIdAndGameStatusAndStartDateAfter(
+                            SERIES_ID, GameStatus.SCHEDULED, NOW))
+                    .thenReturn(ids);
+            List<LockedGame> locked =
+                    Stream.of(games).map(GameParentLocks::locked).toList();
+            when(gameWriteGate.lockForWrite(ids)).thenReturn(locked);
         }
     }
 }

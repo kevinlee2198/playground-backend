@@ -56,8 +56,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * cascades to. A league archive locks league → games (id order) → seasons, the inverse of
      * {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league share lock
      * first. A group archive locks group → active series (id order) → games (id order), and leaving a group locks
-     * group (share) → every series of the group (id order) → games (id order). Waits are
-     * bounded by {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
+     * group (share) → every series of the group (id order) → games (id order). A change of a series locks group (share)
+     * → the series → its games ahead (id order), if its place changes → answers to its dates. Waits are bounded by
+     * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0: that
      * renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
@@ -178,6 +179,11 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
             + " order by g.id")
     List<Long> findIdsByGroupIdAndGameStatusAndStartDateAfter(
             @Param("groupId") Long groupId, @Param("status") GameStatus status, @Param("after") Instant after);
+
+    @Query("select g.id from Game g where g.sourceSeriesId = :seriesId and g.gameStatus = :status"
+            + " and g.startDate > :after order by g.id")
+    List<Long> findIdsBySourceSeriesIdAndGameStatusAndStartDateAfter(
+            @Param("seriesId") Long seriesId, @Param("status") GameStatus status, @Param("after") Instant after);
 
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 

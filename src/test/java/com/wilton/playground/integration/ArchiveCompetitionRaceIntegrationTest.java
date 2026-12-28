@@ -20,6 +20,7 @@ import static com.wilton.playground.integration.LeagueTestFixtures.newYorkClockT
 import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -35,6 +36,7 @@ import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
+import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.SeasonService;
@@ -628,6 +630,60 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void groupHeldRaw_archiveQueuesFirst_thenSeriesMove_waitsOnTheGroupHoldingNoSeries() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        Long gameId = materialized(member, series);
+
+        List<String> answers =
+                archiveThenWriterBehindARawGroupHolder(series, () -> typename(admin, moveToRecCenter(series)));
+
+        assertThat(answers).containsExactly("ArchiveGroupResponse", "GroupArchivedError");
+        assertThat(placeName(gameId)).isNull();
+        assertThat(gameStatus(gameId)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void seriesMoveInFlight_archiveGroupWaitsOnTheGroup_thenCancelsTheMovedGame() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        Long gameId = materialized(member, series);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "updateGameSeries " + series.seriesId(),
+                () -> gameSeriesService.updateGameSeries(movedTo("Rec Center", series), principal(admin)),
+                GROUP_UPDATE,
+                () -> archiveGroup(series.groupId()));
+
+        assertThat(answer).isEqualTo("ArchiveGroupResponse");
+        assertThat(placeName(gameId)).isEqualTo("Rec Center");
+        assertThat(gameStatus(gameId)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void gameMoveInFlight_seriesMoveWaitsOnTheGame_thenLeavesItWhereItWasMoved() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        Long gameId = materialized(member, series);
+        UpdateGameRequest byHand = new UpdateGameRequest();
+        byHand.setId(gameId);
+        byHand.setPlace(ArgumentValue.ofNullable(named("A park")));
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "updateGame " + gameId,
+                () -> gameService.updateGame(byHand, principal(member)),
+                GAMES_IN_ID_ORDER_LOCK,
+                () -> typename(admin, moveToRecCenter(series)));
+
+        assertThat(answer).isEqualTo("UpdateGameSeriesResponse");
+        assertThat(placeName(gameId)).isEqualTo("A park");
+    }
+
+    @Test
     void reportInFlight_archiveWaits_resultLands_thenArchived() throws Exception {
         Competition competition = competition();
 
@@ -1078,6 +1134,33 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         request.setId(gameId);
         request.setLocalStart(ArgumentValue.ofNullable(newYorkClockTime(start)));
         return request;
+    }
+
+    private static Place named(String name) {
+        return new Place(name, null, null, null);
+    }
+
+    private static String moveToRecCenter(GroupSeries series) {
+        return "updateGameSeries(input: { seriesId: \"%d\", place: { own: { name: \"Rec Center\" } } })"
+                .formatted(series.seriesId());
+    }
+
+    private static UpdateGameSeriesRequest movedTo(String place, GroupSeries series) {
+        return new UpdateGameSeriesRequest(
+                series.seriesId(),
+                null,
+                null,
+                ArgumentValue.omitted(),
+                null,
+                null,
+                ArgumentValue.ofNullable(named(place)),
+                ArgumentValue.omitted(),
+                null,
+                null);
+    }
+
+    private String placeName(Long gameId) {
+        return jdbcTemplate.queryForObject("select place_name from game where id = ?", String.class, gameId);
     }
 
     private static CreateGameSeriesRequest seriesRequest(Long groupId) {
