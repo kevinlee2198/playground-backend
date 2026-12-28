@@ -56,7 +56,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -274,12 +273,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Transactional
     public GameSeries createGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal) {
         Group group = requireGroup(request.groupId());
-        authorize(
-                principal,
-                group.getId(),
-                null,
-                PlaygroundResourceAction.CREATE,
-                () -> new GroupNotFoundException(group.getId()));
+        requireMayCreateIn(group.getId(), principal);
         ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
 
         rruleValidator.validate(request.recurrence(), request.dtstart().toLocalDate(), RecurrenceField.UNTIL_DATE);
@@ -422,18 +416,13 @@ class GameSeriesServiceImpl implements GameSeriesService {
         return saved;
     }
 
-    private void authorize(
-            PlaygroundPrincipal principal,
-            Long groupId,
-            Long seriesId,
-            PlaygroundResourceAction action,
-            Supplier<RuntimeException> notVisible) {
-        PermissionResource resource = resource(groupId, seriesId);
-        if (permissionContext.isAllowed(principal, resource, action)) {
+    private void requireMayCreateIn(Long groupId, PlaygroundPrincipal principal) {
+        PermissionResource resource = resource(groupId, null);
+        if (permissionContext.isAllowed(principal, resource, PlaygroundResourceAction.CREATE)) {
             return;
         }
         if (!permissionContext.isAllowed(principal, resource, PlaygroundResourceAction.READ)) {
-            throw notVisible.get();
+            throw new GroupNotFoundException(groupId);
         }
         throw new InsufficientGroupRoleException(groupId, "GROUP_ADMIN");
     }
