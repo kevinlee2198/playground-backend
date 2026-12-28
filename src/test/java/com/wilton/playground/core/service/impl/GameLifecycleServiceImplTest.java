@@ -298,7 +298,7 @@ class GameLifecycleServiceImplTest {
             Game result = lifecycleService.startGame(1L, eventTime, TestConstants.principal(1L));
 
             assertEquals(GameStatus.IN_PROGRESS, result.getGameStatus());
-            assertEquals(eventTime, result.getStartDate());
+            assertEquals(eventTime, result.getStartedAt());
         }
 
         @Test
@@ -361,7 +361,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void endGame_loadsWithLock() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
-            game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
+            game.setStartedAt(Instant.parse("2025-06-01T12:00:00Z"));
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -374,7 +374,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void transitionsToComplete() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
-            game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
+            game.setStartedAt(Instant.parse("2025-06-01T12:00:00Z"));
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -382,7 +382,7 @@ class GameLifecycleServiceImplTest {
             Game result = lifecycleService.endGame(1L, eventTime, TestConstants.principal(1L));
 
             assertEquals(GameStatus.COMPLETE, result.getGameStatus());
-            assertEquals(eventTime, result.getEndDate());
+            assertEquals(eventTime, result.getEndedAt());
         }
 
         @Test
@@ -395,9 +395,9 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void endDateBeforeStartDate_throwsWrongState() {
+        void endBeforeTheRealStart_throwsWrongState() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
-            game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
+            game.setStartedAt(Instant.parse("2025-06-01T12:00:00Z"));
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
 
             Instant endBeforeStart = Instant.parse("2025-05-01T00:00:00Z");
@@ -420,6 +420,7 @@ class GameLifecycleServiceImplTest {
         @Test
         void end_locksTheParentThenTheGame_thenRequiresEnd() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
+            game.setStartedAt(Instant.parse("2025-06-01T12:00:00Z"));
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 

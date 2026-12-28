@@ -87,7 +87,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
 
         GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.START);
         game.setGameStatus(nextState);
-        game.setStartDate(eventTime);
+        game.setStartedAt(eventTime);
 
         game = gameRepository.save(game);
 
@@ -106,11 +106,11 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.FINISH);
         game.setGameStatus(nextState);
 
-        if (eventTime.isBefore(game.getStartDate())) {
+        if (eventTime.isBefore(game.getStartedAt())) {
             throw new WrongStateException();
         }
 
-        game.setEndDate(eventTime);
+        game.setEndedAt(eventTime);
 
         game = gameRepository.save(game);
 

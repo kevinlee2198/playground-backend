@@ -2,8 +2,6 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,16 +51,16 @@ class EndGameRefusalIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void anEndBeforeTheStart_isRefused_andNothingIsSaved() {
-        String gameId = gameInProgress();
+    void anEndBeforeTheRealStart_isRefused_andNothingIsSaved_evenAfterThePlannedStart() {
+        String gameId = createPublicBasketballGameAndGetId(owner);
+        change("startGame", "id: %s, startDate: \"2026-04-01T18:20:00Z\"".formatted(gameId), "StartGameResponse");
         long revision = gameRevision(owner, gameId);
-        Instant dayBefore = Instant.now().minus(Duration.ofDays(1));
 
-        assertRefused(owner, "id: %s, endDate: \"%s\"".formatted(gameId, dayBefore));
+        assertRefused(owner, "id: %s, endDate: \"2026-04-01T18:10:00Z\"".formatted(gameId));
 
         assertThat(savedGame(gameId))
                 .containsEntry("game_status", "IN_PROGRESS")
-                .containsEntry("end_date", null);
+                .containsEntry("ended_at", null);
         assertThat(gameRevision(owner, gameId)).isEqualTo(revision);
     }
 
@@ -81,7 +79,7 @@ class EndGameRefusalIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Map<String, Object> savedGame(String gameId) {
-        return jdbcTemplate.queryForMap("SELECT game_status, end_date FROM game WHERE id = ?", Long.parseLong(gameId));
+        return jdbcTemplate.queryForMap("SELECT game_status, ended_at FROM game WHERE id = ?", Long.parseLong(gameId));
     }
 
     private static void assertRefused(HttpGraphQlTester caller, String input) {

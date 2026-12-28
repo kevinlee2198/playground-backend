@@ -463,7 +463,7 @@ type Mutation {
   startGame(input: StartGameInput!): StartGameResult!
   """
   End a game.
-  Refused when the game is not in progress, is archived, or would end before it started.
+  Refused when the game is not in progress, is archived, or would end before it was really started.
   """
   endGame(input: EndGameInput!): EndGameResult!
   """

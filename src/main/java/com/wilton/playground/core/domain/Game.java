@@ -55,6 +55,12 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "end_date")
     private Instant endDate;
 
+    @Column(name = "started_at")
+    private Instant startedAt;
+
+    @Column(name = "ended_at")
+    private Instant endedAt;
+
     @NotNull
     @Column(name = "time_zone")
     private String timeZone;
@@ -169,6 +175,22 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setEndDate(Instant endDate) {
         this.endDate = endDate;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public void setStartedAt(Instant startedAt) {
+        this.startedAt = startedAt;
+    }
+
+    public Instant getEndedAt() {
+        return endedAt;
+    }
+
+    public void setEndedAt(Instant endedAt) {
+        this.endedAt = endedAt;
     }
 
     public String getTimeZone() {

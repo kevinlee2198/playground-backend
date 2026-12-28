@@ -360,6 +360,22 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
+        void countArchivePreview_startedBeforeItsPlannedStart_isWithoutAResult() {
+            insertLeagueGame(leagueN, "IN_PROGRESS", tomorrow);
+            insertLeagueGame(leagueN, "COMPLETE", tomorrow);
+            entityManager.flush();
+
+            List<ArchivePreviewCountsRow> rows = gameResultRepository.countArchivePreview(List.of(leagueN), now);
+
+            assertThat(rows)
+                    .extracting(
+                            ArchivePreviewCountsRow::getGamesToCancel,
+                            ArchivePreviewCountsRow::getUnconfirmedResults,
+                            ArchivePreviewCountsRow::getUnreportedPastGames)
+                    .containsExactly(tuple(0L, 0L, 2L));
+        }
+
+        @Test
         void countArchivePreview_countsEachBucketPerLeague() {
             List<ArchivePreviewCountsRow> rows =
                     gameResultRepository.countArchivePreview(List.of(leagueL, leagueM, leagueN), now);

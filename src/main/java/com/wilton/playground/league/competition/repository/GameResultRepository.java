@@ -54,7 +54,7 @@ public interface GameResultRepository extends JpaRepository<GameResult, Long> {
                     + "count(*) filter (where r.id is not null and r.confirmed_at is null "
                     + "  and g.game_status <> 'CANCELLED' "
                     + "  and not (" + ARCHIVE_CANCELS + ")) as unconfirmedResults, "
-                    + "count(*) filter (where r.id is null and g.start_date <= :now "
+                    + "count(*) filter (where r.id is null and not (" + UPCOMING + ") "
                     + "  and g.game_status in ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE', 'FINALIZED')) "
                     + "  as unreportedPastGames "
                     + "from game g left join game_result r on r.id = g.id "
