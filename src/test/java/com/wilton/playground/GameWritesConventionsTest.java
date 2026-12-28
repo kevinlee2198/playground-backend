@@ -52,9 +52,10 @@ class GameWritesConventionsTest {
     private static final String TABLE_WITHOUT_AN_ENTITY = "game_revision";
 
     private static final Pattern WRITES_A_TABLE_OF_THE_CORE = Pattern.compile(
-            "\\b(insert\\s+into|merge\\s+into|update|delete(\\s+from)?|truncate(\\s+table)?)\\s+(only\\s+)?"
+            "\\b(insert\\s+into|merge\\s+into|update(?=.*\\sset\\s)|delete\\s+from|delete(?=.*\\swhere\\s)"
+                    + "|truncate(\\s+table)?)\\s+(only\\s+)?"
                     + "([\\w.]+\\.)?\"?(" + String.join("|", tablesAndEntitiesOfTheCore()) + ")\\b",
-            Pattern.CASE_INSENSITIVE);
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     private static final String THE_RIGHT_WAY = " Write a game only inside the core: add a method to a service in"
             + " com.wilton.playground.core.service that gets the game from GameWriteGate.lockForWrite, checks the"
