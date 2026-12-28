@@ -76,6 +76,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     @Test
     void ownerLeftTheirTeam_editorCreatesATeamWithThem_playerLeftGame() {
         String gameId = loggerOnTeam1();
+        removeSecondTeam(owner, gameId);
         Map<String, String> teams = teams(gameId);
         Account editor = editor(gameId);
         ownerLeaves(teams.get("Hoopers"));

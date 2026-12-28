@@ -464,6 +464,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     void unscoredLog_addingATeamSide_staysUnscored() {
         Account logger = account("rec-add-side");
         String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
+        removeSecondTeam(logger, gameId);
 
         String answer = mutationTypename(
                 logger,
@@ -471,7 +472,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         .formatted(UUID.randomUUID(), gameId));
 
         assertThat(answer).isEqualTo("AddGameParticipantResponse");
-        assertThat(teamScores(logger, gameId)).containsExactly(null, null, null);
+        assertThat(teamScores(logger, gameId)).containsExactly(null, null);
     }
 
     @Test

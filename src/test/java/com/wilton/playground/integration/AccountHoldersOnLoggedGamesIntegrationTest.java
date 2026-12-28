@@ -167,6 +167,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         Account blocker = account("ahl-blocker");
         block(blocker, owner);
         String gameId = loggerOnTeam1();
+        removeSecondTeam(owner, gameId);
         Map<String, String> teams = teams(gameId);
         assertThat(mutationTypename(owner, addUserCall(teams.get("Hoopers"), friend)))
                 .isEqualTo(ADDED);
@@ -331,6 +332,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     @Test
     void owner_createTeamWithAnotherAccount_isAdded_andNotified() {
         String gameId = loggerOnTeam1();
+        removeSecondTeam(owner, gameId);
 
         assertThat(mutationTypename(
                         owner,
@@ -345,13 +347,14 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     @Test
     void addGameParticipant_teamWithAnUnknownAccount_refused_nothingSaved() {
         String gameId = guestsOnly();
+        removeSecondTeam(owner, gameId);
 
         assertRefused(
                 owner,
                 "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Third\", userIds: [%s, %s] } })"
                         .formatted(UUID.randomUUID(), gameId, owner.id(), unknownAccountId()));
 
-        assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
+        assertThat(teams(gameId)).containsOnlyKeys("Hoopers");
         assertNoTagNoNotice(gameId);
     }
 
