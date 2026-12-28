@@ -79,6 +79,8 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
                 .contains(reminder);
         assertThat(occurrenceNotificationService.findDueReminders(firstReminder.minusSeconds(1)))
                 .doesNotContain(reminder);
+        assertThat(occurrenceNotificationService.sendReminder(reminder, firstReminder))
+                .isTrue();
         assertThat(mutationTypename(
                         member,
                         "upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: \"%s\", answer: YES })"
