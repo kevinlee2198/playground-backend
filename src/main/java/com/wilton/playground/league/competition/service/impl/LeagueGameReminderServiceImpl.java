@@ -80,4 +80,10 @@ class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
         }
         return true;
     }
+
+    @Override
+    @Transactional
+    public void forgetReminder(Long gameId) {
+        sentRepository.deleteById(gameId);
+    }
 }

@@ -8,6 +8,7 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.domain.OccurrenceNotificationSentId;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
@@ -100,6 +101,18 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
     @Transactional
     public boolean sendReminder(OccurrenceNotificationUnit unit, Instant now) {
         return send(unit, now, NotificationTemplate.GAME_SERIES_OCCURRENCE_REMINDER);
+    }
+
+    @Override
+    @Transactional
+    public void forgetReminder(Long gameId) {
+        gameRepository
+                .findById(gameId)
+                .filter(game -> game.getSourceSeriesId() != null)
+                .ifPresent(game -> sentRepository.deleteById(new OccurrenceNotificationSentId(
+                        game.getSourceSeriesId(),
+                        game.getSourceOccurrenceDate(),
+                        NotificationTemplate.GAME_SERIES_OCCURRENCE_REMINDER)));
     }
 
     private List<OccurrenceNotificationUnit> findDue(Instant after, Instant atOrBefore) {

@@ -56,6 +56,9 @@ public final class SampleRecords {
             if (plain == Integer.class || plain == int.class) {
                 return next;
             }
+            if (plain == boolean.class) {
+                return true;
+            }
             if (plain == String.class) {
                 return "text" + next;
             }

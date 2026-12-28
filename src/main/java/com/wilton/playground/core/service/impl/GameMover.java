@@ -10,13 +10,10 @@ import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.service.GameMovedToAnotherDayHook;
 import com.wilton.playground.core.service.LockedGame;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.stereotype.Component;
@@ -25,12 +22,10 @@ import org.springframework.stereotype.Component;
 class GameMover {
 
     private final PlaceTimeZones placeTimeZones;
-    private final List<GameMovedToAnotherDayHook> movedToAnotherDayHooks;
 
     @Autowired
-    GameMover(PlaceTimeZones placeTimeZones, List<GameMovedToAnotherDayHook> movedToAnotherDayHooks) {
+    GameMover(PlaceTimeZones placeTimeZones) {
         this.placeTimeZones = placeTimeZones;
-        this.movedToAnotherDayHooks = movedToAnotherDayHooks;
     }
 
     void move(
@@ -39,20 +34,12 @@ class GameMover {
             ArgumentValue<String> newCourt,
             ArgumentValue<LocalDateTime> newLocalStart) {
         Game game = locked.game();
-        LocalDate dayBefore = dayAtThePlace(game);
         callIfNotOmitted(newPlace, place -> changePlace(game, place));
         callIfNotOmitted(newCourt, court -> changeCourt(game, court));
         callIfNotOmittedRejectNull(
                 newLocalStart,
                 localStart -> changeStart(game, TimeZones.momentOf(localStart, game.getTimeZone())),
                 "localStart");
-        if (game.getGameStatus() == GameStatus.SCHEDULED && !dayAtThePlace(game).equals(dayBefore)) {
-            movedToAnotherDayHooks.forEach(hook -> hook.afterMoveToAnotherDay(game));
-        }
-    }
-
-    private static LocalDate dayAtThePlace(Game game) {
-        return TimeZones.clockTimeOf(game.getStartDate(), game.getTimeZone()).toLocalDate();
     }
 
     private void changePlace(Game game, Place place) {

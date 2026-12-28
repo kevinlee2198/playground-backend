@@ -13,4 +13,6 @@ public interface OccurrenceNotificationService {
     boolean sendUpcoming(OccurrenceNotificationUnit unit, Instant now);
 
     boolean sendReminder(OccurrenceNotificationUnit unit, Instant now);
+
+    void forgetReminder(Long gameId);
 }
