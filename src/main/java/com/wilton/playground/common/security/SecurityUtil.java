@@ -181,7 +181,7 @@ public final class SecurityUtil {
      * not allowed.
      *
      * @param permissionService    the service used to invoke the Cerbos authorization check
-     * @param playgroundPrincipal  the authenticated user
+     * @param playgroundPrincipal  the signed-in person, or null for a visitor
      * @param resourceName         the Cerbos resource kind
      * @param entity               the entity being acted upon; may be null for CREATE checks
      * @param resourceAction       the action being checked
@@ -211,7 +211,7 @@ public final class SecurityUtil {
      * action is denied.
      *
      * @param permissionService    the service used to invoke the Cerbos authorization check
-     * @param playgroundPrincipal  the authenticated user
+     * @param playgroundPrincipal  the signed-in person, or null for a visitor
      * @param resourceName         the Cerbos resource kind
      * @param entity               the entity being acted upon; may be null for CREATE checks
      * @param resourceAction       the action being checked
