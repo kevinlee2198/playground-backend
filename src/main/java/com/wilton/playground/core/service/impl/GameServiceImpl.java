@@ -21,6 +21,7 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
+import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -327,7 +328,7 @@ class GameServiceImpl implements GameService {
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
 
         Optional<GameQueryBuilder.Result> queryResultOpt =
-                GameQueryBuilder.build(request, cerbosResult, blockedUserIds);
+                GameQueryBuilder.build(request, cerbosResult, nearby(request, principal), blockedUserIds);
         if (queryResultOpt.isEmpty()) {
             return KeysetWindows.empty();
         }
@@ -352,6 +353,16 @@ class GameServiceImpl implements GameService {
                         .execute());
     }
 
+    private SqlFragment nearby(QueryGameRequest request, PlaygroundPrincipal principal) {
+        if (request.getNearLocation() == null) {
+            return null;
+        }
+        return NearbyGames.isNear(
+                request.getNearLocation(),
+                gameAccessSql.wholePlaceReadableBy(principal).condition(),
+                Instant.now());
+    }
+
     private KeysetConfig<GameSearchResult> buildKeysetConfig(
             List<GameSortInputGraphQLDto> sortInputs, QueryGameRequest request) {
         KeysetConfig.Builder<GameSearchResult> builder = KeysetConfig.builder(GameSearchResult.class);
@@ -363,7 +374,7 @@ class GameServiceImpl implements GameService {
 
                 if (field == GameSortFieldInputGraphQLDto.DISTANCE) {
                     var colBuilder = builder.column("distance", Double.class)
-                            .sqlColumn(NearbyGames.DISTANCE)
+                            .sqlColumn(NearbyGames.distance())
                             .extractor(GameSearchResult::distance);
                     (direction == Sort.Direction.DESC ? colBuilder.descending() : colBuilder.ascending()).done();
                 } else if (field == GameSortFieldInputGraphQLDto.START_DATE) {
