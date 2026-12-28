@@ -25,13 +25,11 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.GameWriteKind;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -40,7 +38,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -144,13 +141,15 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     }
 
     private Game lockGameFor(Action action, Long gameId, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository
-                .findWithLockById(gameId)
+        LockedGame locked = lockGame(gameId);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
+        return locked.game();
+    }
+
+    private LockedGame lockGame(Long gameId) {
+        return gameWriteGate
+                .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        parentLock.requireCovers(game);
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), game, parentLock, principal);
-        return game;
     }
 
     @Override
@@ -188,11 +187,8 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game cancelGame(Long gameId, String reason, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository
-                .findWithLockById(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        parentLock.requireCovers(game);
+        LockedGame locked = lockGame(gameId);
+        Game game = locked.game();
         if (!gameService.isReadable(game, principal)) {
             logDenied(log, principal, GAME_RESOURCE_NAME, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
             throw new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId);
@@ -208,39 +204,15 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
             throw new AccessDeniedException(
                     "User cannot " + PlaygroundResourceAction.CANCEL + " on " + GAME_RESOURCE_NAME);
         }
-        parentLock.requireWritable(game.getId(), GameWriteKind.CANCEL);
+        locked.requireWritable(GameWriteKind.CANCEL);
 
-        Game saved = applyCancel(game);
+        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
+        Game saved = gameRepository.save(game);
         applicationEventPublisher.publishEvent(
                 new GameCancelledEvent(gameId, game.getLeagueId(), game.getGroupId(), principal.id(), reason));
         gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} cancelled", gameId);
         return saved;
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public List<Long> cancelForOwnerArchive(Collection<Long> gameIds, Instant archivedAt) {
-        if (gameIds.isEmpty()) {
-            return List.of();
-        }
-        List<Long> ids = new ArrayList<>();
-        for (Game game : gameRepository.findWithLockByIdInOrderByIdAsc(gameIds)) {
-            if (game.getGameStatus() != GameStatus.SCHEDULED
-                    || !game.getStartDate().isAfter(archivedAt)) {
-                continue;
-            }
-            applyCancel(game);
-            gameEventPublisher.pushGameChanged(game.getId());
-            ids.add(game.getId());
-        }
-        log.info("Cancelling {} game(s) for an owner archive; this commits or rolls back with it", ids.size());
-        return ids;
-    }
-
-    private Game applyCancel(Game game) {
-        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
-        return gameRepository.save(game);
     }
 
     private ResourceAttributeEnricher managerEnricher(Game game) {

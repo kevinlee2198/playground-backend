@@ -1,12 +1,12 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.lockOf;
+import static com.wilton.playground.core.service.GameParentLocks.locked;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -26,18 +26,15 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMemberRepository;
-import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMemberService;
-import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,9 +49,6 @@ class GameMemberServiceImplTest {
 
     @Mock
     private GameMemberRepository gameMemberRepository;
-
-    @Mock
-    private GameRepository gameRepository;
 
     @Mock
     private PlaygroundUserRepository playgroundUserRepository;
@@ -83,14 +77,11 @@ class GameMemberServiceImplTest {
         MockitoAnnotations.openMocks(this);
         gameMemberService = new GameMemberServiceImpl(
                 gameMemberRepository,
-                gameRepository,
                 playgroundUserRepository,
                 gameWriteGate,
                 gameEventPublisher,
                 followService,
                 gameActions);
-        when(gameWriteGate.lockParentsOf(anyCollection()))
-                .thenAnswer(inv -> GameParentLocks.writable(inv.getArgument(0)));
     }
 
     @Nested
@@ -101,7 +92,7 @@ class GameMemberServiceImplTest {
         @BeforeEach
         void allowEverything() {
             game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameMemberRepository.save(any(GameMember.class))).thenAnswer(inv -> inv.getArgument(0));
             when(playgroundUserRepository.findById(NEW_USER_ID)).thenReturn(Optional.of(new PlaygroundUser()));
             stubMember(OWNER_1_ID, GameRole.OWNER);
@@ -170,17 +161,14 @@ class GameMemberServiceImplTest {
         }
 
         private void verifyLocksBeforeReads() {
-            InOrder order = inOrder(gameWriteGate, gameRepository, gameActions, gameMemberRepository);
-            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
-            order.verify(gameRepository).findWithLockById(1L);
+            InOrder order = inOrder(gameWriteGate, gameActions, gameMemberRepository);
+            order.verify(gameWriteGate).lockForWrite(1L);
             order.verify(gameActions)
                     .require(
                             eq(Set.of(GameQuestion.ofGame(1L, Action.MANAGE_EDITORS))),
-                            same(game),
-                            eq(GameParentLocks.writable(List.of(1L))),
+                            lockOf(game),
                             eq(TestConstants.principal(OWNER_1_ID)));
             order.verify(gameMemberRepository, atLeastOnce()).findByGame_IdAndUser_Id(any(), any());
-            verify(gameRepository, never()).findById(any());
         }
     }
 
@@ -190,7 +178,7 @@ class GameMemberServiceImplTest {
         @Test
         void happyPath_createsEditorMember() {
             Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.empty());
             PlaygroundUser user = new PlaygroundUser();
             when(playgroundUserRepository.findById(USER_2_ID)).thenReturn(Optional.of(user));
@@ -205,7 +193,7 @@ class GameMemberServiceImplTest {
 
         @Test
         void gameNotFound_throwsResourceNotFoundException() {
-            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
+            when(gameWriteGate.lockForWrite(999L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -219,7 +207,7 @@ class GameMemberServiceImplTest {
         @Test
         void happyPath_deletesEditorMember() {
             Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
 
             GameMember editor = createMember(game, USER_2_ID, GameRole.EDITOR);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.of(editor));
@@ -233,7 +221,7 @@ class GameMemberServiceImplTest {
         @Test
         void memberNotFound_throwsResourceNotFoundException() {
             Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.empty());
 
             assertThrows(
@@ -244,7 +232,7 @@ class GameMemberServiceImplTest {
 
         @Test
         void gameNotFound_throwsResourceNotFoundException() {
-            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
+            when(gameWriteGate.lockForWrite(999L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -258,7 +246,7 @@ class GameMemberServiceImplTest {
         @Test
         void happyPath_currentOwnerDemotedAndTargetPromoted() {
             Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
@@ -277,7 +265,7 @@ class GameMemberServiceImplTest {
         @Test
         void targetIsExistingEditor_promotesToOwner() {
             Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
@@ -297,7 +285,7 @@ class GameMemberServiceImplTest {
         @Test
         void targetIsNotMember_createsNewOwnerMember() {
             Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
@@ -317,7 +305,7 @@ class GameMemberServiceImplTest {
 
         @Test
         void gameNotFound_throwsResourceNotFoundException() {
-            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
+            when(gameWriteGate.lockForWrite(999L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,

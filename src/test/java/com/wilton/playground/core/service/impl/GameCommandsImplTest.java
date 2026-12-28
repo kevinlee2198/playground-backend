@@ -1,0 +1,145 @@
+package com.wilton.playground.core.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameEventPublisher;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+class GameCommandsImplTest {
+
+    @Mock
+    private GameRepository gameRepository;
+
+    @Mock
+    private GameEventPublisher gameEventPublisher;
+
+    private GameCommands gameCommands;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        gameCommands = new GameCommandsImpl(gameRepository, gameEventPublisher);
+    }
+
+    @Nested
+    class CancelForOwnerArchive {
+        private static final Instant ARCHIVED_AT = Instant.parse("2026-03-01T12:00:00Z");
+        private static final Long LEAGUE_ID = 7L;
+
+        @Test
+        void upcomingScheduledGames_cancelledInIdOrder_returnsTheirIds() {
+            Game g1 = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            Game g2 = leagueGame(2L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(2)));
+            stubLocked(List.of(1L, 2L), g1, g2);
+
+            List<Long> result = gameCommands.cancelForOwnerArchive(List.of(1L, 2L), ARCHIVED_AT);
+
+            assertThat(result).containsExactly(1L, 2L);
+            assertThat(g1.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
+            assertThat(g2.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
+            InOrder order = inOrder(gameRepository);
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(List.of(1L, 2L));
+            order.verify(gameRepository).save(g1);
+            order.verify(gameRepository).save(g2);
+        }
+
+        @Test
+        void decidesFromTheLockedRows_skipsStartedPastCancelledAndStartingAtTheArchive() {
+            Game started = leagueGame(1L, GameStatus.IN_PROGRESS, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            Game past = leagueGame(2L, GameStatus.SCHEDULED, ARCHIVED_AT.minus(Duration.ofHours(1)));
+            Game cancelled = leagueGame(3L, GameStatus.CANCELLED, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            Game atTheArchive = leagueGame(4L, GameStatus.SCHEDULED, ARCHIVED_AT);
+            List<Long> ids = List.of(1L, 2L, 3L, 4L);
+            stubLocked(ids, started, past, cancelled, atTheArchive);
+
+            List<Long> result = gameCommands.cancelForOwnerArchive(ids, ARCHIVED_AT);
+
+            assertThat(result).isEmpty();
+            assertThat(started.getGameStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+            assertThat(past.getGameStatus()).isEqualTo(GameStatus.SCHEDULED);
+            assertThat(cancelled.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
+            assertThat(atTheArchive.getGameStatus()).isEqualTo(GameStatus.SCHEDULED);
+            verify(gameRepository, never()).save(any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void ownerArchive_onlyPushes() {
+            Game game = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            stubLocked(List.of(1L), game);
+
+            gameCommands.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT);
+
+            verify(gameEventPublisher).pushGameChanged(1L);
+            verifyNoMoreInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void emptyIds_locksNothing() {
+            List<Long> result = gameCommands.cancelForOwnerArchive(List.of(), ARCHIVED_AT);
+
+            assertThat(result).isEmpty();
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void neverLoadsAGameBeforeTheLock() {
+            Game game = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            stubLocked(List.of(1L), game);
+
+            gameCommands.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT);
+
+            // The ordered locked finder is the only read: an earlier unlocked load would leave a managed, stale Game.
+            verify(gameRepository).findWithLockByIdInOrderByIdAsc(List.of(1L));
+            verify(gameRepository).save(game);
+            verifyNoMoreInteractions(gameRepository);
+        }
+
+        @Test
+        void joinsTheCallersTransactionOnly() throws NoSuchMethodException {
+            Transactional transactional = GameCommandsImpl.class
+                    .getMethod("cancelForOwnerArchive", Collection.class, Instant.class)
+                    .getAnnotation(Transactional.class);
+
+            assertThat(transactional).isNotNull();
+            assertThat(transactional.propagation()).isEqualTo(Propagation.MANDATORY);
+        }
+
+        private Game leagueGame(Long id, GameStatus status, Instant startDate) {
+            Game game = new Game();
+            game.setId(id);
+            game.setGameStatus(status);
+            game.setLeagueId(LEAGUE_ID);
+            game.setStartDate(startDate);
+            return game;
+        }
+
+        private void stubLocked(List<Long> ids, Game... lockedRows) {
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(ids)).thenReturn(List.of(lockedRows));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+    }
+}

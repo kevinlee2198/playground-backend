@@ -1,10 +1,12 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.locked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -23,6 +25,8 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
@@ -87,6 +91,9 @@ class ScheduledGameCreatorTest {
     private GameService gameService;
 
     @Mock
+    private GameWriteGate gameWriteGate;
+
+    @Mock
     private GameParticipantService gameParticipantService;
 
     @Mock
@@ -99,6 +106,7 @@ class ScheduledGameCreatorTest {
     private ApplicationEventPublisher eventPublisher;
 
     private ScheduledGameCreator creator;
+    private LockedGame lockedGame;
 
     @BeforeEach
     void setUp() {
@@ -109,10 +117,13 @@ class ScheduledGameCreatorTest {
                 teamRepository,
                 rosterUsers,
                 gameService,
+                gameWriteGate,
                 gameParticipantService,
                 permissionContext,
                 ownerArchiveGate,
                 eventPublisher);
+        lockedGame = locked(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
+        when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(lockedGame));
     }
 
     private static PlaygroundPrincipal principal() {
@@ -205,7 +216,7 @@ class ScheduledGameCreatorTest {
             Game result = creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
 
             assertThat(result.getId()).isEqualTo(GAME_ID);
-            verify(gameParticipantService, times(2)).createTeamInstance(any(), any());
+            verify(gameParticipantService, times(2)).createTeamInstance(same(lockedGame), any(), any());
             ArgumentCaptor<CreateGameRequest> sent = ArgumentCaptor.forClass(CreateGameRequest.class);
             verify(gameService).createGame(sent.capture(), any());
             assertThat(sent.getValue().getLocalStart()).isEqualTo(LOCAL_START);
@@ -425,7 +436,7 @@ class ScheduledGameCreatorTest {
             order.verify(permissionContext).assertLeagueAdmin(any(), any(), any());
             order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
             verify(gameService, never()).createGame(any(), any());
-            verify(gameParticipantService, never()).createTeamInstance(any(), any());
+            verify(gameParticipantService, never()).createTeamInstance(any(), any(), any());
             verify(eventPublisher, never()).publishEvent(any());
         }
     }

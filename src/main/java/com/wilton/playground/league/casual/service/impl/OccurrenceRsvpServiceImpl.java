@@ -14,7 +14,8 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
@@ -81,6 +82,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     private final SeriesOccurrenceCalculator occurrenceCalculator;
     private final GameRepository gameRepository;
     private final GameMetadataService gameMetadataService;
+    private final GameWriteGate gameWriteGate;
     private final GameParticipantService gameParticipantService;
     private final IndividualParticipantRepository individualParticipantRepository;
     private final OwnerArchiveGate ownerArchiveGate;
@@ -97,6 +99,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameRepository gameRepository,
             GameMetadataService gameMetadataService,
+            GameWriteGate gameWriteGate,
             GameParticipantService gameParticipantService,
             IndividualParticipantRepository individualParticipantRepository,
             OwnerArchiveGate ownerArchiveGate) {
@@ -110,6 +113,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
                 occurrenceCalculator,
                 gameRepository,
                 gameMetadataService,
+                gameWriteGate,
                 gameParticipantService,
                 individualParticipantRepository,
                 ownerArchiveGate,
@@ -126,6 +130,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameRepository gameRepository,
             GameMetadataService gameMetadataService,
+            GameWriteGate gameWriteGate,
             GameParticipantService gameParticipantService,
             IndividualParticipantRepository individualParticipantRepository,
             OwnerArchiveGate ownerArchiveGate,
@@ -139,6 +144,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         this.occurrenceCalculator = occurrenceCalculator;
         this.gameRepository = gameRepository;
         this.gameMetadataService = gameMetadataService;
+        this.gameWriteGate = gameWriteGate;
         this.gameParticipantService = gameParticipantService;
         this.individualParticipantRepository = individualParticipantRepository;
         this.ownerArchiveGate = ownerArchiveGate;
@@ -419,29 +425,26 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         List<OccurrenceRsvp> promoted = wasYes
                 ? waitlist.promoteUpToCap(series, row.getLocalOccurrenceDate(), rows, game.getId(), now)
                 : List.of();
-        if (participation == ParticipationType.INDIVIDUAL) {
+        if (participation == ParticipationType.INDIVIDUAL && !promoted.isEmpty()) {
+            LockedGame locked = gameWriteGate.lockForWrite(game.getId()).orElseThrow();
             for (OccurrenceRsvp party : promoted) {
-                addPromotedParty(game, party);
+                addPromotedParty(locked, party);
             }
         }
         log.debug("User {} withdrew from game {} ({} promoted)", row.getUserId(), game.getId(), promoted.size());
         return promoted;
     }
 
-    private void addPromotedParty(Game game, OccurrenceRsvp party) {
+    private void addPromotedParty(LockedGame locked, OccurrenceRsvp party) {
         PlaygroundPrincipal system = SecurityUtil.getSystemUser();
         if (individualParticipantRepository
-                .findByGame_IdAndUserId(game.getId(), party.getUserId())
+                .findByGame_IdAndUserId(locked.game().getId(), party.getUserId())
                 .isEmpty()) {
-            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
-            request.setGameId(game.getId());
-            request.setUserId(party.getUserId());
-            gameParticipantService.createIndividualParticipant(request, system);
+            gameParticipantService.createIndividualParticipant(locked, party.getUserId(), system);
         }
         if (party.getGuestName() != null) {
             party.setPromotedGuestParticipantId(gameParticipantService
-                    .createGuestParticipant(
-                            game.getId(), party.getGuestName(), party.getUserId(), GuestSource.RSVP, system)
+                    .createGuestParticipant(locked, party.getGuestName(), party.getUserId(), GuestSource.RSVP, system)
                     .getId());
         }
     }

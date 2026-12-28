@@ -6,6 +6,8 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
@@ -42,6 +44,7 @@ class ScheduledGameCreator {
     private final LeagueTeamRepository teamRepository;
     private final LeagueTeamRosterUsers rosterUsers;
     private final GameService gameService;
+    private final GameWriteGate gameWriteGate;
     private final GameParticipantService gameParticipantService;
     private final LeaguePermissionContext permissionContext;
     private final OwnerArchiveGate ownerArchiveGate;
@@ -54,6 +57,7 @@ class ScheduledGameCreator {
             LeagueTeamRepository teamRepository,
             LeagueTeamRosterUsers rosterUsers,
             GameService gameService,
+            GameWriteGate gameWriteGate,
             GameParticipantService gameParticipantService,
             LeaguePermissionContext permissionContext,
             OwnerArchiveGate ownerArchiveGate,
@@ -63,6 +67,7 @@ class ScheduledGameCreator {
         this.teamRepository = teamRepository;
         this.rosterUsers = rosterUsers;
         this.gameService = gameService;
+        this.gameWriteGate = gameWriteGate;
         this.gameParticipantService = gameParticipantService;
         this.permissionContext = permissionContext;
         this.ownerArchiveGate = ownerArchiveGate;
@@ -116,8 +121,9 @@ class ScheduledGameCreator {
         gameRequest.setMetadata(defaults);
         Game game = gameService.createGame(gameRequest, principal);
 
-        createTeamInstanceFor(game.getId(), homeTeam, principal);
-        createTeamInstanceFor(game.getId(), awayTeam, principal);
+        LockedGame locked = gameWriteGate.lockForWrite(game.getId()).orElseThrow();
+        createTeamInstanceFor(locked, homeTeam, principal);
+        createTeamInstanceFor(locked, awayTeam, principal);
 
         eventPublisher.publishEvent(new GameScheduledEvent(game.getId(), league.getId(), seasonId, principal.id()));
         return game;
@@ -143,14 +149,13 @@ class ScheduledGameCreator {
         return team;
     }
 
-    private void createTeamInstanceFor(Long gameId, LeagueTeam team, PlaygroundPrincipal principal) {
+    private void createTeamInstanceFor(LockedGame locked, LeagueTeam team, PlaygroundPrincipal principal) {
         Set<Long> userIds = rosterUsers.realUserIdsForTeam(team.getId());
         CreateTeamInstanceRequest tiRequest = new CreateTeamInstanceRequest();
-        tiRequest.setGameId(gameId);
         tiRequest.setName(team.getName());
         tiRequest.setUserIds(userIds);
         tiRequest.setSourceTeamId(team.getId());
         tiRequest.setColor(team.getColor());
-        gameParticipantService.createTeamInstance(tiRequest, principal);
+        gameParticipantService.createTeamInstance(locked, tiRequest, principal);
     }
 }

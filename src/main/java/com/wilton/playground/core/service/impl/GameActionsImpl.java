@@ -22,6 +22,7 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.LockedGame;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -104,9 +105,14 @@ class GameActionsImpl implements GameActions {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void require(
-            Set<GameQuestion> anyOf, Game lockedGame, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        requireOneOf(anyOf, lockedGame, parentLock.readOnlyGameIds(), principal);
+    public void require(Set<GameQuestion> anyOf, LockedGame lockedGame, PlaygroundPrincipal principal) {
+        requireOneOf(anyOf, lockedGame.game(), lockedGame.parentLock().readOnlyGameIds(), principal);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void require(Set<GameQuestion> anyOf, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
+        requireOneOf(anyOf, game, parentLock.readOnlyGameIds(), principal);
     }
 
     @Override

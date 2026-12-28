@@ -11,7 +11,6 @@ import static com.wilton.playground.core.service.GameWriteKind.START;
 import static com.wilton.playground.core.service.GameWriteKind.STATS;
 import static com.wilton.playground.core.service.GameWriteKind.UNFINALIZE;
 
-import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
@@ -22,15 +21,19 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Every gated core game write calls lockParentsOf first, before any game, team-instance or series row lock: an archive
+ * Every gated core game write calls lockForWrite first, before any game, team-instance or series row lock: an archive
  * locks its parent (league or group) row first, then its series (a group) and its games. An internal caller that
  * already holds another row lock must take the parent lock before it, or must not call a gated method.
  */
@@ -50,8 +53,36 @@ public class GameWriteGate {
     }
 
     /**
+     * Share-locks the league or group of the game, then locks the game for writing. Empty for a game that is gone. Ask
+     * for permission after it, because a role can depend on what the lock protects. Load no game before it in the
+     * transaction, unless the transaction inserted or locked it itself: Hibernate would keep the values of the first
+     * load, not those of the locked row.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LockedGame> lockForWrite(Long gameId) {
+        GameParentLock parentLock = lockParentsOf(List.of(gameId));
+        return gameRepository.findWithLockById(gameId).map(game -> new LockedGame(game, parentLock));
+    }
+
+    /**
+     * Locks like {@link #lockForWrite(Long)}: all the leagues and groups first, then the games in ascending id order,
+     * which is also the order of the answer. A game that is gone is left out.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<LockedGame> lockForWrite(Collection<Long> gameIds) {
+        if (gameIds.isEmpty()) {
+            return List.of();
+        }
+        GameParentLock parentLock = lockParentsOf(gameIds);
+        return gameRepository.findWithLockByIdInOrderByIdAsc(gameIds).stream()
+                .map(game -> new LockedGame(game, parentLock))
+                .toList();
+    }
+
+    /**
      * Reads the games' parent ids without loading a game, share-locks the parents, and returns which games are
-     * read-only. Empty input takes no query and no lock.
+     * read-only. Empty input takes no query and no lock. For a save of statistics, which share-locks its games; a
+     * write of a game goes through {@link #lockForWrite}.
      */
     public GameParentLock lockParentsOf(Collection<Long> gameIds) {
         if (gameIds.isEmpty()) {
@@ -140,13 +171,6 @@ public class GameWriteGate {
             GameParent parent = parentsByGameId.get(game.getId());
             if (!new GameParent(game.getLeagueId(), game.getGroupId()).equals(parent)) {
                 throw new GameParentLockMismatchException(game.getId());
-            }
-        }
-
-        /** Call after the permission check (not found → permission → read-only → state). */
-        public void requireWritable(Long gameId, GameWriteKind kind) {
-            if (readOnlyGameIds.contains(gameId) && REFUSED_WHEN_PARENT_ARCHIVED.contains(kind)) {
-                throw new GameReadOnlyException();
             }
         }
     }

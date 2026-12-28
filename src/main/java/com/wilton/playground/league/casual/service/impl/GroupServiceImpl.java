@@ -9,7 +9,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -75,7 +75,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
     private final GameRepository gameRepository;
-    private final GameLifecycleService gameLifecycleService;
+    private final GameCommands gameCommands;
 
     @Autowired
     GroupServiceImpl(
@@ -89,7 +89,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             ChatRoomService chatRoomService,
             ApplicationEventPublisher eventPublisher,
             GameRepository gameRepository,
-            GameLifecycleService gameLifecycleService) {
+            GameCommands gameCommands) {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.gameSeriesRepository = gameSeriesRepository;
@@ -100,7 +100,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         this.chatRoomService = chatRoomService;
         this.eventPublisher = eventPublisher;
         this.gameRepository = gameRepository;
-        this.gameLifecycleService = gameLifecycleService;
+        this.gameCommands = gameCommands;
     }
 
     @Override
@@ -202,7 +202,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         invitationRepository.revokePendingForOwner(
                 OwnerType.GROUP, groupId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
         inviteLinkRepository.revokeActiveForOwner(OwnerType.GROUP, groupId, now, principal.id());
-        gameLifecycleService.cancelForOwnerArchive(
+        gameCommands.cancelForOwnerArchive(
                 gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(groupId, GameStatus.SCHEDULED, now), now);
 
         eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId()));

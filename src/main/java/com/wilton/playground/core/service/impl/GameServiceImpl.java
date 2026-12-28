@@ -59,7 +59,7 @@ import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -243,13 +243,15 @@ class GameServiceImpl implements GameService {
 
     private Optional<Game> findReadable(Long id, PlaygroundPrincipal principal, String token) {
         Optional<Game> game = gameRepository.findById(id);
-        game.ifPresent(value -> {
-            if (!isReadable(value, principal, ShareTokens.matches(value.getShareToken(), token))) {
-                throw new AccessDeniedException(
-                        "User cannot " + PlaygroundResourceAction.READ + " on " + GAME_RESOURCE_NAME);
-            }
-        });
+        game.ifPresent(value -> requireReadable(value, principal, ShareTokens.matches(value.getShareToken(), token)));
         return game;
+    }
+
+    private void requireReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
+        if (!isReadable(game, principal, linkAccess)) {
+            throw new AccessDeniedException(
+                    "User cannot " + PlaygroundResourceAction.READ + " on " + GAME_RESOURCE_NAME);
+        }
     }
 
     @Override
@@ -509,13 +511,12 @@ class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(request.getId()));
-        Game locked = gameRepository
-                .findWithLockById(request.getId())
+        LockedGame locked = gameWriteGate
+                .lockForWrite(request.getId())
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", request.getId()));
-        parentLock.requireCovers(locked);
-        Game game = getGameStrict(request.getId(), principal);
-        gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), Action.UPDATE)), locked, parentLock, principal);
+        Game game = locked.game();
+        requireReadable(game, principal, false);
+        gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), Action.UPDATE)), locked, principal);
         if (game.isRecorded()) {
             requireRecordedGameEditable(game, request);
         }
@@ -626,17 +627,15 @@ class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Long deleteGame(Long id, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(id));
-        Game locked = gameRepository
-                .findWithLockById(id)
+        LockedGame locked = gameWriteGate
+                .lockForWrite(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
-        parentLock.requireCovers(locked);
         teamInstanceRepository.findWithLockByGame_IdOrderByIdAsc(id);
         individualParticipantRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameInvitationRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameMediaRepository.findWithLockByGame_IdOrderByIdAsc(id);
-        getGameStrict(id, principal);
-        gameActions.require(Set.of(GameQuestion.ofGame(id, Action.DELETE)), locked, parentLock, principal);
+        requireReadable(locked.game(), principal, false);
+        gameActions.require(Set.of(GameQuestion.ofGame(id, Action.DELETE)), locked, principal);
         gameRepository.deleteById(id);
         return id;
     }

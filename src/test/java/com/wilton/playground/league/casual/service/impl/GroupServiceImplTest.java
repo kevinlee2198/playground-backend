@@ -24,7 +24,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -107,7 +107,7 @@ class GroupServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
-    private GameLifecycleService gameLifecycleService;
+    private GameCommands gameCommands;
 
     private GroupServiceImpl service;
 
@@ -125,7 +125,7 @@ class GroupServiceImplTest {
                 chatRoomService,
                 eventPublisher,
                 gameRepository,
-                gameLifecycleService);
+                gameCommands);
         when(groupRepository.save(any(Group.class))).thenAnswer(inv -> {
             Group group = inv.getArgument(0);
             if (group.getId() == null) {
@@ -449,7 +449,7 @@ class GroupServiceImplTest {
             assertThat(result.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
             verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());
             verify(gameSeriesRepository, never()).findByGroupIdAndStatusOrderByIdAsc(any(), any());
-            verifyNoInteractions(gameRepository, gameLifecycleService);
+            verifyNoInteractions(gameRepository, gameCommands);
             verify(eventPublisher, never()).publishEvent(any());
         }
 
@@ -470,7 +470,7 @@ class GroupServiceImplTest {
                     invitationRepository,
                     inviteLinkRepository,
                     gameRepository,
-                    gameLifecycleService,
+                    gameCommands,
                     eventPublisher);
         }
 
@@ -508,7 +508,7 @@ class GroupServiceImplTest {
                     invitationRepository,
                     inviteLinkRepository,
                     gameRepository,
-                    gameLifecycleService);
+                    gameCommands);
             order.verify(groupRepository).saveAndFlush(group);
             order.verify(gameSeriesRepository).findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE);
             order.verify(invitationRepository)
@@ -524,7 +524,7 @@ class GroupServiceImplTest {
             order.verify(gameRepository)
                     .findIdsByGroupIdAndGameStatusAndStartDateAfter(
                             eq(GROUP_ID), eq(GameStatus.SCHEDULED), now.capture());
-            order.verify(gameLifecycleService).cancelForOwnerArchive(eq(upcoming), now.capture());
+            order.verify(gameCommands).cancelForOwnerArchive(eq(upcoming), now.capture());
             assertThat(now.getAllValues()).hasSize(4).containsOnly(now.getValue());
             verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());
         }

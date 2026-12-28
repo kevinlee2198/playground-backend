@@ -16,7 +16,6 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameInvitationRepository;
-import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInvitationService;
@@ -24,7 +23,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.SentGameInvitations;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -51,7 +50,6 @@ class GameInvitationServiceImpl implements GameInvitationService {
     private static final Logger log = LoggerFactory.getLogger(GameInvitationServiceImpl.class);
 
     private final GameInvitationRepository gameInvitationRepository;
-    private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
     private final GameOwnershipResolver gameOwnershipResolver;
@@ -65,7 +63,6 @@ class GameInvitationServiceImpl implements GameInvitationService {
     @Autowired
     GameInvitationServiceImpl(
             GameInvitationRepository gameInvitationRepository,
-            GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             GameOwnershipResolver gameOwnershipResolver,
@@ -76,7 +73,6 @@ class GameInvitationServiceImpl implements GameInvitationService {
             GameEventPublisher gameEventPublisher,
             GameActions gameActions) {
         this.gameInvitationRepository = gameInvitationRepository;
-        this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
@@ -91,12 +87,10 @@ class GameInvitationServiceImpl implements GameInvitationService {
     @Override
     @Transactional
     public SentGameInvitations sendInvitations(Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository
-                .findWithLockById(gameId)
+        LockedGame locked = gameWriteGate
+                .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        parentLock.requireCovers(game);
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.INVITE)), game, parentLock, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.INVITE)), locked, principal);
 
         var ownership = gameOwnershipResolver.resolve(gameId);
         Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
@@ -113,7 +107,8 @@ class GameInvitationServiceImpl implements GameInvitationService {
                 continue;
             }
             try {
-                invitations.add(invite(game, inviteeUserId, existing, principal, ownership, participantUserIds));
+                invitations.add(
+                        invite(locked.game(), inviteeUserId, existing, principal, ownership, participantUserIds));
                 sent = true;
             } catch (ResourceNotFoundException | DuplicateException _) {
                 notInvited.add(inviteeUserId);

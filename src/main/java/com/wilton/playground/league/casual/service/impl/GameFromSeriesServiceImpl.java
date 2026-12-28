@@ -9,8 +9,9 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
-import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -48,6 +49,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
     private final GroupRepository groupRepository;
     private final SeriesOccurrenceCalculator occurrenceCalculator;
     private final GameService gameService;
+    private final GameWriteGate gameWriteGate;
     private final GameParticipantService gameParticipantService;
     private final GameRepository gameRepository;
     private final OccurrenceRsvpRepository occurrenceRsvpRepository;
@@ -59,6 +61,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
             GroupRepository groupRepository,
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameService gameService,
+            GameWriteGate gameWriteGate,
             GameParticipantService gameParticipantService,
             GameRepository gameRepository,
             OccurrenceRsvpRepository occurrenceRsvpRepository) {
@@ -67,6 +70,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
                 groupRepository,
                 occurrenceCalculator,
                 gameService,
+                gameWriteGate,
                 gameParticipantService,
                 gameRepository,
                 occurrenceRsvpRepository,
@@ -78,6 +82,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
             GroupRepository groupRepository,
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameService gameService,
+            GameWriteGate gameWriteGate,
             GameParticipantService gameParticipantService,
             GameRepository gameRepository,
             OccurrenceRsvpRepository occurrenceRsvpRepository,
@@ -86,6 +91,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
         this.groupRepository = groupRepository;
         this.occurrenceCalculator = occurrenceCalculator;
         this.gameService = gameService;
+        this.gameWriteGate = gameWriteGate;
         this.gameParticipantService = gameParticipantService;
         this.gameRepository = gameRepository;
         this.occurrenceRsvpRepository = occurrenceRsvpRepository;
@@ -150,19 +156,17 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
     }
 
     private void promoteYesRsvps(Long seriesId, LocalDate occurrenceDate, Game game, PlaygroundPrincipal principal) {
+        LockedGame locked = gameWriteGate.lockForWrite(game.getId()).orElseThrow();
         for (OccurrenceRsvp rsvp :
                 occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
                         seriesId, occurrenceDate, RsvpStatus.YES)) {
-            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
-            request.setGameId(game.getId());
-            request.setUserId(rsvp.getUserId());
-            gameParticipantService.createIndividualParticipant(request, principal);
+            gameParticipantService.createIndividualParticipant(locked, rsvp.getUserId(), principal);
             // Keeps the managed row consistent with markResolvedToGame's bulk update below.
             rsvp.setResolvedToGameId(game.getId());
             if (rsvp.getGuestName() != null) {
                 rsvp.setPromotedGuestParticipantId(gameParticipantService
                         .createGuestParticipant(
-                                game.getId(), rsvp.getGuestName(), rsvp.getUserId(), GuestSource.RSVP, principal)
+                                locked, rsvp.getGuestName(), rsvp.getUserId(), GuestSource.RSVP, principal)
                         .getId());
             }
         }
