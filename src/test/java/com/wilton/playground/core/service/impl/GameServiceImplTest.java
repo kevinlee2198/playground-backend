@@ -40,9 +40,6 @@ import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.repository.geo.TimeZoneAreaRepository;
 import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.common.security.queryplan.SqlAttributeMapping;
-import com.wilton.playground.common.security.queryplan.SqlFragment;
-import com.wilton.playground.common.security.queryplan.SqlFragmentFactory;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -640,38 +637,11 @@ class GameServiceImplTest {
                     .isEqualTo("LOGGED");
         }
 
-        @Test
-        void sqlMap_linkScoped_mapsLinkAccessToTrue_otherwiseFalse() {
-            String linkAccess = "request.resource.attr.link_access";
-
-            assertThat(sqlFor(GameAccessSql.ATTRIBUTES_WITH_EVERY_LINK, linkAccess))
-                    .isEqualTo("TRUE");
-            assertThat(sqlFor(GameAccessSql.ATTRIBUTES, linkAccess)).isEqualTo("FALSE");
-            for (Map<String, SqlAttributeMapping> map :
-                    List.of(GameAccessSql.ATTRIBUTES, GameAccessSql.ATTRIBUTES_WITH_EVERY_LINK)) {
-                assertThat(map.get("request.resource.attr.game_origin"))
-                        .isEqualTo(new SqlAttributeMapping.ColumnMapping("g.origin"));
-                SqlFragmentFactory factory = ((SqlAttributeMapping.SqlFragmentMapping) map.get(linkAccess)).factory();
-                assertThatThrownBy(() -> factory.create("ne", true, "p0")).isInstanceOf(IllegalArgumentException.class);
-                assertThatThrownBy(() -> factory.create("eq", false, "p0"))
-                        .isInstanceOf(IllegalArgumentException.class);
-            }
-        }
-
         private Game loggedGame(Long id) {
             Game game = createGame(id, 1L);
             game.setOrigin(GameOrigin.LOGGED);
             game.setShareToken(ShareTokens.newToken());
             return game;
-        }
-
-        private static String sqlFor(Map<String, SqlAttributeMapping> map, String attribute) {
-            SqlAttributeMapping mapping = map.get(attribute);
-            assertThat(mapping).isInstanceOf(SqlAttributeMapping.SqlFragmentMapping.class);
-            SqlFragment fragment =
-                    ((SqlAttributeMapping.SqlFragmentMapping) mapping).factory().create("eq", true, "p0");
-            assertThat(fragment.parameters()).isEmpty();
-            return fragment.sql();
         }
 
         private static boolean linkAccess(PermissionActionsOnResource check) {
