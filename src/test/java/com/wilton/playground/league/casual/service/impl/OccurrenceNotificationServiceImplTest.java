@@ -11,13 +11,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class GamePlaceReadersConventionsTest {
 
     private static final Pattern READS_THE_PLACE_OF_A_GAME = Pattern.compile(
-            "\\bplace_(name|street|city|state|postal_code|country|geo)\\b|\\bg\\.court\\b"
+            "\\bplace_(name|street|city|state|postal_code|country|geo)\\b|\\bvenue_id\\b|\\bg\\.court\\b"
                     + "|\\.(place|court)\\b(?=.*\\b[Gg]ame\\b)|\\b[Gg]ame\\b(?=.*\\.(place|court)\\b)",
             Pattern.DOTALL);
 

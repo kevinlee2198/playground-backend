@@ -8,11 +8,13 @@ import jakarta.persistence.Embedded;
 import org.locationtech.jts.geom.Point;
 
 /**
- * Where something is played, and the court there. It has a name or an address, and a point only with an address. No
- * place is null, never a place without content.
+ * Where something is played, and the court there: a venue, given only by its id, or a place of its own. A place of its
+ * own has a name or an address, and a point only with an address. No place is null, never a place without content.
  */
 @Embeddable
 public record Place(
+        @Column(name = "venue_id") Long venueId,
+
         @Column(name = "place_name") String name,
 
         @Embedded
@@ -27,6 +29,15 @@ public record Place(
         Point geo,
 
         @Column(name = "court") String court) {
+
+    /** A place of its own. */
+    public Place(String name, Address address, Point geo, String court) {
+        this(null, name, address, geo, court);
+    }
+
+    public static Place atVenue(Long venueId) {
+        return new Place(venueId, null, null, null, null);
+    }
 
     /**
      * The place with another court, or without one for null.
@@ -44,6 +55,6 @@ public record Place(
     }
 
     public Place withCourt(String newCourt) {
-        return new Place(name, address, geo, newCourt);
+        return new Place(venueId, name, address, geo, newCourt);
     }
 }

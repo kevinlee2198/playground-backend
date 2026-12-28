@@ -1,10 +1,11 @@
-package com.wilton.playground.common.service.geo;
+package com.wilton.playground.core.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.geo.TimeZoneAreaRepository;
 import com.wilton.playground.common.util.TimeZones;
@@ -73,6 +74,18 @@ class PlaceTimeZonesTest extends AbstractDataJpaTest {
 
         assertThat(areasAround(inBoth)).isEqualTo(2);
         assertThat(placeTimeZones.zoneOf(inBoth)).contains("Asia/Shanghai");
+    }
+
+    @Test
+    void zoneOf_aVenue_isTheZoneOfItsPoint_andAVenueThatDoesNotExistIsRefused() {
+        Long venueId = jdbc.queryForObject(
+                "INSERT INTO venue (name, city, country, geo)"
+                        + " VALUES ('Beach Hall', 'Test City', 'US', ST_Point(-118.24, 34.05, 4326)::geography) RETURNING id",
+                Long.class);
+
+        assertThat(placeTimeZones.zoneOf(Place.atVenue(venueId), "Mars/Base")).isEqualTo("America/Los_Angeles");
+        assertThatThrownBy(() -> placeTimeZones.zoneOf(Place.atVenue(venueId + 1), "UTC"))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test
