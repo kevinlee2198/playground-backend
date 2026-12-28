@@ -1,7 +1,7 @@
 package com.wilton.playground.league.ical.service.impl;
 
 import com.wilton.playground.common.domain.geo.Address;
-import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -13,6 +13,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GamePlaces;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
@@ -77,6 +78,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
     private final GameSeriesRepository gameSeriesRepository;
     private final GameSeriesService gameSeriesService;
     private final GameService gameService;
+    private final GamePlaces gamePlaces;
     private final GameRepository gameRepository;
     private final TeamInstanceRepository teamInstanceRepository;
     private final LeaguePermissionContext permissionContext;
@@ -94,6 +96,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             GameSeriesRepository gameSeriesRepository,
             GameSeriesService gameSeriesService,
             GameService gameService,
+            GamePlaces gamePlaces,
             GameRepository gameRepository,
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
@@ -108,6 +111,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                 gameSeriesRepository,
                 gameSeriesService,
                 gameService,
+                gamePlaces,
                 gameRepository,
                 teamInstanceRepository,
                 permissionContext,
@@ -125,6 +129,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             GameSeriesRepository gameSeriesRepository,
             GameSeriesService gameSeriesService,
             GameService gameService,
+            GamePlaces gamePlaces,
             GameRepository gameRepository,
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
@@ -139,6 +144,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         this.gameSeriesRepository = gameSeriesRepository;
         this.gameSeriesService = gameSeriesService;
         this.gameService = gameService;
+        this.gamePlaces = gamePlaces;
         this.gameRepository = gameRepository;
         this.teamInstanceRepository = teamInstanceRepository;
         this.permissionContext = permissionContext;
@@ -163,6 +169,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         Instant now = clock.instant();
         List<Game> games = gameService.getGamesOfLeague(league.getId(), now.minus(WINDOW), now.plus(WINDOW), reader);
 
+        Map<Long, Place> places = placesOf(games);
         Map<Long, List<String>> teamNamesByGameId = teamNamesByGameId(games);
         Map<Long, String> seasonNames = new HashMap<>();
         for (Season season : seasonRepository.findAllById(
@@ -179,7 +186,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             String context = Stream.of(league.getName(), seasonNames.get(game.getSeasonId()))
                     .filter(Objects::nonNull)
                     .collect(Collectors.joining(" · "));
-            events.add(gameEvent(game, gameUid(game), title, context, formatLocation(game.getLocation())));
+            events.add(gameEvent(game, gameUid(game), title, context, formatPlace(places.get(game.getId()))));
         }
         return new IcalCalendar(league.getName(), league.getTimezone(), events);
     }
@@ -195,8 +202,9 @@ class IcalFeedServiceImpl implements IcalFeedService {
         }
         Group group = readable.get();
         Instant now = clock.instant();
-        List<Game> games = gameRepository.findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
+        List<Game> games = gameRepository.findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
                 group.getId(), now.minus(WINDOW), now.plus(WINDOW));
+        Map<Long, Place> places = placesOf(games);
 
         Map<Long, GameSeries> seriesById = new HashMap<>();
         for (GameSeries series : gameSeriesRepository.findAllById(games.stream()
@@ -209,7 +217,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
         List<IcalEvent> events = new ArrayList<>();
         for (Game game : games) {
             GameSeries series = seriesById.get(game.getSourceSeriesId());
-            String location = formatLocation(game.getLocation());
+            String location = formatPlace(places.get(game.getId()));
             if (series == null) {
                 events.add(gameEvent(game, gameUid(game), group.getName(), group.getName(), location));
             } else {
@@ -283,6 +291,10 @@ class IcalFeedServiceImpl implements IcalFeedService {
         MALFORMED,
         NO_ICAL_TOKEN,
         MAC_MISMATCH
+    }
+
+    private Map<Long, Place> placesOf(List<Game> games) {
+        return gamePlaces.placesOf(games.stream().map(Game::getId).toList());
     }
 
     private Map<Long, List<String>> teamNamesByGameId(List<Game> games) {
@@ -362,19 +374,19 @@ class IcalFeedServiceImpl implements IcalFeedService {
         return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
-    static String formatLocation(Location location) {
-        if (location == null) {
+    private static String formatPlace(Place place) {
+        if (place == null) {
             return null;
         }
-        Address address = location.getAddress();
+        Address address = place.address();
         Stream<String> addressParts = address == null
                 ? Stream.empty()
                 : Stream.of(
-                        address.getStreet(),
-                        address.getCity(),
-                        joinNonBlank(" ", Stream.of(address.getState(), address.getPostalCode())),
-                        address.getCountry());
-        return nonBlank(joinNonBlank(", ", Stream.concat(Stream.of(location.getName()), addressParts)));
+                        address.street(),
+                        address.city(),
+                        joinNonBlank(" ", Stream.of(address.state(), address.postalCode())),
+                        address.country());
+        return joinNonBlank(", ", Stream.concat(Stream.of(place.name(), place.court()), addressParts));
     }
 
     private static String joinNonBlank(String separator, Stream<String> parts) {

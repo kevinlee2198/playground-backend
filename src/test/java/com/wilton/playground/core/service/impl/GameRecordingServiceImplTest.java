@@ -14,20 +14,19 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.DuplicateException;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
-import com.wilton.playground.common.repository.geo.LocationRepository;
+import com.wilton.playground.common.repository.geo.TimeZoneAreaRepository;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
@@ -129,9 +128,6 @@ class GameRecordingServiceImplTest {
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
-    private LocationService locationService;
-
-    @Mock
     private GameMetadataService gameMetadataService;
 
     @Mock
@@ -166,8 +162,7 @@ class GameRecordingServiceImplTest {
                 gameService,
                 gameMemberRepository,
                 playgroundUserRepository,
-                locationService,
-                new PlaceTimeZones(mock(LocationRepository.class)),
+                new PlaceTimeZones(mock(TimeZoneAreaRepository.class)),
                 gameMetadataService,
                 gameScoreService,
                 teamInstanceRepository,
@@ -226,8 +221,7 @@ class GameRecordingServiceImplTest {
                     gameMetadataService,
                     teamInstanceRepository,
                     individualParticipantRepository,
-                    guestParticipantRepository,
-                    locationService);
+                    guestParticipantRepository);
         }
     }
 
@@ -364,19 +358,12 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void location_isSavedAfterTheGameIsFlushed() {
-            Location location = new Location();
-            Location savedLocation = new Location();
-            savedLocation.setId(42L);
-            when(locationService.saveLocation(location)).thenReturn(savedLocation);
+        void thePlaceAndCourt_areTheGames() {
+            Place place = new Place("A park", null, null, "Court 3");
 
-            Game game = service.logGame(
-                    requestWithLocation(SINGLES, location, side(null, me()), side(null, guest("Dave"))), caller);
+            Game game = service.logGame(requestAt(place, SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
 
-            InOrder order = inOrder(gameRepository, locationService);
-            order.verify(gameRepository).saveAndFlush(game);
-            order.verify(locationService).saveLocation(location);
-            assertThat(game.getLocation()).isSameAs(savedLocation);
+            assertThat(game.getPlace()).isEqualTo(place);
         }
 
         @Test
@@ -527,12 +514,7 @@ class GameRecordingServiceImplTest {
 
             verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
             verifyNoMoreInteractions(gameRepository);
-            verifyNoInteractions(
-                    playgroundUserRepository,
-                    followService,
-                    recordedGamePlayers,
-                    gameMemberRepository,
-                    locationService);
+            verifyNoInteractions(playgroundUserRepository, followService, recordedGamePlayers, gameMemberRepository);
         }
 
         @Test
@@ -571,8 +553,7 @@ class GameRecordingServiceImplTest {
                             e -> assertThat(e.getResourceName()).isEqualTo("user"));
 
             verify(gameRepository, never()).saveAndFlush(any());
-            verifyNoInteractions(
-                    recordedGamePlayers, gameMemberRepository, individualParticipantRepository, locationService);
+            verifyNoInteractions(recordedGamePlayers, gameMemberRepository, individualParticipantRepository);
         }
 
         @Test
@@ -634,8 +615,7 @@ class GameRecordingServiceImplTest {
                     playgroundUserRepository,
                     followService,
                     recordedGamePlayers,
-                    gameMemberRepository,
-                    locationService);
+                    gameMemberRepository);
         }
 
         @Test
@@ -699,8 +679,7 @@ class GameRecordingServiceImplTest {
                     gameMetadataService,
                     teamInstanceRepository,
                     individualParticipantRepository,
-                    recordedGamePlayers,
-                    locationService);
+                    recordedGamePlayers);
         }
 
         @Test
@@ -883,8 +862,7 @@ class GameRecordingServiceImplTest {
                     gameMetadataService,
                     teamInstanceRepository,
                     individualParticipantRepository,
-                    guestParticipantRepository,
-                    locationService);
+                    guestParticipantRepository);
         }
 
         @Test
@@ -977,18 +955,18 @@ class GameRecordingServiceImplTest {
 
     private static LogGameRequest request(
             GameMetadataRequest metadata, LogGameSideRequest one, LogGameSideRequest two) {
-        return requestWithLocation(metadata, null, one, two);
+        return requestAt(null, metadata, one, two);
     }
 
-    private static LogGameRequest requestWithLocation(
-            GameMetadataRequest metadata, Location location, LogGameSideRequest one, LogGameSideRequest two) {
+    private static LogGameRequest requestAt(
+            Place place, GameMetadataRequest metadata, LogGameSideRequest one, LogGameSideRequest two) {
         return new LogGameRequest(
                 REQUEST_ID,
                 metadata,
                 YESTERDAY_IN_CHICAGO,
                 List.of(one, two),
                 "Sunday hit",
-                location,
+                place,
                 GameVisibility.PRIVATE);
     }
 

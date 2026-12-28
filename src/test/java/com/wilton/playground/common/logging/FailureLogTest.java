@@ -51,8 +51,8 @@ class FailureLogTest {
                 Arguments.of(new SQLException(MARKER, "28P01"), "java.sql.SQLException (SQL state 28P01)\n"),
                 Arguments.of(new SQLException(MARKER), "java.sql.SQLException\n"),
                 Arguments.of(
-                        new ConstraintViolationException(MARKER, duplicate, "location_address_uq"),
-                        "org.hibernate.exception.ConstraintViolationException (constraint location_address_uq)\n"),
+                        new ConstraintViolationException(MARKER, duplicate, "playground_user_username_uq"),
+                        "org.hibernate.exception.ConstraintViolationException (constraint playground_user_username_uq)\n"),
                 Arguments.of(
                         new ConstraintViolationException(MARKER, duplicate, null),
                         "org.hibernate.exception.ConstraintViolationException\n"),

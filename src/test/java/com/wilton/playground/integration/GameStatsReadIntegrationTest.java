@@ -86,8 +86,9 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
               } } }
               recording { recordedAt recordedBy { %1$s } }
               viewerInvitation { id status inviter { id displayName } }
-              location {
-                id name
+              court
+              place {
+                name
                 address { street city state postalCode country }
                 coordinates { latitude longitude }
               }
@@ -153,7 +154,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     @ParameterizedTest
     @ValueSource(ints = {1, 5})
     void aGameChange_costsEachSignedInViewerTheSame(int viewers) {
-        addAwayTeamGuestLocationAndScore();
+        addAwayTeamGuestPlaceAndScore();
 
         Cost cost = costOfListening(signedInViewers(viewers), GAME_PAGE, this::sendMarker, MARKER);
 
@@ -163,7 +164,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     @Test
     void theGamePage_loadsWhatItsActionsNeedOnce_howeverSoonItsTeamsAreThere() {
-        addAwayTeamGuestLocationAndScore();
+        addAwayTeamGuestPlaceAndScore();
 
         assertActionsNeedOneLoad();
         completingFirst(path -> path.toString().equals("/game/participants"), this::assertActionsNeedOneLoad);
@@ -443,7 +444,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .toList();
     }
 
-    private void addAwayTeamGuestLocationAndScore() {
+    private void addAwayTeamGuestPlaceAndScore() {
         assertThat(mutationTypename(
                         owner,
                         "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Away\", userIds: [%s] } })"
@@ -456,10 +457,10 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                                 .formatted(sides.second())))
                 .isEqualTo("AddGuestToTeamInstanceResponse");
         assertThat(mutationTypename(owner, """
-                        updateGame(input: { id: %s, location: {
-                          name: "Court", address: { street: "1 Court Ln", city: "Test City", postalCode: "12345", country: "US" },
+                        updateGame(input: { id: %s, court: "Court 3", place: { own: {
+                          name: "A park", address: { street: "12 Example Street", city: "Test City", postalCode: "12345", country: "US" },
                           coordinates: { latitude: 41.9, longitude: -87.6 }
-                        } })
+                        } } })
                         """.formatted(gameId))).isEqualTo("UpdateGameResponse");
         assertThat(mutationTypename(owner, saveGameScore(sides, "{ points: 3 }", "{ points: 1 }")))
                 .isEqualTo("SaveGameScoreResponse");

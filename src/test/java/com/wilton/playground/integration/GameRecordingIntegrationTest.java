@@ -364,8 +364,8 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void logGame_withANewLocation_savesIt() {
-        Account logger = account("rec-location");
+    void logGame_withAPlaceAndACourt_savesThem() {
+        Account logger = account("rec-place");
 
         String gameId = loggedGameId(logGameRaw(
                 logger,
@@ -375,20 +375,22 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         side(logger, me(), null),
                         side(logger, guest("Dave"), null),
                         """
-                        location: {
-                          name: "Court 3"
-                          address: { street: "1 Lakeshore Dr", city: "Chicago", state: "IL", postalCode: "60601", country: "US" }
-                        }
+                        place: { own: {
+                          name: "A park"
+                          address: { street: "12 Example Street", city: "Test City", postalCode: "12345", country: "US" }
+                        } }
+                        court: "Court 3"
                         """)));
 
-        Map<String, Object> location = logger.tester()
-                .document("query { game(id: %s) { location { name address { city } } } }".formatted(gameId))
+        Map<String, Object> game = logger.tester()
+                .document("query { game(id: %s) { court place { name address { city } } } }".formatted(gameId))
                 .execute()
-                .path("game.location")
+                .path("game")
                 .entity(MAP)
                 .get();
-        assertThat(location).containsEntry("name", "Court 3");
-        assertThat(map(location.get("address"))).containsEntry("city", "Chicago");
+        assertThat(game).containsEntry("court", "Court 3");
+        assertThat(map(game.get("place"))).containsEntry("name", "A park");
+        assertThat(map(map(game.get("place")).get("address"))).containsEntry("city", "Test City");
     }
 
     @Test
@@ -491,11 +493,8 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
         String token = storedTokenOf(gameId);
 
-        String answer = mutationTypename(logger, """
-                updateGame(input: { id: %s, location: {
-                  name: "Court 3"
-                  address: { street: "1 Lakeshore Dr", city: "Chicago", state: "IL", postalCode: "60601", country: "US" }
-                } })""".formatted(gameId));
+        String answer = mutationTypename(
+                logger, "updateGame(input: { id: %s, place: { own: { name: \"A park\" } } })".formatted(gameId));
 
         assertThat(answer).isEqualTo("UpdateGameResponse");
         assertThat(token.matches("^[A-Za-z0-9_-]{22}$")).isTrue();

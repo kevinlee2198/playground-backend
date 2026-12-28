@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -80,9 +79,6 @@ class GameToGameGraphQLDtoTest {
     @Test
     void convert_mapsAllCoreFields() {
         Game game = createGame();
-        Location location = new Location();
-        location.setId(42L);
-        game.setLocation(location);
 
         GameGraphQLDto result = converter.convert(game);
 
@@ -96,7 +92,6 @@ class GameToGameGraphQLDtoTest {
         assertNull(result.getEndDate());
         assertEquals(GameVisibility.PUBLIC, result.getVisibility());
         assertEquals(StatEntryMode.OPEN, result.getStatEntryMode());
-        assertEquals(42L, result.getLocationId());
     }
 
     @Test

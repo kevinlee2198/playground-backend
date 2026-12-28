@@ -56,7 +56,7 @@ public interface GameService {
 
     /**
      * The league's games starting from {@code from} to {@code to}, both included, that {@code principal} may read, in
-     * order of start, each with its location. Says nothing about the right to read the league itself.
+     * order of start. Says nothing about the right to read the league itself.
      */
     List<Game> getGamesOfLeague(Long leagueId, Instant from, Instant to, PlaygroundPrincipal principal);
 

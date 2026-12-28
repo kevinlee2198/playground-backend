@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller.converter;
 
-import com.wilton.playground.common.api.geo.converter.LocationInputGraphQlDtoToLocation;
+import com.wilton.playground.common.api.geo.converter.PlaceInputs;
 import com.wilton.playground.core.controller.dto.GamePlayerInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameStartInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.LogGameInputGraphQLDto;
@@ -24,7 +24,7 @@ public class LogGameInputGraphQLDtoToLogGameRequest implements Converter<LogGame
                         .map(LogGameInputGraphQLDtoToLogGameRequest::side)
                         .toList(),
                 source.description(),
-                source.location() == null ? null : new LocationInputGraphQlDtoToLocation().convert(source.location()),
+                PlaceInputs.toPlace(source),
                 source.visibility());
     }
 

@@ -1,6 +1,5 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.api.HasLocationGraphQLDto;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -12,7 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-public class GameGraphQLDto implements HasLocationGraphQLDto {
+public class GameGraphQLDto {
     private Long id;
     private String description;
     private Instant startDate;
@@ -21,7 +20,6 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
     private SportType sportType;
     private ParticipationType participationType;
     private GameStatus gameStatus;
-    private Long locationId;
     private GameVisibility visibility;
     private StatEntryMode statEntryMode;
     private Double distance;
@@ -102,14 +100,6 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setGameStatus(GameStatus gameStatus) {
         this.gameStatus = gameStatus;
-    }
-
-    public Long getLocationId() {
-        return locationId;
-    }
-
-    public void setLocationId(Long locationId) {
-        this.locationId = locationId;
     }
 
     public GameVisibility getVisibility() {

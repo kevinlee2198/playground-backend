@@ -2,13 +2,12 @@ package com.wilton.playground.integration.errors;
 
 import static com.wilton.playground.integration.errors.ProbeConfiguration.MARKER;
 
-import com.wilton.playground.common.domain.geo.Address;
-import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.InputException;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.repository.geo.LocationRepository;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,13 +29,13 @@ import reactor.core.publisher.Flux;
 @Controller
 class ProbeController {
 
-    private final LocationRepository locationRepository;
+    private final PlaygroundUserRepository userRepository;
     private final ProbeStep step;
     private final ProbeTransaction transaction;
 
     @Autowired
-    ProbeController(LocationRepository locationRepository, ProbeStep step, ProbeTransaction transaction) {
-        this.locationRepository = locationRepository;
+    ProbeController(PlaygroundUserRepository userRepository, ProbeStep step, ProbeTransaction transaction) {
+        this.userRepository = userRepository;
         this.step = step;
         this.transaction = transaction;
     }
@@ -168,20 +167,18 @@ class ProbeController {
     }
 
     private Probe writeAndRefuse() {
-        locationRepository.saveAndFlush(locationInTheMarkedStreet());
+        userRepository.saveAndFlush(markedUser());
         throw new ProbeRefusedException();
     }
 
     private void breakAUniqueIndex() {
-        locationRepository.saveAndFlush(locationInTheMarkedStreet());
-        locationRepository.saveAndFlush(locationInTheMarkedStreet());
+        userRepository.saveAndFlush(markedUser());
+        userRepository.saveAndFlush(markedUser());
     }
 
-    private static Location locationInTheMarkedStreet() {
-        Address address = new Address();
-        address.setStreet(MARKER);
-        Location location = new Location();
-        location.setAddress(address);
-        return location;
+    private static PlaygroundUser markedUser() {
+        PlaygroundUser user = new PlaygroundUser();
+        user.setKeycloakSub(MARKER);
+        return user;
     }
 }

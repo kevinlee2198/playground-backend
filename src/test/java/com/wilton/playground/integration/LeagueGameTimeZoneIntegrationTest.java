@@ -11,11 +11,11 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
 
     private static final String LOS_ANGELES_COURT = """
-            {
+            { own: {
               name: "Court"
               address: { street: "2 West St", city: "Test City", postalCode: "12345", country: "US" }
               coordinates: { latitude: 34.05, longitude: -118.24 }
-            }""";
+            } }""";
 
     private HttpGraphQlTester admin;
     private LeagueTestFixtures leagues;
@@ -88,18 +88,18 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("timeZone", timeZone);
     }
 
-    private Map<String, Object> scheduleInNewYorkLeague(String localStart, String location) {
+    private Map<String, Object> scheduleInNewYorkLeague(String localStart, String place) {
         String leagueId = leagues.createLeague(orgId, "New York League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
         return game("createScheduledGame", "CreateScheduledGameResponse", """
-                leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s", location: %s
+                leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", localStart: "%s", place: %s
                 """.formatted(
                         leagueId,
                         seasonId,
                         leagues.createTeam(seasonId, "Home"),
                         leagues.createTeam(seasonId, "Away"),
                         localStart,
-                        location));
+                        place));
     }
 
     private Map<String, Object> reschedule(Map<String, Object> game, String newLocalStart) {

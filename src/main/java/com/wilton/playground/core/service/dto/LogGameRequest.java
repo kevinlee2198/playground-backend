@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service.dto;
 
-import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import java.util.List;
@@ -12,5 +12,5 @@ public record LogGameRequest(
         GameStart start,
         List<LogGameSideRequest> sides,
         String description,
-        Location location,
+        Place place,
         GameVisibility visibility) {}

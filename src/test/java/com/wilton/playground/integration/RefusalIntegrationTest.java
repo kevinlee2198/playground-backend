@@ -3,7 +3,7 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.errors.ProbeConfiguration.MARKER;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.repository.geo.LocationRepository;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,7 +15,7 @@ import tools.jackson.databind.JsonNode;
 class RefusalIntegrationTest extends AbstractErrorIntegrationTest {
 
     @Autowired
-    private LocationRepository locationRepository;
+    private PlaygroundUserRepository userRepository;
 
     @AfterEach
     void noTextOfAnExceptionIsInTheLog(CapturedOutput output) {
@@ -27,7 +27,7 @@ class RefusalIntegrationTest extends AbstractErrorIntegrationTest {
         JsonNode body = postSignedIn(probeAction("REFUSED_AFTER_A_WRITE")).body();
 
         assertRefused(body);
-        assertThat(locationRepository.count()).isZero();
+        assertThat(userRepository.findByKeycloakSub(MARKER)).isEmpty();
     }
 
     @Test
@@ -39,7 +39,7 @@ class RefusalIntegrationTest extends AbstractErrorIntegrationTest {
                 """).body();
 
         assertRefused(body);
-        assertThat(locationRepository.count()).isZero();
+        assertThat(userRepository.findByKeycloakSub(MARKER)).isEmpty();
     }
 
     @Test

@@ -36,11 +36,11 @@ class GameQueryBuilderTest {
             assertThat(result.sql()).contains("SELECT g.id, g.start_date AS startDate");
             assertThat(result.sql()).contains("FROM game g");
             assertThat(result.sql()).doesNotContain("ST_Distance");
-            assertThat(result.sql()).doesNotContain("INNER JOIN location");
+            assertThat(result.sql()).doesNotContain("place_geo");
         }
 
         @Test
-        void withNearLocation_producesJoinAndDistanceSelect() {
+        void withNearLocation_selectsTheDistance() {
             QueryGameRequest request = emptyRequest();
             request.setNearLocation(new NearLocation(34.0, -118.0, 5000.0));
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
@@ -49,8 +49,8 @@ class GameQueryBuilderTest {
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result).isNotNull();
-            assertThat(result.sql()).contains("ST_Distance(l.geo, ST_MakePoint(:lng, :lat)::geography) AS distance");
-            assertThat(result.sql()).contains("INNER JOIN location l ON l.id = g.location_id AND l.geo IS NOT NULL");
+            assertThat(result.sql())
+                    .contains("ST_Distance(g.place_geo, ST_MakePoint(:lng, :lat)::geography) AS distance");
         }
     }
 
@@ -143,7 +143,8 @@ class GameQueryBuilderTest {
             GameQueryBuilder.Result result =
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
-            assertThat(result.sql()).contains("ST_DWithin(l.geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)");
+            assertThat(result.sql())
+                    .contains("ST_DWithin(g.place_geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)");
         }
 
         @Test

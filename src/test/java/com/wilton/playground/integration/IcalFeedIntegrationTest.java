@@ -109,6 +109,33 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void leagueFeed_saysThePlaceAndTheCourtOfItsGame() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        String leagueId = leagues.createLeague(leagues.createOrganization("Ical Places"), "Places", "PUBLIC");
+        String gameId = scheduleGameIn(leagues, leagueId, 2);
+        scheduleGameIn(leagues, leagueId, 3);
+
+        admin.document("""
+                        mutation {
+                          updateGame(input: {
+                            id: %s, place: { own: { name: "A park", address: { city: "Test City", country: "US" } } },
+                            court: "Court 3"
+                          }) { __typename }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("updateGame.__typename")
+                .entity(String.class)
+                .isEqualTo("UpdateGameResponse");
+
+        assertThat(http("GET", leagueFeedPath(member, leagueId))
+                        .body()
+                        .lines()
+                        .filter(line -> line.startsWith("LOCATION")))
+                .containsExactly("LOCATION:A park\\, Court 3\\, Test City\\, US");
+    }
+
+    @Test
     void unlistedLeague_everyNonReaderGetsTheSameEmptyCalendar_orgAdminGetsTheGames() {
         TestLeague league = createLeagueWithGame("UNLISTED");
         String adminPath = leagueFeedPath(admin, league.idString());

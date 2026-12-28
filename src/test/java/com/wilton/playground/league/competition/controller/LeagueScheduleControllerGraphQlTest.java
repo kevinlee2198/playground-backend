@@ -421,8 +421,8 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 new CreateScheduledGamesServiceResult.Item.Failure(
                         1,
                         new DataIntegrityViolationException("could not execute statement [ERROR: duplicate key value"
-                                + " violates unique constraint \"location_address_uq\" Detail: Key (street)=(SECRET-MARKER)"
-                                + " already exists.] [insert into location (city,country,geo,name) values (?,?,?,?)]")),
+                                + " violates unique constraint \"game_share_token_uidx\" Detail: Key (share_token)=(SECRET-MARKER)"
+                                + " already exists.] [insert into game (share_token,sport_type) values (?,?)]")),
                 new CreateScheduledGamesServiceResult.Item.Failure(2, new NullPointerException())));
         when(scheduleService.createScheduledGames(any(), any(PlaygroundPrincipal.class)))
                 .thenReturn(serviceResult);

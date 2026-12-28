@@ -112,7 +112,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         assertThat(sent.sides().get(0).players()).containsExactly(new GamePlayerRequest(1L, null, null));
         assertThat(sent.sides().get(1).players()).containsExactly(new GamePlayerRequest(null, null, "Dave"));
         assertThat(sent.description()).isEqualTo("Sunday hit");
-        assertThat(sent.location()).isNull();
+        assertThat(sent.place()).isNull();
         assertThat(sent.visibility()).isEqualTo(GameVisibility.PRIVATE);
     }
 
@@ -139,7 +139,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     void uniqueViolationOnAnotherConstraint_isRethrown() {
         setAuthentication(principal);
         Game game = stubLoggedGame(null);
-        when(gameRecordingService.logGame(any(), eq(principal))).thenThrow(uniqueViolation("location_address_uq"));
+        when(gameRecordingService.logGame(any(), eq(principal))).thenThrow(uniqueViolation("game_share_token_uidx"));
         when(gameRecordingService.findLoggedGame(any(), any(), any())).thenReturn(Optional.of(game));
 
         expectTopLevelError(logGame(REQUEST_ID, TWO_SIDES, ""), "BAD_REQUEST");

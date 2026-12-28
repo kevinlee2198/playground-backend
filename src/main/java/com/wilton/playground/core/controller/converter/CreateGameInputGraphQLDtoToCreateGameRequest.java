@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller.converter;
 
-import com.wilton.playground.common.api.geo.converter.LocationInputGraphQlDtoToLocation;
+import com.wilton.playground.common.api.geo.converter.PlaceInputs;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import org.springframework.core.convert.converter.Converter;
@@ -15,9 +15,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         destination.setLocalStart(source.localStart());
         destination.setTimeZone(source.timeZone());
         destination.setDescription(source.description());
-        if (source.location() != null) {
-            destination.setLocation(new LocationInputGraphQlDtoToLocation().convert(source.location()));
-        }
+        destination.setPlace(PlaceInputs.toPlace(source));
         if (source.visibility() != null) {
             destination.setVisibility(source.visibility());
         }

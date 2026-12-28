@@ -189,7 +189,7 @@ class GameController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateGame(
-            @Argument UpdateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid UpdateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Game game = gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), principal);
         return new UpdateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }

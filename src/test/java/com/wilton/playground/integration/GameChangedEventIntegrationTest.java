@@ -76,6 +76,23 @@ class GameChangedEventIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anotherCourtAtTheSamePlace_isPushed_andTheSameCourtAgainIsNot() throws InterruptedException {
+        String gameId = createPublicBasketballGameAndGetId(owner);
+        update(gameId, "place: { own: { name: \"A park\" } }, court: \"Court 3\"");
+
+        try (Watcher watcher = watch(OWNER_SUB, gameId, "court place { name }")) {
+            update(gameId, "court: \"Court 4\"");
+            GraphQlTester.Response moved = watcher.nextUpdate(2);
+            moved.path("gameEvents.game.court").entity(String.class).isEqualTo("Court 4");
+            moved.path("gameEvents.game.place.name").entity(String.class).isEqualTo("A park");
+
+            update(gameId, "court: \"Court 4\"");
+            update(gameId, "court: null");
+            watcher.nextUpdate(3).path("gameEvents.game.court").valueIsNull();
+        }
+    }
+
+    @Test
     void addedAndRemovedEditor_arePushed() throws InterruptedException {
         String gameId = createPublicBasketballGameAndGetId(owner);
 
@@ -208,7 +225,12 @@ class GameChangedEventIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void describe(String gameId, String description) {
-        mutate(owner, "updateGame(input: { id: %s, description: \"%s\" })".formatted(gameId, description));
+        update(gameId, "description: \"%s\"".formatted(description));
+    }
+
+    private void update(String gameId, String change) {
+        assertThat(mutate(owner, "updateGame(input: { id: %s, %s })".formatted(gameId, change)))
+                .isEqualTo("UpdateGameResponse");
     }
 
     private String addEditor(String gameId, Long userId) {

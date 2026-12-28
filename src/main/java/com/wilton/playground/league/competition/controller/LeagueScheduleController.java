@@ -42,6 +42,7 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.controller.dto.error.BatchCapExceededError;
+import jakarta.validation.Valid;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,7 +73,7 @@ class LeagueScheduleController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public CreateScheduledGameResult createScheduledGame(
-            @Argument CreateScheduledGameInputGraphQLDto input,
+            @Argument @Valid CreateScheduledGameInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = scheduleService.createScheduledGame(
@@ -92,7 +93,7 @@ class LeagueScheduleController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createScheduledGames(
-            @Argument CreateScheduledGamesBatchInputGraphQLDto input,
+            @Argument @Valid CreateScheduledGamesBatchInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         List<CreateScheduledGameInputGraphQLDto> rows = input.games();
         try {
