@@ -54,13 +54,26 @@ interface DeleteResponse {
   id: ID!
 }
 
-"""Where a game or a series is played. Always has a name or an address."""
+"""
+Where a game or a series is played: a venue, or a place of its own. Always has a name or an address. At a venue the
+name, the address and the coordinates are the venue's, and none of them is null.
+"""
 type Place {
   name: String
   """Null when the place was typed by hand."""
   address: Address
   """Null when the point on the map is not known. Never set without an address."""
   coordinates: Coordinates
+  """Null for a place of its own."""
+  venue: Venue
+}
+
+"""A public place where people play, which many games can share."""
+type Venue implements Node {
+  id: ID!
+  name: String!
+  address: Address!
+  coordinates: Coordinates!
 }
 
 type Address {
@@ -78,6 +91,8 @@ type Coordinates {
 
 """Where a game or a series is played. Exactly one field."""
 input PlaceInput @oneOf {
+  """A venue that does not exist is refused with a RefusedError."""
+  venueId: ID
   own: OwnPlaceInput
 }
 

@@ -27,7 +27,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
@@ -52,11 +51,13 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.VenueRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameRequest;
@@ -162,7 +163,7 @@ class GameRecordingServiceImplTest {
                 gameService,
                 gameMemberRepository,
                 playgroundUserRepository,
-                new PlaceTimeZones(mock(TimeZoneAreaRepository.class)),
+                new PlaceTimeZones(mock(VenueRepository.class), mock(TimeZoneAreaRepository.class)),
                 gameMetadataService,
                 gameScoreService,
                 teamInstanceRepository,

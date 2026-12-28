@@ -26,7 +26,6 @@ import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
@@ -57,6 +56,7 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -357,7 +357,7 @@ class GameServiceImpl implements GameService {
         if (request.getNearLocation() == null) {
             return null;
         }
-        return NearbyGames.isNear(
+        return NearbyGames.readableNear(
                 request.getNearLocation(),
                 gameAccessSql.wholePlaceReadableBy(principal).condition(),
                 Instant.now());

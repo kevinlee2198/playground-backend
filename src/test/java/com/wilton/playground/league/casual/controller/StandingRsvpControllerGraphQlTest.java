@@ -14,6 +14,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.StandingRsvpToStandingRsvpGraphQLDto;
@@ -69,6 +70,9 @@ class StandingRsvpControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GroupService groupService;
+
+    @MockitoBean
+    private Venues venues;
 
     @MockitoBean
     private GroupMembershipService groupMembershipService;

@@ -81,6 +81,17 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return new Account(tester, getCurrentUserId(tester));
     }
 
+    String venue(String name, double latitude, double longitude) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO venue (id, name, street, city, country, geo)"
+                        + " VALUES (nextval('venue_seq'), ?, '12 Example Street', 'Test City', 'US',"
+                        + " ST_Point(?, ?, 4326)::geography) RETURNING id",
+                String.class,
+                name,
+                longitude,
+                latitude);
+    }
+
     static String startedGame(Account owner, String sport, String metadata, Account... players) {
         Map<String, Object> created = mutation(
                 owner,

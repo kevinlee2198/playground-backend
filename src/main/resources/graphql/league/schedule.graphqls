@@ -136,6 +136,7 @@ union CreateScheduledGameResult =
   | ArchivedLeagueTeamError
   | InsufficientLeagueRoleError
   | InvalidScheduleInputError
+  | RefusedError
 
 union CreateScheduledGamesBatchResult =
     CreateScheduledGamesBatchResponse

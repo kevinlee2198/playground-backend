@@ -382,8 +382,8 @@ type Game implements Node {
   metadata: GameMetadata!
   """
   Where the game is played. Once the game is over, and at the latest a day after its planned end or its real start,
-  whichever is later, people who are not in it get only the city, the state and the country, and null when the place has
-  no address.
+  whichever is later, people who are not in it get only the city, the state and the country of a place of its own, and
+  null when that place has no address. A venue and the court there stay visible to everybody who can read the game.
   """
   place: Place
   """Where at the place, such as "Court 3". Null together with the place, and for whom the place is only a city."""

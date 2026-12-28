@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.geo.Place;
-import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
@@ -21,6 +20,7 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import java.time.Clock;
 import java.time.Duration;

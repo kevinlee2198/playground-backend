@@ -85,6 +85,35 @@ CREATE TABLE time_zone_area
 CREATE INDEX time_zone_area_idx ON time_zone_area USING GIST (area);
 
 
+CREATE SEQUENCE venue_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+
+CREATE TABLE venue
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('venue_seq'),
+    name               TEXT                   NOT NULL,
+    street             TEXT,
+    city               TEXT                   NOT NULL,
+    state              TEXT,
+    postal_code        TEXT,
+    country            TEXT                   NOT NULL,
+    geo                geography(Point, 4326) NOT NULL,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ
+);
+
+CREATE INDEX venue_geo_idx ON venue USING GIST (geo);
+
+CREATE TABLE venue_map_place
+(
+    source       TEXT   NOT NULL CHECK (source IN ('GEOAPIFY', 'OPENSTREETMAP')),
+    map_place_id TEXT   NOT NULL,
+    venue_id     BIGINT NOT NULL REFERENCES venue (id) ON DELETE CASCADE,
+    PRIMARY KEY (source, map_place_id)
+);
+
+CREATE INDEX venue_map_place_venue_idx ON venue_map_place (venue_id);
+
+
 CREATE TABLE game
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_seq'),
@@ -96,6 +125,7 @@ CREATE TABLE game
     started_at         TIMESTAMPTZ,
     ended_at           TIMESTAMPTZ,
     time_zone          TEXT        NOT NULL,
+    venue_id           BIGINT REFERENCES venue (id) ON DELETE RESTRICT,
     place_name         TEXT,
     place_street       TEXT,
     place_city         TEXT,
@@ -121,7 +151,10 @@ CREATE TABLE game
     CONSTRAINT game_place_details_need_city CHECK (place_city IS NOT NULL
         OR num_nonnulls(place_street, place_state, place_postal_code, place_geo) = 0),
     CONSTRAINT game_place_name_length CHECK (char_length(place_name) BETWEEN 1 AND 200),
-    CONSTRAINT game_court_needs_place CHECK (court IS NULL OR place_name IS NOT NULL OR place_city IS NOT NULL),
+    CONSTRAINT game_place_or_venue CHECK (venue_id IS NULL OR num_nonnulls(
+        place_name, place_street, place_city, place_state, place_postal_code, place_country, place_geo) = 0),
+    CONSTRAINT game_court_needs_place CHECK (court IS NULL
+        OR place_name IS NOT NULL OR place_city IS NOT NULL OR venue_id IS NOT NULL),
     CONSTRAINT game_court_length CHECK (char_length(court) BETWEEN 1 AND 50),
     CONSTRAINT game_origin_chk CHECK (origin IN ('PLANNED', 'LOGGED')),
     CONSTRAINT game_recording_atomic CHECK (
@@ -144,6 +177,7 @@ CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
 CREATE INDEX game_status_played_at_idx ON game (game_status, COALESCE(started_at, start_date));
 CREATE INDEX game_sport_played_at_idx ON game (sport_type, COALESCE(started_at, start_date));
 CREATE INDEX game_last_played_at_idx ON game (COALESCE(ended_at, started_at, start_date));
+CREATE INDEX game_venue_played_at_idx ON game (venue_id, COALESCE(started_at, start_date)) WHERE venue_id IS NOT NULL;
 CREATE INDEX game_place_geo_idx ON game USING GIST (place_geo) WHERE place_geo IS NOT NULL;
 CREATE UNIQUE INDEX game_record_request_uidx ON game (result_recorded_by_id, record_request_id)
     INCLUDE (result_recorded_at, origin)
@@ -1687,6 +1721,7 @@ CREATE TABLE game_series (
     dtstart            TIMESTAMP NOT NULL,
     duration_minutes   INT NOT NULL CHECK (duration_minutes > 0),
     time_zone          TEXT,
+    venue_id           BIGINT REFERENCES venue (id) ON DELETE RESTRICT,
     place_name         TEXT,
     place_street       TEXT,
     place_city         TEXT,
@@ -1710,11 +1745,15 @@ CREATE TABLE game_series (
     CONSTRAINT game_series_place_details_need_city CHECK (place_city IS NOT NULL
         OR num_nonnulls(place_street, place_state, place_postal_code, place_geo) = 0),
     CONSTRAINT game_series_place_name_length CHECK (char_length(place_name) BETWEEN 1 AND 200),
-    CONSTRAINT game_series_court_needs_place CHECK (court IS NULL OR place_name IS NOT NULL OR place_city IS NOT NULL),
+    CONSTRAINT game_series_place_or_venue CHECK (venue_id IS NULL OR num_nonnulls(
+        place_name, place_street, place_city, place_state, place_postal_code, place_country, place_geo) = 0),
+    CONSTRAINT game_series_court_needs_place CHECK (court IS NULL
+        OR place_name IS NOT NULL OR place_city IS NOT NULL OR venue_id IS NOT NULL),
     CONSTRAINT game_series_court_length CHECK (char_length(court) BETWEEN 1 AND 50)
 );
 CREATE INDEX game_series_group_idx ON game_series(group_id);
 CREATE INDEX game_series_status_idx ON game_series(status) WHERE status = 'ACTIVE';
+CREATE INDEX game_series_venue_idx ON game_series(venue_id) WHERE venue_id IS NOT NULL;
 
 CREATE TABLE occurrence_rsvp (
     id                    BIGINT PRIMARY KEY DEFAULT nextval('occurrence_rsvp_seq'),

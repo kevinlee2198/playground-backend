@@ -18,6 +18,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.domain.geo.PlaceDetails;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
@@ -27,6 +28,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GamePlaces;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
@@ -102,6 +104,9 @@ class IcalFeedServiceImplTest {
     private GamePlaces gamePlaces;
 
     @Mock
+    private Venues venues;
+
+    @Mock
     private GameRepository gameRepository;
 
     @Mock
@@ -134,6 +139,7 @@ class IcalFeedServiceImplTest {
                 gameSeriesService,
                 gameService,
                 gamePlaces,
+                venues,
                 gameRepository,
                 teamInstanceRepository,
                 permissionContext,
@@ -362,13 +368,15 @@ class IcalFeedServiceImplTest {
                             argThat(reader -> reader.id().equals(USER_ID))))
                     .thenReturn(Map.of(
                             100L,
-                            new Place(
+                            new PlaceDetails(
+                                    null,
                                     "A park",
                                     new Address("12 Example Street", "Test City", "TX", "12345", "US"),
                                     null,
                                     "Court 3"),
                             102L,
-                            new Place(null, new Address(null, "Test City", null, "12345", "US"), null, null)));
+                            new PlaceDetails(
+                                    null, null, new Address(null, "Test City", null, "12345", "US"), null, null)));
             when(gameService.getGamesOfLeague(
                             eq(LEAGUE_ID),
                             eq(NOW.minus(Duration.ofDays(90))),
@@ -483,7 +491,9 @@ class IcalFeedServiceImplTest {
             when(gamePlaces.placesOf(
                             eq(List.of(201L, 200L)),
                             argThat(reader -> reader.id().equals(USER_ID))))
-                    .thenReturn(Map.of(201L, new Place("A park", null, null, "Court 3")));
+                    .thenReturn(Map.of(201L, new PlaceDetails(null, "A park", null, null, "Court 3")));
+            when(venues.detailsOf(anyCollection()))
+                    .thenReturn(Map.of(series.getPlace(), new PlaceDetails(null, "Rec Center", null, null, "Court 1")));
             when(gameSeriesRepository.findAllById(anyCollection())).thenReturn(List.of(series));
             Instant skippedStart = NOW.plus(Duration.ofDays(2));
             when(gameSeriesService.expandAllSeriesInWindow(GROUP_ID, NOW, NOW.plus(Duration.ofDays(90))))

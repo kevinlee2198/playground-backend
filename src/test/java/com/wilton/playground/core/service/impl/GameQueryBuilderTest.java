@@ -28,7 +28,7 @@ class GameQueryBuilderTest {
     private static SqlFragment nearby(QueryGameRequest request) {
         return request.getNearLocation() == null
                 ? null
-                : NearbyGames.isNear(
+                : NearbyGames.readableNear(
                         request.getNearLocation(), new SqlFragment("g.id = :inside", Map.of("inside", 7L)), NOW);
     }
 
@@ -47,7 +47,7 @@ class GameQueryBuilderTest {
             assertThat(result.sql()).contains("SELECT g.id, COALESCE(g.started_at, g.start_date) AS playedAt");
             assertThat(result.sql()).contains("FROM game g");
             assertThat(result.sql()).doesNotContain("ST_Distance");
-            assertThat(result.sql()).doesNotContain("place_geo");
+            assertThat(result.sql()).doesNotContain("place_geo").doesNotContain("venue");
         }
 
         @Test
@@ -60,8 +60,7 @@ class GameQueryBuilderTest {
                     .orElseThrow();
 
             assertThat(result).isNotNull();
-            assertThat(result.sql())
-                    .contains("ST_Distance(g.place_geo, ST_MakePoint(:lng, :lat)::geography) AS distance");
+            assertThat(result.sql()).contains("ST_Distance(g.point, ST_MakePoint(:lng, :lat)::geography) AS distance");
         }
     }
 
@@ -146,7 +145,7 @@ class GameQueryBuilderTest {
     class NearLocationFilter {
 
         @Test
-        void nearLocation_addsStDWithin() {
+        void nearLocation_readsGamesByBothPoints_andAsksWhoMaySeeAPlaceOfItsOwn() {
             QueryGameRequest request = emptyRequest();
             request.setNearLocation(new NearLocation(34.0, -118.0, 5000.0));
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
@@ -155,8 +154,9 @@ class GameQueryBuilderTest {
                     .orElseThrow();
 
             assertThat(result.sql())
-                    .contains("ST_DWithin(g.place_geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)"
-                            + " AND ((g.game_status IN (:openDuring)"
+                    .contains("ST_DWithin(near.geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)")
+                    .contains("ST_DWithin(own.place_geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)")
+                    .contains("(g.venue_id IS NOT NULL OR (g.game_status IN (:openDuring)"
                             + " AND (COALESCE(g.end_date, g.start_date) > :openAfter OR g.started_at > :openAfter))"
                             + " OR g.id = :inside)");
             assertThat(result.parameters())

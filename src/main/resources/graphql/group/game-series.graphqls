@@ -302,6 +302,7 @@ union CreateGameSeriesResult =
   | InsufficientGroupRoleError
   | GroupArchivedError
   | RecurrenceInvalidError
+  | RefusedError
 
 union UpdateGameSeriesResult =
     UpdateGameSeriesResponse

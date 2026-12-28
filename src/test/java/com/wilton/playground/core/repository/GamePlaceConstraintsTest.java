@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,11 +22,15 @@ class GamePlaceConstraintsTest extends AbstractDataJpaTest {
     private static final String IN_A_CITY = "place_city = 'Test City', place_country = 'US'";
     private static final String POINT = "place_geo = ST_Point(-74, 40.7, 4326)::geography";
 
+    private static final String AT_A_VENUE = "venue_id = (SELECT id FROM venue)";
+
     @Autowired
     private JdbcTemplate jdbc;
 
     @BeforeEach
-    void insertAGameAndASeries() {
+    void insertAVenueAGameAndASeries() {
+        jdbc.update("INSERT INTO venue (name, city, country, geo)"
+                + " VALUES ('Rec Center', 'Test City', 'US', ST_Point(-74, 40.7, 4326)::geography)");
         jdbc.update("INSERT INTO game (sport_type, game_status, start_date, time_zone)"
                 + " VALUES ('TENNIS', 'SCHEDULED', now(), 'UTC')");
         jdbc.update("""
@@ -56,6 +61,11 @@ class GamePlaceConstraintsTest extends AbstractDataJpaTest {
                 Arguments.of(table, "place_name_length", nameOf(1), nameOf(0)),
                 Arguments.of(table, "court_needs_place", NAMED + ", " + courtOf(7), courtOf(7)),
                 Arguments.of(table, "court_needs_place", IN_A_CITY + ", " + courtOf(7), courtOf(7)),
+                Arguments.of(table, "court_needs_place", AT_A_VENUE + ", " + courtOf(7), courtOf(7)),
+                aVenueHasNo(table, NAMED),
+                aVenueHasNo(table, IN_A_CITY),
+                aVenueHasNo(table, IN_A_CITY + ", place_street = '12 Example Street'"),
+                aVenueHasNo(table, IN_A_CITY + ", " + POINT),
                 Arguments.of(table, "court_length", NAMED + ", " + courtOf(50), NAMED + ", " + courtOf(51)),
                 Arguments.of(table, "court_length", NAMED + ", " + courtOf(1), NAMED + ", " + courtOf(0)));
     }
@@ -63,6 +73,10 @@ class GamePlaceConstraintsTest extends AbstractDataJpaTest {
     private static Arguments needsACity(String table, String detail) {
         return Arguments.of(
                 table, "place_details_need_city", NAMED + ", " + IN_A_CITY + ", " + detail, NAMED + ", " + detail);
+    }
+
+    private static Arguments aVenueHasNo(String table, String ownPlace) {
+        return Arguments.of(table, "place_or_venue", AT_A_VENUE, AT_A_VENUE + ", " + ownPlace);
     }
 
     private static String nameOf(int length) {
@@ -84,6 +98,16 @@ class GamePlaceConstraintsTest extends AbstractDataJpaTest {
                 .hasStackTraceContaining(table + "_" + check);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"game", "game_series"})
+    void aVenue_staysWhileSomethingIsPlayedThere(String table) {
+        store(table, AT_A_VENUE);
+
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM venue"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining(table + "_venue_id_fkey");
+    }
+
     private int store(String table, String values) {
         return jdbc.update("UPDATE " + table + " SET " + values);
     }
@@ -91,7 +115,7 @@ class GamePlaceConstraintsTest extends AbstractDataJpaTest {
     private void clear(String table) {
         store(
                 table,
-                "place_name = NULL, place_street = NULL, place_city = NULL, place_state = NULL,"
+                "venue_id = NULL, place_name = NULL, place_street = NULL, place_city = NULL, place_state = NULL,"
                         + " place_postal_code = NULL, place_country = NULL, place_geo = NULL, court = NULL");
     }
 }

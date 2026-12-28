@@ -151,7 +151,7 @@ public abstract class AbstractIntegrationTest {
                                 + " pickleball_game_metadata, pickleball_stats, playground_user,"
                                 + " resource_metadata, soccer_game_metadata, soccer_stats,"
                                 + " tennis_game_metadata,"
-                                + " tennis_stats, user_block, user_preferences,"
+                                + " tennis_stats, user_block, user_preferences, venue,"
                                 + " volleyball_game_metadata, volleyball_stats"
                                 + " CASCADE");
                 // Sequences are deliberately NOT restarted. Hibernate's pooled optimizer keeps its
