@@ -11,6 +11,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.wilton.playground.common.repository.AfterCommitWorkRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,12 +44,16 @@ class AfterCommitRetrierTest {
     @Mock
     private FailedEventPublications failedPublications;
 
+    @Mock
+    private AfterCommitWorkRepository workRepository;
+
     private AfterCommitRetrier retrier;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        retrier = new AfterCommitRetrier(registry, failedPublications, Clock.fixed(NOW, ZoneOffset.UTC));
+        retrier =
+                new AfterCommitRetrier(registry, failedPublications, workRepository, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test

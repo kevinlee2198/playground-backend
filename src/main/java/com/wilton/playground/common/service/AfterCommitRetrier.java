@@ -1,5 +1,6 @@
 package com.wilton.playground.common.service;
 
+import com.wilton.playground.common.repository.AfterCommitWorkRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,6 +17,7 @@ import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.modulith.events.core.TargetEventPublication;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ClassUtils;
 
 @Service
 public class AfterCommitRetrier {
@@ -28,21 +30,33 @@ public class AfterCommitRetrier {
 
     private final EventPublicationRegistry registry;
     private final FailedEventPublications failedPublications;
+    private final AfterCommitWorkRepository workRepository;
     private final Clock clock;
     private final Set<UUID> reportedAsGivenUp = ConcurrentHashMap.newKeySet();
 
     @Autowired
-    public AfterCommitRetrier(EventPublicationRegistry registry, FailedEventPublications failedPublications) {
-        this(registry, failedPublications, Clock.systemUTC());
+    public AfterCommitRetrier(
+            EventPublicationRegistry registry,
+            FailedEventPublications failedPublications,
+            AfterCommitWorkRepository workRepository) {
+        this(registry, failedPublications, workRepository, Clock.systemUTC());
     }
 
-    AfterCommitRetrier(EventPublicationRegistry registry, FailedEventPublications failedPublications, Clock clock) {
+    AfterCommitRetrier(
+            EventPublicationRegistry registry,
+            FailedEventPublications failedPublications,
+            AfterCommitWorkRepository workRepository,
+            Clock clock) {
         this.registry = registry;
         this.failedPublications = failedPublications;
+        this.workRepository = workRepository;
         this.clock = clock;
     }
 
     public void retry() {
+        workRepository.findEventTypes().stream()
+                .filter(eventType -> !ClassUtils.isPresent(eventType, getClass().getClassLoader()))
+                .forEach(eventType -> workRepository.giveUpAll(eventType, MAX_ATTEMPTS));
         registry.markStalePublicationsFailed(_ -> CUT_OFF_AFTER);
         Instant now = clock.instant();
         // The library cuts the batch before it filters, so a smaller one could hold nothing but given-up publications.
@@ -60,7 +74,18 @@ public class AfterCommitRetrier {
         Instant lastAttempt =
                 Objects.requireNonNullElse(publication.getLastResubmissionDate(), publication.getPublicationDate());
         Duration wait = FIRST_WAIT.multipliedBy(1L << Math.max(0, attempts - 1));
-        return !lastAttempt.plus(wait).isAfter(now);
+        return !lastAttempt.plus(wait).isAfter(now) && canBeRead(publication);
+    }
+
+    private boolean canBeRead(EventPublication publication) {
+        try {
+            publication.getEvent();
+            return true;
+        } catch (RuntimeException e) {
+            workRepository.giveUp(publication.getIdentifier(), MAX_ATTEMPTS);
+            reportGivenUp(publication, MAX_ATTEMPTS);
+            return false;
+        }
     }
 
     private void reportGivenUp(EventPublication publication, int attempts) {

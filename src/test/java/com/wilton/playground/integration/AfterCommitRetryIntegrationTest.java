@@ -15,9 +15,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -165,6 +168,45 @@ class AfterCommitRetryIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(publications()).isEmpty();
         assertThat(notificationsOf(recipientId)).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "PUBLISHED, com.wilton.playground.RemovedEvent",
+        "PROCESSING, com.wilton.playground.RemovedEvent",
+        "RESUBMITTED, com.wilton.playground.RemovedEvent",
+        "FAILED, com.wilton.playground.RemovedEvent",
+        "FAILED, com.wilton.playground.user.service.dto.event.NewFollowerEvent"
+    })
+    void aStoredRowThatCannotBeRead_isGivenUp_andTheWorkBehindItIsDone(
+            String status, String eventType, CapturedOutput output) {
+        Long recipientId = getCurrentUserId(authenticatedTester("acr-behind"));
+        Long followerId = getCurrentUserId(authenticatedTester("acr-behind-follower"));
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(_ -> followRepository.insertIgnoreDuplicate(followerId, recipientId));
+        awaitEventPublicationsDrained();
+        jdbcTemplate.update(
+                "insert into event_publication"
+                        + " (id, event_type, listener_id, serialized_event, status, publication_date, completion_attempts)"
+                        + " values (?, ?, 'SomeListener.on(SomeEvent)', ?, ?, now() - interval '1 hour', 1)",
+                UUID.randomUUID(),
+                eventType,
+                "{\"recipientId\":\"Dave\",\"recipient_id\":\"Dave\"}",
+                status);
+        serverStoppedBeforeTheListenerRan(new NewFollowerEvent(recipientId, followerId));
+
+        runJobADayLater();
+        runJobADayLater();
+
+        assertThat(notificationsOf(recipientId)).isOne();
+        assertThat(publications()).containsExactly(Map.of("status", "FAILED", "completion_attempts", ATTEMPTS));
+        assertThat(output.getAll().lines().filter(line -> line.contains("after_commit_work_given_up")))
+                .singleElement()
+                .asString()
+                .contains("ERROR", "SomeListener.on(SomeEvent)");
+        assertThat(output.getAll().contains("Dave"))
+                .as("the stored text is in the log")
+                .isFalse();
     }
 
     private void serverStoppedBeforeTheListenerRan(NewFollowerEvent event) {
