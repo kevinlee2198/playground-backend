@@ -357,7 +357,7 @@ class GameServiceImpl implements GameService {
         if (request.getNearLocation() == null) {
             return null;
         }
-        return NearbyGames.isNear(
+        return NearbyGames.pointIsReadable(
                 request.getNearLocation(),
                 gameAccessSql.wholePlaceReadableBy(principal).condition(),
                 Instant.now());

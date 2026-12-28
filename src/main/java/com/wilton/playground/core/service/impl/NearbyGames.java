@@ -12,11 +12,20 @@ final class NearbyGames {
 
     private NearbyGames() {}
 
-    static String distance() {
-        return "ST_Distance(g.place_geo, " + HERE + ")";
+    static String gamesWithTheirPoint() {
+        return "(SELECT played.*, venue.geo AS point"
+                + " FROM venue JOIN game played ON played.venue_id = venue.id"
+                + " WHERE ST_DWithin(venue.geo, " + HERE + ", :radiusMeters)"
+                + " UNION ALL SELECT own.*, own.place_geo"
+                + " FROM game own"
+                + " WHERE ST_DWithin(own.place_geo, " + HERE + ", :radiusMeters))";
     }
 
-    static SqlFragment isNear(NearLocation here, SqlFragment wholePlaceReadable, Instant now) {
+    static String distance() {
+        return "ST_Distance(g.point, " + HERE + ")";
+    }
+
+    static SqlFragment pointIsReadable(NearLocation here, SqlFragment wholePlaceReadable, Instant now) {
         SqlFragment open = OpenPlaces.isOpen(now);
         Map<String, Object> parameters = new HashMap<>(open.parameters());
         parameters.putAll(wholePlaceReadable.parameters());
@@ -24,8 +33,6 @@ final class NearbyGames {
         parameters.put("lat", here.latitude());
         parameters.put("radiusMeters", here.radiusMeters());
         return new SqlFragment(
-                "ST_DWithin(g.place_geo, " + HERE + ", :radiusMeters) AND (" + open.sql() + " OR "
-                        + wholePlaceReadable.sql() + ")",
-                parameters);
+                "(g.venue_id IS NOT NULL OR " + open.sql() + " OR " + wholePlaceReadable.sql() + ")", parameters);
     }
 }

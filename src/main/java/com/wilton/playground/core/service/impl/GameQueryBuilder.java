@@ -148,12 +148,14 @@ final class GameQueryBuilder {
 
         // No DISTINCT: PostgreSQL would then refuse to ORDER BY an expression that is not in the select list, which
         // keyset pagination on the distance needs.
-        String select =
-                """
+        String select = """
                 SELECT g.id, %s AS playedAt,
                        %s AS distance
-                FROM game g
-                """.formatted(PLAYED_AT, hasNearLocation ? NearbyGames.distance() : "CAST(NULL AS double precision)");
+                FROM %s g
+                """.formatted(
+                        PLAYED_AT,
+                        hasNearLocation ? NearbyGames.distance() : "CAST(NULL AS double precision)",
+                        hasNearLocation ? NearbyGames.gamesWithTheirPoint() : "game");
 
         String sql;
         if (whereClauses.isEmpty()) {
