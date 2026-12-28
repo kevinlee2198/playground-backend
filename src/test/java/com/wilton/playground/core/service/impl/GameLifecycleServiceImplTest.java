@@ -191,6 +191,47 @@ class GameLifecycleServiceImplTest {
     }
 
     @Nested
+    class Forfeit {
+
+        @Test
+        void forfeit_movesTheGameToForfeited_andTellsItsPagesOnce_withoutTheGate() {
+            Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Game result = lifecycleService.forfeit(1L);
+
+            assertThat(result.getGameStatus()).isEqualTo(GameStatus.FORFEITED);
+            verify(gameEventPublisher).pushGameChanged(1L);
+            verifyNoMoreInteractions(gameEventPublisher);
+            verifyNoInteractions(gameWriteGate, permissionService);
+        }
+
+        @Test
+        void forfeit_ofAGameThatHasEnded_keepsItsRealEnd() {
+            Instant ended = Instant.parse("2025-06-01T13:30:00Z");
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
+            game.setStartedAt(game.getStartDate());
+            game.setEndedAt(ended);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            assertThat(lifecycleService.forfeit(1L).getEndedAt()).isEqualTo(ended);
+        }
+
+        @Test
+        void forfeit_ofAGameWhoseStartIsAMomentAhead_doesNotEndItBeforeItStarted() {
+            Instant started = Instant.now().plus(Duration.ofMinutes(1));
+            Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
+            game.setStartedAt(started);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            assertThat(lifecycleService.forfeit(1L).getEndedAt()).isEqualTo(started);
+        }
+    }
+
+    @Nested
     class UnfinalizeForVoidedResult {
 
         @Test

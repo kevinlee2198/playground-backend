@@ -20,6 +20,12 @@ public interface GameLifecycleService {
     Game finalizeForConfirmedResult(Long gameId);
 
     /**
+     * Moves a game to FORFEITED and tells open game pages after commit. Call only after the league module has
+     * authorised the forfeit and holds the league; no controller exposes this.
+     */
+    Game forfeit(Long gameId);
+
+    /**
      * Runs the {@link GameFinalizationHook}s, then moves a FINALIZED game back to COMPLETE and tells open game pages
      * after commit. Call only after the league module has authorised {@code game_result:void}; no controller exposes
      * this.

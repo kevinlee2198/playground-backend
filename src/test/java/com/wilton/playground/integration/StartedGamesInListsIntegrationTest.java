@@ -37,6 +37,11 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
         }
     }
 
+    private enum ClosedByTheLeague {
+        CONFIRMED,
+        FORFEITED
+    }
+
     private record Page(List<String> ids, String endCursor, boolean hasNextPage) {}
 
     private static final Duration HOUR = Duration.ofHours(1);
@@ -139,6 +144,35 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
     }
 
     @ParameterizedTest
+    @EnumSource(ClosedByTheLeague.class)
+    void aLeagueGameClosedByItsLeague_hasARealEndAndIsRecent_onlyWhenItWasReallyStarted(ClosedByTheLeague how) {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        String leagueId = leagues.createLeague(leagues.createOrganization("Recent"), "Recent", "PUBLIC");
+        String seasonId = leagues.createSeason(leagueId);
+        String home = leagues.createTeam(seasonId, "Home");
+        String away = leagues.createTeam(seasonId, "Away");
+        Instant tenDaysAgo = now.minus(DAY.multipliedBy(10));
+        String played = leagues.scheduleGame(leagueId, seasonId, home, away, "PUBLIC", tenDaysAgo);
+        String neverStarted = leagues.scheduleGame(leagueId, seasonId, home, away, "PUBLIC", tenDaysAgo);
+        start(played, tenDaysAgo);
+
+        for (String gameId : List.of(played, neverStarted)) {
+            String homeSide = leagues.teamInstanceId(gameId, "Home");
+            if (how == ClosedByTheLeague.CONFIRMED) {
+                leagues.reportWithScore(owner.tester(), gameId, homeSide, 3, leagues.teamInstanceId(gameId, "Away"), 1);
+                change("confirmGameResult(input: { gameId: %s })".formatted(gameId));
+            } else {
+                change("forfeitGame(input: { gameId: %s, winnerTeamInstanceId: %s })".formatted(gameId, homeSide));
+            }
+        }
+
+        assertThat(ids("games(input: { activeAfter: \"%s\" }, first: 10)".formatted(now.minus(DAY.multipliedBy(7)))))
+                .containsExactly(played);
+        assertThat(endOf(played)).isNotNull();
+        assertThat(endOf(neverStarted)).isNull();
+    }
+
+    @ParameterizedTest
     @EnumSource(GameList.class)
     void pagesOfStartedAndPlannedGames_haveNoGapAndNoRepeat(GameList list) {
         Instant shared = now.minus(DAY.multipliedBy(3));
@@ -187,6 +221,16 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
         String gameId = planned(start);
         jdbcTemplate.update("UPDATE game SET game_status = 'FORFEITED' WHERE id = ?", Long.valueOf(gameId));
         return gameId;
+    }
+
+    private Object endOf(String gameId) {
+        return owner.tester()
+                .document("query { game(id: %s) { endedAt } }".formatted(gameId))
+                .execute()
+                .path("game")
+                .entity(MAP)
+                .get()
+                .get("endedAt");
     }
 
     private void start(String gameId, Instant moment) {

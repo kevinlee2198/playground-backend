@@ -372,7 +372,10 @@ type Game implements Node {
   endDate: DateTime
   """When the game was really started. Null when nobody started it, and on a game saved after it was played (logGame)."""
   startedAt: DateTime
-  """When the game was really ended. Null when nobody ended it, also when a result or a forfeit closed it."""
+  """
+  When the game was really ended: by a person, or by the confirmed result or the forfeit that closed it while it was
+  live. Null when it is not over or was never started, and on a game saved after it was played (logGame).
+  """
   endedAt: DateTime
   sportType: SportType!
   gameStatus: GameStatus!
@@ -532,8 +535,8 @@ input GameFilterInput {
   - every game that is IN_PROGRESS, however long ago it started;
   - a SCHEDULED game whose startDate is at or after this moment;
   - a game that is over (COMPLETE, FINALIZED, CANCELLED or FORFEITED) and whose endedAt is at or after this moment, or
-    startedAt when no end was entered, or startDate when no start was entered either. A game cancelled ahead of its date
-    is therefore listed until that date has passed.
+    startDate when it was never started. A game cancelled ahead of its date is therefore listed until that date has
+    passed.
   """
   activeAfter: DateTime
   """
