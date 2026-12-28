@@ -27,6 +27,7 @@ class UpdateGameInputGraphQLDtoToUpdateGameRequestTest {
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
                 ArgumentValue.ofNullable(GameVisibility.PROTECTED),
                 ArgumentValue.omitted());
 
@@ -41,6 +42,7 @@ class UpdateGameInputGraphQLDtoToUpdateGameRequestTest {
     void convert_visibilityOmitted_setsOmitted() {
         UpdateGameInputGraphQLDto input = new UpdateGameInputGraphQLDto(
                 1L,
+                ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
@@ -63,6 +65,7 @@ class UpdateGameInputGraphQLDtoToUpdateGameRequestTest {
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
                 ArgumentValue.ofNullable(StatEntryMode.SELF_REPORT));
 
         UpdateGameRequest result = converter.convert(input);
@@ -76,6 +79,7 @@ class UpdateGameInputGraphQLDtoToUpdateGameRequestTest {
     void convert_statEntryModeOmitted_setsOmitted() {
         UpdateGameInputGraphQLDto input = new UpdateGameInputGraphQLDto(
                 1L,
+                ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
@@ -110,6 +114,7 @@ class UpdateGameInputGraphQLDtoToUpdateGameRequestTest {
         return converter
                 .convert(new UpdateGameInputGraphQLDto(
                         1L,
+                        ArgumentValue.omitted(),
                         ArgumentValue.omitted(),
                         ArgumentValue.omitted(),
                         ArgumentValue.omitted(),

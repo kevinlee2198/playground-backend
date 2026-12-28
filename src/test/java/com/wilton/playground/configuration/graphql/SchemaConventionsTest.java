@@ -172,6 +172,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shownText("LinkMedia.thumbnailUrl"),
             shownText("GroupChatRoom.name"),
             shownText("Game.description"),
+            shownText("Game.court"),
             shownText("GameSeries.name"),
             shownText("GameSeries.locationName"),
             shownText("Season.name"),

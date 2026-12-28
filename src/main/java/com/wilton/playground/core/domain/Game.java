@@ -1,22 +1,20 @@
 package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
@@ -125,9 +123,8 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Formula("coalesce((select r.revision from game_revision r where r.game_id = id), 0)")
     private long revision;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "location_id")
-    private Location location;
+    @Embedded
+    private Place place;
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<IndividualParticipant> individualParticipants = new HashSet<>();
@@ -182,12 +179,12 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.timeZone = timeZone;
     }
 
-    public Location getLocation() {
-        return location;
+    public Place getPlace() {
+        return place;
     }
 
-    public void setLocation(Location location) {
-        this.location = location;
+    public void setPlace(Place place) {
+        this.place = place;
     }
 
     public Set<IndividualParticipant> getIndividualParticipants() {

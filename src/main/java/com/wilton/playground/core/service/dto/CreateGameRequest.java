@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service.dto;
 
-import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
@@ -16,7 +16,7 @@ public class CreateGameRequest {
     private Duration duration;
     private String description;
     private GameMetadataRequest metadata;
-    private Location location;
+    private Place place;
     private GameVisibility visibility = GameVisibility.PUBLIC;
     private StatEntryMode statEntryMode = StatEntryMode.OPEN;
     private Long leagueId;
@@ -41,7 +41,7 @@ public class CreateGameRequest {
         this.localStart = localStart;
     }
 
-    /** The zone of the game where its location has no coordinates. */
+    /** The zone of the game where its place has no point. */
     public String getTimeZone() {
         return timeZone;
     }
@@ -74,12 +74,12 @@ public class CreateGameRequest {
         this.metadata = metadata;
     }
 
-    public Location getLocation() {
-        return location;
+    public Place getPlace() {
+        return place;
     }
 
-    public void setLocation(Location location) {
-        this.location = location;
+    public void setPlace(Place place) {
+        this.place = place;
     }
 
     public GameVisibility getVisibility() {

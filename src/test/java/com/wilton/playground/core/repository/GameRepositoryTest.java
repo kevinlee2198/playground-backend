@@ -175,8 +175,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
             insertGame("group_id", otherGroup, NOW, "SCHEDULED");
             insertLeagueGame(NOW, "SCHEDULED");
 
-            assertThat(gameRepository.findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
-                            groupId, from, to))
+            assertThat(gameRepository.findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(groupId, from, to))
                     .extracting(Game::getId)
                     .containsExactly(atFrom, atTo);
         }

@@ -4,6 +4,8 @@ import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
+import com.wilton.playground.common.logging.FailureLog;
+import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
@@ -42,9 +44,11 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.controller.dto.error.BatchCapExceededError;
+import jakarta.validation.Valid;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -72,7 +76,7 @@ class LeagueScheduleController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public CreateScheduledGameResult createScheduledGame(
-            @Argument CreateScheduledGameInputGraphQLDto input,
+            @Argument @Valid CreateScheduledGameInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = scheduleService.createScheduledGame(
@@ -92,7 +96,7 @@ class LeagueScheduleController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createScheduledGames(
-            @Argument CreateScheduledGamesBatchInputGraphQLDto input,
+            @Argument @Valid CreateScheduledGamesBatchInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         List<CreateScheduledGameInputGraphQLDto> rows = input.games();
         try {
@@ -207,7 +211,7 @@ class LeagueScheduleController {
                 new InsufficientLeagueRoleError(ex.getMessage(), ex.getLeagueId());
             case InvalidScheduleInputException ex -> new InvalidScheduleInputError(ex.getMessage());
             default -> {
-                log.error("Unexpected error scheduling game", e);
+                FailureLog.write(log, Level.ERROR, "Mutation.createScheduledGames", RequestReference.current(), e);
                 yield new InvalidScheduleInputError(UNEXPECTED_ROW_FAILURE_MESSAGE);
             }
         };

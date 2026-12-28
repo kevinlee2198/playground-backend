@@ -337,13 +337,14 @@ type GameParticipantConnection implements Connection {
 """
 A game for a sport.
 """
-type Game implements Node & HasLocation {
+type Game implements Node {
   id: ID!
   """
   Counts the changes to this game. Goes up by one with every change to what a read of the game returns, and each is
   published on gameEvents; changes saved together raise it once, and 0 means none yet. A read includes every change its
   revision counts, so do not replace a read with one of a lower revision. A game read for an event, or after it, carries
   at least that event's revision, and the answer of a mutation carries the revision of its own change.
+  The place and the court are the game's own, so a change to either counts.
   Not counted: statistics rows, which have their own version; changes to what the game only refers to, such as the name
   of a user, league or season; what depends on the viewer, that is their follows, their blocks and their league and
   group roles; and the RSVPs of sourceOccurrence, unless they change who plays in the game. Archiving the game's league
@@ -351,7 +352,7 @@ type Game implements Node & HasLocation {
   """
   revision: Long!
   """
-  Optional free-text description or notes for the game (e.g., "bring your own ball", "meet at court 3").
+  Optional free-text description or notes for the game (e.g., "bring your own ball").
   """
   description: String
   """The exact moment, for ordering and for the reader's own time. Show localStart."""
@@ -360,7 +361,7 @@ type Game implements Node & HasLocation {
   localStart: LocalDateTime!
   """
   IANA time zone of the place where the game is played, e.g. "America/New_York".
-  From the coordinates of the location; without them the zone of the league or group, or else of the device that made
+  From the coordinates of the place; without them the zone of the league or group, or else of the device that made
   the game.
   """
   timeZone: String!
@@ -368,7 +369,9 @@ type Game implements Node & HasLocation {
   sportType: SportType!
   gameStatus: GameStatus!
   metadata: GameMetadata!
-  location: Location
+  place: Place
+  """Where at the place, such as "Court 3". Null together with the place."""
+  court: String
   """
   Whether this game is open for anyone with a user account to join, or invite-only.
   """
@@ -472,7 +475,7 @@ type GameEdge implements Edge {
   cursor: String!
   node: Game!
   """
-  Distance in meters from the search center point to this game's location.
+  Distance in meters from the search center point to this game's place.
   Only present when the nearLocation filter was used in the query.
   Null on edges from queries that do not use nearLocation.
   """
@@ -791,10 +794,12 @@ input CreateGameInput {
   sport: GameSportInput!
   """The day and clock time at the place, as typed."""
   localStart: LocalDateTime!
-  """IANA time zone of the device. Used only when the location has no coordinates."""
+  """IANA time zone of the device. Used only when the place has no coordinates."""
   timeZone: String!
   description: String
-  location: LocationInput
+  place: PlaceInput
+  """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
+  court: String
   """
   Defaults to PUBLIC if not provided.
   """
@@ -811,7 +816,7 @@ input GameStartInput {
   date: Date!
   """The clock time at the place, when known. Must be on date and in the past. Omit for a date-only game."""
   at: LocalDateTime
-  """IANA time zone of the device. Used only when the location has no coordinates."""
+  """IANA time zone of the device. Used only when the place has no coordinates."""
   timeZone: String!
 }
 
@@ -847,7 +852,9 @@ input LogGameInput {
   sides: [LogGameSideInput!]!
   """Caption, at most 1,000 characters."""
   description: String
-  location: LocationInput
+  place: PlaceInput
+  """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
+  court: String
   """PUBLIC ("Anyone with the link") or PRIVATE ("Only people in this game"). PROTECTED is refused."""
   visibility: GameVisibility!
 }
@@ -863,10 +870,19 @@ input UpdateGameInput {
   """
   The day and clock time at the place. Omit to leave it unchanged. Null is refused.
   Refused on a game whose result was entered after it was played.
-  When the location of a game that has not started changes to another time zone, the clock time stays.
+  When the place of a game that has not started changes to another time zone, the clock time stays.
   """
   localStart: LocalDateTime
-  location: LocationInput
+  """
+  Omit to leave it unchanged. Null clears it, and the court with it. A place that is sent also clears the court, unless
+  court is sent with it.
+  """
+  place: PlaceInput
+  """
+  Where at the place, such as "Court 3". At most 50 characters. Omit to leave it unchanged. Null clears it.
+  Refused on a game that has no place.
+  """
+  court: String
   """
   Sport-specific game configuration. Must match the game's sport type.
   Omit to leave unchanged. Null is refused.

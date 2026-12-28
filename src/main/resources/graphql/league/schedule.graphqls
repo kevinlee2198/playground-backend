@@ -52,11 +52,13 @@ input CreateScheduledGameInput {
   homeTeamId: ID!
   awayTeamId: ID!
   """
-  The day and clock time at the place, as typed. Read in the league's time zone when the location has no coordinates.
+  The day and clock time at the place, as typed. Read in the league's time zone when the place has no coordinates.
   """
   localStart: LocalDateTime!
   description: String
-  location: LocationInput
+  place: PlaceInput
+  """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
+  court: String
   visibility: GameVisibility
 }
 

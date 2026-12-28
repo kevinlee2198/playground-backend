@@ -457,23 +457,25 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void updateGame_explicitNullLocation_clearsIt_andChangesTheGameOnce() {
+        void updateGame_explicitNullPlace_clearsItAndTheCourt_andChangesTheGameOnce() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
             String gameId = createBasketballGameAndGetId(tester);
-            updateLocation(tester, gameId, """
-                            { name: "Rec Center",
-                              address: { street: "1 Clear St", city: "Test City", postalCode: "12345", country: "US" } }
-                            """)
-                    .path("updateGame.game.location.name")
+            updatePlace(tester, gameId, "{ own: { name: \"A park\" } }, court: \"Court 3\"")
+                    .path("updateGame.game.place.name")
                     .entity(String.class)
-                    .isEqualTo("Rec Center")
+                    .isEqualTo("A park")
+                    .path("updateGame.game.court")
+                    .entity(String.class)
+                    .isEqualTo("Court 3")
                     .path("updateGame.game.revision")
                     .entity(Long.class)
                     .isEqualTo(1L);
 
             for (int call = 0; call < 2; call++) {
-                updateLocation(tester, gameId, "null")
-                        .path("updateGame.game.location")
+                updatePlace(tester, gameId, "null")
+                        .path("updateGame.game.place")
+                        .valueIsNull()
+                        .path("updateGame.game.court")
                         .valueIsNull()
                         .path("updateGame.game.revision")
                         .entity(Long.class)
@@ -481,14 +483,14 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             }
         }
 
-        private GraphQlTester.Response updateLocation(HttpGraphQlTester tester, String gameId, String location) {
+        private GraphQlTester.Response updatePlace(HttpGraphQlTester tester, String gameId, String place) {
             return tester.document("""
                             mutation {
-                              updateGame(input: { id: %s, location: %s }) {
-                                ... on UpdateGameResponse { game { revision location { name } } }
+                              updateGame(input: { id: %s, place: %s }) {
+                                ... on UpdateGameResponse { game { revision court place { name } } }
                               }
                             }
-                            """.formatted(gameId, location)).execute();
+                            """.formatted(gameId, place)).execute();
         }
 
         @Test

@@ -54,14 +54,12 @@ interface DeleteResponse {
   id: ID!
 }
 
-interface HasLocation {
-  location: Location
-}
-
-type Location implements Node {
-  id: ID!
+"""Where a game is played. Always has a name or an address."""
+type Place {
   name: String
-  address: Address!
+  """Null when the place was typed by hand."""
+  address: Address
+  """Null when the point on the map is not known. Never set without an address."""
   coordinates: Coordinates
 }
 
@@ -78,12 +76,24 @@ type Coordinates {
   longitude: Float!
 }
 
-input LocationInput {
+"""Where a game is played. Exactly one field."""
+input PlaceInput @oneOf {
+  own: OwnPlaceInput
+}
+
+"""
+A place that belongs to this game alone. It needs a name or an address; anything else is rejected with a BAD_REQUEST
+error.
+"""
+input OwnPlaceInput {
+  """At most 200 characters."""
   name: String
-  address: AddressInput!
+  address: AddressInput
+  """Only together with an address."""
   coordinates: CoordinatesInput
 }
 
+"""The city and the country may not be blank."""
 input AddressInput {
   street: String
   city: String!

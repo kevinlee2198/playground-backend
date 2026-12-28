@@ -28,14 +28,14 @@ import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
-import com.wilton.playground.common.repository.geo.LocationRepository;
+import com.wilton.playground.common.repository.geo.TimeZoneAreaRepository;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.queryplan.SqlAttributeMapping;
 import com.wilton.playground.common.security.queryplan.SqlFragment;
@@ -44,7 +44,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
@@ -111,6 +110,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.Point;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -134,10 +134,7 @@ class GameServiceImplTest {
     private PermissionService permissionService;
 
     @Mock
-    private LocationService locationService;
-
-    @Mock
-    private LocationRepository locationRepository;
+    private TimeZoneAreaRepository timeZoneAreaRepository;
 
     @Mock
     private GameMetadataService gameMetadataService;
@@ -196,8 +193,7 @@ class GameServiceImplTest {
                 entityManager,
                 gameRepository,
                 permissionService,
-                locationService,
-                new PlaceTimeZones(locationRepository),
+                new PlaceTimeZones(timeZoneAreaRepository),
                 gameMetadataService,
                 gameOwnershipResolver,
                 gameMemberRepository,
@@ -499,14 +495,11 @@ class GameServiceImplTest {
         }
 
         @Test
-        void savesLocation() {
+        void thePlaceAndCourt_areTheGames() {
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             CreateGameRequest request = createGameRequest();
-            Location location = new Location();
-            request.setLocation(location);
-            Location savedLocation = new Location();
-            savedLocation.setId(10L);
-            when(locationService.saveLocation(location)).thenReturn(savedLocation);
+            Place place = new Place("A park", null, null, "Court 3");
+            request.setPlace(place);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> {
                 Game g = inv.getArgument(0);
                 g.setId(1L);
@@ -518,32 +511,7 @@ class GameServiceImplTest {
 
             Game result = gameService.createGame(request, TestConstants.principal(1L));
 
-            assertEquals(savedLocation, result.getLocation());
-            verify(locationService).saveLocation(location);
-            ArgumentCaptor<GameMember> memberCaptor = ArgumentCaptor.forClass(GameMember.class);
-            verify(gameMemberRepository).save(memberCaptor.capture());
-            GameMember savedMember = memberCaptor.getValue();
-            assertEquals(GameRole.OWNER, savedMember.getRole());
-            assertEquals(userRef, savedMember.getUser());
-        }
-
-        @Test
-        void noLocation_skipsLocationService() {
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            CreateGameRequest request = createGameRequest();
-            request.setLocation(null);
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> {
-                Game g = inv.getArgument(0);
-                g.setId(1L);
-                return g;
-            });
-            PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId(1L);
-            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
-
-            gameService.createGame(request, TestConstants.principal(1L));
-
-            verify(locationService, never()).saveLocation(any());
+            assertEquals(place, result.getPlace());
             ArgumentCaptor<GameMember> memberCaptor = ArgumentCaptor.forClass(GameMember.class);
             verify(gameMemberRepository).save(memberCaptor.capture());
             GameMember savedMember = memberCaptor.getValue();
@@ -745,7 +713,7 @@ class GameServiceImplTest {
             UpdateGameRequest request = new UpdateGameRequest();
             request.setId(1L);
             request.setLocalStart(ArgumentValue.omitted());
-            request.setLocation(ArgumentValue.omitted());
+            request.setPlace(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
             request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PROTECTED));
             request.setStatEntryMode(ArgumentValue.omitted());
@@ -766,7 +734,7 @@ class GameServiceImplTest {
             UpdateGameRequest request = new UpdateGameRequest();
             request.setId(1L);
             request.setLocalStart(ArgumentValue.omitted());
-            request.setLocation(ArgumentValue.omitted());
+            request.setPlace(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
             request.setVisibility(ArgumentValue.omitted());
             request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.SELF_REPORT));
@@ -800,7 +768,7 @@ class GameServiceImplTest {
             UpdateGameRequest request = new UpdateGameRequest();
             request.setId(1L);
             request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T00:00")));
-            request.setLocation(ArgumentValue.omitted());
+            request.setPlace(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
             request.setVisibility(ArgumentValue.omitted());
             request.setStatEntryMode(ArgumentValue.omitted());
@@ -871,13 +839,13 @@ class GameServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.READ);
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
             request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-05-01T12:00")));
-            request.setLocation(ArgumentValue.ofNullable(new Location()));
+            request.setPlace(ArgumentValue.ofNullable(named("A park")));
             request.setDescription(ArgumentValue.ofNullable("Rematch"));
 
             assertUpdateThrows(request, WrongStateException.class);
             assertThat(game.getStartDate()).isEqualTo(recordedStart);
             assertThat(game.getDescription()).isNull();
-            verifyNoInteractions(locationService);
+            assertThat(game.getPlace()).isNull();
             verify(gameRepository, never()).save(any());
         }
 
@@ -901,18 +869,14 @@ class GameServiceImplTest {
             Game game = recordedGame(1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-            Location location = new Location();
-            Location savedLocation = new Location();
-            savedLocation.setId(10L);
-            when(locationService.saveLocation(location)).thenReturn(savedLocation);
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
             request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.SELF_REPORT));
-            request.setLocation(ArgumentValue.ofNullable(location));
+            request.setPlace(ArgumentValue.ofNullable(named("A park")));
 
             Game result = gameService.updateGame(request, TestConstants.principal(1L));
 
             assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
-            assertThat(result.getLocation()).isEqualTo(savedLocation);
+            assertThat(result.getPlace()).isEqualTo(named("A park"));
             verify(gameRepository).save(game);
         }
 
@@ -1077,12 +1041,12 @@ class GameServiceImplTest {
 
         @Test
         void updateGame_eachChangedField_pushesOneGameUpdate() {
-            stubSavedLocation(9L);
             var metadata = new GameMetadataUpdate.Basketball(ArgumentValue.ofNullable(2));
             Map<String, Consumer<UpdateGameRequest>> changes = Map.of(
                     "localStart",
                             r -> r.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T13:00"))),
-                    "location", r -> r.setLocation(ArgumentValue.ofNullable(new Location())),
+                    "place", r -> r.setPlace(ArgumentValue.ofNullable(named("Another park"))),
+                    "court", r -> r.setCourt(ArgumentValue.ofNullable("Court 4")),
                     "metadata", r -> r.setMetadata(ArgumentValue.ofNullable(metadata)),
                     "visibility", r -> r.setVisibility(ArgumentValue.ofNullable(GameVisibility.PRIVATE)),
                     "statEntryMode", r -> r.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.MANAGER_ONLY)),
@@ -1091,6 +1055,7 @@ class GameServiceImplTest {
             changes.forEach((field, change) -> {
                 clearInvocations(gameEventPublisher);
                 Game game = updatableGame();
+                game.setPlace(named("A park").withCourt("Court 3"));
                 when(gameMetadataService.updateGameMetadata(game, metadata)).thenReturn(true);
                 UpdateGameRequest request = createOmittedUpdateRequest(1L);
                 change.accept(request);
@@ -1105,12 +1070,12 @@ class GameServiceImplTest {
         @Test
         void updateGame_sameValuesOrNoFields_pushesNothing() {
             Game game = updatableGame();
-            game.setLocation(location(9L));
+            game.setPlace(named("A park").withCourt("Court 3"));
             game.setDescription("Bring water");
-            stubSavedLocation(9L);
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
             request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T12:00")));
-            request.setLocation(ArgumentValue.ofNullable(new Location()));
+            request.setPlace(ArgumentValue.ofNullable(named("A park")));
+            request.setCourt(ArgumentValue.ofNullable("Court 3"));
             request.setMetadata(
                     ArgumentValue.ofNullable(new GameMetadataUpdate.Basketball(ArgumentValue.ofNullable(4))));
             request.setVisibility(ArgumentValue.ofNullable(game.getVisibility()));
@@ -1121,6 +1086,55 @@ class GameServiceImplTest {
             gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L));
 
             verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void aNewPlace_clearsTheCourt_unlessTheRequestHasOne() {
+            Game game = updatableGame();
+            game.setPlace(named("A park").withCourt("Court 3"));
+            UpdateGameRequest toAnotherPark = createOmittedUpdateRequest(1L);
+            toAnotherPark.setPlace(ArgumentValue.ofNullable(named("Another park")));
+            UpdateGameRequest toACourtInAThirdPark = createOmittedUpdateRequest(1L);
+            toACourtInAThirdPark.setPlace(ArgumentValue.ofNullable(named("A third park")));
+            toACourtInAThirdPark.setCourt(ArgumentValue.ofNullable("Court 4"));
+
+            gameService.updateGame(toAnotherPark, TestConstants.principal(1L));
+            assertThat(game.getPlace()).isEqualTo(named("Another park"));
+
+            gameService.updateGame(toACourtInAThirdPark, TestConstants.principal(1L));
+            assertThat(game.getPlace()).isEqualTo(named("A third park").withCourt("Court 4"));
+        }
+
+        @Test
+        void aCourt_isRefusedOnAGameWithoutAPlace_andClearingItIsNot() {
+            Game game = updatableGame();
+            UpdateGameRequest withACourt = createOmittedUpdateRequest(1L);
+            withACourt.setCourt(ArgumentValue.ofNullable("Court 3"));
+            UpdateGameRequest withoutACourt = createOmittedUpdateRequest(1L);
+            withoutACourt.setCourt(ArgumentValue.ofNullable(null));
+
+            assertUpdateThrows(withACourt, WrongStateException.class);
+            verify(gameRepository, never()).save(any());
+
+            gameService.updateGame(withoutACourt, TestConstants.principal(1L));
+            assertThat(game.getPlace()).isNull();
+        }
+
+        @Test
+        void aCourtSentWithAPlace_isJudgedByThatPlace_notByTheOldOne() {
+            Game game = updatableGame();
+            game.setPlace(named("A park").withCourt("Court 3"));
+            UpdateGameRequest toAnotherParkWithoutACourt = createOmittedUpdateRequest(1L);
+            toAnotherParkWithoutACourt.setPlace(ArgumentValue.ofNullable(named("Another park")));
+            toAnotherParkWithoutACourt.setCourt(ArgumentValue.ofNullable(null));
+            UpdateGameRequest toACourtWithoutAPlace = createOmittedUpdateRequest(1L);
+            toACourtWithoutAPlace.setPlace(ArgumentValue.ofNullable(null));
+            toACourtWithoutAPlace.setCourt(ArgumentValue.ofNullable("Court 4"));
+
+            gameService.updateGame(toAnotherParkWithoutACourt, TestConstants.principal(1L));
+            assertThat(game.getPlace()).isEqualTo(named("Another park"));
+
+            assertUpdateThrows(toACourtWithoutAPlace, WrongStateException.class);
         }
 
         @Test
@@ -1181,12 +1195,10 @@ class GameServiceImplTest {
         }
 
         private void moveToLosAngeles() {
-            Location saved = location(9L);
-            saved.setGeo(new GeometryFactory().createPoint(new Coordinate(-118.24, 34.05)));
-            when(locationService.saveLocation(any())).thenReturn(saved);
-            when(locationRepository.findTimeZoneAt(saved.getGeo())).thenReturn(Optional.of("America/Los_Angeles"));
+            Point point = new GeometryFactory().createPoint(new Coordinate(-118.24, 34.05));
+            when(timeZoneAreaRepository.findTimeZoneAt(point)).thenReturn(Optional.of("America/Los_Angeles"));
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
-            request.setLocation(ArgumentValue.ofNullable(new Location()));
+            request.setPlace(ArgumentValue.ofNullable(new Place("A park", null, point, null)));
             gameService.updateGame(request, TestConstants.principal(1L));
         }
 
@@ -1199,15 +1211,8 @@ class GameServiceImplTest {
             return game;
         }
 
-        private void stubSavedLocation(Long id) {
-            Location saved = location(id);
-            when(locationService.saveLocation(any())).thenReturn(saved);
-        }
-
-        private Location location(Long id) {
-            Location location = new Location();
-            location.setId(id);
-            return location;
+        private Place named(String name) {
+            return new Place(name, null, null, null);
         }
 
         private Game recordedGame(Long id) {
@@ -1365,7 +1370,7 @@ class GameServiceImplTest {
         UpdateGameRequest request = new UpdateGameRequest();
         request.setId(id);
         request.setLocalStart(ArgumentValue.omitted());
-        request.setLocation(ArgumentValue.omitted());
+        request.setPlace(ArgumentValue.omitted());
         request.setMetadata(ArgumentValue.omitted());
         request.setVisibility(ArgumentValue.omitted());
         request.setStatEntryMode(ArgumentValue.omitted());

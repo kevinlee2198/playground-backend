@@ -19,7 +19,6 @@ CREATE SEQUENCE follow_request_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE team_instance_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE individual_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_media_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE location_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE tennis_stats_seq START WITH 1 INCREMENT BY 50;
@@ -77,24 +76,6 @@ CREATE TABLE guest_participant (
 CREATE INDEX guest_participant_owner_name_idx ON guest_participant (added_by_user_id, source, lower(display_name), id);
 
 
-CREATE TABLE location
-(
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('location_seq'),
-    name               TEXT,
-    street             TEXT NOT NULL DEFAULT '',
-    city               TEXT NOT NULL DEFAULT '',
-    state              TEXT,
-    postal_code        TEXT NOT NULL DEFAULT '',
-    country            TEXT NOT NULL DEFAULT '',
-    geo                geography(Point, 4326),
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ
-);
-
-CREATE UNIQUE INDEX location_address_uq ON location (street, city, COALESCE(state, ''), postal_code, country);
-
-CREATE INDEX location_geo_idx ON location USING GIST (geo);
-
 CREATE TABLE time_zone_area
 (
     tzid TEXT                     NOT NULL,
@@ -113,7 +94,14 @@ CREATE TABLE game
     start_date         TIMESTAMPTZ NOT NULL,
     end_date           TIMESTAMPTZ,
     time_zone          TEXT        NOT NULL,
-    location_id        BIGINT,
+    place_name         TEXT,
+    place_street       TEXT,
+    place_city         TEXT,
+    place_state        TEXT,
+    place_postal_code  TEXT,
+    place_country      TEXT,
+    place_geo          geography(Point, 4326),
+    court              TEXT,
     visibility         TEXT        NOT NULL DEFAULT 'PUBLIC',
     stat_entry_mode    TEXT        NOT NULL DEFAULT 'OPEN',
     origin                TEXT        NOT NULL DEFAULT 'PLANNED',
@@ -127,7 +115,12 @@ CREATE TABLE game
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT fk_game_location FOREIGN KEY (location_id) REFERENCES location (id),
+    CONSTRAINT game_place_address_whole CHECK ((place_city IS NULL) = (place_country IS NULL)),
+    CONSTRAINT game_place_details_need_city CHECK (place_city IS NOT NULL
+        OR num_nonnulls(place_street, place_state, place_postal_code, place_geo) = 0),
+    CONSTRAINT game_place_name_length CHECK (char_length(place_name) BETWEEN 1 AND 200),
+    CONSTRAINT game_court_needs_place CHECK (court IS NULL OR place_name IS NOT NULL OR place_city IS NOT NULL),
+    CONSTRAINT game_court_length CHECK (char_length(court) BETWEEN 1 AND 50),
     CONSTRAINT game_origin_chk CHECK (origin IN ('PLANNED', 'LOGGED')),
     CONSTRAINT game_recording_atomic CHECK (
         (result_recorded_at IS NULL AND record_request_id IS NULL AND result_recorded_by_id IS NULL)
@@ -147,7 +140,7 @@ CREATE TABLE game
 
 CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
 CREATE INDEX game_sport_start_date_idx ON game (sport_type, start_date);
-CREATE INDEX game_location_idx ON game (location_id) WHERE location_id IS NOT NULL;
+CREATE INDEX game_place_geo_idx ON game USING GIST (place_geo) WHERE place_geo IS NOT NULL;
 CREATE UNIQUE INDEX game_record_request_uidx ON game (result_recorded_by_id, record_request_id)
     INCLUDE (result_recorded_at, origin)
     WHERE result_recorded_by_id IS NOT NULL;

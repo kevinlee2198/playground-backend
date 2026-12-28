@@ -1,7 +1,6 @@
 package com.wilton.playground.league.competition.controller.converter;
 
-import com.wilton.playground.common.api.geo.converter.LocationInputGraphQlDtoToLocation;
-import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.api.geo.converter.PlaceInputs;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import org.springframework.core.convert.converter.Converter;
@@ -11,8 +10,6 @@ public class CreateScheduledGameInputGraphQLDtoToCreateScheduledGameRequest
 
     @Override
     public CreateScheduledGameRequest convert(CreateScheduledGameInputGraphQLDto source) {
-        Location location =
-                source.location() == null ? null : new LocationInputGraphQlDtoToLocation().convert(source.location());
         return new CreateScheduledGameRequest(
                 source.leagueId(),
                 source.seasonId(),
@@ -20,7 +17,7 @@ public class CreateScheduledGameInputGraphQLDtoToCreateScheduledGameRequest
                 source.awayTeamId(),
                 source.localStart(),
                 source.description(),
-                location,
+                PlaceInputs.toPlace(source),
                 source.visibility());
     }
 }

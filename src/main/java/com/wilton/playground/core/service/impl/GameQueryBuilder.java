@@ -110,10 +110,8 @@ final class GameQueryBuilder {
         }
 
         if (hasNearLocation) {
-            whereClauses.add("ST_DWithin(l.geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)");
-            parameters.put("lng", request.getNearLocation().longitude());
-            parameters.put("lat", request.getNearLocation().latitude());
-            parameters.put("radiusMeters", request.getNearLocation().radiusMeters());
+            whereClauses.add(NearbyGames.IS_NEAR);
+            parameters.putAll(NearbyGames.parameters(request.getNearLocation()));
         }
 
         if (cerbosResult instanceof SqlQueryPlanResult.Conditional conditional) {
@@ -138,25 +136,13 @@ final class GameQueryBuilder {
             whereClauses.add("g.origin = 'PLANNED'");
         }
 
-        // No DISTINCT: the location join is 1-to-1 and all subquery filters use EXISTS,
-        // so duplicate rows cannot occur. Removing DISTINCT also lets PostgreSQL ORDER BY
-        // expressions that are not in the select list (needed for keyset pagination on
-        // computed distance).
-        String select;
-        if (hasNearLocation) {
-            select = """
-                    SELECT g.id, g.start_date AS startDate,
-                           ST_Distance(l.geo, ST_MakePoint(:lng, :lat)::geography) AS distance
-                    FROM game g
-                    INNER JOIN location l ON l.id = g.location_id AND l.geo IS NOT NULL
-                    """;
-        } else {
-            select = """
-                    SELECT g.id, g.start_date AS startDate,
-                           CAST(NULL AS double precision) AS distance
-                    FROM game g
-                    """;
-        }
+        // No DISTINCT: PostgreSQL would then refuse to ORDER BY an expression that is not in the select list, which
+        // keyset pagination on the distance needs.
+        String select = """
+                SELECT g.id, g.start_date AS startDate,
+                       %s AS distance
+                FROM game g
+                """.formatted(hasNearLocation ? NearbyGames.DISTANCE : "CAST(NULL AS double precision)");
 
         String sql;
         if (whereClauses.isEmpty()) {

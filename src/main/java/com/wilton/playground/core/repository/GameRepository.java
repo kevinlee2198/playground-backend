@@ -15,7 +15,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -161,6 +160,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
             + " and g.visibility = com.wilton.playground.common.shared.GameVisibility.PUBLIC")
     List<GameShareTokenRow> findPublicShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
 
+    @Query("select g.id as id, g.place as place from Game g where g.id in :ids")
+    List<GamePlaceRow> findPlaceRowsByIdIn(@Param("ids") Collection<Long> ids);
+
     @Modifying
     @Query(value = "UPDATE game SET share_token = :token WHERE id = :id", nativeQuery = true)
     void rotateShareToken(@Param("id") Long id, @Param("token") String token);
@@ -197,9 +199,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<Game> findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
             GameStatus gameStatus, Instant after, Instant atOrBefore);
 
-    @EntityGraph(attributePaths = "location")
-    List<Game> findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
-            Long groupId, Instant from, Instant to);
+    List<Game> findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(Long groupId, Instant from, Instant to);
 
     Optional<Game> findByCreatedByAndCreateRequestId(Long createdBy, UUID createRequestId);
 

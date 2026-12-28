@@ -2,6 +2,7 @@ package com.wilton.playground.common.util;
 
 import com.wilton.playground.common.exception.NullNotAllowedException;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.springframework.graphql.data.ArgumentValue;
 
 public final class ArgumentValueUtil {
@@ -31,5 +32,12 @@ public final class ArgumentValueUtil {
         } else if (argumentValue.isPresent()) {
             consumer.accept(argumentValue.value());
         }
+    }
+
+    public static <T, R> ArgumentValue<R> convertIfPresent(ArgumentValue<T> argumentValue, Function<T, R> conversion) {
+        if (argumentValue == null || argumentValue.isOmitted()) {
+            return ArgumentValue.omitted();
+        }
+        return ArgumentValue.ofNullable(argumentValue.isEmpty() ? null : conversion.apply(argumentValue.value()));
     }
 }

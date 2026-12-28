@@ -2,7 +2,9 @@ package com.wilton.playground.core.controller.converter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.api.geo.dto.LocationInputGraphQLDto;
+import com.wilton.playground.common.api.geo.dto.OwnPlaceInputGraphQLDto;
+import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.CreateGameInputGraphQLDto;
@@ -30,7 +32,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
 
     @Test
     void convert_everythingGiven_isInTheRequest() {
-        LocationInputGraphQLDto location = new LocationInputGraphQLDto("Beach courts", null, null);
+        PlaceInputGraphQLDto place = new PlaceInputGraphQLDto(new OwnPlaceInputGraphQLDto("A beach", null, null));
 
         CreateGameRequest result = converter.convert(new CreateGameInputGraphQLDto(
                 REQUEST_ID,
@@ -38,7 +40,8 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 START,
                 TIME_ZONE,
                 "Volleyball game",
-                location,
+                place,
+                "Court 3",
                 GameVisibility.PROTECTED,
                 StatEntryMode.SELF_REPORT));
 
@@ -48,7 +51,7 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         assertThat(result.getLocalStart()).isEqualTo(START);
         assertThat(result.getTimeZone()).isEqualTo(TIME_ZONE);
         assertThat(result.getDescription()).isEqualTo("Volleyball game");
-        assertThat(result.getLocation().getName()).isEqualTo("Beach courts");
+        assertThat(result.getPlace()).isEqualTo(new Place("A beach", null, null, "Court 3"));
         assertThat(result.getVisibility()).isEqualTo(GameVisibility.PROTECTED);
         assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
     }
@@ -56,10 +59,10 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
     @Test
     void convert_nothingOptionalGiven_isPublicAndOpen() {
         CreateGameRequest result = converter.convert(
-                new CreateGameInputGraphQLDto(REQUEST_ID, SPORT, START, TIME_ZONE, null, null, null, null));
+                new CreateGameInputGraphQLDto(REQUEST_ID, SPORT, START, TIME_ZONE, null, null, null, null, null));
 
         assertThat(result.getDescription()).isNull();
-        assertThat(result.getLocation()).isNull();
+        assertThat(result.getPlace()).isNull();
         assertThat(result.getVisibility()).isEqualTo(GameVisibility.PUBLIC);
         assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.OPEN);
     }

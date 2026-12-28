@@ -20,25 +20,22 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
     private static final AtomicInteger ADDRESS_COUNTER = new AtomicInteger();
 
     private String createGameWithLocation(HttpGraphQlTester tester, double lat, double lng) {
-        return createGameAtCourt(tester, ADDRESS_COUNTER.incrementAndGet(), lat, lng);
-    }
-
-    private String createGameAtCourt(HttpGraphQlTester tester, int court, double lat, double lng) {
+        int seq = ADDRESS_COUNTER.incrementAndGet();
         return tester.document("""
                         mutation {
                           createGame(input: {
                             requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            location: {
+                            place: { own: {
                               name: "Test Court %s",
                               address: { street: "%s Test St", city: "Test City", postalCode: "12345", country: "US" },
                               coordinates: { latitude: %s, longitude: %s }
-                            }
+                            } }
                           }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(UUID.randomUUID(), court, court, lat, lng))
+                        """.formatted(UUID.randomUUID(), seq, seq, lat, lng))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -51,10 +48,10 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                           createGame(input: {
                             requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            location: {
+                            place: { own: {
                               name: "Test Court No Coords",
                               address: { street: "456 Elm St", city: "Test City", postalCode: "12345", country: "US" }
-                            }
+                            } }
                           }) {
                             ... on CreateGameResponse { game { id } }
                           }
@@ -90,11 +87,11 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                           createGame(input: {
                             requestId: "%s", sport: { tennis: { format: SINGLES } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
-                            location: {
+                            place: { own: {
                               name: "Tennis Court %s",
                               address: { street: "%s Oak St", city: "Test City", postalCode: "12345", country: "US" },
                               coordinates: { latitude: %s, longitude: %s }
-                            }
+                            } }
                           }) {
                             ... on CreateGameResponse { game { id } }
                           }
@@ -114,11 +111,11 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                             requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                             localStart: "2026-04-01T18:00", timeZone: "UTC",
                             visibility: PRIVATE,
-                            location: {
+                            place: { own: {
                               name: "Private Court %s",
                               address: { street: "%s Secret St", city: "Test City", postalCode: "12345", country: "US" },
                               coordinates: { latitude: %s, longitude: %s }
-                            }
+                            } }
                           }) {
                             ... on CreateGameResponse { game { id } }
                           }
@@ -189,38 +186,6 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                     .entityList(String.class)
                     .hasSize(1)
                     .containsExactly(withCoords);
-        }
-    }
-
-    @Nested
-    class LocationInAList {
-
-        private static final String USER_ID = "integ-location-shared";
-
-        @Test
-        void gamesAtOneCourt_eachShowIt() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID);
-            int sharedCourt = ADDRESS_COUNTER.incrementAndGet();
-            int otherCourt = ADDRESS_COUNTER.incrementAndGet();
-            createGameAtCourt(tester, sharedCourt, LAT_1KM, CENTER_LNG);
-            createGameAtCourt(tester, sharedCourt, LAT_1KM, CENTER_LNG);
-            createGameAtCourt(tester, otherCourt, LAT_3KM, CENTER_LNG);
-
-            tester.document("""
-                            query {
-                              games(input: { organizedByMe: true }, first: 10) {
-                                edges { node { location { name } } }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("games.edges[*].node.location.name")
-                    .entityList(String.class)
-                    .satisfies(names -> assertThat(names)
-                            .containsExactlyInAnyOrder(
-                                    "Test Court " + sharedCourt,
-                                    "Test Court " + sharedCourt,
-                                    "Test Court " + otherCourt));
         }
     }
 

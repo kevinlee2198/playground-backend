@@ -31,11 +31,10 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void concurrentDuplicate_withANewLocation_secondCallWaits_thenReturnsTheFirstGame() throws Exception {
-        HttpGraphQlTester tester = authenticatedTester("rec-race-location");
+    void concurrentDuplicate_secondCallWaits_thenReturnsTheFirstGame() throws Exception {
+        HttpGraphQlTester tester = authenticatedTester("rec-race-duplicate");
         Long callerId = getCurrentUserId(tester);
         UUID requestId = UUID.randomUUID();
-        String street = "Race " + requestId;
         AtomicReference<Long> holderGame = new AtomicReference<>();
 
         String answered = ArchiveRaceSupport.waiterBehind(
@@ -43,7 +42,7 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 HOLDER,
                 () -> {
-                    Long gameId = insertLoggedGame(callerId, requestId, insertLocation(street));
+                    Long gameId = insertLoggedGame(callerId, requestId);
                     jdbcTemplate.update(
                             "INSERT INTO game_member (game_id, user_id, role) VALUES (?, ?, 'OWNER')",
                             gameId,
@@ -53,12 +52,10 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
                     holderGame.set(gameId);
                 },
                 GAME_INSERT,
-                () -> logGame(tester, callerId, requestId, location(street)));
+                () -> logGame(tester, callerId, requestId));
 
         assertThat(answered).isEqualTo(holderGame.get().toString());
         assertThat(gameIds(callerId, requestId)).containsExactly(holderGame.get());
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM location WHERE street = ?", Long.class, street))
-                .isEqualTo(1);
     }
 
     @Test
@@ -74,9 +71,9 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
                         transactionManager,
                         jdbcTemplate,
                         HOLDER,
-                        () -> holderGame.set(insertLoggedGame(callerId, requestId, null)))) {
+                        () -> holderGame.set(insertLoggedGame(callerId, requestId)))) {
             gate.hold();
-            Future<String> answer = pool.submit(() -> logGame(tester, callerId, requestId, ""));
+            Future<String> answer = pool.submit(() -> logGame(tester, callerId, requestId));
             gate.awaitWaiterOn(GAME_INSERT);
             gate.release();
             answered = answer.get(WAITER_SECONDS, TimeUnit.SECONDS);
@@ -86,25 +83,16 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameIds(callerId, requestId)).containsExactly(Long.valueOf(answered));
     }
 
-    private Long insertLocation(String street) {
-        return jdbcTemplate.queryForObject(
-                "INSERT INTO location (name, street, city, state, postal_code, country)"
-                        + " VALUES ('Court 3', ?, 'Chicago', 'IL', '60601', 'US') RETURNING id",
-                Long.class,
-                street);
-    }
-
-    private Long insertLoggedGame(Long recorderId, UUID requestId, Long locationId) {
+    private Long insertLoggedGame(Long recorderId, UUID requestId) {
         return jdbcTemplate.queryForObject(
                 "INSERT INTO game (sport_type, game_status, start_date, visibility, stat_entry_mode, origin,"
-                        + " result_recorded_at, result_recorded_by_id, record_request_id, location_id,"
+                        + " result_recorded_at, result_recorded_by_id, record_request_id,"
                         + " share_token, time_zone)"
                         + " VALUES ('TENNIS', 'COMPLETE', now() - interval '1 day', 'PRIVATE', 'SELF_REPORT', 'LOGGED',"
-                        + " now(), ?, ?, ?, ?, 'UTC') RETURNING id",
+                        + " now(), ?, ?, ?, 'UTC') RETURNING id",
                 Long.class,
                 recorderId,
                 requestId,
-                locationId,
                 ShareTokens.newToken());
     }
 
@@ -116,16 +104,7 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
                 requestId);
     }
 
-    private static String location(String street) {
-        return """
-                location: {
-                  name: "Court 3"
-                  address: { street: "%s", city: "Chicago", state: "IL", postalCode: "60601", country: "US" }
-                }
-                """.formatted(street);
-    }
-
-    private static String logGame(HttpGraphQlTester tester, Long callerId, UUID requestId, String extra) {
+    private static String logGame(HttpGraphQlTester tester, Long callerId, UUID requestId) {
         return tester.document(
                         """
                         mutation {
@@ -135,12 +114,11 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
                             start: { date: "%s", timeZone: "UTC" }
                             sides: [{ players: [{ userId: "%s" }] }, { players: [{ newGuestName: "Dave" }] }]
                             visibility: PRIVATE
-                            %s
                           }) {
                             ... on LogGameResponse { game { id } }
                           }
                         }
-                        """.formatted(requestId, LocalDate.now(ZoneOffset.UTC).minusDays(1), callerId, extra))
+                        """.formatted(requestId, LocalDate.now(ZoneOffset.UTC).minusDays(1), callerId))
                 .execute()
                 .path("logGame.game.id")
                 .entity(String.class)

@@ -1,6 +1,7 @@
 package com.wilton.playground.core.controller.dto;
 
-import com.wilton.playground.common.api.geo.dto.LocationInputGraphQLDto;
+import com.wilton.playground.common.api.HasPlaceInput;
+import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
 import com.wilton.playground.common.shared.GameVisibility;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -16,5 +17,7 @@ public record LogGameInputGraphQLDto(
         @NotNull @Valid GameStartInputGraphQLDto start,
         @NotNull @Size(min = 2, max = 2) List<@Valid LogGameSideInputGraphQLDto> sides,
         String description,
-        @Valid LocationInputGraphQLDto location,
-        @NotNull GameVisibility visibility) {}
+        @Valid PlaceInputGraphQLDto place,
+        @Size(max = 50) String court,
+        @NotNull GameVisibility visibility)
+        implements HasPlaceInput {}

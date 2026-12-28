@@ -44,14 +44,14 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void aPlaceWithoutCoordinates_usesTheDevicesZone_alsoWhenTheyAreSentForItLater() {
+    void aPlaceWithoutCoordinates_usesTheDevicesZone_andAnotherGameAtThatAddressTheZoneOfItsOwn() {
         String withoutCoordinates = place("1 East St", "");
 
         Map<String, Object> first = create("2026-07-04T19:00", "America/Los_Angeles", withoutCoordinates);
         Map<String, Object> second = create("2026-07-04T19:00", "America/Los_Angeles", NEW_YORK);
 
         assertTimes(first, "2026-07-05T02:00:00Z", "2026-07-04T19:00", "America/Los_Angeles");
-        assertTimes(second, "2026-07-05T02:00:00Z", "2026-07-04T19:00", "America/Los_Angeles");
+        assertTimes(second, "2026-07-04T23:00:00Z", "2026-07-04T19:00", "America/New_York");
     }
 
     @Test
@@ -76,7 +76,7 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void aPlannedGameMovedToAnotherZone_keepsItsClockTime() {
         String gameId = id(create("2026-07-04T19:00", "UTC", NEW_YORK));
 
-        Map<String, Object> moved = update(gameId, "location: " + LOS_ANGELES);
+        Map<String, Object> moved = update(gameId, "place: " + LOS_ANGELES);
 
         assertTimes(moved, "2026-07-05T02:00:00Z", "2026-07-04T19:00", "America/Los_Angeles");
     }
@@ -91,7 +91,7 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 "2026-07-05T18:00",
                 "America/New_York");
         assertTimes(
-                update(gameId, "localStart: \"2026-07-06T18:00\", location: " + LOS_ANGELES),
+                update(gameId, "localStart: \"2026-07-06T18:00\", place: " + LOS_ANGELES),
                 "2026-07-07T01:00:00Z",
                 "2026-07-06T18:00",
                 "America/Los_Angeles");
@@ -104,7 +104,7 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .isEqualTo("StartGameResponse");
         String moment = (String) update(gameId, "description: \"Started\"").get("startDate");
 
-        Map<String, Object> moved = update(gameId, "location: " + LOS_ANGELES);
+        Map<String, Object> moved = update(gameId, "place: " + LOS_ANGELES);
 
         assertThat(moved).containsEntry("startDate", moment).containsEntry("timeZone", "America/Los_Angeles");
     }
@@ -113,7 +113,7 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void aGameWhosePlaceIsRemoved_keepsItsZoneAndItsMoment() {
         String gameId = id(create("2026-07-04T19:00", "UTC", NEW_YORK));
 
-        Map<String, Object> withoutAPlace = update(gameId, "location: null");
+        Map<String, Object> withoutAPlace = update(gameId, "place: null");
 
         assertTimes(withoutAPlace, "2026-07-04T23:00:00Z", "2026-07-04T19:00", "America/New_York");
     }
@@ -144,18 +144,16 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .containsEntry("timeZone", timeZone);
     }
 
-    private Map<String, Object> create(String localStart, String timeZone, String location) {
+    private Map<String, Object> create(String localStart, String timeZone, String place) {
         return game(mutation(
-                owner,
-                createCall(localStart, timeZone, location),
-                "... on CreateGameResponse { %s }".formatted(TIMES)));
+                owner, createCall(localStart, timeZone, place), "... on CreateGameResponse { %s }".formatted(TIMES)));
     }
 
-    private static String createCall(String localStart, String timeZone, String location) {
+    private static String createCall(String localStart, String timeZone, String place) {
         return """
                 createGame(input: {
-                  requestId: "%s", localStart: "%s", timeZone: "%s", sport: { tennis: { format: SINGLES } }, location: %s
-                })""".formatted(UUID.randomUUID(), localStart, timeZone, location);
+                  requestId: "%s", localStart: "%s", timeZone: "%s", sport: { tennis: { format: SINGLES } }, place: %s
+                })""".formatted(UUID.randomUUID(), localStart, timeZone, place);
     }
 
     private Map<String, Object> update(String gameId, String change) {
@@ -167,7 +165,7 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private Map<String, Object> log(String start) {
         String input = input(
-                TENNIS_SINGLES, start, side(owner, me(), null), side(owner, guest("Dave"), null), "location: " + TOKYO);
+                TENNIS_SINGLES, start, side(owner, me(), null), side(owner, guest("Dave"), null), "place: " + TOKYO);
         return game(mutation(
                 owner, "logGame(input: %s)".formatted(input), "... on LogGameResponse { %s }".formatted(TIMES)));
     }
@@ -183,10 +181,10 @@ class GameTimeZoneIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String place(String street, String coordinates) {
         return """
-                {
+                { own: {
                   name: "Court"
                   address: { street: "%s", city: "Test City", postalCode: "12345", country: "US" }
                   %s
-                }""".formatted(street, coordinates);
+                } }""".formatted(street, coordinates);
     }
 }

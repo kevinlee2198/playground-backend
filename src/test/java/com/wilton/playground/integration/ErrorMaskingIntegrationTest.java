@@ -138,7 +138,7 @@ class ErrorMaskingIntegrationTest extends AbstractErrorIntegrationTest {
     void aBrokenConstraint_isLoggedWithItsNameAndState(CapturedOutput output) {
         post("{ failingProbe(failure: BROKEN_CONSTRAINT) { id } }");
 
-        assertThat(output.getAll()).contains("(constraint location_address_uq)\n", "(SQL state 23505)\n");
+        assertThat(output.getAll()).contains("(constraint playground_user_keycloak_sub_uq)\n", "(SQL state 23505)\n");
     }
 
     @Test

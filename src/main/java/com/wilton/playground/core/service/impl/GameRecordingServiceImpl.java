@@ -12,7 +12,6 @@ import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
@@ -76,7 +75,6 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final GameService gameService;
     private final GameMemberRepository gameMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
-    private final LocationService locationService;
     private final PlaceTimeZones placeTimeZones;
     private final GameMetadataService gameMetadataService;
     private final GameScoreService gameScoreService;
@@ -94,7 +92,6 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameService gameService,
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
-            LocationService locationService,
             PlaceTimeZones placeTimeZones,
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
@@ -109,7 +106,6 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 gameService,
                 gameMemberRepository,
                 playgroundUserRepository,
-                locationService,
                 placeTimeZones,
                 gameMetadataService,
                 gameScoreService,
@@ -127,7 +123,6 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameService gameService,
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
-            LocationService locationService,
             PlaceTimeZones placeTimeZones,
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
@@ -142,7 +137,6 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.gameService = gameService;
         this.gameMemberRepository = gameMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
-        this.locationService = locationService;
         this.placeTimeZones = placeTimeZones;
         this.gameMetadataService = gameMetadataService;
         this.gameScoreService = gameScoreService;
@@ -164,8 +158,9 @@ class GameRecordingServiceImpl implements GameRecordingService {
             return replayed.get();
         }
 
-        String timeZone =
-                placeTimeZones.zoneOf(request.location(), request.start().timeZone());
+        String timeZone = placeTimeZones.zoneOf(
+                request.place() == null ? null : request.place().geo(),
+                request.start().timeZone());
         ResolvedStart start = GameStartResolver.resolve(request.start(), timeZone, clock);
         if (!LoggedGameRules.ALLOWED_VISIBILITIES.contains(request.visibility())) {
             throw new InvalidRequestException();
@@ -186,9 +181,6 @@ class GameRecordingServiceImpl implements GameRecordingService {
         requireAddable(others, principal.id());
 
         Game game = gameRepository.saveAndFlush(newLoggedGame(request, start, timeZone, principal.id()));
-        if (request.location() != null) {
-            game.setLocation(locationService.saveLocation(request.location()));
-        }
         saveOwner(game, principal.id());
         requireStoredRule(rule, gameMetadataService.createGameMetadata(game, request.metadata()));
         List<SideScoreEntry> scores = new ArrayList<>();
@@ -351,6 +343,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         game.setStartDate(start.startDate());
         game.setStartDay(start.startDay());
         game.setTimeZone(timeZone);
+        game.setPlace(request.place());
         game.setDescription(request.description());
         game.setVisibility(request.visibility());
         game.setResultRecordedAt(clock.instant());

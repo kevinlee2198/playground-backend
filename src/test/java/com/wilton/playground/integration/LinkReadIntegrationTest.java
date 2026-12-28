@@ -364,7 +364,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         yesterdayInChicago(),
                         side(logger, me(), null),
                         side(logger, guest("Dave"), null),
-                        "location: " + courtLocation("1 Logged Ln"))));
+                        "place: " + placeAtTheCourt("1 Logged Ln"))));
     }
 
     private String plannedAtTheCourt(Account owner) {
@@ -373,8 +373,8 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 sport: { tennis: { format: SINGLES } },
                 localStart: "2026-04-01T18:00", timeZone: "UTC",
                 visibility: PUBLIC,
-                location: %s
-                """.formatted(UUID.randomUUID(), courtLocation("2 Planned Pl")));
+                place: %s
+                """.formatted(UUID.randomUUID(), placeAtTheCourt("2 Planned Pl")));
     }
 
     private String plannedGameWith(Account player) {
@@ -404,13 +404,13 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .get();
     }
 
-    private static String courtLocation(String street) {
+    private static String placeAtTheCourt(String street) {
         return """
-                {
+                { own: {
                   name: "Court",
                   address: { street: "%s", city: "Test City", postalCode: "12345", country: "US" },
                   coordinates: { latitude: %s, longitude: %s }
-                }
+                } }
                 """.formatted(street, COURT_LATITUDE, COURT_LONGITUDE);
     }
 

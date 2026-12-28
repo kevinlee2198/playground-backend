@@ -19,10 +19,6 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
         destination.setVisibility(source.getVisibility());
         destination.setStatEntryMode(source.getStatEntryMode());
 
-        if (source.getLocation() != null) {
-            destination.setLocationId(source.getLocation().getId());
-        }
-
         destination.setLeagueId(source.getLeagueId());
         destination.setSeasonId(source.getSeasonId());
         destination.setGroupId(source.getGroupId());

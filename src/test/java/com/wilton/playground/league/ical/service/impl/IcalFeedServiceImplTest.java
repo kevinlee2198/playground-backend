@@ -17,7 +17,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.common.domain.geo.Address;
-import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
@@ -25,6 +25,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GamePlaces;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
@@ -98,6 +99,9 @@ class IcalFeedServiceImplTest {
     private GameService gameService;
 
     @Mock
+    private GamePlaces gamePlaces;
+
+    @Mock
     private GameRepository gameRepository;
 
     @Mock
@@ -129,6 +133,7 @@ class IcalFeedServiceImplTest {
                 gameSeriesRepository,
                 gameSeriesService,
                 gameService,
+                gamePlaces,
                 gameRepository,
                 teamInstanceRepository,
                 permissionContext,
@@ -348,19 +353,20 @@ class IcalFeedServiceImplTest {
             allow(true);
             Game twoTeams = game(100L, NOW.plus(Duration.ofDays(1)), GameStatus.SCHEDULED);
             twoTeams.setSeasonId(5L);
-            Location gym = new Location();
-            gym.setName("Rec Center");
-            Address address = new Address();
-            address.setStreet("1 Main St");
-            address.setCity("Austin");
-            address.setState("TX");
-            address.setPostalCode("78701");
-            gym.setAddress(address);
-            twoTeams.setLocation(gym);
             Game cancelled = game(101L, NOW.plus(Duration.ofDays(2)), GameStatus.CANCELLED);
             cancelled.setEndDate(cancelled.getStartDate().minus(Duration.ofMinutes(5)));
             Game forfeited = game(102L, NOW.plus(Duration.ofDays(3)), GameStatus.FORFEITED);
             forfeited.setEndDate(forfeited.getStartDate().plus(Duration.ofMinutes(45)));
+            when(gamePlaces.placesOf(List.of(100L, 101L, 102L)))
+                    .thenReturn(Map.of(
+                            100L,
+                            new Place(
+                                    "A park",
+                                    new Address("12 Example Street", "Test City", "TX", "12345", "US"),
+                                    null,
+                                    "Court 3"),
+                            102L,
+                            new Place(null, new Address(null, "Test City", null, "12345", "US"), null, null)));
             when(gameService.getGamesOfLeague(
                             eq(LEAGUE_ID),
                             eq(NOW.minus(Duration.ofDays(90))),
@@ -388,7 +394,7 @@ class IcalFeedServiceImplTest {
             IcalEvent first = calendar.events().getFirst();
             assertThat(first.uid()).isEqualTo("game-100@sports-playground.fyi");
             assertThat(first.end()).isEqualTo(first.start().plus(Duration.ofHours(2)));
-            assertThat(first.location()).isEqualTo("Rec Center, 1 Main St, Austin, TX 78701");
+            assertThat(first.location()).isEqualTo("A park, Court 3, 12 Example Street, Test City, TX 12345, US");
             assertThat(first.url()).isEqualTo(BASE + "/game/100");
             assertThat(first.description())
                     .isEqualTo("Metro Hoops · Spring 2026\n\nOpen in Playground: " + BASE + "/game/100");
@@ -398,6 +404,7 @@ class IcalFeedServiceImplTest {
             assertThat(calendar.events().get(1).location()).isNull();
             assertThat(calendar.events().get(1).description()).startsWith("Metro Hoops\n\n");
             assertThat(calendar.events().get(2).end()).isEqualTo(forfeited.getEndDate());
+            assertThat(calendar.events().get(2).location()).isEqualTo("Test City, 12345, US");
             assertThat(calendar.events()).extracting(IcalEvent::cancelled).containsExactly(false, true, true);
         }
 
@@ -468,9 +475,11 @@ class IcalFeedServiceImplTest {
             materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
             materialized.setEndDate(materialized.getStartDate().plus(Duration.ofMinutes(90)));
             Game adHoc = game(201L, NOW.minus(Duration.ofDays(1)), GameStatus.SCHEDULED);
-            when(gameRepository.findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
+            when(gameRepository.findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
                             GROUP_ID, NOW.minus(Duration.ofDays(90)), NOW.plus(Duration.ofDays(90))))
                     .thenReturn(List.of(adHoc, materialized));
+            when(gamePlaces.placesOf(List.of(201L, 200L)))
+                    .thenReturn(Map.of(201L, new Place("A park", null, null, "Court 3")));
             when(gameSeriesRepository.findAllById(anyCollection())).thenReturn(List.of(series));
             Instant skippedStart = NOW.plus(Duration.ofDays(2));
             when(gameSeriesService.expandAllSeriesInWindow(
@@ -503,7 +512,7 @@ class IcalFeedServiceImplTest {
             assertThat(fromSeries.location()).isEqualTo("Rec Center");
             assertThat(fromSeries.description())
                     .isEqualTo("Tuesday Hoops\n\nOpen in Playground: " + BASE + "/game/200");
-            assertThat(calendar.events().getFirst().location()).isNull();
+            assertThat(calendar.events().getFirst().location()).isEqualTo("A park, Court 3");
         }
     }
 
@@ -513,20 +522,6 @@ class IcalFeedServiceImplTest {
         @Test
         void sportName_titleCases() {
             assertThat(IcalFeedServiceImpl.sportName(SportType.PICKLEBALL)).isEqualTo("Pickleball");
-        }
-
-        @Test
-        void formatLocation_skipsBlankParts() {
-            Location location = new Location();
-            Address address = new Address();
-            address.setCity("Austin");
-            address.setPostalCode("78701");
-            address.setCountry(" ");
-            location.setAddress(address);
-
-            assertThat(IcalFeedServiceImpl.formatLocation(location)).isEqualTo("Austin, 78701");
-            assertThat(IcalFeedServiceImpl.formatLocation(new Location())).isNull();
-            assertThat(IcalFeedServiceImpl.formatLocation(null)).isNull();
         }
     }
 }

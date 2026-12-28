@@ -109,7 +109,7 @@ class ScheduledGameCreator {
         gameRequest.setLocalStart(request.localStart());
         gameRequest.setTimeZone(league.getTimezone());
         gameRequest.setDescription(request.description());
-        gameRequest.setLocation(request.location());
+        gameRequest.setPlace(request.place());
         gameRequest.setVisibility(request.visibility());
         gameRequest.setLeagueId(league.getId());
         gameRequest.setSeasonId(seasonId);

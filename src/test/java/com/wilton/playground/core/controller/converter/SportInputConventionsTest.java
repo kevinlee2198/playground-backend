@@ -32,13 +32,15 @@ class SportInputConventionsTest {
         GameSportInputGraphQLDto input = inputWithOnly(GameSportInputGraphQLDto.class, settings);
 
         CreateGameRequest created = new CreateGameInputGraphQLDtoToCreateGameRequest()
-                .convert(new CreateGameInputGraphQLDto(UUID.randomUUID(), input, null, "UTC", null, null, null, null));
+                .convert(new CreateGameInputGraphQLDto(
+                        UUID.randomUUID(), input, null, "UTC", null, null, null, null, null));
         LogGameRequest logged = new LogGameInputGraphQLDtoToLogGameRequest()
                 .convert(new LogGameInputGraphQLDto(
                         UUID.randomUUID().toString(),
                         input,
                         new GameStartInputGraphQLDto(LocalDate.of(2026, 6, 14), null, "UTC"),
                         List.of(),
+                        null,
                         null,
                         null,
                         GameVisibility.PRIVATE));

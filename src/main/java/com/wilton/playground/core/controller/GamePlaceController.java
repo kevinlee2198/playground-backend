@@ -1,0 +1,61 @@
+package com.wilton.playground.core.controller;
+
+import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
+import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.service.GamePlaces;
+import graphql.schema.DataFetchingEnvironment;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
+import org.dataloader.DataLoader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.graphql.execution.BatchLoaderRegistry;
+import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
+
+@RestController
+class GamePlaceController {
+
+    private static final String GAME_PLACES_LOADER = "gamePlaces";
+
+    private final ConversionService conversionService;
+
+    @Autowired
+    GamePlaceController(
+            GamePlaces gamePlaces, ConversionService conversionService, BatchLoaderRegistry batchLoaderRegistry) {
+        this.conversionService = conversionService;
+        batchLoaderRegistry
+                .<GameGraphQLDto, Place>forName(GAME_PLACES_LOADER)
+                .registerMappedBatchLoader(
+                        (games, environment) -> Mono.fromCallable(() -> placesByGame(gamePlaces, games)));
+    }
+
+    private static Map<GameGraphQLDto, Place> placesByGame(GamePlaces gamePlaces, Set<GameGraphQLDto> games) {
+        Map<Long, Place> placesById =
+                gamePlaces.placesOf(games.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet()));
+        Map<GameGraphQLDto, Place> placesByGame = new HashMap<>();
+        games.forEach(game -> placesByGame.put(game, placesById.get(game.getId())));
+        return placesByGame;
+    }
+
+    @SchemaMapping(typeName = "Game", field = "place")
+    public CompletableFuture<PlaceGraphQLDto> place(GameGraphQLDto game, DataFetchingEnvironment environment) {
+        return placeOf(game, environment)
+                .thenApply(place -> place == null ? null : conversionService.convert(place, PlaceGraphQLDto.class));
+    }
+
+    @SchemaMapping(typeName = "Game", field = "court")
+    public CompletableFuture<String> court(GameGraphQLDto game, DataFetchingEnvironment environment) {
+        return placeOf(game, environment).thenApply(place -> place == null ? null : place.court());
+    }
+
+    private static CompletableFuture<Place> placeOf(GameGraphQLDto game, DataFetchingEnvironment environment) {
+        DataLoader<GameGraphQLDto, Place> loader = environment.getDataLoader(GAME_PLACES_LOADER);
+        return loader.load(game);
+    }
+}

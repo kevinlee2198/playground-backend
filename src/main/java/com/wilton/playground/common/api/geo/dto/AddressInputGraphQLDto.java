@@ -1,10 +1,10 @@
 package com.wilton.playground.common.api.geo.dto;
 
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotBlank;
 
 public record AddressInputGraphQLDto(
         String street,
-        @NotEmpty String city,
+        @NotBlank String city,
         String state,
         String postalCode,
-        @NotEmpty String country) {}
+        @NotBlank String country) {}

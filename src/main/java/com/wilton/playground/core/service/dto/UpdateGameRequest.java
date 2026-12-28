@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service.dto;
 
-import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
@@ -11,7 +11,8 @@ public class UpdateGameRequest {
     private Long id;
     private ArgumentValue<String> description = ArgumentValue.omitted();
     private ArgumentValue<LocalDateTime> localStart = ArgumentValue.omitted();
-    private ArgumentValue<Location> location = ArgumentValue.omitted();
+    private ArgumentValue<Place> place = ArgumentValue.omitted();
+    private ArgumentValue<String> court = ArgumentValue.omitted();
     private ArgumentValue<GameMetadataUpdate> metadata = ArgumentValue.omitted();
     private ArgumentValue<GameVisibility> visibility = ArgumentValue.omitted();
     private ArgumentValue<StatEntryMode> statEntryMode = ArgumentValue.omitted();
@@ -40,12 +41,21 @@ public class UpdateGameRequest {
         this.localStart = localStart;
     }
 
-    public ArgumentValue<Location> getLocation() {
-        return location;
+    /** Takes the court away with the old place, unless {@link #getCourt} is there too. */
+    public ArgumentValue<Place> getPlace() {
+        return place;
     }
 
-    public void setLocation(ArgumentValue<Location> location) {
-        this.location = location;
+    public void setPlace(ArgumentValue<Place> place) {
+        this.place = place;
+    }
+
+    public ArgumentValue<String> getCourt() {
+        return court;
+    }
+
+    public void setCourt(ArgumentValue<String> court) {
+        this.court = court;
     }
 
     public ArgumentValue<GameMetadataUpdate> getMetadata() {
