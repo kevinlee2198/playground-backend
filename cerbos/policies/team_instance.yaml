@@ -49,6 +49,7 @@ resourcePolicy:
             of:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.game_visibility == "PUBLIC"
+              - expr: "!has(request.resource.attr.game_league_id)"
               - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
               - expr: has(request.resource.attr.game_recorded) && request.resource.attr.game_recorded == false
 
@@ -63,6 +64,7 @@ resourcePolicy:
             of:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.game_visibility in ["PROTECTED", "PRIVATE"]
+              - expr: "!has(request.resource.attr.game_league_id)"
               - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
               - expr: has(request.resource.attr.game_recorded) && request.resource.attr.game_recorded == false
 
