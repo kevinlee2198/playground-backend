@@ -53,6 +53,7 @@ class OpenPlacesTest extends AbstractDataJpaTest {
                 .collect(Collectors.toSet());
 
         assertThat(openInJava(open.keySet())).isEqualTo(expected);
+        assertThat(openAsGames(open.keySet())).isEqualTo(expected);
         assertThat(openInSql(open.keySet())).isEqualTo(expected);
     }
 
@@ -60,6 +61,13 @@ class OpenPlacesTest extends AbstractDataJpaTest {
         return gameRepository.findPlaceRowsByIdIn(gameIds).stream()
                 .filter(game -> OpenPlaces.isOpen(game, NOW))
                 .map(game -> game.getId())
+                .collect(Collectors.toSet());
+    }
+
+    private Set<Long> openAsGames(Set<Long> gameIds) {
+        return gameRepository.findAllById(gameIds).stream()
+                .filter(game -> OpenPlaces.isOpen(game, NOW))
+                .map(Game::getId)
                 .collect(Collectors.toSet());
     }
 

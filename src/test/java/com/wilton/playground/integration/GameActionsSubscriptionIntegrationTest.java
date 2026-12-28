@@ -120,7 +120,7 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
         Map<String, Object> created =
                 mutation(owner, """
                 createGame(input: {
-                  requestId: "%s", sport: { tennis: { format: DOUBLES } }, localStart: "2026-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
+                  requestId: "%s", sport: { tennis: { format: DOUBLES } }, localStart: "2036-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
                 })
                 """.formatted(UUID.randomUUID()), "... on CreateGameResponse { game { id } }");
         return (String) map(created.get("game")).get("id");

@@ -92,6 +92,13 @@ final class GameRules {
         return (question.teamInstanceId() == null ? GAME_RULES : TEAM_RULES).get(question.action());
     }
 
+    static List<PermissionActionsOnResource> policiesFor(GameQuestion question, PolicyFacts facts, GameState state) {
+        PermissionActionsOnResource policy = ruleFor(question).policy().of(question, facts, state);
+        return question.action() == Action.JOIN && !state.placeOpen()
+                ? List.of(policy, readWholePlace(question, facts, state))
+                : List.of(policy);
+    }
+
     private static Map.Entry<Action, GameRule> rule(
             Action action, PolicyOf policy, GameWriteKind write, BiPredicate<GameQuestion, GameState> possibleNow) {
         return Map.entry(action, new GameRule(policy, write, possibleNow));
@@ -147,6 +154,16 @@ final class GameRules {
                 question,
                 INDIVIDUAL_PARTICIPANT,
                 action,
+                RosterResources.individualParticipant(
+                        facts.scope(), facts.ownership(), facts.invitees(), state.viewerId()));
+    }
+
+    private static PermissionActionsOnResource readWholePlace(
+            GameQuestion question, PolicyFacts facts, GameState state) {
+        return ask(
+                question,
+                GAME,
+                PlaygroundResourceAction.READ_WHOLE_PLACE,
                 RosterResources.individualParticipant(
                         facts.scope(), facts.ownership(), facts.invitees(), state.viewerId()));
     }

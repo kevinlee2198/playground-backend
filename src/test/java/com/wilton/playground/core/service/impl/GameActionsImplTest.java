@@ -239,6 +239,18 @@ class GameActionsImplTest {
     }
 
     @Test
+    void onceThePlaceIsClosed_onlySomeoneInvolvedJoins_askedInTheSameCall() {
+        game(GAME_ID, GameStatus.COMPLETE, row(TEAM_ID, 8L));
+        denied.add(PlaygroundResourceAction.READ_WHOLE_PLACE);
+
+        assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer)).containsEntry(joinTeam(TEAM_ID), false);
+        verify(permissionService, times(1)).hasPermission(any(PermissionPrincipal.class), anyList());
+
+        denied.clear();
+        assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer)).containsEntry(joinTeam(TEAM_ID), true);
+    }
+
+    @Test
     void nothingPossible_noCall() {
         game(GAME_ID, GameStatus.FINALIZED, row(TEAM_ID, OWNER_ID));
 
@@ -576,7 +588,9 @@ class GameActionsImplTest {
     }
 
     private void game(Long id, GameStatus status, TeamRosterRow... rosterRows) {
-        gamesById.put(id, TestConstants.game(id, SportType.BASKETBALL, status));
+        Game game = TestConstants.game(id, SportType.BASKETBALL, status);
+        game.setStartDate(Instant.now());
+        gamesById.put(id, game);
         when(teamInstanceRepository.findRosterRowsByGameId(id)).thenReturn(List.of(rosterRows));
         when(individualParticipantRepository.findUserIdsByGameId(id)).thenReturn(Set.of());
     }
