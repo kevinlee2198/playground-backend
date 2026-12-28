@@ -90,8 +90,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     void playerWhoLeftAfterTheRequest_isRefused_noGameMediaRow_resourceStaysRequested() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
-        Long teamId = jdbcTemplate.queryForObject(
-                "select id from team_instance where game_id = ?", Long.class, Long.valueOf(gameId));
+        Long teamId = rosters.sideOrNull(playerId, Long.valueOf(gameId));
         assertTypename(
                 player,
                 "removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, playerId),

@@ -91,11 +91,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     @Test
     void ownerLeftSingles_addsThemselvesBack_full_whileTheFormerPlayerSideExists() {
         String gameId = logTennisSingles(owner, me(), guest("Dave"), true);
-        Long rowId = jdbcTemplate.queryForObject(
-                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
-                Long.class,
-                Long.parseLong(gameId),
-                owner.id());
+        Long rowId = rosters.sideOrNull(owner.id(), Long.valueOf(gameId));
         assertThat(mutationTypename(owner, "removeGameParticipant(input: { individual: { id: %s } })".formatted(rowId)))
                 .isEqualTo("RemoveGameParticipantResponse");
 
@@ -131,9 +127,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                         "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Cy\" })"
                                 .formatted(teams.get("Rivals"))))
                 .isEqualTo("AddGuestToTeamInstanceResponse");
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT source FROM guest_participant WHERE display_name = 'Cy'", String.class))
-                .containsExactly("ORGANIZER");
+        assertThat(rosters.sourcesOfGuestsNamed("Cy")).containsExactly("ORGANIZER");
     }
 
     @Test
@@ -328,10 +322,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     private List<Long> roster(String teamId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ? ORDER BY user_id",
-                Long.class,
-                Long.parseLong(teamId));
+        return rosters.membersOfTeam(Long.valueOf(teamId));
     }
 
     private void ownerLeaves(String teamId) {
@@ -350,7 +341,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     private long individualRowCount(String gameId) {
-        return countFor("individual_participant", gameId);
+        return rosters.sidesOf(Long.valueOf(gameId)).size();
     }
 
     private long countFor(String table, String gameId) {

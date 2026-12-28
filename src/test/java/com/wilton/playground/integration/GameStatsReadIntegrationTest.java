@@ -181,7 +181,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .hasSize(2));
 
         assertReadsOf("game_result", ofTheActions, page);
-        assertReadsOf("individual_participant", ofTheGame + ofTheActions, page);
+        assertReadsOf(RosterTestFixtures.SINGLES_SIDES, ofTheGame + ofTheActions, page);
         assertReadsOf("game_member", ofTheGame + ofTheActions, page);
         assertThat(policyCalls()).isEqualTo(ofTheGame + 2);
     }
@@ -449,7 +449,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Away\", userIds: [%s] } })"
                                 .formatted(UUID.randomUUID(), gameId, owner.id())))
                 .isEqualTo("AddGameParticipantResponse");
-        Sides sides = sidesOf(gameId, "team_instance");
+        Sides sides = sidesOf(gameId);
         assertThat(mutationTypename(
                         owner,
                         "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Guest\" })"

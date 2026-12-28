@@ -430,10 +430,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
         assertThat(removeSinglesRow(friend, friendRow)).isEqualTo("RemoveGameParticipantResponse");
 
-        Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT user_id, vacated_at FROM individual_participant WHERE id = ?", friendRow);
-        assertThat(row.get("user_id")).isNull();
-        assertThat(row.get("vacated_at")).isNotNull();
+        assertThat(rosters.singlesSideHasNoPlayer(friendRow)).isTrue();
         assertThat(individualUserIds(gameId)).containsExactlyInAnyOrder(owner.id(), null);
         assertThat(taggedBy(gameId, friend)).isEmpty();
         assertThat(countFor("game_self_removal", gameId)).isOne();
@@ -596,10 +593,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     private List<Long> roster(String teamId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ? ORDER BY user_id",
-                Long.class,
-                Long.parseLong(teamId));
+        return rosters.membersOfTeam(Long.valueOf(teamId));
     }
 
     private List<Long> taggedBy(String gameId, Account tagged) {
@@ -632,23 +626,15 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     private Long guestRowOf(String gameId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id IS NULL",
-                Long.class,
-                Long.parseLong(gameId));
+        return rosters.singlesSideOfTheGuest(Long.valueOf(gameId));
     }
 
     private Long singlesRowOf(String gameId, Account player) {
-        return jdbcTemplate.queryForObject(
-                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
-                Long.class,
-                Long.parseLong(gameId),
-                player.id());
+        return rosters.sideOrNull(player.id(), Long.valueOf(gameId));
     }
 
     private List<Long> individualUserIds(String gameId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM individual_participant WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+        return rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId));
     }
 
     private static String removeSinglesRow(Account caller, Long rowId) {

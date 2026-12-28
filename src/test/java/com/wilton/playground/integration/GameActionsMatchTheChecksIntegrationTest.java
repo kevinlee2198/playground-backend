@@ -212,6 +212,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         String gameId = scene.gameId();
         Account person = scene.people().get(row.person());
         Long teamId = teamOf(gameId);
+        List<Long> sides = rosters.sidesOf(Long.valueOf(gameId));
         awaitEventPublicationsDrained();
         List<Map<String, Object>> before = stored(gameId);
 
@@ -225,12 +226,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                                 scene.otherEditor().id(),
                                 teamId,
                                 person.id(),
-                                placeInSinglesOf(person, gameId),
+                                rosters.sideOrNull(person.id(), Long.valueOf(gameId)),
                                 UUID.randomUUID(),
                                 uploadFor(gameId),
                                 mediaOf(gameId),
-                                sideOf("min", gameId),
-                                sideOf("max", gameId)));
+                                firstOrNull(sides),
+                                firstOrNull(sides.reversed())));
 
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(offered ? ALLOWED : REFUSED).as("the button").isEqualTo(row.expected());
@@ -468,35 +469,17 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     }
 
     private List<Map<String, Object>> stored(String gameId) {
-        return Stream.of(
+        Stream<Map<String, Object>> ofTheGame = Stream.of(
                         "SELECT * FROM game WHERE id = ?",
                         "SELECT * FROM game_member WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM game_invitation WHERE game_id = ? ORDER BY id",
-                        "SELECT * FROM team_instance WHERE game_id = ? ORDER BY id",
-                        """
-                        SELECT m.* FROM team_instance_members m JOIN team_instance t ON t.id = m.team_instance_id
-                        WHERE t.game_id = ? ORDER BY m.team_instance_id, m.user_id
-                        """,
-                        "SELECT * FROM individual_participant WHERE game_id = ? ORDER BY id",
-                        """
-                        SELECT s.* FROM points_score s
-                        LEFT JOIN team_instance t ON t.id = s.team_instance_id
-                        LEFT JOIN individual_participant p ON p.id = s.individual_participant_id
-                        WHERE coalesce(t.game_id, p.game_id) = ? ORDER BY s.id
-                        """,
-                        """
-                        SELECT s.*, n.set_number, n.games, n.tiebreak_points FROM tennis_score s
-                        LEFT JOIN tennis_score_set n ON n.tennis_score_id = s.id
-                        LEFT JOIN team_instance t ON t.id = s.team_instance_id
-                        LEFT JOIN individual_participant p ON p.id = s.individual_participant_id
-                        WHERE coalesce(t.game_id, p.game_id) = ? ORDER BY s.id, n.set_number
-                        """,
                         "SELECT * FROM basketball_stats WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM football_defensive_stats WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM stats_save_request WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM game_media WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM resource_metadata WHERE purpose = 'GAME_MEDIA' AND owner_entity_id = ? ORDER BY id")
-                .flatMap(query -> jdbcTemplate.queryForList(query, Long.parseLong(gameId)).stream())
+                .flatMap(query -> jdbcTemplate.queryForList(query, Long.parseLong(gameId)).stream());
+        return Stream.concat(ofTheGame, rosters.savedSidesPlayersAndScores().stream())
                 .toList();
     }
 
@@ -704,34 +687,20 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     }
 
     private Long teamOf(String gameId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT min(id) FROM team_instance WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+        return firstOrNull(rosters.teamsOf(Long.valueOf(gameId)));
     }
 
     private Long otherTeamOf(String gameId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT max(id) FROM team_instance WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+        return rosters.teamsOf(Long.valueOf(gameId)).getLast();
     }
 
-    private Long sideOf(String smallestOrLargest, String gameId) {
-        return jdbcTemplate.queryForObject("""
-                SELECT %s(id) FROM (
-                  SELECT id, game_id FROM team_instance UNION ALL SELECT id, game_id FROM individual_participant
-                ) side WHERE game_id = ?
-                """.formatted(smallestOrLargest), Long.class, Long.parseLong(gameId));
+    private static Long firstOrNull(List<Long> ids) {
+        return ids.isEmpty() ? null : ids.getFirst();
     }
 
     private Long invitationOf(Account person, String gameId) {
         return jdbcTemplate.queryForObject(
                 "SELECT id FROM game_invitation WHERE game_id = ? AND invitee_id = ?",
-                Long.class,
-                Long.parseLong(gameId),
-                person.id());
-    }
-
-    private Long placeInSinglesOf(Account person, String gameId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT min(id) FROM individual_participant WHERE game_id = ? AND user_id = ?",
                 Long.class,
                 Long.parseLong(gameId),
                 person.id());

@@ -257,7 +257,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                     "teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" }"
                             .formatted(UUID.randomUUID(), gameId, name));
         }
-        return sidesOf(gameId, "team_instance");
+        return sidesOf(gameId);
     }
 
     Sides plannedSingles(Account owner, String sport) {
@@ -265,7 +265,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         for (Account player : List.of(owner, account("planned-opponent"))) {
             addParticipant(owner, "individual: { gameId: %s, userId: %d }".formatted(gameId, player.id()));
         }
-        return sidesOf(gameId, "individual_participant");
+        return sidesOf(gameId);
     }
 
     private static String plannedGame(Account owner, String sport, String metadata, String visibility) {
@@ -282,11 +282,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                 .isEqualTo("AddGameParticipantResponse");
     }
 
-    Sides sidesOf(String gameId, String table) {
-        List<Long> ids = jdbcTemplate.queryForList(
-                "SELECT id FROM " + table + " WHERE game_id = ? ORDER BY side_number",
-                Long.class,
-                Long.parseLong(gameId));
+    Sides sidesOf(String gameId) {
+        List<Long> ids = rosters.sidesOf(Long.valueOf(gameId));
         return new Sides(gameId, ids.getFirst(), ids.getLast());
     }
 
@@ -374,10 +371,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     List<Long> rosterOf(String teamId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
-                Long.class,
-                Long.parseLong(teamId));
+        return rosters.membersOfTeam(Long.valueOf(teamId));
     }
 
     String gameFromSeries(Account creator, String seriesId) {

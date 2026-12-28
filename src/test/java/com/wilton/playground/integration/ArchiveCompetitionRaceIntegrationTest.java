@@ -44,6 +44,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1106,11 +1107,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private int participantRows(Long gameId, Long userId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from individual_participant where game_id = ? and user_id = ?",
-                Integer.class,
-                gameId,
-                userId);
+        return Collections.frequency(rosters.accountOrNullOnEachSinglesSide(gameId), userId);
     }
 
     private String rsvpStatus(GroupSeries series, Long userId) {
@@ -1205,10 +1202,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<Long> roster(Long teamInstanceId) {
-        return jdbcTemplate.queryForList(
-                "select user_id from team_instance_members where team_instance_id = ? order by user_id",
-                Long.class,
-                teamInstanceId);
+        return rosters.membersOfTeam(teamInstanceId);
     }
 
     private int resultRows(Long gameId) {

@@ -101,8 +101,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
         assertThat(gameIdsInLeague(setup.leagueId())).containsExactlyInAnyOrder(firstGameId, thirdGameId);
         assertThat(sourceTeamIds(firstGameId)).containsExactlyInAnyOrder(setup.homeTeamId(), setup.awayTeamId());
         assertThat(sourceTeamIds(thirdGameId)).containsExactlyInAnyOrder(setup.awayTeamId(), setup.homeTeamId());
-        assertThat(jdbcTemplate.queryForObject("select count(*) from team_instance", Integer.class))
-                .isEqualTo(4);
+        assertThat(rosters.countSides()).isEqualTo(4);
 
         awaitEventPublicationsDrained();
         assertThat(scheduledGameNotifications(setup.homePlayer())).containsExactlyInAnyOrder(firstGameId, thirdGameId);
@@ -169,10 +168,9 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
     }
 
     private List<String> sourceTeamIds(String gameId) {
-        return jdbcTemplate.queryForList(
-                "select source_team_id::text from team_instance where game_id = ?",
-                String.class,
-                Long.parseLong(gameId));
+        return rosters.leagueTeamsIn(Long.valueOf(gameId)).stream()
+                .map(String::valueOf)
+                .toList();
     }
 
     private static List<String> scheduledGameNotifications(HttpGraphQlTester tester) {

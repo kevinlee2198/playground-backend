@@ -4,6 +4,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECOND
 import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -126,8 +127,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answers).containsExactly("RemoveGameEditorResponse", REFUSED);
         assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before + 1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM guest_participant", Integer.class))
-                .isZero();
+        assertThat(rosters.guestNames()).isEmpty();
     }
 
     @ParameterizedTest
@@ -160,8 +160,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         }
         assertThat(gameRevision(admin.tester(), team.gameId().toString())).isEqualTo(before);
         assertThat(roster(team.id())).containsExactly(member.id());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM guest_participant", Integer.class))
-                .isZero();
+        assertThat(rosters.guestNames()).isEmpty();
     }
 
     @ParameterizedTest
@@ -220,8 +219,8 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         }
 
         assertThat(answers).containsExactlyInAnyOrder(going.done, "CreateGameFromSeriesOccurrenceResponse");
-        assertThat(jdbc.queryForList("SELECT user_id FROM individual_participant", Long.class))
-                .containsExactly(admin.id());
+        Long onlyGame = jdbc.queryForObject("SELECT id FROM game", Long.class);
+        assertThat(rosters.accountOrNullOnEachSinglesSide(onlyGame)).containsExactly(admin.id());
         assertThat(memberAnswers()).isEqualTo(goesFirst ? List.of() : List.of("NO"));
     }
 
@@ -335,10 +334,9 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
                     "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })"
                             .formatted(team.id(), admin.id())));
             gate.awaitWaiterOn(GameLockSql.SINGLE_GAME);
-            assertThat(jdbc.queryForList(
-                            "SELECT id FROM team_instance WHERE id = ? FOR UPDATE SKIP LOCKED", Long.class, team.id()))
+            assertThatCode(() -> rosters.lockTeamOrFail(team.id()))
                     .as("team not locked by the waiting add")
-                    .containsExactly(team.id());
+                    .doesNotThrowAnyException();
             assertThat(roster(team.id())).containsExactly(member.id());
             gate.release();
 
@@ -406,9 +404,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void assertMemberIsGone(GroupGame game) {
-        assertThat(jdbc.queryForList(
-                        "SELECT user_id FROM individual_participant WHERE game_id = ?", Long.class, game.id()))
-                .doesNotContain(member.id());
+        assertThat(rosters.accountOrNullOnEachSinglesSide(game.id())).doesNotContain(member.id());
     }
 
     private List<Integer> storedScores(Sport sport) {
@@ -420,16 +416,11 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<Long> roster(Long teamId) {
-        return jdbc.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?", Long.class, teamId);
+        return rosters.membersOfTeam(teamId);
     }
 
     private Long playerId(GroupGame game, Caller caller) {
-        return jdbc.queryForObject(
-                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
-                Long.class,
-                game.id(),
-                caller.id());
+        return rosters.sideOrNull(caller.id(), game.id());
     }
 
     private Caller caller(String sub) {

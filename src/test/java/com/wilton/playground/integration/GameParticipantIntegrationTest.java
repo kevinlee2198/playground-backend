@@ -375,10 +375,7 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
                     "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
                             .formatted(teamGameId, owner.id()));
 
-            assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM team_instance", Long.class))
-                    .isZero();
-            assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM individual_participant", Long.class))
-                    .isZero();
+            assertThat(rosters.countSides()).isZero();
         }
     }
 
@@ -432,12 +429,10 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
 
         assertThat(mutationTypename(owner, addGuest(teamId, "  "))).isEqualTo("InputError");
         assertThat(mutationTypename(owner, addGuest(teamId, longest + "a"))).isEqualTo("InputError");
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM guest_participant", Long.class))
-                .isZero();
+        assertThat(rosters.guestNames()).isEmpty();
 
         assertThat(mutationTypename(owner, addGuest(teamId, longest))).isEqualTo("AddGuestToTeamInstanceResponse");
-        assertThat(jdbcTemplate.queryForList("SELECT display_name FROM guest_participant", String.class))
-                .containsExactly(longest);
+        assertThat(rosters.guestNames()).containsExactly(longest);
     }
 
     private static String addGuest(String teamId, String name) {

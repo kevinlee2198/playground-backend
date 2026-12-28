@@ -39,7 +39,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         assertThat(teams(gameId)).isEqualTo(teams);
         assertThat(roster(teams.get("A"))).isEmpty();
         assertThat(guestNames(teams.get("A"))).containsExactly("Cy");
-        assertThat(teamScore(teams.get("A"))).isEqualTo(21);
+        assertThat(rosters.pointsOfTeams(Long.valueOf(teams.get("A")))).containsExactly(21);
         assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
         assertThat(countFor("game_tag", gameId)).isZero();
@@ -52,18 +52,16 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         saveOwnStats(owner, StatsMutation.TENNIS, gameId, "aces: 3");
         Long rowId = singlesRowOf(gameId, owner);
         List<Map<String, Object>> setsBefore = setScores(rowId);
+        assertThat(setsBefore).extracting(set -> set.get("games")).containsExactly(6, 6);
 
         Map<String, Object> removed = removeSinglesRow(rowId);
 
         assertThat(removed)
                 .containsEntry("__typename", "RemoveGameParticipantResponse")
                 .containsEntry("id", String.valueOf(rowId));
-        assertThat(countFor("individual_participant", gameId)).isEqualTo(2);
-        Map<String, Object> row =
-                jdbcTemplate.queryForMap("SELECT user_id, vacated_at FROM individual_participant WHERE id = ?", rowId);
-        assertThat(row.get("user_id")).isNull();
-        assertThat(row.get("vacated_at")).isNotNull();
-        assertThat(setScores(rowId)).isNotEmpty().isEqualTo(setsBefore);
+        assertThat(rosters.sidesOf(Long.valueOf(gameId))).hasSize(2);
+        assertThat(rosters.singlesSideHasNoPlayer(rowId)).isTrue();
+        assertThat(setScores(rowId)).isEqualTo(setsBefore);
         assertThat(participantTypenames(gameId)).containsExactlyInAnyOrder(null, "GuestParticipant");
         assertThat(statsCount(TENNIS_STATS, owner, gameId)).isZero();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
@@ -79,10 +77,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
                 .containsEntry("__typename", "RemoveGameParticipantResponse")
                 .containsEntry("id", String.valueOf(rowId));
 
-        assertThat(countFor("individual_participant", gameId)).isOne();
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM tennis_score WHERE individual_participant_id = ?", Long.class, rowId))
-                .isZero();
+        assertThat(rosters.sidesOf(Long.valueOf(gameId))).hasSize(1);
         assertThat(setScores(rowId)).isEmpty();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
     }
@@ -134,7 +129,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
                     .isEqualTo("RemoveGameParticipantResponse");
         }
 
-        assertThat(countFor("team_instance", gameId)).isZero();
+        assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
         assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
         assertThat(statsCount(BASKETBALL_STATS, editor, gameId)).isZero();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
@@ -310,40 +305,19 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     }
 
     private Long singlesRowOf(String gameId, Account player) {
-        return jdbcTemplate.queryForObject(
-                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
-                Long.class,
-                Long.parseLong(gameId),
-                player.id());
+        return rosters.sideOrNull(player.id(), Long.valueOf(gameId));
     }
 
     private List<Map<String, Object>> setScores(Long rowId) {
-        return jdbcTemplate.queryForList(
-                "SELECT s.set_number, s.games FROM tennis_score_set s"
-                        + " JOIN tennis_score t ON t.id = s.tennis_score_id"
-                        + " WHERE t.individual_participant_id = ? ORDER BY s.set_number",
-                rowId);
+        return rosters.tennisSetsOfSinglesSide(rowId);
     }
 
     private List<Long> roster(String teamId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ? ORDER BY user_id",
-                Long.class,
-                Long.parseLong(teamId));
+        return rosters.membersOfTeam(Long.valueOf(teamId));
     }
 
     private List<String> guestNames(String teamId) {
-        return jdbcTemplate.queryForList(
-                "SELECT g.display_name FROM team_instance_guests tg"
-                        + " JOIN guest_participant g ON g.id = tg.guest_participant_id"
-                        + " WHERE tg.team_instance_id = ?",
-                String.class,
-                Long.parseLong(teamId));
-    }
-
-    private Integer teamScore(String teamId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT points FROM points_score WHERE team_instance_id = ?", Integer.class, Long.parseLong(teamId));
+        return rosters.guestNamesOnTeam(Long.valueOf(teamId));
     }
 
     private List<Long> selfRemovals(String gameId) {

@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -159,9 +160,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .isEqualTo("DeleteGameResponse");
 
         assertThat(names(guests(logger, "sm", null, null))).isEmpty();
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM guest_participant WHERE added_by_user_id = ?", Long.class, logger.id()))
-                .isEqualTo(1L);
+        assertThat(rosters.guestNamesAddedBy(logger.id())).hasSize(1);
     }
 
     @Test
@@ -244,7 +243,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         List<String> idsOnThePublicPage = guestIdsOn(copier, publicGameId, tokenOf(owner, publicGameId));
         assertThat(idsOnThePublicPage).hasSize(1);
         Long kimId = Long.parseLong(idsOnThePublicPage.getFirst());
-        Long neverExisted = jdbcTemplate.queryForObject("SELECT max(id) FROM guest_participant", Long.class) + 1000;
+        Long neverExisted = rosters.guestIdThatNeverExisted();
         long gamesBefore = gameCount();
 
         Map<String, Object> foreign = refusalWithoutReference(copier, singlesAgainst(copier, kimId));
@@ -259,11 +258,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void logGame_ownRsvpGuest_isRefused() {
         Account logger = account("gr-rsvp");
-        Long rsvpGuestId = jdbcTemplate.queryForObject(
-                "INSERT INTO guest_participant (display_name, added_by_user_id, source) VALUES ('Lee', ?, 'RSVP') "
-                        + "RETURNING id",
-                Long.class,
-                logger.id());
+        Long rsvpGuestId = rosters.saveRsvpGuest("Lee", logger.id());
 
         assertRefused(logger, singlesAgainst(logger, rsvpGuestId));
         assertThat(recordedGameCount(logger)).isZero();
@@ -352,11 +347,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private long guestRowsOf(Account owner, String name) {
-        return jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM guest_participant WHERE added_by_user_id = ? AND display_name = ?",
-                Long.class,
-                owner.id(),
-                name);
+        return Collections.frequency(rosters.guestNamesAddedBy(owner.id()), name);
     }
 
     private List<Long> userIdsIn(String table, String gameId) {

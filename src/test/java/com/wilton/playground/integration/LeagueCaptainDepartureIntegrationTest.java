@@ -76,12 +76,8 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from game_result where id = ?", Integer.class, Long.valueOf(unreportedGameId)))
                 .isZero();
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from points_score where team_instance_id in (?, ?)",
-                        Integer.class,
-                        Long.valueOf(homeTi),
-                        Long.valueOf(awayTi)))
-                .isZero();
+        assertThat(rosters.pointsOfTeams(Long.valueOf(homeTi), Long.valueOf(awayTi)))
+                .isEmpty();
         homeCaptain
                 .document("""
                         mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }

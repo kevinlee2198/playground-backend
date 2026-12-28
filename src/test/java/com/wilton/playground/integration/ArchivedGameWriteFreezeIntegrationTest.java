@@ -783,23 +783,15 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<Integer> points(Competition competition) {
-        return jdbcTemplate.queryForList(
-                "select points from points_score where team_instance_id in (?, ?) order by team_instance_id = ? desc",
-                Integer.class,
-                competition.homeTeamInstanceId(),
-                competition.awayTeamInstanceId(),
-                competition.homeTeamInstanceId());
+        return rosters.pointsOfTeams(competition.homeTeamInstanceId(), competition.awayTeamInstanceId());
     }
 
     private List<String> teamInstanceNames(Long gameId) {
-        return jdbcTemplate.queryForList("select name from team_instance where game_id = ?", String.class, gameId);
+        return rosters.sidesOf(gameId).stream().map(rosters::nameOfTeam).toList();
     }
 
     private List<Long> roster(Long teamInstanceId) {
-        return jdbcTemplate.queryForList(
-                "select user_id from team_instance_members where team_instance_id = ? order by user_id",
-                Long.class,
-                teamInstanceId);
+        return rosters.membersOfTeam(teamInstanceId);
     }
 
     private int statsRows(Long gameId) {

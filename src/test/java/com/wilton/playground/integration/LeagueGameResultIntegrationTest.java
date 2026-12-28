@@ -735,33 +735,14 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     private int queryBasketballScore(Long teamInstanceId) {
-        Long value = runInSession(conn -> {
-            try (var stmt = conn.prepareStatement("SELECT points FROM points_score WHERE team_instance_id = ?")) {
-                stmt.setLong(1, teamInstanceId);
-                try (var rs = stmt.executeQuery()) {
-                    if (!rs.next()) {
-                        return null;
-                    }
-                    return rs.getLong(1);
-                }
-            }
-        });
-        assertThat(value).as("points_score row").isNotNull();
-        return value.intValue();
+        List<Integer> points = rosters.pointsOfTeams(teamInstanceId);
+        assertThat(points).as("points_score row").hasSize(1);
+        return points.getFirst();
     }
 
-    private long pointsScoreRows(Long gameId) {
-        return runInSession(conn -> {
-            try (var stmt = conn.prepareStatement("SELECT COUNT(*) FROM points_score ps"
-                    + " JOIN team_instance ti ON ps.team_instance_id = ti.id"
-                    + " WHERE ti.game_id = ?")) {
-                stmt.setLong(1, gameId);
-                try (var rs = stmt.executeQuery()) {
-                    rs.next();
-                    return rs.getLong(1);
-                }
-            }
-        });
+    private int pointsScoreRows(Long gameId) {
+        return rosters.pointsOfTeams(rosters.sidesOf(gameId).toArray(Long[]::new))
+                .size();
     }
 
     @FunctionalInterface

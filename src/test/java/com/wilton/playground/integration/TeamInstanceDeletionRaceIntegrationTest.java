@@ -80,15 +80,14 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbc,
                 "team",
                 () -> {
-                    jdbc.queryForObject("SELECT id FROM team_instance WHERE id = ? FOR UPDATE", Long.class, homeId);
-                    jdbc.update("DELETE FROM team_instance_members WHERE team_instance_id = ?", homeId);
+                    rosters.lockTeam(homeId);
+                    rosters.takeOffTeam(player.id(), homeId);
                 },
-                "team_instance",
+                RosterTestFixtures.TEAM_LOCK,
                 () -> typename(adminCaller, addUserCall(player.id())));
 
         assertThat(answer).isEqualTo("RefusedError");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM team_instance_members", Integer.class))
-                .isZero();
+        assertThat(rosters.membersOfTeam(homeId)).isEmpty();
     }
 
     private String addUserCall(Long userId) {
@@ -105,13 +104,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private List<String> behindTheMemberRow(Runnable delete, Callable<String> second) throws Exception {
         try (GameRowLockGate gate = GameRowLockGate.holding(
-                transactionManager,
-                jdbc,
-                "team member",
-                () -> jdbc.queryForObject(
-                        "SELECT user_id FROM team_instance_members WHERE team_instance_id = ? FOR UPDATE",
-                        Long.class,
-                        homeId))) {
+                transactionManager, jdbc, "team member", () -> rosters.lockTheOnlyMemberOf(homeId))) {
             return gate.runInQueueOrder(() -> outcome(delete), second);
         }
     }

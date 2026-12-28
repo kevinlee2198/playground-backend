@@ -10,6 +10,7 @@ import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -560,11 +561,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private long sidesOf(String gameId, Account player) {
-        return jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM individual_participant WHERE game_id = ? AND user_id = ?",
-                Long.class,
-                Long.parseLong(gameId),
-                player.id());
+        return Collections.frequency(rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId)), player.id());
     }
 
     private static Map<String, Object> selfJoin(Account caller, String teamId) {

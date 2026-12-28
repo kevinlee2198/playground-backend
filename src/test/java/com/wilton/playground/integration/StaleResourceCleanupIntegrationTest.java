@@ -45,10 +45,7 @@ class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
     @BeforeEach
     void setUp() {
         threshold = Instant.now().minus(1, ChronoUnit.HOURS);
-        jdbcTemplate.update(
-                "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale)"
-                        + " VALUES (?, 'cleanup-sub', 'cleanup', 'C', 'U', 'en')",
-                USER_ID);
+        rosters.saveAccount(USER_ID, "cleanup-sub", "cleanup", "C", "U");
         doAnswer(invocation -> {
                     DeleteObjectsRequest request = invocation.getArgument(0);
                     List<String> keys = request.delete().objects().stream()

@@ -167,12 +167,8 @@ abstract class AbstractFollowIntegrationTest extends AbstractIntegrationTest {
         List<Long> requesterIds = new ArrayList<>();
         for (Instant createdDate : createdDates) {
             Long requesterId = nativeId();
-            jdbcTemplate.update(
-                    "insert into playground_user (id, keycloak_sub, username, first_name, last_name, locale)"
-                            + " values (?, ?, ?, 'Backlog', 'Requester', 'en')",
-                    requesterId,
-                    "backlog-sub-" + requesterId,
-                    "backlog" + requesterId);
+            rosters.saveAccount(
+                    requesterId, "backlog-sub-" + requesterId, "backlog" + requesterId, "Backlog", "Requester");
             insertRequest(requesterId, targetId, createdDate);
             requesterIds.add(requesterId);
         }

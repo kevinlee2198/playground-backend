@@ -3,7 +3,6 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.core.repository.TeamInstanceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,9 +11,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
 class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
-
-    @Autowired
-    private TeamInstanceRepository teamInstanceRepository;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -52,10 +48,10 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbc,
                 "team instance",
                 () -> {
-                    teamInstanceRepository.findWithLockById(teamInstanceId).orElseThrow();
-                    teamInstanceRepository.removeUserFromTeamInstance(teamInstanceId, memberId);
+                    rosters.lockTeam(teamInstanceId);
+                    rosters.takeOffTeam(memberId, teamInstanceId);
                 },
-                "from team_instance",
+                RosterTestFixtures.TEAM_LOCK,
                 this::leave);
 
         assertThat(answer).isEqualTo("RefusedError");

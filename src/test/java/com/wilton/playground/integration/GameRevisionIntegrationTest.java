@@ -269,8 +269,7 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<?> delete = tx.execute(_ -> {
-                jdbc.queryForList(
-                        "SELECT id FROM team_instance WHERE game_id = ? FOR UPDATE", Long.class, Long.valueOf(gameId));
+                rosters.lockTeamsOf(Long.valueOf(gameId));
                 Future<?> waiting =
                         pool.submit(() -> jdbc.update("DELETE FROM game WHERE id = ?", Long.valueOf(gameId)));
                 Awaitility.await()

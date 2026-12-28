@@ -128,7 +128,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     void deletingAGameWhileItsPlayerIsDeleted_doesNotDeadlock() throws Exception {
         SinglesGame game = groupSinglesGame();
 
-        try (GameRowLockGate gate = holding("individual_participant", game.participantId())) {
+        try (GameRowLockGate gate = holdingSinglesSide(game.participantId())) {
             assertThat(gate.runInQueueOrder(
                             () -> deletedPlayers(game), () -> outcome(() -> gameService.deleteGame(game.id(), admin))))
                     .containsExactly("1", DONE);
@@ -166,7 +166,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     void deletingAGuestWhileTheirHostGoes_findsThemGone(Departure departure) throws Exception {
         HostedGame game = hostedGame();
 
-        try (GameRowLockGate gate = holding("individual_participant", game.hostId())) {
+        try (GameRowLockGate gate = holdingSinglesSide(game.hostId())) {
             assertThat(gate.runInQueueOrder(() -> departed(departure, game), () -> deletedPlayers(game.guest())))
                     .containsExactly(DONE, "0");
         }
@@ -178,7 +178,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     void goingWhileTheirGuestIsDeleted_leavesNoTraceOfTheGuest(Departure departure) throws Exception {
         HostedGame game = hostedGame();
 
-        try (GameRowLockGate gate = holding("individual_participant", game.guestId())) {
+        try (GameRowLockGate gate = holdingSinglesSide(game.guestId())) {
             assertThat(gate.runInQueueOrder(() -> deletedPlayers(game.guest()), () -> departed(departure, game)))
                     .containsExactly("1", DONE);
         }
@@ -198,15 +198,11 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void assertHostAndGuestAreGone(HostedGame game) {
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM individual_participant WHERE game_id = ?", Integer.class, game.id()))
-                .isZero();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM occurrence_rsvp WHERE resolved_to_game_id = ? AND status = 'NO'"
-                                + " AND promoted_guest_participant_id IS NULL",
-                        Integer.class,
-                        game.id()))
-                .isOne();
+        assertThat(rosters.sidesOf(game.id())).isEmpty();
+        assertThat(jdbc.queryForList(
+                        "SELECT status FROM occurrence_rsvp WHERE resolved_to_game_id = ?", String.class, game.id()))
+                .containsExactly("NO");
+        assertThat(rosters.sideOfThePromotedGuest(game.id())).isNull();
     }
 
     private Long groupId(Long gameId) {
@@ -215,10 +211,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private TeamGame groupGameWithTheAdminOnTheTeam() {
         TeamGame game = teamGame(Parent.GROUP);
-        jdbc.update(
-                "INSERT INTO team_instance_members (team_instance_id, user_id) VALUES (?, ?)",
-                game.teamInstanceId(),
-                admin.id());
+        rosters.putOnTeam(admin.id(), game.teamInstanceId());
         return game;
     }
 
@@ -246,13 +239,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private List<String> whileTheGameDeleteWaitsForAMember(TeamGame game, Runnable call) throws Exception {
         try (GameRowLockGate gate = GameRowLockGate.holding(
-                transactionManager,
-                jdbc,
-                "team member",
-                () -> jdbc.queryForObject(
-                        "SELECT user_id FROM team_instance_members WHERE team_instance_id = ? FOR UPDATE",
-                        Long.class,
-                        game.teamInstanceId()))) {
+                transactionManager, jdbc, "team member", () -> rosters.lockTheOnlyMemberOf(game.teamInstanceId()))) {
             return gate.runSecondWhileFirstWaits(
                     () -> outcome(() -> gameService.deleteGame(game.id(), admin)), () -> outcome(call));
         }
@@ -264,6 +251,10 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbc,
                 table,
                 () -> jdbc.queryForObject("SELECT id FROM " + table + " WHERE id = ? FOR UPDATE", Long.class, id));
+    }
+
+    private GameRowLockGate holdingSinglesSide(Long sideId) {
+        return GameRowLockGate.holding(transactionManager, jdbc, "singles side", () -> rosters.lockSinglesSide(sideId));
     }
 
     private Long invitation(Long gameId) {
@@ -296,10 +287,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                     case LEAGUE -> leagueGame();
                     case GROUP -> groupGame();
                 };
-        jdbc.update(
-                "INSERT INTO team_instance_members (team_instance_id, user_id) VALUES (?, ?)",
-                game.teamInstanceId(),
-                player.id());
+        rosters.putOnTeam(player.id(), game.teamInstanceId());
         return game;
     }
 
@@ -335,26 +323,14 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     private SinglesGame groupSinglesGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
         Long gameId = gameWithTheAdminsYes(groups.createSinglesSeries(groups.createGroup("Delete Group")));
-        return new SinglesGame(
-                gameId,
-                jdbc.queryForObject("SELECT id FROM individual_participant WHERE game_id = ?", Long.class, gameId));
+        return new SinglesGame(gameId, rosters.sideOrNull(admin.id(), gameId));
     }
 
     private HostedGame hostedGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
         Long gameId = gameWithTheAdminsAnswer(
                 groups.createSinglesSeries(groups.createGroup("Delete Group")), "YES, guestName: \"Guest\"");
-        return new HostedGame(
-                gameId,
-                jdbc.queryForObject(
-                        "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
-                        Long.class,
-                        gameId,
-                        admin.id()),
-                jdbc.queryForObject(
-                        "SELECT promoted_guest_participant_id FROM occurrence_rsvp WHERE resolved_to_game_id = ?",
-                        Long.class,
-                        gameId));
+        return new HostedGame(gameId, rosters.sideOrNull(admin.id(), gameId), rosters.sideOfThePromotedGuest(gameId));
     }
 
     private Long gameWithTheAdminsYes(String seriesId) {
