@@ -13,8 +13,8 @@ enum GroupRole {
 """
 Discovery visibility for a Group. Single-valued: Groups are never
 discoverable and resolve only for active members (enforced by a live Cerbos
-`read` check). Non-members and anonymous callers get null from
-`group(idOrSlug)`.
+`read` check). Non-members get null from `group(idOrSlug)`, which requires
+authentication.
 """
 enum GroupVisibility {
   UNLISTED

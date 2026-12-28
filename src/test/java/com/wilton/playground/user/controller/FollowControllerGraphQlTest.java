@@ -27,7 +27,6 @@ import com.wilton.playground.user.service.dto.UnfollowResult;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -203,13 +202,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser(2L, "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
-            Follow follow = buildFollow(10L, buildUser(1L, "viewer"), targetUser);
-            UnfollowResult unfollowResult = new UnfollowResult(follow, true);
-
-            when(followService.unfollowUser(eq(2L), eq(principal))).thenReturn(Optional.of(unfollowResult));
-            when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
+            when(followService.unfollowUser(eq(2L), eq(principal))).thenReturn(new UnfollowResult(true));
 
             graphQlTester
                     .document("""
@@ -218,9 +211,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                                 __typename
                                 ... on UnfollowUserResponse {
                                   userId
-                                  user {
-                                    id
-                                  }
                                   wasMutualFollow
                                 }
                               }
@@ -231,9 +221,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .entity(String.class)
                     .isEqualTo("UnfollowUserResponse")
                     .path("unfollowUser.userId")
-                    .entity(String.class)
-                    .isEqualTo("2")
-                    .path("unfollowUser.user.id")
                     .entity(String.class)
                     .isEqualTo("2")
                     .path("unfollowUser.wasMutualFollow")
@@ -247,47 +234,7 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
             setAuthentication(principal);
             stubNoBlockedUsers(principal.id());
 
-            PlaygroundUser targetUser = buildUser(2L, "targetuser");
-            UserGraphQLDto targetUserDto = buildUserDto(2L, "targetuser");
-            Follow follow = buildFollow(10L, buildUser(1L, "viewer"), targetUser);
-            UnfollowResult unfollowResult = new UnfollowResult(follow, false);
-
-            when(followService.unfollowUser(eq(2L), eq(principal))).thenReturn(Optional.of(unfollowResult));
-            when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              unfollowUser(input: { userId: 2 }) {
-                                __typename
-                                ... on UnfollowUserResponse {
-                                  user {
-                                    id
-                                  }
-                                  wasMutualFollow
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("unfollowUser.__typename")
-                    .entity(String.class)
-                    .isEqualTo("UnfollowUserResponse")
-                    .path("unfollowUser.user.id")
-                    .entity(String.class)
-                    .isEqualTo("2")
-                    .path("unfollowUser.wasMutualFollow")
-                    .entity(Boolean.class)
-                    .isEqualTo(false);
-        }
-
-        @Test
-        void notFollowing_returnsTheSentId_andNoUser() {
-            var principal = TestConstants.principal(1L);
-            setAuthentication(principal);
-            stubNoBlockedUsers(principal.id());
-
-            when(followService.unfollowUser(eq(2L), eq(principal))).thenReturn(Optional.empty());
+            when(followService.unfollowUser(eq(2L), eq(principal))).thenReturn(new UnfollowResult(false));
 
             graphQlTester
                     .document("""
@@ -296,9 +243,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                                 __typename
                                 ... on UnfollowUserResponse {
                                   userId
-                                  user {
-                                    id
-                                  }
                                   wasMutualFollow
                                 }
                               }
@@ -311,8 +255,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("unfollowUser.userId")
                     .entity(String.class)
                     .isEqualTo("2")
-                    .path("unfollowUser.user")
-                    .valueIsNull()
                     .path("unfollowUser.wasMutualFollow")
                     .entity(Boolean.class)
                     .isEqualTo(false);

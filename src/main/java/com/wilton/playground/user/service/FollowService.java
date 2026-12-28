@@ -23,7 +23,7 @@ public interface FollowService {
 
     FollowUserResult followUser(Long targetUserId, PlaygroundPrincipal principal);
 
-    Optional<UnfollowResult> unfollowUser(Long targetUserId, PlaygroundPrincipal principal);
+    UnfollowResult unfollowUser(Long targetUserId, PlaygroundPrincipal principal);
 
     Optional<Follow> removeFollower(Long followerUserId, PlaygroundPrincipal principal);
 

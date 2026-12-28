@@ -298,14 +298,15 @@ class FollowServiceImplTest {
         }
 
         @Test
-        void notFollowing_returnsEmpty_withoutLookingThePersonUp() {
+        void notFollowingAFollower_isNotMutual_deletesNothing_withoutLookingThePersonUp() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
 
             when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
+            when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(true);
 
-            Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
+            UnfollowResult result = followService.unfollowUser(2L, principal);
 
-            assertThat(result).isEmpty();
+            assertThat(result.wasMutualFollow()).isFalse();
             verify(followRepository, never()).delete(any(Follow.class));
             verifyNoInteractions(playgroundUserService);
         }
@@ -318,11 +319,9 @@ class FollowServiceImplTest {
             when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.of(follow));
             when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(false);
 
-            Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
+            UnfollowResult result = followService.unfollowUser(2L, principal);
 
-            assertThat(result).isPresent();
-            assertThat(result.get().deletedFollow()).isSameAs(follow);
-            assertThat(result.get().wasMutualFollow()).isFalse();
+            assertThat(result.wasMutualFollow()).isFalse();
             verify(followRepository).delete(follow);
         }
 
@@ -334,11 +333,9 @@ class FollowServiceImplTest {
             when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.of(follow));
             when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(true);
 
-            Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
+            UnfollowResult result = followService.unfollowUser(2L, principal);
 
-            assertThat(result).isPresent();
-            assertThat(result.get().deletedFollow()).isSameAs(follow);
-            assertThat(result.get().wasMutualFollow()).isTrue();
+            assertThat(result.wasMutualFollow()).isTrue();
             verify(followRepository).delete(follow);
         }
     }

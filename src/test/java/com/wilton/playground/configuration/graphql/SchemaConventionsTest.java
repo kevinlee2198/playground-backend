@@ -248,10 +248,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
                     "PeopleActionsIntegrationTest#aBlockedPersonAndAMissingPerson_getTheSameAnswer"),
             pinned(
-                    "UnfollowUserResponse.user",
-                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
-                    "PeopleActionsIntegrationTest#aBlockedPersonAndAMissingPerson_getTheSameAnswer"),
-            pinned(
                     "ViewerFollowingUsers.nodes",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
                     "FeedIntegrationTest.ViewerFollowingUsers#viewerBlocksSomeoneTheyFollow_thatPersonIsNotInNodes"),

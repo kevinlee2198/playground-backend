@@ -553,7 +553,7 @@ For **PUBLIC** profiles, follows are instant. For **PRIVATE** profiles, `followU
 - `followUser` is refused with `RefusedError` when either user has blocked the other, and answers the same when there is no such user.
 - **Already so is a success.** Following someone you follow returns the follow, and asking twice returns the request already sent, without a second notification. Unfollowing someone you do not follow, removing someone who does not follow you, blocking twice and unblocking someone you have not blocked succeed and change nothing.
 - Doing any of the five to yourself (`followUser`, `unfollowUser`, `removeFollower`, `blockUser`, `unblockUser`) is refused with `RefusedError`.
-- `unfollowUser` returns `UnfollowUserResponse` with the `userId` that was sent and a `wasMutualFollow` flag indicating whether the relationship was mutual before unfollowing. `user` is the person who was unfollowed, and `null` when nobody was: it is the same for a stranger, for someone with whom there is a block and for a user who does not exist.
+- `unfollowUser` returns `UnfollowUserResponse` with the `userId` that was sent and a `wasMutualFollow` flag indicating whether the relationship was mutual before unfollowing. The flag is `false` when nobody was unfollowed: the answer is the same for a stranger, for someone with whom there is a block and for a user who does not exist.
 - `mutualFollows` is used for the DM recipient selector (creating a DM requires mutual follow).
 - Blocked users are automatically excluded from `followers`, `following`, and `mutualFollows` results.
 
@@ -756,7 +756,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`unfollowUser(userId)`** — Unfollow a user
 
-- **Behavior:** Returns `UnfollowUserResponse`. A block has already ended the follows between the two, so nobody is unfollowed: `user` is `null` and `wasMutualFollow` is `false`, the same as for a user who does not exist.
+- **Behavior:** Returns `UnfollowUserResponse`. A block has already ended the follows between the two, so nobody is unfollowed and `wasMutualFollow` is `false`, the same as for a user who does not exist.
 
 **`removeFollower(userId)`** — Remove a user from your followers
 
@@ -838,7 +838,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `sendGameInvitations`           | **Filtered** — someone blocked in either direction gets no new invitation and is in `notInvited`, without a reason                                                                                                 |
 | `notifications`                 | **Unaffected** — blocking enforced at creation time (mutations reject blocked users)                                                                                                                               |
 | `followUser`                    | **Refused** — returns `RefusedError`, the same as for a missing user                                                                                                                                               |
-| `unfollowUser`                  | **Unaffected** — succeeds without a `user`, the same as for a missing user                                                                                                                                         |
+| `unfollowUser`                  | **Unaffected** — succeeds, the same as for a missing user                                                                                                                                                          |
 | `removeFollower`                | **Unaffected** — succeeds, the same as for a missing user                                                                                                                                                          |
 | `blockUser`                     | **Unaffected** — succeeds, whoever blocked first                                                                                                                                                                   |
 | `unblockUser`                   | **Unaffected** — succeeds, and removes only your own block                                                                                                                                                         |

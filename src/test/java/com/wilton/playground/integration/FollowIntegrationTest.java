@@ -21,15 +21,15 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           unfollowUser(input: { userId: %d }) {
                             ... on UnfollowUserResponse {
-                              user { id }
-                              wasMutualFollow
+                              userId
                             }
                           }
                         }
                         """.formatted(targetUserId))
                 .execute()
-                .path("unfollowUser.user.id")
-                .hasValue();
+                .path("unfollowUser.userId")
+                .entity(Long.class)
+                .isEqualTo(targetUserId);
     }
 
     private String createDirectMessageAndGetId(HttpGraphQlTester tester, Long otherUserId) {
