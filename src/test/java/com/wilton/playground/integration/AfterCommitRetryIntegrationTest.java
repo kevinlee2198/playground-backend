@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.common.job.AfterCommitRetryJob;
 import com.wilton.playground.common.service.AfterCommitRetrier;
+import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,6 +60,9 @@ class AfterCommitRetryIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private EventPublicationRepository eventPublicationRepository;
+
+    @Autowired
+    private FollowRepository followRepository;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -126,12 +130,13 @@ class AfterCommitRetryIntegrationTest extends AbstractIntegrationTest {
         Long recipientId = getCurrentUserId(authenticatedTester("acr-recipient"));
         Long followerId = getCurrentUserId(authenticatedTester("acr-follower"));
         NewFollowerEvent event = new NewFollowerEvent(recipientId, followerId);
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(_ -> applicationEventPublisher.publishEvent(event));
+        new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+            followRepository.insertIgnoreDuplicate(followerId, recipientId);
+            applicationEventPublisher.publishEvent(event);
+        });
         awaitEventPublicationsDrained();
         assertThat(notificationsOf(recipientId)).isOne();
-        eventPublicationRepository.create(
-                TargetEventPublication.of(event, PublicationTargetIdentifier.of(NEW_FOLLOWER_LISTENER), Instant.now()));
+        serverStoppedBeforeTheListenerRan(event);
         assertThat(publications()).containsExactly(Map.of("status", "PUBLISHED", "completion_attempts", 1));
 
         runJobADayLater();
@@ -139,6 +144,32 @@ class AfterCommitRetryIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(publications()).isEmpty();
         assertThat(notificationsOf(recipientId)).isOne();
+    }
+
+    @Test
+    void theFollowerWasBlockedBeforeTheJobRan_noNotificationIsWritten() {
+        HttpGraphQlTester recipient = authenticatedTester("acr-blocker");
+        Long recipientId = getCurrentUserId(recipient);
+        Long followerId = getCurrentUserId(authenticatedTester("acr-blocked"));
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(_ -> followRepository.insertIgnoreDuplicate(followerId, recipientId));
+        serverStoppedBeforeTheListenerRan(new NewFollowerEvent(recipientId, followerId));
+        recipient
+                .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(followerId))
+                .execute()
+                .path("blockUser.__typename")
+                .entity(String.class)
+                .isEqualTo("BlockUserResponse");
+
+        runJobADayLater();
+
+        assertThat(publications()).isEmpty();
+        assertThat(notificationsOf(recipientId)).isZero();
+    }
+
+    private void serverStoppedBeforeTheListenerRan(NewFollowerEvent event) {
+        eventPublicationRepository.create(
+                TargetEventPublication.of(event, PublicationTargetIdentifier.of(NEW_FOLLOWER_LISTENER), Instant.now()));
     }
 
     private String removeProfilePicture(String sub) {

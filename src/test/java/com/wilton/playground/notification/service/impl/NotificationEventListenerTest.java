@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.core.domain.GameInvitation;
+import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.repository.NotificationRepository;
@@ -16,6 +19,8 @@ import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import com.wilton.playground.notification.service.impl.dto.CreateNotificationApplicationEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import java.util.Map;
@@ -44,11 +49,25 @@ class NotificationEventListenerTest {
     @Mock
     private PlaygroundUserRepository playgroundUserRepository;
 
+    @Mock
+    private FollowRepository followRepository;
+
+    @Mock
+    private FollowRequestRepository followRequestRepository;
+
+    @Mock
+    private GameInvitationService gameInvitationService;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         listener = new NotificationEventListener(
-                notificationRepository, notificationEventPublisher, playgroundUserRepository);
+                notificationRepository,
+                notificationEventPublisher,
+                playgroundUserRepository,
+                followRepository,
+                followRequestRepository,
+                gameInvitationService);
         when(playgroundUserRepository.getReferenceById(any()))
                 .thenAnswer(invocation -> user(invocation.getArgument(0)));
         when(notificationRepository.saveAll(anyIterable())).thenAnswer(invocation -> {
@@ -108,6 +127,42 @@ class NotificationEventListenerTest {
             assertThat(saved())
                     .extracting(Notification::getTemplate)
                     .containsExactly(NotificationTemplate.GAME_STARTED, NotificationTemplate.ADDED_TO_GAME);
+        }
+    }
+
+    @Nested
+    class NoLongerSo {
+
+        private static final List<CreateNotificationRequest> REQUESTS = List.of(
+                request(NotificationTemplate.NEW_FOLLOWER, Map.of("followerId", 2)),
+                request(NotificationTemplate.FOLLOW_REQUEST_APPROVED, Map.of("approverId", 3)),
+                request(NotificationTemplate.FOLLOW_REQUEST_RECEIVED, Map.of("requesterId", 4, "requestId", 40)),
+                request(
+                        NotificationTemplate.GAME_INVITATION_RECEIVED,
+                        Map.of("gameId", 5, "inviterId", 6, "invitationId", 50)));
+
+        @Test
+        void theFollowTheRequestAndTheInvitationAreThere_allAreSaved() {
+            when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(true);
+            when(followRepository.existsByFollower_IdAndFollowing_Id(1L, 3L)).thenReturn(true);
+            when(followRequestRepository.existsById(40L)).thenReturn(true);
+            when(gameInvitationService.getInvitationsByIds(Set.of(50L))).thenReturn(List.of(new GameInvitation()));
+
+            listener.onCreateNotification(new CreateNotificationApplicationEvent(REQUESTS));
+
+            assertThat(saved()).hasSize(REQUESTS.size());
+        }
+
+        @Test
+        void theyAreGone_noneIsSaved_andNobodyIsTold() {
+            listener.onCreateNotification(new CreateNotificationApplicationEvent(REQUESTS));
+
+            assertThat(saved()).isEmpty();
+            verifyNoInteractions(notificationEventPublisher);
+        }
+
+        private static CreateNotificationRequest request(NotificationTemplate template, Map<String, Object> tokens) {
+            return new CreateNotificationRequest(CAUSE_ID, template, 1L, tokens);
         }
     }
 

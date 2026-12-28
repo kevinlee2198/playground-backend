@@ -1,5 +1,6 @@
 package com.wilton.playground.notification.service.impl;
 
+import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.repository.NotificationRepository;
@@ -7,6 +8,8 @@ import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import com.wilton.playground.notification.service.impl.dto.CreateNotificationApplicationEvent;
+import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import java.util.Set;
@@ -21,15 +24,24 @@ class NotificationEventListener {
     private final NotificationRepository notificationRepository;
     private final NotificationEventPublisher notificationEventPublisher;
     private final PlaygroundUserRepository playgroundUserRepository;
+    private final FollowRepository followRepository;
+    private final FollowRequestRepository followRequestRepository;
+    private final GameInvitationService gameInvitationService;
 
     @Autowired
     NotificationEventListener(
             NotificationRepository notificationRepository,
             NotificationEventPublisher notificationEventPublisher,
-            PlaygroundUserRepository playgroundUserRepository) {
+            PlaygroundUserRepository playgroundUserRepository,
+            FollowRepository followRepository,
+            FollowRequestRepository followRequestRepository,
+            GameInvitationService gameInvitationService) {
         this.notificationRepository = notificationRepository;
         this.notificationEventPublisher = notificationEventPublisher;
         this.playgroundUserRepository = playgroundUserRepository;
+        this.followRepository = followRepository;
+        this.followRequestRepository = followRequestRepository;
+        this.gameInvitationService = gameInvitationService;
     }
 
     @ApplicationModuleListener
@@ -42,12 +54,33 @@ class NotificationEventListener {
                 .collect(Collectors.toSet());
         List<Notification> notifications = event.requests().stream()
                 .filter(request -> written.add(Identity.of(request)))
+                .filter(this::isStillSo)
                 .map(this::convert)
                 .toList();
         for (Notification notification : notificationRepository.saveAll(notifications)) {
             notificationEventPublisher.publishAfterCommit(
                     new NotificationEvent(notification.getUser().getId(), notification.getId()));
         }
+    }
+
+    private boolean isStillSo(CreateNotificationRequest request) {
+        Long recipientId = request.recipientId();
+        return switch (request.template()) {
+            case NEW_FOLLOWER ->
+                followRepository.existsByFollower_IdAndFollowing_Id(idToken(request, "followerId"), recipientId);
+            case FOLLOW_REQUEST_APPROVED ->
+                followRepository.existsByFollower_IdAndFollowing_Id(recipientId, idToken(request, "approverId"));
+            case FOLLOW_REQUEST_RECEIVED -> followRequestRepository.existsById(idToken(request, "requestId"));
+            case GAME_INVITATION_RECEIVED ->
+                !gameInvitationService
+                        .getInvitationsByIds(Set.of(idToken(request, "invitationId")))
+                        .isEmpty();
+            default -> true;
+        };
+    }
+
+    private static Long idToken(CreateNotificationRequest request, String name) {
+        return ((Number) request.tokenMap().get(name)).longValue();
     }
 
     private Notification convert(CreateNotificationRequest request) {
