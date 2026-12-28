@@ -5,11 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
@@ -98,6 +101,33 @@ class LeaguePermissionContextTest {
                         InsufficientLeagueRoleException.class,
                         e -> assertThat(e.getLeagueId()).isEqualTo(200L))
                 .hasMessage("Insufficient role on League 200: requires LEAGUE_ADMIN");
+    }
+
+    @Test
+    void aVisitor_isAskedAboutWithTheRoleOfAVisitor_andNoRolesAreLookedUp() {
+        PermissionPrincipal asked = principalAskedAbout(SecurityUtil.getAnonymousUser());
+
+        assertThat(asked.getRoles()).containsExactly("anonymous");
+        verifyNoInteractions(leagueAttrs);
+    }
+
+    @Test
+    void aSignedInPerson_isAskedAboutAsAUser_withTheRolesTheyHold() {
+        PermissionPrincipal asked = principalAskedAbout(principal());
+
+        assertThat(asked.getRoles()).containsExactly("user");
+        assertThat(asked.getAttributes())
+                .containsOnlyKeys("orgAdminIds", "leagueRoles", "groupRoles", "captainOfLeagueTeamIds");
+    }
+
+    private PermissionPrincipal principalAskedAbout(PlaygroundPrincipal caller) {
+        permissionContext.isAllowed(
+                caller,
+                permissionContext.leagueResource(league(200L, 300L, LeagueVisibility.PUBLIC)),
+                PlaygroundResourceAction.READ);
+        ArgumentCaptor<PermissionPrincipal> captor = ArgumentCaptor.forClass(PermissionPrincipal.class);
+        verify(permissionService).hasPermission(captor.capture(), any(PermissionActionsOnResource.class));
+        return captor.getValue();
     }
 
     private static String stringAttribute(PermissionResource resource, String name) {

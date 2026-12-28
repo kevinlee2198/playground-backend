@@ -51,6 +51,9 @@ public class LeaguePermissionContext {
     }
 
     public PermissionPrincipal buildPrincipal(PlaygroundPrincipal principal) {
+        if (!SecurityUtil.isSignedIn(principal)) {
+            return SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
+        }
         Set<Long> orgAdminIds = orgAdminIds(principal);
         Map<Long, LeagueRole> leagueRoles = leagueRoles(principal);
         Map<Long, GroupRole> groupRoles = principal.getAttribute(
