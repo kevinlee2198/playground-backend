@@ -30,8 +30,7 @@ class GameFilterInputGraphQLDtoToQueryGameRequestTest {
 
         @Test
         void convert_nearLocationFieldsAreAllNull() {
-            GameFilterInputGraphQLDto input =
-                    new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null);
+            GameFilterInputGraphQLDto input = GameFilterInputGraphQLDto.empty();
 
             QueryGameRequest result = converter.convert(input);
 
@@ -47,7 +46,7 @@ class GameFilterInputGraphQLDtoToQueryGameRequestTest {
         void convert_nearLocationFieldsAreMappedCorrectly() {
             NearLocationInputGraphQLDto nearLocation = new NearLocationInputGraphQLDto(37.7749, -122.4194, 5000.0);
             GameFilterInputGraphQLDto input =
-                    new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, nearLocation);
+                    new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null, nearLocation);
 
             QueryGameRequest result = converter.convert(input);
 
@@ -83,6 +82,7 @@ class GameFilterInputGraphQLDtoToQueryGameRequestTest {
 
         private static List<String> invalidFields(double latitude, double longitude, double radiusMeters) {
             GameFilterInputGraphQLDto input = new GameFilterInputGraphQLDto(
+                    null,
                     null,
                     null,
                     null,

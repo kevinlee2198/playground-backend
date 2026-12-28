@@ -14,6 +14,7 @@ public class GameFilterInputGraphQLDtoToQueryGameRequest
         queryGameRequest.setSportType(source.sportType());
         queryGameRequest.setStartAfter(source.startAfter());
         queryGameRequest.setStartBefore(source.startBefore());
+        queryGameRequest.setActiveAfter(source.activeAfter());
         queryGameRequest.setOrganizedByMe(source.organizedByMe());
         queryGameRequest.setInvitedToMe(source.invitedToMe());
         queryGameRequest.setMyGames(source.myGames());

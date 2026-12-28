@@ -21,6 +21,8 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
     private enum GameList {
         HOME(
                 "games(input: { startAfter: \"%2$s\", startBefore: \"%3$s\" }, sort: [{ field: START_DATE, direction: DESC }], %4$s)"),
+        CURRENT_AND_RECENT(
+                "games(input: { activeAfter: \"%2$s\" }, sort: [{ field: START_DATE, direction: DESC }], %4$s)"),
         PROFILE("games(input: { userId: %1$d }, sort: [{ field: START_DATE, direction: DESC }], %4$s)"),
         ACTIVITY_FEED("followingActivityFeed(%4$s)");
 
@@ -103,6 +105,39 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
                 .isEmpty();
     }
 
+    @Test
+    void currentAndRecentGames_areTheLiveOnes_theOnesOverSinceThen_andThePlannedOnesFromThenOn() {
+        Instant since = now.minus(DAY.multipliedBy(7));
+        Instant longAgo = now.minus(DAY.multipliedBy(30));
+        Instant justBefore = since.minusSeconds(1);
+
+        String live = planned(longAgo);
+        start(live, longAgo);
+        String endedToday = played(longAgo, now.minus(HOUR));
+        String endedAtThatMoment = played(longAgo, since);
+        played(longAgo, justBefore);
+        String finalizedToday = played(longAgo, now.minus(HOUR));
+        String finalizedBefore = played(longAgo, justBefore);
+        for (String gameId : List.of(finalizedToday, finalizedBefore)) {
+            change("finalizeGameResults(input: { id: %s })".formatted(gameId));
+        }
+        String cancelled = planned(now.plus(DAY));
+        String cancelledBefore = planned(justBefore);
+        for (String gameId : List.of(cancelled, cancelledBefore)) {
+            change("cancelGame(input: { gameId: %s })".formatted(gameId));
+        }
+        String forfeited = forfeited(since);
+        forfeited(justBefore);
+        String planned = planned(since);
+        planned(justBefore);
+
+        assertThat(ids("games(input: { activeAfter: \"%s\" }, first: 20)".formatted(since)))
+                .containsExactlyInAnyOrder(
+                        live, endedToday, endedAtThatMoment, finalizedToday, cancelled, forfeited, planned);
+        assertThat(ids("games(input: { activeAfter: \"%s\", gameStatuses: [COMPLETE] }, first: 20)".formatted(since)))
+                .containsExactlyInAnyOrder(endedToday, endedAtThatMoment);
+    }
+
     @ParameterizedTest
     @EnumSource(GameList.class)
     void pagesOfStartedAndPlannedGames_haveNoGapAndNoRepeat(GameList list) {
@@ -138,6 +173,19 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
                 "... on CreateGameResponse { game { id } }");
         String gameId = (String) map(created.get("game")).get("id");
         change("addGameParticipant(input: { individual: { gameId: %s, userId: %d } })".formatted(gameId, owner.id()));
+        return gameId;
+    }
+
+    private String played(Instant start, Instant end) {
+        String gameId = planned(start);
+        start(gameId, start);
+        end(gameId, end);
+        return gameId;
+    }
+
+    private String forfeited(Instant start) {
+        String gameId = planned(start);
+        jdbcTemplate.update("UPDATE game SET game_status = 'FORFEITED' WHERE id = ?", Long.valueOf(gameId));
         return gameId;
     }
 
