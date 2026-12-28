@@ -217,8 +217,7 @@ class GameServiceImplTest {
                 gameInvitationRepository,
                 gameMediaRepository,
                 gameActions,
-                new GameMover(placeTimeZones),
-                applicationEventPublisher);
+                new GameMover(placeTimeZones, applicationEventPublisher));
 
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));

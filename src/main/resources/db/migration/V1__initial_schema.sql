@@ -1685,8 +1685,15 @@ CREATE TABLE game_series (
     rrule              TEXT NOT NULL,
     dtstart            TIMESTAMP NOT NULL,
     duration_minutes   INT NOT NULL CHECK (duration_minutes > 0),
-    location_name      TEXT,
-    location_geo       geography(Point, 4326),
+    time_zone          TEXT,
+    place_name         TEXT,
+    place_street       TEXT,
+    place_city         TEXT,
+    place_state        TEXT,
+    place_postal_code  TEXT,
+    place_country      TEXT,
+    place_geo          geography(Point, 4326),
+    court              TEXT,
     sport_type         TEXT NOT NULL,
     game_defaults      JSONB NOT NULL,
     skip_dates         DATE[] NOT NULL DEFAULT ARRAY[]::DATE[],
@@ -1696,11 +1703,17 @@ CREATE TABLE game_series (
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    version            BIGINT NOT NULL DEFAULT 0
+    version            BIGINT NOT NULL DEFAULT 0,
+
+    CONSTRAINT game_series_place_address_whole CHECK ((place_city IS NULL) = (place_country IS NULL)),
+    CONSTRAINT game_series_place_details_need_city CHECK (place_city IS NOT NULL
+        OR num_nonnulls(place_street, place_state, place_postal_code, place_geo) = 0),
+    CONSTRAINT game_series_place_name_length CHECK (char_length(place_name) BETWEEN 1 AND 200),
+    CONSTRAINT game_series_court_needs_place CHECK (court IS NULL OR place_name IS NOT NULL OR place_city IS NOT NULL),
+    CONSTRAINT game_series_court_length CHECK (char_length(court) BETWEEN 1 AND 50)
 );
 CREATE INDEX game_series_group_idx ON game_series(group_id);
 CREATE INDEX game_series_status_idx ON game_series(status) WHERE status = 'ACTIVE';
-CREATE INDEX game_series_geo_idx ON game_series USING GIST(location_geo);
 
 CREATE TABLE occurrence_rsvp (
     id                    BIGINT PRIMARY KEY DEFAULT nextval('occurrence_rsvp_seq'),

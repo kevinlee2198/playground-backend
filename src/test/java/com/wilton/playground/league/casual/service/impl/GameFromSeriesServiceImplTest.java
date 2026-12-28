@@ -9,12 +9,15 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
@@ -120,7 +123,7 @@ class GameFromSeriesServiceImplTest {
         MockitoAnnotations.openMocks(this);
         service = new GameFromSeriesServiceImpl(
                 new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
-                groupRepository,
+                new SeriesTimeZones(groupRepository, mock(PlaceTimeZones.class)),
                 new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                 gameService,
                 gameWriteGate,
@@ -202,11 +205,25 @@ class GameFromSeriesServiceImplTest {
         }
 
         @Test
+        void aSeriesWithAPlaceAndAZoneOfItsOwn_givesBothToTheGame() {
+            Place place = new Place("Beach Hall", null, null, "Court 1");
+            series.setPlace(place);
+            series.setTimeZone("America/Los_Angeles");
+
+            service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
+
+            ArgumentCaptor<CreateGameRequest> request = ArgumentCaptor.forClass(CreateGameRequest.class);
+            verify(gameService).createGame(request.capture(), any());
+            assertThat(request.getValue().getPlace()).isEqualTo(place);
+            assertThat(request.getValue().getTimeZone()).isEqualTo("America/Los_Angeles");
+        }
+
+        @Test
         void seriesStartedInSummer_keepsItsClockTimeInWinter() {
             Clock december = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneOffset.UTC);
             service = new GameFromSeriesServiceImpl(
                     new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
-                    groupRepository,
+                    new SeriesTimeZones(groupRepository, mock(PlaceTimeZones.class)),
                     new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                     gameService,
                     gameWriteGate,

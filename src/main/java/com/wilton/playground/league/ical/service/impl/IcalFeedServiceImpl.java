@@ -226,11 +226,11 @@ class IcalFeedServiceImpl implements IcalFeedService {
                         seriesUid(series, game.getSourceOccurrenceDate()),
                         seriesTitle(series, group),
                         group.getName(),
-                        location != null ? location : nonBlank(series.getLocationName())));
+                        location));
             }
         }
         for (GameSeriesOccurrence occurrence :
-                gameSeriesService.expandAllSeriesInWindow(group.getId(), group.getTimezone(), now, now.plus(WINDOW))) {
+                gameSeriesService.expandAllSeriesInWindow(group.getId(), now, now.plus(WINDOW))) {
             events.add(occurrenceEvent(occurrence, group));
         }
         events.sort(Comparator.comparing(IcalEvent::start).thenComparing(IcalEvent::uid));
@@ -347,7 +347,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
                         + " — "
                         + sportName(series.getSportType()),
                 description(group.getName(), url),
-                nonBlank(series.getLocationName()),
+                formatPlace(series.getPlace()),
                 url,
                 occurrence.skipped());
     }

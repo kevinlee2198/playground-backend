@@ -221,13 +221,14 @@ class SeriesAccessTest {
     }
 
     @Nested
-    class LockAsAdmin {
+    class LockAsAdminOfActiveGroup {
 
         @Test
         void nonMember_throwsNotFound() {
             when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
 
-            assertThatThrownBy(() -> seriesAccess.lockAsAdmin(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
+            assertThatThrownBy(() -> seriesAccess.lockAsAdminOfActiveGroup(
+                            SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isInstanceOf(GameSeriesNotFoundException.class);
             verify(gameSeriesRepository, never()).findByIdForUpdate(any());
         }
@@ -238,18 +239,22 @@ class SeriesAccessTest {
             when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> seriesAccess.lockAsAdmin(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
+            assertThatThrownBy(() -> seriesAccess.lockAsAdminOfActiveGroup(
+                            SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isInstanceOf(InsufficientGroupRoleException.class);
             verify(gameSeriesRepository, never()).findByIdForUpdate(any());
         }
 
         @Test
-        void admin_locksAndReturnsTheRow() {
+        void admin_locksTheGroupThenTheSeries_andGetsTheRow() {
             when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE)))
                     .thenReturn(true);
 
-            assertThat(seriesAccess.lockAsAdmin(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
+            assertThat(seriesAccess.lockAsAdminOfActiveGroup(SERIES_ID, PlaygroundResourceAction.UPDATE, principal()))
                     .isSameAs(series);
+            InOrder order = inOrder(ownerArchiveGate, gameSeriesRepository);
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
             verify(gameSeriesRepository, never()).findById(any());
         }
     }

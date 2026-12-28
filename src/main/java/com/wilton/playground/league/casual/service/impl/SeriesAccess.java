@@ -72,7 +72,7 @@ class SeriesAccess {
         return series;
     }
 
-    GameSeries lockAsAdmin(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+    GameSeries lockAsAdminOfActiveGroup(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         Long groupId = requireGroupId(seriesId);
         PermissionResource resource = GameSeriesServiceImpl.resource(groupId, seriesId);
         if (!permissionContext.isAllowed(principal, resource, action)) {
@@ -81,6 +81,7 @@ class SeriesAccess {
             }
             throw new InsufficientGroupRoleException(groupId, "GROUP_ADMIN");
         }
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, groupId);
         return lock(seriesId);
     }
 

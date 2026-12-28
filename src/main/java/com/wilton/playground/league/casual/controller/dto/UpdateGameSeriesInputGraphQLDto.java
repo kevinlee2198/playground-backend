@@ -1,8 +1,9 @@
 package com.wilton.playground.league.casual.controller.dto;
 
-import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
+import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSportInputGraphQLDto;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 import org.springframework.graphql.data.ArgumentValue;
 
@@ -13,7 +14,7 @@ public record UpdateGameSeriesInputGraphQLDto(
         ArgumentValue<WeeklyRecurrenceInputGraphQLDto> recurrence,
         LocalDateTime dtstart,
         Integer durationMinutes,
-        String locationName,
-        @Valid CoordinatesInputGraphQLDto locationCoordinates,
+        ArgumentValue<@Valid PlaceInputGraphQLDto> place,
+        ArgumentValue<@Size(max = 50) String> court,
         GameSportInputGraphQLDto gameDefaults,
         Integer maxParticipants) {}

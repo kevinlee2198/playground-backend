@@ -3,6 +3,7 @@ package com.wilton.playground.common.service.geo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.geo.TimeZoneAreaRepository;
@@ -13,7 +14,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
-import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -39,7 +39,7 @@ class PlaceTimeZonesTest extends AbstractDataJpaTest {
         "the water beside a beach, 34.00, -118.51, America/Los_Angeles"
     })
     void zoneOf_isTheZoneAroundThePlace(String name, double latitude, double longitude, String zone) {
-        assertThat(placeTimeZones.zoneOf(pointAt(latitude, longitude))).contains(zone);
+        assertThat(placeTimeZones.zoneOf(placeAt(latitude, longitude))).contains(zone);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -50,12 +50,12 @@ class PlaceTimeZonesTest extends AbstractDataJpaTest {
         "South Bend, 41.68, -86.25, America/Indiana/Indianapolis"
     })
     void zoneOf_nearABorder_isTheZoneOnThePlacesOwnSide(String name, double latitude, double longitude, String zone) {
-        assertThat(placeTimeZones.zoneOf(pointAt(latitude, longitude))).contains(zone);
+        assertThat(placeTimeZones.zoneOf(placeAt(latitude, longitude))).contains(zone);
     }
 
     @Test
     void zoneOf_atSeaOutsideEveryZone_isTheNearestZone() {
-        Point atSea = pointAt(33.60, -118.80);
+        Place atSea = placeAt(33.60, -118.80);
 
         assertThat(areasAround(atSea)).isZero();
         assertThat(placeTimeZones.zoneOf(atSea)).contains("America/Los_Angeles");
@@ -64,12 +64,12 @@ class PlaceTimeZonesTest extends AbstractDataJpaTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource({"west of the 180th meridian, 179.98", "east of the 180th meridian, -179.98"})
     void zoneOf_anIslandAcrossThe180thMeridian_isOneZoneOnBothSides(String name, double longitude) {
-        assertThat(placeTimeZones.zoneOf(pointAt(-16.80, longitude))).contains("Pacific/Fiji");
+        assertThat(placeTimeZones.zoneOf(placeAt(-16.80, longitude))).contains("Pacific/Fiji");
     }
 
     @Test
     void zoneOf_whereTwoZonesOverlap_isAlwaysTheFirstByName() {
-        Point inBoth = pointAt(43.82, 87.62);
+        Place inBoth = placeAt(43.82, 87.62);
 
         assertThat(areasAround(inBoth)).isEqualTo(2);
         assertThat(placeTimeZones.zoneOf(inBoth)).contains("Asia/Shanghai");
@@ -78,18 +78,19 @@ class PlaceTimeZonesTest extends AbstractDataJpaTest {
     @Test
     void zoneOf_withoutAPoint_isEmpty() {
         assertThat(placeTimeZones.zoneOf(null)).isEmpty();
+        assertThat(placeTimeZones.zoneOf(new Place("A park", null, null, null))).isEmpty();
     }
 
     @Test
     void zoneOf_withAnotherZone_usesItOnlyWithoutAPoint() {
-        assertThat(placeTimeZones.zoneOf(pointAt(35.69, 139.69), "America/Chicago"))
+        assertThat(placeTimeZones.zoneOf(placeAt(35.69, 139.69), "America/Chicago"))
                 .isEqualTo("Asia/Tokyo");
         assertThat(placeTimeZones.zoneOf(null, "America/Chicago")).isEqualTo("America/Chicago");
     }
 
     @Test
     void zoneOf_withAnotherZoneThatIsUnknown_isRefusedOnlyWhereItIsNeeded() {
-        assertThat(placeTimeZones.zoneOf(pointAt(35.69, 139.69), "Mars/Base")).isEqualTo("Asia/Tokyo");
+        assertThat(placeTimeZones.zoneOf(placeAt(35.69, 139.69), "Mars/Base")).isEqualTo("Asia/Tokyo");
         assertThatThrownBy(() -> placeTimeZones.zoneOf(null, "Mars/Base")).isInstanceOf(InvalidRequestException.class);
     }
 
@@ -100,15 +101,15 @@ class PlaceTimeZonesTest extends AbstractDataJpaTest {
         assertThat(zones).hasSizeGreaterThan(300).allMatch(TimeZones::isKnown);
     }
 
-    private Integer areasAround(Point point) {
+    private Integer areasAround(Place place) {
         return jdbc.queryForObject(
                 "SELECT count(*) FROM time_zone_area WHERE ST_Intersects(area, ST_Point(?, ?, 4326))",
                 Integer.class,
-                point.getX(),
-                point.getY());
+                place.geo().getX(),
+                place.geo().getY());
     }
 
-    private static Point pointAt(double latitude, double longitude) {
-        return GEOMETRY_FACTORY.createPoint(new Coordinate(longitude, latitude));
+    private static Place placeAt(double latitude, double longitude) {
+        return new Place(null, null, GEOMETRY_FACTORY.createPoint(new Coordinate(longitude, latitude)), null);
     }
 }

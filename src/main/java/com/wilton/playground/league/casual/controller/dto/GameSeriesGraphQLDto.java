@@ -1,6 +1,6 @@
 package com.wilton.playground.league.casual.controller.dto;
 
-import com.wilton.playground.common.api.geo.dto.CoordinatesGraphQLDto;
+import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
@@ -15,8 +15,8 @@ public class GameSeriesGraphQLDto {
     private String rrule;
     private LocalDateTime dtstart;
     private Integer durationMinutes;
-    private String locationName;
-    private CoordinatesGraphQLDto locationCoordinates;
+    private PlaceGraphQLDto place;
+    private String court;
     private SportType sportType;
     private GameMetadataRequest gameDefaults;
     private List<LocalDate> skipDates;
@@ -71,20 +71,20 @@ public class GameSeriesGraphQLDto {
         this.durationMinutes = durationMinutes;
     }
 
-    public String getLocationName() {
-        return locationName;
+    public PlaceGraphQLDto getPlace() {
+        return place;
     }
 
-    public void setLocationName(String locationName) {
-        this.locationName = locationName;
+    public void setPlace(PlaceGraphQLDto place) {
+        this.place = place;
     }
 
-    public CoordinatesGraphQLDto getLocationCoordinates() {
-        return locationCoordinates;
+    public String getCourt() {
+        return court;
     }
 
-    public void setLocationCoordinates(CoordinatesGraphQLDto locationCoordinates) {
-        this.locationCoordinates = locationCoordinates;
+    public void setCourt(String court) {
+        this.court = court;
     }
 
     public SportType getSportType() {

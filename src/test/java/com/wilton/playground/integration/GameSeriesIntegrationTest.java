@@ -78,7 +78,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGameSeries(input: {
                             groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
-                            durationMinutes: 90, locationName: "Rec Center",
+                            durationMinutes: 90, place: { own: { name: "Rec Center" } },
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                           }) {
                             __typename
@@ -184,7 +184,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                           game(id: %s) {
                             id visibility
                             group { id }
-                            sourceSeries { id locationName }
+                            sourceSeries { id place { name } }
                             sourceOccurrence { localOccurrenceDate materializedGame { id } }
                           }
                         }
@@ -196,7 +196,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .path("game.group.id")
                 .entity(String.class)
                 .isEqualTo(groupId)
-                .path("game.sourceSeries.locationName")
+                .path("game.sourceSeries.place.name")
                 .entity(String.class)
                 .isEqualTo("Rec Center")
                 .path("game.sourceOccurrence.localOccurrenceDate")

@@ -6,10 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.service.geo.PlaceTimeZones;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
@@ -97,7 +99,7 @@ class OccurrenceNotificationServiceImplTest {
         RruleValidator rruleValidator = new RruleValidator();
         service = new OccurrenceNotificationServiceImpl(
                 gameSeriesRepository,
-                groupRepository,
+                new SeriesTimeZones(groupRepository, mock(PlaceTimeZones.class)),
                 gameRepository,
                 gameWriteGate,
                 occurrenceRsvpRepository,

@@ -1,5 +1,6 @@
 package com.wilton.playground.common.domain.geo;
 
+import com.wilton.playground.common.exception.WrongStateException;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -26,6 +27,21 @@ public record Place(
         Point geo,
 
         @Column(name = "court") String court) {
+
+    /**
+     * The place with another court, or without one for null.
+     *
+     * @throws WrongStateException if there is a court but no place
+     */
+    public static Place atCourt(Place place, String court) {
+        if (place != null) {
+            return place.withCourt(court);
+        }
+        if (court != null) {
+            throw new WrongStateException();
+        }
+        return null;
+    }
 
     public Place withCourt(String newCourt) {
         return new Place(name, address, geo, newCourt);

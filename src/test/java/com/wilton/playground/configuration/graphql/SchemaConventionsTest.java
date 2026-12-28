@@ -174,7 +174,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shownText("Game.description"),
             shownText("Game.court"),
             shownText("GameSeries.name"),
-            shownText("GameSeries.locationName"),
+            shownText("GameSeries.court"),
             shownText("Season.name"),
             shownText("TeamInstance.name"),
             shownText("TeamInstance.description"),

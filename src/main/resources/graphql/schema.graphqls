@@ -54,7 +54,7 @@ interface DeleteResponse {
   id: ID!
 }
 
-"""Where a game is played. Always has a name or an address."""
+"""Where a game or a series is played. Always has a name or an address."""
 type Place {
   name: String
   """Null when the place was typed by hand."""
@@ -76,14 +76,14 @@ type Coordinates {
   longitude: Float!
 }
 
-"""Where a game is played. Exactly one field."""
+"""Where a game or a series is played. Exactly one field."""
 input PlaceInput @oneOf {
   own: OwnPlaceInput
 }
 
 """
-A place that belongs to this game alone. It needs a name or an address; anything else is rejected with a BAD_REQUEST
-error.
+A place that belongs to this game or series alone. It needs a name or an address; anything else is rejected with a
+BAD_REQUEST error.
 """
 input OwnPlaceInput {
   """At most 200 characters."""

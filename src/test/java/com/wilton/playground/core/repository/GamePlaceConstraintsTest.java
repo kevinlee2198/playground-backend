@@ -24,35 +24,45 @@ class GamePlaceConstraintsTest extends AbstractDataJpaTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    private Long gameId;
-
     @BeforeEach
-    void insertGame() {
-        gameId = jdbc.queryForObject(
-                "INSERT INTO game (sport_type, game_status, start_date, time_zone)"
-                        + " VALUES ('TENNIS', 'SCHEDULED', now(), 'UTC') RETURNING id",
-                Long.class);
+    void insertAGameAndASeries() {
+        jdbc.update("INSERT INTO game (sport_type, game_status, start_date, time_zone)"
+                + " VALUES ('TENNIS', 'SCHEDULED', now(), 'UTC')");
+        jdbc.update("""
+                WITH person AS (
+                    INSERT INTO playground_user (keycloak_sub, username, first_name, last_name, locale)
+                    VALUES ('place-sub', 'placeuser', 'Test', 'User', 'en') RETURNING id
+                ), its_group AS (
+                    INSERT INTO casual_group (slug, name, timezone, created_by_id)
+                    SELECT 'place-group', 'Place Group', 'UTC', id FROM person RETURNING id
+                )
+                INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type, game_defaults)
+                SELECT id, 'FREQ=WEEKLY', now(), 90, 'TENNIS', '{}' FROM its_group""");
     }
 
     private static Stream<Arguments> placesTheDatabaseRefuses() {
-        return Stream.of(
-                Arguments.of("game_place_address_whole", IN_A_CITY, NAMED + ", place_city = 'Test City'"),
-                Arguments.of("game_place_address_whole", IN_A_CITY, NAMED + ", place_country = 'US'"),
-                needsACity("place_street = '12 Example Street'"),
-                needsACity("place_state = 'TX'"),
-                needsACity("place_postal_code = '12345'"),
-                needsACity(POINT),
-                Arguments.of("game_place_name_length", nameOf(200), nameOf(201)),
-                Arguments.of("game_place_name_length", nameOf(1), nameOf(0)),
-                Arguments.of("game_court_needs_place", NAMED + ", " + courtOf(7), courtOf(7)),
-                Arguments.of("game_court_needs_place", IN_A_CITY + ", " + courtOf(7), courtOf(7)),
-                Arguments.of("game_court_length", NAMED + ", " + courtOf(50), NAMED + ", " + courtOf(51)),
-                Arguments.of("game_court_length", NAMED + ", " + courtOf(1), NAMED + ", " + courtOf(0)));
+        return Stream.of("game", "game_series").flatMap(GamePlaceConstraintsTest::placesRefusedIn);
     }
 
-    private static Arguments needsACity(String detail) {
+    private static Stream<Arguments> placesRefusedIn(String table) {
+        return Stream.of(
+                Arguments.of(table, "place_address_whole", IN_A_CITY, NAMED + ", place_city = 'Test City'"),
+                Arguments.of(table, "place_address_whole", IN_A_CITY, NAMED + ", place_country = 'US'"),
+                needsACity(table, "place_street = '12 Example Street'"),
+                needsACity(table, "place_state = 'TX'"),
+                needsACity(table, "place_postal_code = '12345'"),
+                needsACity(table, POINT),
+                Arguments.of(table, "place_name_length", nameOf(200), nameOf(201)),
+                Arguments.of(table, "place_name_length", nameOf(1), nameOf(0)),
+                Arguments.of(table, "court_needs_place", NAMED + ", " + courtOf(7), courtOf(7)),
+                Arguments.of(table, "court_needs_place", IN_A_CITY + ", " + courtOf(7), courtOf(7)),
+                Arguments.of(table, "court_length", NAMED + ", " + courtOf(50), NAMED + ", " + courtOf(51)),
+                Arguments.of(table, "court_length", NAMED + ", " + courtOf(1), NAMED + ", " + courtOf(0)));
+    }
+
+    private static Arguments needsACity(String table, String detail) {
         return Arguments.of(
-                "game_place_details_need_city", NAMED + ", " + IN_A_CITY + ", " + detail, NAMED + ", " + detail);
+                table, "place_details_need_city", NAMED + ", " + IN_A_CITY + ", " + detail, NAMED + ", " + detail);
     }
 
     private static String nameOf(int length) {
@@ -65,21 +75,23 @@ class GamePlaceConstraintsTest extends AbstractDataJpaTest {
 
     @ParameterizedTest
     @MethodSource("placesTheDatabaseRefuses")
-    void aCheck_refusesItsPlace_andTakesTheOneBesideIt(String check, String allowed, String refused) {
-        assertThat(store(allowed)).isEqualTo(1);
-        clear();
+    void aCheck_refusesItsPlace_andTakesTheOneBesideIt(String table, String check, String allowed, String refused) {
+        assertThat(store(table, allowed)).isEqualTo(1);
+        clear(table);
 
-        assertThatThrownBy(() -> store(refused))
+        assertThatThrownBy(() -> store(table, refused))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasStackTraceContaining(check);
+                .hasStackTraceContaining(table + "_" + check);
     }
 
-    private int store(String values) {
-        return jdbc.update("UPDATE game SET " + values + " WHERE id = ?", gameId);
+    private int store(String table, String values) {
+        return jdbc.update("UPDATE " + table + " SET " + values);
     }
 
-    private void clear() {
-        store("place_name = NULL, place_street = NULL, place_city = NULL, place_state = NULL,"
-                + " place_postal_code = NULL, place_country = NULL, place_geo = NULL, court = NULL");
+    private void clear(String table) {
+        store(
+                table,
+                "place_name = NULL, place_street = NULL, place_city = NULL, place_state = NULL,"
+                        + " place_postal_code = NULL, place_country = NULL, place_geo = NULL, court = NULL");
     }
 }

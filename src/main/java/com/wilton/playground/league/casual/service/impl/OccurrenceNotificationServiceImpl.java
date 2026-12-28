@@ -7,12 +7,10 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
-import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.OccurrenceNotificationSentId;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
-import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.repository.OccurrenceNotificationSentRepository;
 import com.wilton.playground.league.casual.repository.OccurrenceRsvpRepository;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
@@ -48,7 +46,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
     private static final Logger log = LoggerFactory.getLogger(OccurrenceNotificationServiceImpl.class);
 
     private final GameSeriesRepository gameSeriesRepository;
-    private final GroupRepository groupRepository;
+    private final SeriesTimeZones seriesTimeZones;
     private final GameRepository gameRepository;
     private final GameWriteGate gameWriteGate;
     private final OccurrenceRsvpRepository occurrenceRsvpRepository;
@@ -60,7 +58,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
     @Autowired
     OccurrenceNotificationServiceImpl(
             GameSeriesRepository gameSeriesRepository,
-            GroupRepository groupRepository,
+            SeriesTimeZones seriesTimeZones,
             GameRepository gameRepository,
             GameWriteGate gameWriteGate,
             OccurrenceRsvpRepository occurrenceRsvpRepository,
@@ -69,7 +67,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
             NotificationRecipients recipients,
             NotificationPublisher notificationPublisher) {
         this.gameSeriesRepository = gameSeriesRepository;
-        this.groupRepository = groupRepository;
+        this.seriesTimeZones = seriesTimeZones;
         this.gameRepository = gameRepository;
         this.gameWriteGate = gameWriteGate;
         this.occurrenceRsvpRepository = occurrenceRsvpRepository;
@@ -117,14 +115,9 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
 
     private List<OccurrenceNotificationUnit> findDue(Instant after, Instant atOrBefore) {
         List<OccurrenceNotificationUnit> units = new ArrayList<>();
-        Map<Long, String> timezoneByGroupId = new HashMap<>();
         for (GameSeries series : gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE)) {
-            String timezone = timezoneByGroupId.computeIfAbsent(series.getGroupId(), this::timezoneOf);
-            if (timezone == null) {
-                continue;
-            }
             try {
-                for (LocalDate date : dueUnmaterializedDates(series, timezone, after, atOrBefore)) {
+                for (LocalDate date : dueUnmaterializedDates(series, after, atOrBefore)) {
                     units.add(new Unmaterialized(series.getId(), date));
                 }
             } catch (RuntimeException e) {
@@ -140,8 +133,8 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
         return units;
     }
 
-    private List<LocalDate> dueUnmaterializedDates(
-            GameSeries series, String timezone, Instant after, Instant atOrBefore) {
+    private List<LocalDate> dueUnmaterializedDates(GameSeries series, Instant after, Instant atOrBefore) {
+        String timezone = seriesTimeZones.zoneOf(series);
         ZoneId zone = ZoneId.of(timezone);
         List<LocalDate> dates = occurrenceCalculator
                 .occurrenceDates(series, LocalDate.ofInstant(after, zone), LocalDate.ofInstant(atOrBefore, zone))
@@ -206,15 +199,14 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
                 .isPresent()) {
             return null;
         }
-        String timezone = timezoneOf(series.getGroupId());
-        if (timezone == null || !occurrenceCalculator.isOccurrence(series, date)) {
+        if (!occurrenceCalculator.isOccurrence(series, date)) {
             return null;
         }
         return new DueOccurrence(
                 series.getId(),
                 series.getGroupId(),
                 date,
-                occurrenceCalculator.startInstant(series, timezone, date),
+                occurrenceCalculator.startInstant(series, seriesTimeZones.zoneOf(series), date),
                 null);
     }
 
@@ -267,10 +259,6 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
             }
         }
         return userIds;
-    }
-
-    private String timezoneOf(Long groupId) {
-        return groupRepository.findById(groupId).map(Group::getTimezone).orElse(null);
     }
 
     private record DueOccurrence(Long seriesId, Long groupId, LocalDate occurrenceDate, Instant start, Long gameId) {}

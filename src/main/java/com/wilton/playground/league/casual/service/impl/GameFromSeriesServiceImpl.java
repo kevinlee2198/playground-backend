@@ -14,16 +14,13 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
-import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
-import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.repository.OccurrenceRsvpRepository;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
 import com.wilton.playground.league.casual.service.GameFromSeriesService;
 import com.wilton.playground.league.casual.service.dto.MaterializationResult;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
-import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceOutsideMaterializationWindowException;
 import com.wilton.playground.league.exception.OccurrenceSkippedException;
@@ -46,7 +43,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
     static final int MATERIALIZATION_WINDOW_DAYS = 7;
 
     private final SeriesAccess seriesAccess;
-    private final GroupRepository groupRepository;
+    private final SeriesTimeZones seriesTimeZones;
     private final SeriesOccurrenceCalculator occurrenceCalculator;
     private final GameService gameService;
     private final GameWriteGate gameWriteGate;
@@ -58,7 +55,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
     @Autowired
     GameFromSeriesServiceImpl(
             SeriesAccess seriesAccess,
-            GroupRepository groupRepository,
+            SeriesTimeZones seriesTimeZones,
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameService gameService,
             GameWriteGate gameWriteGate,
@@ -67,7 +64,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
             OccurrenceRsvpRepository occurrenceRsvpRepository) {
         this(
                 seriesAccess,
-                groupRepository,
+                seriesTimeZones,
                 occurrenceCalculator,
                 gameService,
                 gameWriteGate,
@@ -79,7 +76,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
 
     GameFromSeriesServiceImpl(
             SeriesAccess seriesAccess,
-            GroupRepository groupRepository,
+            SeriesTimeZones seriesTimeZones,
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameService gameService,
             GameWriteGate gameWriteGate,
@@ -88,7 +85,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
             OccurrenceRsvpRepository occurrenceRsvpRepository,
             Clock clock) {
         this.seriesAccess = seriesAccess;
-        this.groupRepository = groupRepository;
+        this.seriesTimeZones = seriesTimeZones;
         this.occurrenceCalculator = occurrenceCalculator;
         this.gameService = gameService;
         this.gameWriteGate = gameWriteGate;
@@ -107,18 +104,16 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
         if (series.getStatus() != GameSeriesStatus.ACTIVE) {
             throw new GameSeriesEndedException(seriesId);
         }
-        Group group = groupRepository
-                .findById(series.getGroupId())
-                .orElseThrow(() -> new GroupNotFoundException(series.getGroupId()));
-        requireMaterializable(series, group, occurrenceDate);
+        String timeZone = seriesTimeZones.zoneOf(series);
+        requireMaterializable(series, timeZone, occurrenceDate);
 
         Optional<Game> existing = gameRepository.findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, occurrenceDate);
         if (existing.isPresent()) {
             return new MaterializationResult(existing.get(), false);
         }
 
-        Game game = gameService.createGame(toCreateGameRequest(series, group, occurrenceDate), principal);
-        occurrenceRsvpRepository.deleteAnswersOfDepartedMembers(seriesId, occurrenceDate, group.getId());
+        Game game = gameService.createGame(toCreateGameRequest(series, timeZone, occurrenceDate), principal);
+        occurrenceRsvpRepository.deleteAnswersOfDepartedMembers(seriesId, occurrenceDate, series.getGroupId());
         if (series.getGameDefaults().getParticipationType() == ParticipationType.INDIVIDUAL) {
             promoteYesRsvps(seriesId, occurrenceDate, game, principal);
         }
@@ -127,8 +122,8 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
         return new MaterializationResult(game, true);
     }
 
-    private void requireMaterializable(GameSeries series, Group group, LocalDate occurrenceDate) {
-        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(group.getTimezone())));
+    private void requireMaterializable(GameSeries series, String timeZone, LocalDate occurrenceDate) {
+        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(timeZone)));
         LocalDate earliest = today.minusDays(MATERIALIZATION_WINDOW_DAYS);
         LocalDate latest = today.plusDays(MATERIALIZATION_WINDOW_DAYS);
         if (occurrenceDate.isBefore(earliest) || occurrenceDate.isAfter(latest)) {
@@ -142,13 +137,14 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
         }
     }
 
-    private CreateGameRequest toCreateGameRequest(GameSeries series, Group group, LocalDate occurrenceDate) {
+    private CreateGameRequest toCreateGameRequest(GameSeries series, String timeZone, LocalDate occurrenceDate) {
         CreateGameRequest request = new CreateGameRequest();
         request.setLocalStart(occurrenceCalculator.localStart(series, occurrenceDate));
-        request.setTimeZone(group.getTimezone());
+        request.setTimeZone(timeZone);
+        request.setPlace(series.getPlace());
         request.setDuration(Duration.ofMinutes(series.getDurationMinutes()));
         request.setVisibility(GameVisibility.PRIVATE);
-        request.setGroupId(group.getId());
+        request.setGroupId(series.getGroupId());
         request.setSourceSeriesId(series.getId());
         request.setSourceOccurrenceDate(occurrenceDate);
         request.setMetadata(series.getGameDefaults());

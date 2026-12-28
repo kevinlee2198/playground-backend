@@ -445,7 +445,7 @@ class IcalFeedServiceImplTest {
             series.setName("Tuesday Run");
             series.setDurationMinutes(90);
             series.setSportType(SportType.BASKETBALL);
-            series.setLocationName("Rec Center");
+            series.setPlace(new Place("Rec Center", null, null, "Court 1"));
         }
 
         @Test
@@ -463,7 +463,7 @@ class IcalFeedServiceImplTest {
                             argThat(p -> p.id().equals(USER_ID)),
                             argThat(r -> r.getKind().equals("group")),
                             eq(PlaygroundResourceAction.READ));
-            verify(gameSeriesService, never()).expandAllSeriesInWindow(any(), any(), any(), any());
+            verify(gameSeriesService, never()).expandAllSeriesInWindow(any(), any(), any());
             assertSingleInfoLog("ical_feed_read_denied userId=7 kind=GROUP", groupToken);
         }
 
@@ -482,8 +482,7 @@ class IcalFeedServiceImplTest {
                     .thenReturn(Map.of(201L, new Place("A park", null, null, "Court 3")));
             when(gameSeriesRepository.findAllById(anyCollection())).thenReturn(List.of(series));
             Instant skippedStart = NOW.plus(Duration.ofDays(2));
-            when(gameSeriesService.expandAllSeriesInWindow(
-                            GROUP_ID, "America/New_York", NOW, NOW.plus(Duration.ofDays(90))))
+            when(gameSeriesService.expandAllSeriesInWindow(GROUP_ID, NOW, NOW.plus(Duration.ofDays(90))))
                     .thenReturn(List.of(
                             new GameSeriesOccurrence(series, LocalDate.of(2026, 5, 3), skippedStart, true, null)));
 
@@ -506,10 +505,10 @@ class IcalFeedServiceImplTest {
             assertThat(virtual.cancelled()).isTrue();
             assertThat(virtual.end()).isEqualTo(skippedStart.plus(Duration.ofMinutes(90)));
             assertThat(virtual.url()).isEqualTo(BASE + "/group/tuesday-hoops");
-            assertThat(virtual.location()).isEqualTo("Rec Center");
+            assertThat(virtual.location()).isEqualTo("Rec Center, Court 1");
             IcalEvent fromSeries = calendar.events().get(2);
             assertThat(fromSeries.url()).isEqualTo(BASE + "/game/200");
-            assertThat(fromSeries.location()).isEqualTo("Rec Center");
+            assertThat(fromSeries.location()).isNull();
             assertThat(fromSeries.description())
                     .isEqualTo("Tuesday Hoops\n\nOpen in Playground: " + BASE + "/game/200");
             assertThat(calendar.events().getFirst().location()).isEqualTo("A park, Court 3");

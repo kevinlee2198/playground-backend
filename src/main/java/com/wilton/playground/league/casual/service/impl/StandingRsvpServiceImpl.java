@@ -11,7 +11,6 @@ import com.wilton.playground.league.casual.domain.RsvpSource;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
 import com.wilton.playground.league.casual.domain.StandingRsvp;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
-import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.repository.OccurrenceRsvpRepository;
 import com.wilton.playground.league.casual.repository.StandingRsvpRepository;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
@@ -19,7 +18,6 @@ import com.wilton.playground.league.casual.service.StandingRsvpService;
 import com.wilton.playground.league.casual.service.dto.UpsertStandingRsvpRequest;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
-import com.wilton.playground.league.exception.GroupNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -49,7 +47,7 @@ class StandingRsvpServiceImpl implements StandingRsvpService {
     private final StandingRsvpRepository standingRsvpRepository;
     private final OccurrenceRsvpRepository rsvpRepository;
     private final GameSeriesRepository gameSeriesRepository;
-    private final GroupRepository groupRepository;
+    private final SeriesTimeZones seriesTimeZones;
     private final GameRepository gameRepository;
     private final SeriesAccess seriesAccess;
     private final OccurrenceWaitlist waitlist;
@@ -61,7 +59,7 @@ class StandingRsvpServiceImpl implements StandingRsvpService {
             StandingRsvpRepository standingRsvpRepository,
             OccurrenceRsvpRepository rsvpRepository,
             GameSeriesRepository gameSeriesRepository,
-            GroupRepository groupRepository,
+            SeriesTimeZones seriesTimeZones,
             GameRepository gameRepository,
             SeriesAccess seriesAccess,
             OccurrenceWaitlist waitlist,
@@ -70,7 +68,7 @@ class StandingRsvpServiceImpl implements StandingRsvpService {
                 standingRsvpRepository,
                 rsvpRepository,
                 gameSeriesRepository,
-                groupRepository,
+                seriesTimeZones,
                 gameRepository,
                 seriesAccess,
                 waitlist,
@@ -82,7 +80,7 @@ class StandingRsvpServiceImpl implements StandingRsvpService {
             StandingRsvpRepository standingRsvpRepository,
             OccurrenceRsvpRepository rsvpRepository,
             GameSeriesRepository gameSeriesRepository,
-            GroupRepository groupRepository,
+            SeriesTimeZones seriesTimeZones,
             GameRepository gameRepository,
             SeriesAccess seriesAccess,
             OccurrenceWaitlist waitlist,
@@ -91,7 +89,7 @@ class StandingRsvpServiceImpl implements StandingRsvpService {
         this.standingRsvpRepository = standingRsvpRepository;
         this.rsvpRepository = rsvpRepository;
         this.gameSeriesRepository = gameSeriesRepository;
-        this.groupRepository = groupRepository;
+        this.seriesTimeZones = seriesTimeZones;
         this.gameRepository = gameRepository;
         this.seriesAccess = seriesAccess;
         this.waitlist = waitlist;
@@ -283,13 +281,6 @@ class StandingRsvpServiceImpl implements StandingRsvpService {
     }
 
     private LocalDate today(GameSeries series) {
-        return LocalDate.now(clock.withZone(ZoneId.of(timezone(series))));
-    }
-
-    private String timezone(GameSeries series) {
-        return groupRepository
-                .findById(series.getGroupId())
-                .orElseThrow(() -> new GroupNotFoundException(series.getGroupId()))
-                .getTimezone();
+        return LocalDate.now(clock.withZone(ZoneId.of(seriesTimeZones.zoneOf(series))));
     }
 }

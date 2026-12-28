@@ -1,5 +1,6 @@
 package com.wilton.playground.league.casual.controller.converter;
 
+import com.wilton.playground.common.api.geo.converter.PlaceInputs;
 import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesInputGraphQLDto;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import org.springframework.core.convert.converter.Converter;
@@ -15,8 +16,7 @@ public class CreateGameSeriesInputGraphQLDtoToCreateGameSeriesRequest
                 WeeklyRecurrenceInputs.toWeeklyRecurrence(source.recurrence()),
                 source.dtstart(),
                 source.durationMinutes(),
-                source.locationName(),
-                GameSeriesCoordinates.toPoint(source.locationCoordinates()),
+                PlaceInputs.toPlace(source),
                 source.gameDefaults().metadata(),
                 source.maxParticipants());
     }

@@ -158,9 +158,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             return replayed.get();
         }
 
-        String timeZone = placeTimeZones.zoneOf(
-                request.place() == null ? null : request.place().geo(),
-                request.start().timeZone());
+        String timeZone = placeTimeZones.zoneOf(request.place(), request.start().timeZone());
         ResolvedStart start = GameStartResolver.resolve(request.start(), timeZone, clock);
         if (!LoggedGameRules.ALLOWED_VISIBILITIES.contains(request.visibility())) {
             throw new InvalidRequestException();

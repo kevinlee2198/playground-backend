@@ -63,26 +63,22 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
-import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -195,7 +191,6 @@ class GameServiceImpl implements GameService {
     private final GameMediaRepository gameMediaRepository;
     private final GameActions gameActions;
     private final GameMover gameMover;
-    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     GameServiceImpl(
@@ -218,8 +213,7 @@ class GameServiceImpl implements GameService {
             GameInvitationRepository gameInvitationRepository,
             GameMediaRepository gameMediaRepository,
             GameActions gameActions,
-            GameMover gameMover,
-            ApplicationEventPublisher applicationEventPublisher) {
+            GameMover gameMover) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -240,7 +234,6 @@ class GameServiceImpl implements GameService {
         this.gameMediaRepository = gameMediaRepository;
         this.gameActions = gameActions;
         this.gameMover = gameMover;
-        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Override
@@ -483,7 +476,7 @@ class GameServiceImpl implements GameService {
         }
 
         Place place = request.getPlace();
-        String timeZone = placeTimeZones.zoneOf(place == null ? null : place.geo(), request.getTimeZone());
+        String timeZone = placeTimeZones.zoneOf(place, request.getTimeZone());
         Instant startDate = TimeZones.momentOf(request.getLocalStart(), timeZone);
 
         Game gameToSave = new Game();
@@ -530,7 +523,7 @@ class GameServiceImpl implements GameService {
         }
 
         GameDetails before = GameDetails.of(game);
-        gameMover.move(locked, request.getPlace(), request.getCourt(), request.getLocalStart());
+        gameMover.move(locked, principal.id(), request.getPlace(), request.getCourt(), request.getLocalStart());
 
         AtomicBoolean metadataChanged = new AtomicBoolean();
         callIfNotOmittedRejectNull(
@@ -553,17 +546,8 @@ class GameServiceImpl implements GameService {
         callIfNotOmitted(request.getDescription(), game::setDescription);
 
         Game saved = gameRepository.save(game);
-        GameDetails after = GameDetails.of(game);
-        if (metadataChanged.get() || !after.equals(before)) {
+        if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
             gameEventPublisher.pushGameChanged(game.getId());
-        }
-        boolean clockTimeChanged = !after.localStart().equals(before.localStart());
-        boolean placeChanged = !Objects.equals(after.place(), before.place());
-        if (game.getGameStatus() == GameStatus.SCHEDULED && (clockTimeChanged || placeChanged)) {
-            boolean dayChanged =
-                    !after.localStart().toLocalDate().equals(before.localStart().toLocalDate());
-            applicationEventPublisher.publishEvent(new GameMovedEvent(
-                    game.getId(), principal.id(), clockTimeChanged ? before.startDate() : null, dayChanged));
         }
         return saved;
     }
@@ -584,10 +568,6 @@ class GameServiceImpl implements GameService {
                     game.getVisibility(),
                     game.getStatEntryMode(),
                     game.getDescription());
-        }
-
-        LocalDateTime localStart() {
-            return TimeZones.clockTimeOf(startDate, timeZone);
         }
     }
 

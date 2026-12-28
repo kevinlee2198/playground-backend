@@ -14,25 +14,27 @@ type GameSeries implements Node {
   """
   Output-only RRULE text derived from `recurrence` (`FREQ=WEEKLY;INTERVAL=n`
   with optional `BYDAY` and at most one of `UNTIL` / `COUNT`), for iCalendar
-  consumers. `UNTIL` is the end of the last day in the group's timezone,
+  consumers. `UNTIL` is the end of the last day in the series' time zone,
   written without "Z" (`UNTIL=20261231T235959`). Writes go through `recurrence`.
   """
   rrule: String!
   """byDay lists the effective days (dtstart's weekday when the rule names none)."""
   recurrence: WeeklyRecurrence!
   """
-  Day and clock time the series starts, in the group's timezone. Every
+  Day and clock time the series starts, in the series' time zone: the one at
+  its place, or the group's when the place has no coordinates. Every
   occurrence keeps the clock time, also across DST transitions and when the
-  group's timezone changes.
+  series' time zone changes.
   """
   dtstart: LocalDateTime!
   durationMinutes: Int!
-  locationName: String
-  locationCoordinates: Coordinates
+  place: Place
+  """Where at the place, such as "Court 3". Null together with the place."""
+  court: String
   sportType: SportType!
   """Sport-format defaults snapshotted onto every materialized Game."""
   gameDefaults: GameMetadata!
-  """Occurrence dates (group timezone) that will not be played."""
+  """Occurrence dates (in the series' time zone) that will not be played."""
   skipDates: [Date!]!
   maxParticipants: Int
   status: GameSeriesStatus!
@@ -42,8 +44,8 @@ type GameSeries implements Node {
   """
   group: Group!
   """
-  Occurrences within `[from, to]` (group-timezone dates, inclusive), truncated
-  to the first 100 occurrences in ascending date order. `from` must not be
+  Occurrences within `[from, to]` (dates in the series' time zone, inclusive),
+  truncated to the first 100 occurrences in ascending date order. `from` must not be
   after `to`.
   """
   upcomingOccurrences(from: Date!, to: Date!): [GameSeriesOccurrence!]!
@@ -65,7 +67,7 @@ type WeeklyRecurrence {
   intervalWeeks: Int!
   """Never empty; Monday first."""
   byDay: [DayOfWeek!]!
-  """Last day of the series, a group-timezone local date. Null when open-ended or count-bounded."""
+  """Last day of the series, a date in its time zone. Null when open-ended or count-bounded."""
   untilDate: Date
   """Total number of occurrences. Null when open-ended or until-bounded."""
   count: Int
@@ -77,7 +79,7 @@ One computed occurrence of a series. Virtual — no ID; identified by
 """
 type GameSeriesOccurrence {
   series: GameSeries!
-  """The occurrence's date in the group's timezone."""
+  """The occurrence's date in the series' time zone."""
   localOccurrenceDate: Date!
   startInstant: DateTime!
   isSkipped: Boolean!
@@ -128,7 +130,7 @@ input WeeklyRecurrenceInput {
   intervalWeeks: Int! = 1
   """Empty or omitted = dtstart's weekday."""
   byDay: [DayOfWeek!]
-  """Omitted = open-ended. untilDate is a group-timezone local date ≤ 5 years out; count ≤ 260."""
+  """Omitted = open-ended. untilDate is a date in the series' time zone, ≤ 5 years out; count ≤ 260."""
   end: RecurrenceEndInput
 }
 
@@ -136,11 +138,15 @@ input CreateGameSeriesInput {
   groupId: ID!
   name: String
   recurrence: WeeklyRecurrenceInput!
-  """Day and clock time the series starts, as typed, in the group's timezone."""
+  """
+  Day and clock time the series starts, as typed. Read in the time zone at the
+  place, or in the group's when the place has no coordinates.
+  """
   dtstart: LocalDateTime!
   durationMinutes: Int!
-  locationName: String
-  locationCoordinates: CoordinatesInput
+  place: PlaceInput
+  """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
+  court: String
   """The series' sport, and the defaults of its games. The sport cannot be changed later."""
   gameDefaults: GameSportInput!
   maxParticipants: Int
@@ -159,14 +165,25 @@ input UpdateGameSeriesInput {
   """
   recurrence: WeeklyRecurrenceInput
   """
-  Day and clock time the series starts, as typed, in the group's timezone.
+  Day and clock time the series starts, as typed, in the series' time zone.
   When `recurrence` is omitted, the stored end date is re-checked against the
   new dtstart; violations report `field: DTSTART` (TOO_FAR or BEFORE_DTSTART).
   """
   dtstart: LocalDateTime
   durationMinutes: Int
-  locationName: String
-  locationCoordinates: CoordinatesInput
+  """
+  Omit to leave it unchanged. Null clears it, and the court with it. A place
+  that is sent also clears the court, unless court is sent with it. When the
+  time zone changes with the place, the clock time stays. The series' coming
+  games move with it, except those that somebody moved to another place.
+  """
+  place: PlaceInput
+  """
+  Where at the place, such as "Court 3". At most 50 characters. Omit to leave
+  it unchanged. Null clears it. Refused on a series that has no place. When only
+  the court changes, the series' coming games on the old court change with it.
+  """
+  court: String
   """
   Omitted = unchanged. Supplied = replaces all of them: an omitted setting is
   one nobody chose. Refused for another sport than the series has.
@@ -177,13 +194,13 @@ input UpdateGameSeriesInput {
 
 input GameSeriesSkipDateInput {
   seriesId: ID!
-  """Occurrence date in the group's timezone."""
+  """Occurrence date in the series' time zone."""
   date: Date!
 }
 
 input CreateGameFromSeriesOccurrenceInput {
   seriesId: ID!
-  """Occurrence date in the group's timezone."""
+  """Occurrence date in the series' time zone."""
   occurrenceDate: Date!
 }
 
@@ -269,7 +286,7 @@ type InvalidOccurrenceDateError implements Error {
 
 """
 Occurrences can be materialized from 7 days ago to 7 days ahead, computed in
-the group's timezone. `earliest`/`latest` give the current window.
+the series' time zone. `earliest`/`latest` give the current window.
 """
 type OccurrenceOutsideMaterializationWindowError implements Error {
   message: String!
