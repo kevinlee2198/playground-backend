@@ -126,6 +126,7 @@ The web client and this server share these rules. New and changed code follows t
 - **Schema first**: `src/main/resources/graphql/**/*.graphqls`. The web client is the only consumer, and nothing is deployed: choose the most correct design; breaking changes are fine when the client changes with them.
 - **Entity IDs** are `ID!` in the schema, never `Long!`, and `Long` in the code. They are unique per type, not globally: add no `node(id: ID!)` query, and use a `@oneOf` input where an operation could mean one of several types.
 - **Keycloak's `sub`** (`PlaygroundUser.keycloakSub`) stays in the security layer, which finds the account by it. All other code uses the Long id.
+- **Signed in or not**: a visitor's principal is null, over HTTP and over a socket; ask `principal == null`. A field that a visitor can reach takes it with `@ContextValue(required = false)` and has to work without it. Pass the null on to a permission check, which asks about a visitor; never make up a person for it.
 - **Custom scalars** follow `DateTimeScalar.java` in `configuration/graphql/`; do not add the `graphql-java-extended-scalars` dependency.
 - **Pagination**: Relay connections, never with `totalCount`. Newest at the top (feed, notifications): sort **DESC**, the client uses `first`/`after`. Newest at the bottom (chat): sort **ASC**, the client uses `last`/`before`.
 
