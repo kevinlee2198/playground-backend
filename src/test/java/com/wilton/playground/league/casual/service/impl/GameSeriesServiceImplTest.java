@@ -698,10 +698,25 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void alreadyEnded_isIdempotentNoWrite() {
+        void locksTheGroupAndThenTheSeries_andLoadsTheSeriesOnlyWithTheLock() {
+            stubSeries(series());
+
+            service.endGameSeries(SERIES_ID, principal());
+
+            InOrder order = inOrder(gameSeriesRepository, permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.END));
+            order.verify(ownerArchiveGate).lockArchived(OwnerType.GROUP, GROUP_ID);
+            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+            verify(gameSeriesRepository, never()).findById(any());
+        }
+
+        @Test
+        void alreadyEnded_alsoByAnArchiveOfTheGroup_isIdempotentNoWrite() {
             GameSeries ended = series();
             ended.setStatus(GameSeriesStatus.ENDED);
             stubSeries(ended);
+            when(ownerArchiveGate.lockArchived(OwnerType.GROUP, GROUP_ID)).thenReturn(true);
+            groupIsArchived();
 
             GameSeries result = service.endGameSeries(SERIES_ID, principal());
 
@@ -921,6 +936,10 @@ class GameSeriesServiceImplTest {
                     GROUP_ID, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-22T00:00:00Z"));
 
             assertThat(result).extracting(o -> o.series().getId()).containsExactly(SERIES_ID);
+            assertThat(output.getAll())
+                    .contains("Series 301 ")
+                    .contains(RRuleInvalidException.class.getName())
+                    .doesNotContain("FREQ=BOGUS");
         }
 
         @Test
@@ -936,10 +955,6 @@ class GameSeriesServiceImplTest {
             assertThat(result)
                     .extracting(GameSeriesOccurrence::localOccurrenceDate)
                     .containsExactly(LocalDate.of(2026, 4, 21));
-            assertThat(output.getAll())
-                    .contains("Series 301 ")
-                    .contains(RRuleInvalidException.class.getName())
-                    .doesNotContain("FREQ=BOGUS");
         }
 
         @Test

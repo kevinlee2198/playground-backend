@@ -16,9 +16,11 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -29,8 +31,13 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     private static final String REC_CENTER = placeInput("Rec Center", 40.71, -74.0);
     private static final String BEACH_HALL = placeInput("Beach Hall", 34.05, -118.24);
 
+    private static final String END = "endGameSeries(seriesId: %s)";
+
     @Autowired
     private OccurrenceNotificationService occurrenceNotificationService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Account admin;
     private Account member;
@@ -118,6 +125,45 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     }
 
     @Test
+    void endingASeriesWhileItMoves_movesItAndItsGame_andThenEndsIt() throws Exception {
+        String seriesId = everyEvening("place: " + REC_CENTER);
+        String gameId = gameOn(seriesId, today.plusDays(2));
+
+        List<String> answers = whileTheSeriesIsBusy(
+                seriesId,
+                () -> mutationTypename(
+                        admin, "updateGameSeries(input: { seriesId: %s, place: %s })".formatted(seriesId, BEACH_HALL)),
+                () -> mutationTypename(admin, END.formatted(seriesId)));
+
+        assertThat(answers).containsExactly("UpdateGameSeriesResponse", "EndGameSeriesResponse");
+        assertThat(statusOf("game_series", "status", seriesId)).isEqualTo("ENDED");
+        assertThat(placeOfSeries(seriesId)).containsEntry("place", Map.of("name", "Beach Hall"));
+        assertThat(game(gameId)).isEqualTo(evening(today.plusDays(2), "Beach Hall", null, LOS_ANGELES));
+        assertThat(statusOf("game", "game_status", gameId)).isEqualTo("SCHEDULED");
+    }
+
+    @Test
+    void noGameIsMadeForASeriesThatEndsFirst_andAGameThatWasMadeFirstStays() throws Exception {
+        String seriesId = everyEvening("place: " + REC_CENTER);
+        String made = "createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: \"%s\" })";
+        String other = everyEvening("place: " + REC_CENTER);
+
+        assertThat(whileTheSeriesIsBusy(
+                        seriesId,
+                        () -> mutationTypename(member, made.formatted(seriesId, today.plusDays(2))),
+                        () -> mutationTypename(admin, END.formatted(seriesId))))
+                .containsExactly("CreateGameFromSeriesOccurrenceResponse", "EndGameSeriesResponse");
+        assertThat(whileTheSeriesIsBusy(
+                        other,
+                        () -> mutationTypename(admin, END.formatted(other)),
+                        () -> mutationTypename(member, made.formatted(other, today.plusDays(2)))))
+                .containsExactly("EndGameSeriesResponse", "GameSeriesEndedError");
+
+        assertThat(jdbcTemplate.queryForList("SELECT source_series_id, game_status FROM game"))
+                .containsExactly(Map.of("source_series_id", Long.valueOf(seriesId), "game_status", "SCHEDULED"));
+    }
+
+    @Test
     void aGameOnAnotherCourtForOneNight_followsToANewHall_butKeepsItsCourtWhenOnlyTheCourtChanges() {
         String seriesId = everyEvening("place: %s, court: \"Court 1\"".formatted(REC_CENTER));
         String untouched = gameOn(seriesId, today.plusDays(2));
@@ -166,6 +212,23 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
         update(seriesId, "place: null");
         assertThat(placeOfSeries(seriesId)).containsEntry("court", null).containsEntry("place", null);
         assertRefused(admin, "updateGameSeries(input: { seriesId: %s, court: \"Court 1\" })".formatted(seriesId));
+    }
+
+    private List<String> whileTheSeriesIsBusy(String seriesId, Callable<String> first, Callable<String> second)
+            throws Exception {
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                transactionManager,
+                jdbcTemplate,
+                "series",
+                () -> jdbcTemplate.queryForObject(
+                        "SELECT id FROM game_series WHERE id = ? FOR UPDATE", Long.class, Long.valueOf(seriesId)))) {
+            return gate.runInQueueOrder(first, second);
+        }
+    }
+
+    private String statusOf(String table, String column, String id) {
+        return jdbcTemplate.queryForObject(
+                "SELECT %s FROM %s WHERE id = ?".formatted(column, table), String.class, Long.valueOf(id));
     }
 
     private static String placeInput(String name, double latitude, double longitude) {

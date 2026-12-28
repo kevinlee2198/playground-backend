@@ -375,8 +375,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Override
     @Transactional
     public GameSeries endGameSeries(Long seriesId, PlaygroundPrincipal principal) {
-        GameSeries series = requireSeries(seriesId);
-        authorizeOnSeries(principal, series, PlaygroundResourceAction.END);
+        GameSeries series = seriesAccess.lockAsAdmin(seriesId, PlaygroundResourceAction.END, principal);
         if (series.getStatus() == GameSeriesStatus.ENDED) {
             return series;
         }
@@ -420,15 +419,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
         occurrenceRsvpService.untombstoneOccurrence(saved, date);
         standingRsvpService.sweepForSeries(seriesId);
         return saved;
-    }
-
-    private void authorizeOnSeries(PlaygroundPrincipal principal, GameSeries series, PlaygroundResourceAction action) {
-        authorize(
-                principal,
-                series.getGroupId(),
-                series.getId(),
-                action,
-                () -> new GameSeriesNotFoundException(series.getId()));
     }
 
     private void authorize(
