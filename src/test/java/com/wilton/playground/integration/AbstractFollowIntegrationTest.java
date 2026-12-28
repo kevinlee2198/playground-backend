@@ -66,6 +66,10 @@ abstract class AbstractFollowIntegrationTest extends AbstractIntegrationTest {
                 .get("__typename");
     }
 
+    void followEachOther(Account one, Account two) {
+        makeMutualFollows(one.tester(), one.id(), two.tester(), two.id());
+    }
+
     static String block(Account blocker, Account blocked) {
         return (String) mutation(blocker, "blockUser(input: { userId: %s })".formatted(blocked.id()), "")
                 .get("__typename");

@@ -87,7 +87,7 @@ class UserActionsIntegrationTest extends AbstractFollowIntegrationTest {
         for (int number = 1; number <= 20; number++) {
             Account person = account("manypeople%02d".formatted(number));
             if (number <= 3) {
-                makeMutualFollows(viewer.tester(), viewer.id(), person.tester(), person.id());
+                followEachOther(viewer, person);
             }
         }
 
@@ -203,9 +203,5 @@ class UserActionsIntegrationTest extends AbstractFollowIntegrationTest {
     private String openDirectChat(Account person) {
         return (String) mutation(viewer, "createDirectMessage(input: { userId: %s })".formatted(person.id()), "")
                 .get("__typename");
-    }
-
-    private void followEachOther(Account one, Account two) {
-        makeMutualFollows(one.tester(), one.id(), two.tester(), two.id());
     }
 }

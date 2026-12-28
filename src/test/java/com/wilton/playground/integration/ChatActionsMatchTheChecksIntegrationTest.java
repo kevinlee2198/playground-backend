@@ -453,8 +453,4 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
         followEachOther(friend, account);
         return account;
     }
-
-    private void followEachOther(Account one, Account two) {
-        makeMutualFollows(one.tester(), one.id(), two.tester(), two.id());
-    }
 }

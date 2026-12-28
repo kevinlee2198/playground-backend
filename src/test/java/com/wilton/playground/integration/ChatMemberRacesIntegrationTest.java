@@ -24,7 +24,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
 
-    private static final String REFUSED = "RefusedError";
     private static final String ROLE_CHANGED = "UpdateChatRoomMemberRoleResponse";
 
     @Autowired
@@ -227,10 +226,6 @@ class ChatMemberRacesIntegrationTest extends AbstractFollowIntegrationTest {
                 .queryForList("select user_id, role from chat_room_member where chat_room_id = ?", room)
                 .stream()
                 .collect(Collectors.toMap(row -> (Long) row.get("user_id"), row -> (String) row.get("role")));
-    }
-
-    private void followEachOther(Account one, Account two) {
-        makeMutualFollows(one.tester(), one.id(), two.tester(), two.id());
     }
 
     private static String typename(Account caller, String call) {
