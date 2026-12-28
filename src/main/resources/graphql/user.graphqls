@@ -12,6 +12,17 @@ type User implements Node {
     """The user's profile visibility setting."""
     profileVisibility: ProfileVisibility!
     """
+    Whether you may see this user's full profile: it is public, you follow them, or it is your own. Blocks are not
+    considered.
+    """
+    profileVisible: Boolean!
+    """
+    Whether you may do this right now. UPDATE: change this profile, true only for your own. SEND_MESSAGE: start a chat
+    with this user or write in the one you have, never true for yourself. False when you are not signed in. Only these
+    two can be asked about a user.
+    """
+    can(action: Action!): Boolean!
+    """
     Whether you may see this user's game list: their profile is visible to you (public, or private and you follow them)
     and their Show game history setting is on. Always true for yourself. When false, games filtered by this user's id
     return no games. Blocks are not considered: games filtered by this user's id still leave out games whose owner is

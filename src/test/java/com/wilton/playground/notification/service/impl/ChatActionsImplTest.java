@@ -28,7 +28,7 @@ import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.UserActions;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
@@ -61,7 +61,7 @@ class ChatActionsImplTest {
     private ChatRoomMemberRepository chatRoomMemberRepository;
 
     @Mock
-    private FollowService followService;
+    private UserActions userActions;
 
     @Mock
     private PermissionService permissionService;
@@ -75,7 +75,7 @@ class ChatActionsImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         chatActions = new ChatActionsImpl(
-                chatRoomRepository, chatRoomMemberRepository, followService, permissionService, entityManager);
+                chatRoomRepository, chatRoomMemberRepository, userActions, permissionService, entityManager);
         policyAllowsAllBut();
     }
 
@@ -133,7 +133,7 @@ class ChatActionsImplTest {
         assertThat(can(send)).isFalse();
         assertThatThrownBy(() -> chatActions.require(send, viewer)).isInstanceOf(WrongStateException.class);
 
-        when(followService.filterMutualFollows(VIEWER_ID, Set.of(OTHER_ID))).thenReturn(Set.of(OTHER_ID));
+        when(userActions.mayMessage(VIEWER_ID, Set.of(OTHER_ID))).thenReturn(Set.of(OTHER_ID));
         assertThat(can(send)).isTrue();
         chatActions.require(send, viewer);
     }
@@ -145,7 +145,7 @@ class ChatActionsImplTest {
 
         assertThatThrownBy(() -> chatActions.require(send, viewer)).isInstanceOf(AccessDeniedException.class);
 
-        verifyNoInteractions(followService);
+        verifyNoInteractions(userActions);
     }
 
     @Test

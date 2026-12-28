@@ -44,7 +44,7 @@ import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedE
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomReadEvent;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.UserActions;
 import com.wilton.playground.user.service.UserPairLock;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.criteria.Root;
@@ -78,7 +78,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
-    private final FollowService followService;
+    private final UserActions userActions;
     private final UserPairLock userPairLock;
     private final ChatEventPublisher chatEventPublisher;
     private final PermissionService permissionService;
@@ -105,7 +105,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
             ChatRoomMemberRepository chatRoomMemberRepository,
             ChatMessageRepository chatMessageRepository,
             PlaygroundUserRepository playgroundUserRepository,
-            FollowService followService,
+            UserActions userActions,
             UserPairLock userPairLock,
             ChatEventPublisher chatEventPublisher,
             PermissionService permissionService,
@@ -115,7 +115,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.playgroundUserRepository = playgroundUserRepository;
-        this.followService = followService;
+        this.userActions = userActions;
         this.userPairLock = userPairLock;
         this.chatEventPublisher = chatEventPublisher;
         this.permissionService = permissionService;
@@ -375,7 +375,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     }
 
     private void requireMayChatWith(Set<Long> userIds, PlaygroundPrincipal principal) {
-        if (!ChatRules.mayChatWith(principal.id(), userIds, followService).containsAll(userIds)) {
+        if (!userActions.mayMessage(principal.id(), userIds).containsAll(userIds)) {
             throw new WrongStateException();
         }
     }

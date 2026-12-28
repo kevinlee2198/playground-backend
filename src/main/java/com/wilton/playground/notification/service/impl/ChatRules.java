@@ -16,7 +16,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.notification.service.impl.ChatState.Kind;
-import com.wilton.playground.user.service.FollowService;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -43,10 +42,6 @@ final class ChatRules {
             Set<PlaygroundResourceAction> policyActions,
             Set<Kind> kinds,
             Predicate<ChatState> possibleNow) {}
-
-    static Set<Long> mayChatWith(Long userId, Set<Long> otherUserIds, FollowService followService) {
-        return followService.filterMutualFollows(userId, otherUserIds);
-    }
 
     private static Map.Entry<Action, ChatRule> rule(
             Action action,

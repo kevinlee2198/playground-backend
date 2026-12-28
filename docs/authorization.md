@@ -97,6 +97,22 @@ Both use partial update semantics — only fields included in the input are chan
 
 For profile visibility behavior, see [Profile Visibility](#profile-visibility). For blocking behavior on user reads, see [Blocking Behavior by Query](#blocking-behavior-by-query).
 
+### Frontend Fields for a User
+
+| Field                 | Type       | Description                                                                                                                                       |
+| --------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `User.can(action)`    | `Boolean!` | Whether the viewer may do this now. `false` for anonymous users. The mutation checks again.                                                       |
+| `User.profileVisible` | `Boolean!` | Whether the viewer may see the full profile, by the rule under [Profile Visibility](#profile-visibility). Blocks are not considered.              |
+
+**The actions.** Show a button when its action is `true`. Asking a user about any other action is an error.
+
+| Action | Who, and when | Mutation |
+| --- | --- | --- |
+| `UPDATE` | The user themselves | `updateUser`, `updateAthleticProfile` |
+| `SEND_MESSAGE` | Somebody else; the two follow each other | `createDirectMessage` when the two have no DM yet, `sendChatMessage` in the one they have |
+
+A DM that exists still opens when `SEND_MESSAGE` is `false`.
+
 ---
 
 ## Player Profile
@@ -392,6 +408,8 @@ For image/video **uploads**, the two-phase upload flow in [Resources](#resources
 
 Every refusal of a chat mutation, by the policy or by one of these rules, is the same `RefusedError`. One table, `ChatRules`, says when it is possible to send, add, remove, change a role, leave or delete somebody else's message; the policies say who may do it.
 
+**Who may message whom** is one rule, checked in one place: `UserActions.mayMessage`. The mutations below, `ChatRoom.can(SEND_MESSAGE)` of a DM and `User.can(SEND_MESSAGE)` all ask it. Two lists of people offer by the same rule without asking it, and have to change with it: the query `mutualFollows` and the people picker of the app's chat.
+
 - **Mutual follow required for DM creation**: `createDirectMessage` requires the two users to be mutual follows. A block is answered the same way, since blocking destroys the follow relationship. An existing DM is returned regardless of follows and blocks. Nobody can open a DM with themselves.
 - **Mutual follow required for sending messages in DMs**: `sendChatMessage` in a DirectMessageChatRoom is refused once the two are no longer mutual follows.
 - **Mutual follow required for creating a group**: `createGroupChat` requires mutual follow between the creator and everyone chosen, and creates nothing if one of them is not. A block is answered the same way. A group needs at least one person besides its creator.
@@ -524,11 +542,11 @@ These paths expose User fields regardless of `profileVisibility` because the tar
 
 #### Games and Statistics
 
-Profile visibility does **not** filter game or statistics data. Games and box scores are always returned regardless of participant visibility settings. The frontend controls profile-page UX (e.g., showing a "private profile" overlay) using the `profileVisibility` field on the User.
+Profile visibility does **not** filter game or statistics data. Games and box scores are always returned regardless of participant visibility settings. The frontend controls profile-page UX (e.g., showing a "private profile" overlay) using the `profileVisible` field on the User.
 
 **Frontend guidance:**
 
-- When `user(input)` returns a partial User (check `profileVisibility: PRIVATE`), the profile is private — show a "private profile" state
+- When `user(input)` returns a partial User (`profileVisible` is `false`), the profile is private — show a "private profile" state
 - When `user(input)` answers `NOT_FOUND`, show the "not found" page. There is no such user, or a block stands between the two; the answer does not say which
 - The `me { preferences { profileVisibility } }` query tells the current user their own visibility setting for the settings UI
 
@@ -566,8 +584,8 @@ The User type includes viewer-relative fields for rendering follow buttons and d
 
 | Field                        | Type              | Description                                                                                                                                    |
 | ---------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `viewerFollowsUser`         | `Boolean?`        | Whether the authenticated viewer follows this user. Use to render follow/unfollow button state and to determine access to private profiles.    |
-| `userFollowsViewer`         | `Boolean?`        | Whether this user follows the viewer. Use to display "Follows you" badges. Combined with `viewerFollowsUser`, determines mutual follow status. |
+| `viewerFollowsUser`         | `Boolean?`        | Whether the authenticated viewer follows this user. Use to render follow/unfollow button state. Whether the full profile is visible is `profileVisible`. |
+| `userFollowsViewer`         | `Boolean?`        | Whether this user follows the viewer. Use to display "Follows you" badges. Combined with `viewerFollowsUser`, determines mutual follow status. Whether the two may chat is `can(action: SEND_MESSAGE)`. |
 | `viewerSentFollowRequest`   | `FollowRequest?`  | The viewer's pending outgoing follow request to this user, if any. Use to render "Requested" button state for private profiles.                |
 | `viewerReceivedFollowRequest`| `FollowRequest?` | A pending incoming follow request from this user to the viewer, if any. Available for inline approve/decline UX on profile pages.              |
 

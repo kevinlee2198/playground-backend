@@ -28,7 +28,7 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
     private static final String FIRST_NAME = "Test";
     private static final String LAST_NAME = "User";
     private static final String BIOGRAPHY = "Pickup on Sundays";
-    private static final String NAME_FIELDS = "id firstName lastName biography";
+    private static final String NAME_FIELDS = "id profileVisible firstName lastName biography";
     private static final ParameterizedTypeReference<Map<String, Object>> USER_FIELDS =
             new ParameterizedTypeReference<>() {};
 
@@ -499,6 +499,7 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static void assertNameFields(Map<String, Object> user, boolean visible) {
+        assertThat(user).containsEntry("profileVisible", visible);
         if (visible) {
             assertThat(user)
                     .containsEntry("firstName", FIRST_NAME)
