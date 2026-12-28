@@ -46,10 +46,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
      * a game (confirming, disputing and voiding a result, forfeiting) and the changes of the game itself,
      * its score included, authorize only after it. In the core, writers of one game come here through
-     * {@code GameWriteGate.lockForWrite}, which locks the parent first, except the two steps of
-     * {@code GameLifecycleService} for a confirmed and a voided result, whose caller holds the league. The methods of
-     * {@code GameParticipantService} that create a team or an individual participant take the {@code LockedGame} it
-     * returns.
+     * {@code GameWriteGate.lockForWrite}, which locks the parent first, except the three steps of
+     * {@code GameLifecycleService} for a confirmed result, a voided one and a forfeit, whose caller holds the league.
+     * The methods of {@code GameParticipantService} that create a team or an individual participant take the
+     * {@code LockedGame} it returns.
      * An add to a team takes the parent lock, then the game and then the team, before any admission read; the
      * service repeats the three in the same transaction. {@code deleteSeason} locks league →
      * season → games (id order), and then the season's {@code league_team} rows and their rosters, which its delete
@@ -165,7 +165,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<GameShareTokenRow> findPublicShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Query("select g.id as id, g.gameStatus as gameStatus, g.startDate as startDate, g.endDate as endDate,"
-            + " g.place as place from Game g where g.id in :ids")
+            + " g.startedAt as startedAt, g.place as place from Game g where g.id in :ids")
     List<GamePlaceRow> findPlaceRowsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Modifying

@@ -30,6 +30,7 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -163,13 +164,29 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game finalizeForConfirmedResult(Long gameId) {
+        Game closed = closeForTheLeague(gameId, GameLifecycleEvent.CONFIRM_RESULT);
+        log.info("Game {} results finalized by confirmed result", gameId);
+        return closed;
+    }
+
+    @Override
+    @Transactional
+    public Game forfeit(Long gameId) {
+        Game closed = closeForTheLeague(gameId, GameLifecycleEvent.FORFEIT);
+        log.info("Game {} forfeited", gameId);
+        return closed;
+    }
+
+    private Game closeForTheLeague(Long gameId, GameLifecycleEvent event) {
         Game game = gameRepository
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CONFIRM_RESULT));
+        game.setGameStatus(game.getGameStatus().next(event));
+        if (game.getStartedAt() != null && game.getEndedAt() == null) {
+            game.setEndedAt(Collections.max(List.of(game.getStartedAt(), Instant.now())));
+        }
         Game saved = gameRepository.save(game);
         gameEventPublisher.pushGameChanged(gameId);
-        log.info("Game {} results finalized by confirmed result", saved.getId());
         return saved;
     }
 

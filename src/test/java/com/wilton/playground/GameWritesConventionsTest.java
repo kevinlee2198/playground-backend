@@ -69,9 +69,6 @@ class GameWritesConventionsTest {
                     + " the core",
             Set.of(
                     "LeagueScheduleServiceImpl.forfeitGame calls GameRepository.findWithLockById",
-                    "LeagueScheduleServiceImpl.forfeitGame calls Game.setGameStatus",
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameRepository.save",
-                    "LeagueScheduleServiceImpl.forfeitGame calls GameEventPublisher.pushGameChanged",
                     "GameResultServiceImpl.report calls GameRepository.findWithLockById",
                     "GameResultServiceImpl.report calls GameEventPublisher.pushGameChanged",
                     "GameResultServiceImpl.confirm calls GameRepository.findWithLockById",

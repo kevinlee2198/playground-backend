@@ -95,8 +95,9 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
             }
             """.formatted(USER, GUEST);
     private static final String GAME_PAGE = "... on GameChangedEvent { game " + GAME_FIELDS + " }";
-    private static final int STATEMENTS_OF_THE_PAGE_OF_A_PAST_GAME = 27;
-    private static final int POLICY_CALLS_OF_THE_PAGE_OF_A_PAST_GAME = 4;
+    private static final int STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME = 27;
+    private static final int POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME = 3;
+    private static final int STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME = 27;
     private static final String MARKER = GameEventFeed.GAME_CHANGED;
     private static final String SECRET = "987654321987";
     private static final int VIEWERS = 12;
@@ -158,8 +159,20 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         Cost cost = costOfListening(signedInViewers(viewers), GAME_PAGE, this::sendMarker, MARKER);
 
-        assertThat(cost.statements()).as("%s", cost).isEqualTo(STATEMENTS_OF_THE_PAGE_OF_A_PAST_GAME * viewers);
-        assertThat(cost.policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_PAST_GAME * viewers);
+        assertThat(cost.statements()).as("%s", cost).isEqualTo(STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME * viewers);
+        assertThat(cost.policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME * viewers);
+    }
+
+    @Test
+    void aChangeOfAnEndedGame_costsOneMorePolicyCall_forWhoMaySeeItsPlace() {
+        addAwayTeamGuestPlaceAndScore();
+        assertThat(mutationTypename(owner, "endGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("EndGameResponse");
+
+        Cost cost = costOfListening(signedInViewers(1), GAME_PAGE, this::sendMarker, MARKER);
+
+        assertThat(cost.statements()).as("%s", cost).isEqualTo(STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME);
+        assertThat(cost.policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME + 1);
     }
 
     @Test
@@ -184,7 +197,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
         assertReadsOf("game_result", ofTheActions, page);
         assertReadsOf(RosterTestFixtures.SINGLES_SIDES, ofTheGame + ofTheActions, page);
         assertReadsOf("game_member", ofTheGame + ofTheActions, page);
-        assertThat(policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_PAST_GAME);
+        assertThat(policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME);
     }
 
     private static void assertReadsOf(String table, int expected, Statements statements) {

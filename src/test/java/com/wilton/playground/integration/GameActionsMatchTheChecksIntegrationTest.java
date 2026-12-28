@@ -41,6 +41,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PUBLIC_GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SELF_REPORT;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SINGLES;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.STARTED_YESTERDAY;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TWO_DAYS_AGO;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TWO_DAYS_AGO_SINGLES;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -179,6 +180,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         PROTECTED_SINGLES,
         TWO_DAYS_AGO,
         TWO_DAYS_AGO_SINGLES,
+        STARTED_YESTERDAY,
         LOGGED,
         LEAGUE,
         ARCHIVED_LEAGUE,
@@ -380,7 +382,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(JOIN_TEAM, JOINING, STRANGER, PICKUP, COMPLETE, REFUSED),
                 row(JOIN_TEAM, JOINING, STRANGER, PICKUP, IN_PROGRESS, ALLOWED),
                 row(JOIN_TEAM, JOINING, STRANGER, TWO_DAYS_AGO, SCHEDULED, REFUSED),
-                row(JOIN_TEAM, JOINING, STRANGER, TWO_DAYS_AGO, IN_PROGRESS, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, TWO_DAYS_AGO, IN_PROGRESS, ALLOWED),
+                row(JOIN_TEAM, JOINING, STRANGER, STARTED_YESTERDAY, IN_PROGRESS, REFUSED),
                 row(JOIN_TEAM, JOINING, STRANGER, PUBLIC_GROUP, COMPLETE, REFUSED),
                 row(JOIN_TEAM, JOINING, GROUP_MEMBER, PUBLIC_GROUP, COMPLETE, ALLOWED),
                 row(JOIN_TEAM, JOINING, INVITED, PICKUP, COMPLETE, ALLOWED),
@@ -587,6 +590,15 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         ? teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC")
                         : game(owner, "tennis", "SINGLES", "PUBLIC");
                 moveStart(gameId, Instant.now().minus(2, ChronoUnit.DAYS));
+                yield finished(gameId, row, people);
+            }
+            case STARTED_YESTERDAY -> {
+                String gameId = teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC");
+                moveStart(gameId, Instant.now().minus(2, ChronoUnit.DAYS));
+                change(
+                        owner,
+                        "startGame(input: { id: %s, startedAt: \"%s\" })"
+                                .formatted(gameId, Instant.now().minus(25, ChronoUnit.HOURS)));
                 yield finished(gameId, row, people);
             }
             case LOGGED -> finished(logTennisSingles(owner, me(), guest("Dave"), false), row, people);

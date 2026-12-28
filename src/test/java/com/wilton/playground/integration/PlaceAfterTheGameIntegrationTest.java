@@ -5,6 +5,7 @@ import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -107,6 +108,24 @@ class PlaceAfterTheGameIntegrationTest extends AbstractGameRecordingIntegrationT
 
         assertThat(read(readers.get(Reader.STRANGER), gameId)).isEqualTo(ONLY_ITS_CITY);
         assertThat(read(organizer.tester(), gameId)).isEqualTo(THE_WHOLE_PLACE);
+    }
+
+    @Test
+    void aGameStartedAfterItsPlannedDay_isOverADayAfterItsRealStart() {
+        String startedNow = created(inDays(-2), GameVisibility.PUBLIC, AT_A_YARD);
+        change(organizer, "startGame(input: { id: %s })".formatted(startedNow));
+        String startedYesterday = created(inDays(-2), GameVisibility.PUBLIC, AT_A_YARD);
+        change(
+                organizer,
+                "startGame(input: { id: %s, startedAt: \"%s\" })"
+                        .formatted(startedYesterday, Instant.now().minus(25, ChronoUnit.HOURS)));
+        HttpGraphQlTester stranger = readers.get(Reader.STRANGER);
+
+        assertThat(read(stranger, startedNow)).isEqualTo(THE_WHOLE_PLACE);
+        assertThat(read(stranger, startedYesterday)).isEqualTo(ONLY_ITS_CITY);
+        assertThat(foundByEverybody(NEAR_THE_YARD))
+                .containsEntry(Reader.STRANGER, Set.of(startedNow))
+                .containsEntry(Reader.ORGANIZER, Set.of(startedNow, startedYesterday));
     }
 
     @Test

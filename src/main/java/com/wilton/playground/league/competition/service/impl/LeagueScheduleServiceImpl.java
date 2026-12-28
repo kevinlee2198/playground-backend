@@ -5,13 +5,12 @@ import com.wilton.playground.common.exception.InvalidGameStatusTransitionExcepti
 import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameLifecycleEvent;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
@@ -66,6 +65,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final ApplicationEventPublisher eventPublisher;
     private final GameEventPublisher gameEventPublisher;
     private final OwnerArchiveGate ownerArchiveGate;
+    private final GameLifecycleService gameLifecycleService;
 
     @Autowired
     LeagueScheduleServiceImpl(
@@ -81,7 +81,8 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             LeagueGameReadGate leagueGameReadGate,
             ApplicationEventPublisher eventPublisher,
             GameEventPublisher gameEventPublisher,
-            OwnerArchiveGate ownerArchiveGate) {
+            OwnerArchiveGate ownerArchiveGate,
+            GameLifecycleService gameLifecycleService) {
         this.scheduledGameCreator = scheduledGameCreator;
         this.leagueRepository = leagueRepository;
         this.teamRepository = teamRepository;
@@ -95,6 +96,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.eventPublisher = eventPublisher;
         this.gameEventPublisher = gameEventPublisher;
         this.ownerArchiveGate = ownerArchiveGate;
+        this.gameLifecycleService = gameLifecycleService;
     }
 
     @Override
@@ -138,7 +140,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         }
 
         GameResult existing = gameResultRepository.findWithLockById(gameId).orElse(null);
-        GameStatus next = game.getGameStatus().next(GameLifecycleEvent.FORFEIT);
         if (!GameResultStateRules.canForfeit(game.getGameStatus(), existing)) {
             throw new InvalidGameStatusTransitionException(game.getGameStatus());
         }
@@ -151,8 +152,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
                     "TeamInstance " + winnerTeamInstanceId + " does not belong to game " + gameId);
         }
 
-        game.setGameStatus(next);
-        Game saved = gameRepository.save(game);
+        Game saved = gameLifecycleService.forfeit(gameId);
 
         Instant now = Instant.now();
         GameResult result = existing;
@@ -169,7 +169,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
         eventPublisher.publishEvent(
                 new GameForfeitedEvent(saved.getId(), league.getId(), winnerTeamInstanceId, principal.id()));
-        gameEventPublisher.pushGameChanged(saved.getId());
         log.debug("Forfeited game {} with winner team_instance {}", saved.getId(), winnerTeamInstanceId);
         return saved;
     }

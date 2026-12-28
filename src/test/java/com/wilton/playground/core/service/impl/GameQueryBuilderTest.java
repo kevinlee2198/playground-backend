@@ -157,10 +157,11 @@ class GameQueryBuilderTest {
             assertThat(result.sql())
                     .contains("ST_DWithin(g.place_geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)"
                             + " AND ((g.game_status IN (:openDuring)"
-                            + " AND COALESCE(g.end_date, g.start_date) > :openWhenEndedAfter) OR g.id = :inside)");
+                            + " AND (COALESCE(g.end_date, g.start_date) > :openAfter OR g.started_at > :openAfter))"
+                            + " OR g.id = :inside)");
             assertThat(result.parameters())
                     .containsEntry("inside", 7L)
-                    .containsEntry("openWhenEndedAfter", NOW.minus(Duration.ofDays(1)));
+                    .containsEntry("openAfter", NOW.minus(Duration.ofDays(1)));
         }
 
         @Test

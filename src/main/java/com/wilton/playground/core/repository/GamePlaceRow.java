@@ -14,5 +14,7 @@ public interface GamePlaceRow {
 
     Instant getEndDate();
 
+    Instant getStartedAt();
+
     Place getPlace();
 }

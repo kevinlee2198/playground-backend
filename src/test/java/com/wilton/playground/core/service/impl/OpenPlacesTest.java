@@ -33,7 +33,7 @@ class OpenPlacesTest extends AbstractDataJpaTest {
     private EntityManager entityManager;
 
     @Test
-    void aGameIsOpenUntilADayAfterItsEnd_whileItIsPlannedOrPlayed_inJavaAsInSql() {
+    void aGameIsOpenUntilADayAfterItsPlan_orAfterItsLaterRealStart_whileItIsPlannedOrPlayed_inJavaAsInSql() {
         Instant justOver = NOW.minus(A_DAY);
         Instant justOpen = justOver.plus(A_SECOND);
         Instant longAgo = NOW.minus(A_DAY.multipliedBy(5));
@@ -46,6 +46,11 @@ class OpenPlacesTest extends AbstractDataJpaTest {
             open.put(game(status, justOver, null), false);
             open.put(game(status, longAgo, justOpen), notEnded);
             open.put(game(status, longAgo, justOver), false);
+            open.put(started(justOpen, game(status, longAgo, null)), notEnded);
+            open.put(started(justOver, game(status, longAgo, null)), false);
+            open.put(started(justOpen, game(status, longAgo, justOver)), notEnded);
+            open.put(started(longAgo, game(status, longAgo, justOpen)), notEnded);
+            open.put(started(longAgo, game(status, longAgo, justOver)), false);
         }
         Set<Long> expected = open.entrySet().stream()
                 .filter(Map.Entry::getValue)
@@ -79,6 +84,12 @@ class OpenPlacesTest extends AbstractDataJpaTest {
         open.parameters().forEach(query::setParameter);
         List<?> ids = query.getResultList();
         return ids.stream().map(Long.class::cast).collect(Collectors.toSet());
+    }
+
+    private Long started(Instant moment, Long gameId) {
+        Game game = gameRepository.findById(gameId).orElseThrow();
+        game.setStartedAt(moment);
+        return gameRepository.saveAndFlush(game).getId();
     }
 
     private Long game(GameStatus status, Instant start, Instant end) {

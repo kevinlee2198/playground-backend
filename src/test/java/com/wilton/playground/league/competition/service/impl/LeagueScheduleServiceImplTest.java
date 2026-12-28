@@ -27,6 +27,7 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
@@ -122,6 +123,9 @@ class LeagueScheduleServiceImplTest {
     @Mock
     private OwnerArchiveGate ownerArchiveGate;
 
+    @Mock
+    private GameLifecycleService gameLifecycleService;
+
     private LeagueScheduleServiceImpl service;
 
     @BeforeEach
@@ -140,7 +144,8 @@ class LeagueScheduleServiceImplTest {
                 leagueGameReadGate,
                 eventPublisher,
                 gameEventPublisher,
-                ownerArchiveGate);
+                ownerArchiveGate,
+                gameLifecycleService);
         when(ownerArchiveGate.lockLeagueOfGame(any())).thenReturn(new GameLeagueLock(LEAGUE_ID, false));
     }
 
@@ -331,7 +336,7 @@ class LeagueScheduleServiceImplTest {
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(winnerTi()));
-            when(gameRepository.save(g)).thenReturn(g);
+            when(gameLifecycleService.forfeit(GAME_ID)).thenReturn(g);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
             when(gameResultRepository.save(any(GameResult.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -360,9 +365,8 @@ class LeagueScheduleServiceImplTest {
             assertThat(g.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
             verify(gameResultRepository, never()).findWithLockById(any());
             verify(gameResultRepository, never()).save(any());
-            verify(gameRepository, never()).save(any());
+            verify(gameLifecycleService, never()).forfeit(any());
             verify(eventPublisher, never()).publishEvent(any());
-            verify(gameEventPublisher, never()).pushGameChanged(any());
         }
 
         @Test
@@ -377,7 +381,7 @@ class LeagueScheduleServiceImplTest {
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
             verify(gameResultRepository, never()).findWithLockById(any());
-            verify(gameRepository, never()).save(any());
+            verify(gameLifecycleService, never()).forfeit(any());
         }
 
         @Test
@@ -392,7 +396,7 @@ class LeagueScheduleServiceImplTest {
 
             verify(permissionContext, never()).assertLeagueAdmin(any(), any(), any());
             verify(gameResultRepository, never()).findWithLockById(any());
-            verify(gameRepository, never()).save(any());
+            verify(gameLifecycleService, never()).forfeit(any());
         }
 
         @Test
@@ -401,13 +405,14 @@ class LeagueScheduleServiceImplTest {
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(winnerTi()));
-            when(gameRepository.save(g)).thenReturn(g);
+            when(gameLifecycleService.forfeit(GAME_ID)).thenReturn(g);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
             when(gameResultRepository.save(any(GameResult.class))).thenAnswer(inv -> inv.getArgument(0));
 
             Game result = service.forfeitGame(GAME_ID, HOME_TI_ID, principal());
 
-            assertThat(result.getGameStatus()).isEqualTo(GameStatus.FORFEITED);
+            assertThat(result).isSameAs(g);
+            verify(gameLifecycleService).forfeit(GAME_ID);
 
             ArgumentCaptor<GameResult> resultCaptor = ArgumentCaptor.forClass(GameResult.class);
             verify(gameResultRepository).save(resultCaptor.capture());
@@ -423,27 +428,12 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
-        void forfeitGame_pushesTheGameChangeOnce() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(winnerTi()));
-            when(gameRepository.save(g)).thenReturn(g);
-            when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-            when(gameResultRepository.save(any(GameResult.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            service.forfeitGame(GAME_ID, HOME_TI_ID, principal());
-
-            verify(gameEventPublisher, times(1)).pushGameChanged(GAME_ID);
-        }
-
-        @Test
         void happyPath_fromInProgress_withPriorReport_upsertsSameRow() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.IN_PROGRESS);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(winnerTi()));
-            when(gameRepository.save(g)).thenReturn(g);
+            when(gameLifecycleService.forfeit(GAME_ID)).thenReturn(g);
 
             GameResult existingResult = new GameResult();
             existingResult.setId(GAME_ID);
@@ -465,13 +455,14 @@ class LeagueScheduleServiceImplTest {
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(winnerTi()));
-            when(gameRepository.save(g)).thenReturn(g);
+            when(gameLifecycleService.forfeit(GAME_ID)).thenReturn(g);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
             when(gameResultRepository.save(any(GameResult.class))).thenAnswer(inv -> inv.getArgument(0));
 
             Game result = service.forfeitGame(GAME_ID, HOME_TI_ID, principal());
 
-            assertThat(result.getGameStatus()).isEqualTo(GameStatus.FORFEITED);
+            assertThat(result).isSameAs(g);
+            verify(gameLifecycleService).forfeit(GAME_ID);
         }
 
         @Test
@@ -527,7 +518,7 @@ class LeagueScheduleServiceImplTest {
 
             verify(permissionContext, never()).assertLeagueAdmin(any(), any(), any());
             verify(gameResultRepository, never()).findWithLockById(any());
-            verify(gameRepository, never()).save(any());
+            verify(gameLifecycleService, never()).forfeit(any());
         }
 
         @Test
@@ -545,7 +536,7 @@ class LeagueScheduleServiceImplTest {
                             InvalidGameStatusTransitionException.class,
                             e -> assertThat(e.getCurrentStatus()).isEqualTo(GameStatus.COMPLETE));
 
-            verify(gameRepository, never()).save(any());
+            verify(gameLifecycleService, never()).forfeit(any());
             verify(gameResultRepository, never()).save(any());
         }
 
