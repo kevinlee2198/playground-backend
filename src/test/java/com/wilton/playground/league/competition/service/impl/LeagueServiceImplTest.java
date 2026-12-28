@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -502,7 +503,7 @@ class LeagueServiceImplTest {
 
             service.archiveLeague(LEAGUE_ID, principal());
 
-            verify(eventPublisher).publishEvent(new LeagueArchivedEvent(LEAGUE_ID, CREATOR_ID, 2));
+            verify(eventPublisher).publishEvent(sameEventAs(new LeagueArchivedEvent(LEAGUE_ID, CREATOR_ID, 2)));
         }
 
         @Test

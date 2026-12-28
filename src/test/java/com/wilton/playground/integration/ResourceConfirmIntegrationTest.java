@@ -227,6 +227,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(currentProfilePictureId(user)).isEqualTo(newId);
         assertThat(rowCount(oldId)).isZero();
+        awaitEventPublicationsDrained();
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> oldKey.equals(r.key())));
         assertThat(oldRowsVisibleAtDelete).containsExactly(0);
     }
@@ -242,6 +243,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
 
         List<String> typenames = confirmConcurrently(user, userId, a, b);
 
+        awaitEventPublicationsDrained();
         assertThat(typenames).containsExactly("ConfirmUploadResponse", "ConfirmUploadResponse");
         List<String> permanent = permanentProfilePictureIds(userId);
         assertThat(permanent).hasSize(1).containsAnyOf(a, b);
@@ -263,6 +265,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
 
         List<String> typenames = confirmConcurrently(user, userId, a, b);
 
+        awaitEventPublicationsDrained();
         assertThat(typenames).containsExactly("ConfirmUploadResponse", "ConfirmUploadResponse");
         List<String> permanent = permanentProfilePictureIds(userId);
         assertThat(permanent).hasSize(1).containsAnyOf(a, b);
@@ -291,6 +294,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(currentProfilePictureId(user)).isEqualTo(current);
         assertThat(fixtures.status(current)).isEqualTo("PERMANENT");
         assertThat(fixtures.status(replacement)).isEqualTo("REQUESTED");
+        awaitEventPublicationsDrained();
         verify(s3Client, never()).deleteObject(argThat((DeleteObjectRequest r) -> currentKey.equals(r.key())));
     }
 
@@ -314,6 +318,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
                 .verify();
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        awaitEventPublicationsDrained();
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
@@ -333,6 +338,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(rowCount(oldId)).isZero();
         assertThat(fixtures.status(newId)).isEqualTo("PERMANENT");
         assertThat(currentProfilePictureId(user)).isEqualTo(newId);
+        awaitEventPublicationsDrained();
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> oldKey.equals(r.key())));
     }
 
@@ -361,6 +367,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(typename).isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        awaitEventPublicationsDrained();
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
@@ -372,6 +379,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(remove(user, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        awaitEventPublicationsDrained();
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
@@ -389,6 +397,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
             typenames = gate.runInQueueOrder(() -> confirm(user, a), () -> remove(user, p));
         }
 
+        awaitEventPublicationsDrained();
         assertThat(typenames).containsExactly("ConfirmUploadResponse", "RefusedError");
         assertThat(permanentProfilePictureIds(userId)).containsExactly(a);
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
@@ -409,6 +418,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
             typenames = gate.runInQueueOrder(() -> remove(user, p), () -> confirm(user, a));
         }
 
+        awaitEventPublicationsDrained();
         assertThat(typenames).containsExactly("DeleteResourceResponse", "ConfirmUploadResponse");
         assertThat(permanentProfilePictureIds(userId)).containsExactly(a);
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
@@ -428,6 +438,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
             typenames = gate.runInQueueOrder(() -> remove(user, p), () -> remove(user, p));
         }
 
+        awaitEventPublicationsDrained();
         assertThat(typenames).containsExactly("DeleteResourceResponse", "RefusedError");
         assertThat(permanentProfilePictureIds(userId)).isEmpty();
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));

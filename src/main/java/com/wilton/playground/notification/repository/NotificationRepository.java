@@ -2,7 +2,10 @@ package com.wilton.playground.notification.repository;
 
 import com.wilton.playground.notification.domain.Notification;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -19,6 +22,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     int countByUser_IdAndIsReadFalse(Long userId);
 
+    List<Notification> findByCauseIdIn(Collection<UUID> causeIds);
+
     @Modifying
     @Query("UPDATE Notification n SET n.isRead = true, "
             + "n.lastModifiedDate = instant, n.lastModifiedBy = :userId "
@@ -29,8 +34,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query(
             value = "DELETE FROM notification WHERE template = 'FOLLOW_REQUEST_RECEIVED' "
                     + "AND user_id = :targetId "
-                    + "AND token_map->>'requesterId' = CAST(:requesterId AS text)",
+                    + "AND token_map->>'requestId' = CAST(:requestId AS text)",
             nativeQuery = true)
-    int deleteFollowRequestReceivedNotifications(
-            @Param("targetId") Long targetId, @Param("requesterId") Long requesterId);
+    int deleteFollowRequestReceivedNotifications(@Param("targetId") Long targetId, @Param("requestId") Long requestId);
 }

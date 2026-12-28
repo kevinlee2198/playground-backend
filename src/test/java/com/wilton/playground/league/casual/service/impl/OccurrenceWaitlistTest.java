@@ -229,6 +229,7 @@ class OccurrenceWaitlistTest {
             ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
             verify(eventPublisher, times(2)).publishEvent(events.capture());
             assertThat(events.getAllValues())
+                    .usingRecursiveFieldByFieldElementComparatorIgnoringFields("eventId")
                     .containsExactly(
                             new WaitlistPromotedEvent(SERIES_ID, DATE, 1L, 900L),
                             new WaitlistPromotedEvent(SERIES_ID, DATE, 2L, 900L));

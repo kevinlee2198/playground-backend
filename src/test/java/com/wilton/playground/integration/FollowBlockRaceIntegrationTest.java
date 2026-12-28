@@ -380,7 +380,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
             return "switched";
         });
 
-        awaitBulkPublications("COMPLETED", 1);
+        awaitBulkApprovalDone();
         assertThat(follows(other.id(), owner.id())).isOne();
         assertThat(requests(other.id(), owner.id())).isZero();
     }
@@ -442,7 +442,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                     .isEqualTo("CancelFollowRequestResponse");
             assertThat(follow(cancelling, owner)).isEqualTo("FollowRequestSentResponse");
             setVisibility(owner, "PUBLIC");
-            awaitBulkPublications("COMPLETED", 1);
+            awaitBulkApprovalDone();
             assertThat(follow(declined, owner)).isEqualTo("FollowUserResponse");
             assertThat(block(owner, other)).isEqualTo("BlockUserResponse");
             awaitEventPublicationsDrained();

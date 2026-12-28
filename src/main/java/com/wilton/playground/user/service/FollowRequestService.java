@@ -89,7 +89,7 @@ public class FollowRequestService {
         if (followRequestRepository.deleteForRequester(requestId, principal.id()) == 0) {
             throw notFound(requestId);
         }
-        applicationEventPublisher.publishEvent(new FollowRequestCancelledEvent(targetId, principal.id()));
+        applicationEventPublisher.publishEvent(new FollowRequestCancelledEvent(targetId, requestId));
         log.debug("Follow request cancelled");
     }
 

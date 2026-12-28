@@ -1,5 +1,6 @@
 package com.wilton.playground.league.casual.service.impl;
 
+import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -326,7 +327,8 @@ class StandingRsvpServiceImplTest {
             assertThat(derivedYes.getStatus()).isEqualTo(RsvpStatus.NO);
             assertThat(derivedYes.getSource()).isEqualTo(RsvpSource.STANDING_DERIVED);
             assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
-            verify(eventPublisher).publishEvent(new WaitlistPromotedEvent(SERIES_ID, MAY_11, OTHER_ID, null));
+            verify(eventPublisher)
+                    .publishEvent(sameEventAs(new WaitlistPromotedEvent(SERIES_ID, MAY_11, OTHER_ID, null)));
             verify(rsvpRepository, never()).delete(any());
         }
 

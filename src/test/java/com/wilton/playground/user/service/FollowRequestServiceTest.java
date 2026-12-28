@@ -238,7 +238,7 @@ class FollowRequestServiceTest {
                     ArgumentCaptor.forClass(FollowRequestCancelledEvent.class);
             verify(applicationEventPublisher).publishEvent(cancelled.capture());
             assertThat(cancelled.getValue().targetId()).isEqualTo(TARGET_ID);
-            assertThat(cancelled.getValue().requesterId()).isEqualTo(REQUESTER_ID);
+            assertThat(cancelled.getValue().requestId()).isEqualTo(10L);
         }
 
         @Test
@@ -297,6 +297,7 @@ class FollowRequestServiceTest {
             order.verify(applicationEventPublisher).publishEvent(approved.capture());
             assertThat(claimedIds.getValue()).containsExactly(11L, 12L);
             assertThat(approved.getValue().approvals())
+                    .usingRecursiveFieldByFieldElementComparatorIgnoringFields("eventId")
                     .containsExactly(new FollowRequestApprovedEvent(REQUESTER_ID, TARGET_ID));
         }
 

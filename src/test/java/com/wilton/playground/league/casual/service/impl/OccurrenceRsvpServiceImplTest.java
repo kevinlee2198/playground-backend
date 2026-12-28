@@ -1,5 +1,6 @@
 package com.wilton.playground.league.casual.service.impl;
 
+import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -394,7 +395,8 @@ class OccurrenceRsvpServiceImplTest {
             service.upsertOccurrenceRsvp(answer(RsvpStatus.NO, null), caller());
 
             assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
-            verify(eventPublisher).publishEvent(new WaitlistPromotedEvent(SERIES_ID, DATE, THIRD_ID, null));
+            verify(eventPublisher)
+                    .publishEvent(sameEventAs(new WaitlistPromotedEvent(SERIES_ID, DATE, THIRD_ID, null)));
         }
 
         @Test
@@ -664,7 +666,8 @@ class OccurrenceRsvpServiceImplTest {
                             argThat(OccurrenceRsvpServiceImplTest::isSystem));
             assertThat(queued.getPromotedGuestParticipantId()).isEqualTo(5151L);
             assertThat(result.promotedUserId()).isEqualTo(OTHER_ID);
-            verify(eventPublisher).publishEvent(new WaitlistPromotedEvent(SERIES_ID, DATE, OTHER_ID, GAME_ID));
+            verify(eventPublisher)
+                    .publishEvent(sameEventAs(new WaitlistPromotedEvent(SERIES_ID, DATE, OTHER_ID, GAME_ID)));
         }
 
         @Test

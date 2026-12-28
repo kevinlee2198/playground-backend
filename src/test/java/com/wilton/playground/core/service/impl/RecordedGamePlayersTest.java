@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
@@ -202,7 +203,7 @@ class RecordedGamePlayersTest {
             order.verify(gameAddNoticeRepository).findUserIdsInGame(GAME_ID, Set.of(5L, 9L, 12L));
             order.verify(gameAddNoticeRepository).saveAll(notices.capture());
             order.verify(applicationEventPublisher)
-                    .publishEvent(new AddedToGameNotificationEvent(GAME_ID, ACTOR_ID, List.of(5L, 12L)));
+                    .publishEvent(sameEventAs(new AddedToGameNotificationEvent(GAME_ID, ACTOR_ID, List.of(5L, 12L))));
             assertThat(tags.getValue())
                     .extracting(GameTag::getId, GameTag::getTaggedById)
                     .containsExactlyInAnyOrder(
@@ -243,7 +244,7 @@ class RecordedGamePlayersTest {
                     .extracting(GameAddNotice::getId)
                     .containsExactly(new GameUserId(GAME_ID, 9L));
             verify(applicationEventPublisher)
-                    .publishEvent(new AddedToGameNotificationEvent(GAME_ID, ACTOR_ID, List.of(9L)));
+                    .publishEvent(sameEventAs(new AddedToGameNotificationEvent(GAME_ID, ACTOR_ID, List.of(9L))));
         }
 
         @Test

@@ -55,12 +55,12 @@ class GameNotificationListener {
                 gameMetadataService.getGameMetadata(game).getParticipationType();
 
         switch (participationType) {
-            case TEAM -> sendNotificationsToTeamInstances(game);
-            case INDIVIDUAL -> sendNotificationsToIndividuals(game);
+            case TEAM -> sendNotificationsToTeamInstances(event, game);
+            case INDIVIDUAL -> sendNotificationsToIndividuals(event, game);
         }
     }
 
-    private void sendNotificationsToTeamInstances(Game game) {
+    private void sendNotificationsToTeamInstances(GameStartedEvent event, Game game) {
         Set<Long> teamInstanceIds =
                 game.getTeamInstances().stream().map(TeamInstance::getId).collect(Collectors.toSet());
         if (CollectionUtils.isEmpty(teamInstanceIds)) {
@@ -79,19 +79,19 @@ class GameNotificationListener {
                 .map(PlaygroundUser::getId)
                 .collect(Collectors.toSet());
 
-        sendNotificationsToUsers(game, userIds);
+        sendNotificationsToUsers(event, userIds);
     }
 
-    private void sendNotificationsToIndividuals(Game game) {
+    private void sendNotificationsToIndividuals(GameStartedEvent event, Game game) {
         Set<Long> userIds = game.getIndividualParticipants().stream()
                 .map(IndividualParticipant::getUserId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        sendNotificationsToUsers(game, userIds);
+        sendNotificationsToUsers(event, userIds);
     }
 
-    private void sendNotificationsToUsers(Game game, Set<Long> userIds) {
+    private void sendNotificationsToUsers(GameStartedEvent event, Set<Long> userIds) {
         if (userIds.isEmpty()) {
             return;
         }
@@ -105,6 +105,7 @@ class GameNotificationListener {
         if (recipientIds.isEmpty()) {
             return;
         }
-        applicationEventPublisher.publishEvent(new GameStartedNotificationEvent(game.getId(), recipientIds));
+        applicationEventPublisher.publishEvent(
+                new GameStartedNotificationEvent(event.eventId(), event.gameId(), recipientIds));
     }
 }

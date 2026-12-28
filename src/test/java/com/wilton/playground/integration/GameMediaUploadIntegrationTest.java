@@ -271,6 +271,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(resourceRows(resourceId)).isZero();
+        awaitEventPublicationsDrained();
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
     }
 

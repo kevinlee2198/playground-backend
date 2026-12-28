@@ -385,6 +385,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(typenames).containsExactly("ConfirmUploadResponse", "ConfirmUploadResponse");
         assertThat(permanentLogoIds(UploadPurpose.LEAGUE_LOGO, setup.leagueId()))
                 .containsExactly(b);
+        awaitEventPublicationsDrained();
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> aKey.equals(r.key())));
         verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
     }
@@ -408,6 +409,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(remove(setup.creator(), resourceId)).isEqualTo("DeleteResourceResponse");
 
         assertThat(rowCount(resourceId)).isZero();
+        awaitEventPublicationsDrained();
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
         assertThat(rowsVisibleAtDelete).containsExactly(0);
     }
@@ -421,6 +423,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(remove(member, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        awaitEventPublicationsDrained();
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
@@ -433,6 +436,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(remove(stranger, resourceId)).isEqualTo("RefusedError");
         assertThat(remove(stranger, UNKNOWN_ID)).isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        awaitEventPublicationsDrained();
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
@@ -445,6 +449,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(remove(stranger, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        awaitEventPublicationsDrained();
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
@@ -490,6 +495,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(leagueLogoOf(creator, leagueId)).containsEntry("id", b);
         assertThat(rowCount(a)).isZero();
+        awaitEventPublicationsDrained();
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> aKey.equals(r.key())));
 
         assertThat(remove(creator, b)).isEqualTo("DeleteResourceResponse");

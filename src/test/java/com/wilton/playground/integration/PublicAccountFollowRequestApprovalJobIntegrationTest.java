@@ -54,7 +54,7 @@ class PublicAccountFollowRequestApprovalJobIntegrationTest extends AbstractFollo
                 .approveNextChunk(anyLong(), anyInt());
 
         setVisibility(owner, "PUBLIC");
-        awaitBulkPublications("FAILED", 1);
+        awaitBulkApprovalFailed();
         assertThat(followersOf(owner.id())).isEqualTo(100);
         assertThat(pendingFor(owner.id())).isEqualTo(150);
 
@@ -78,7 +78,7 @@ class PublicAccountFollowRequestApprovalJobIntegrationTest extends AbstractFollo
 
         assertThat(followersOf(owner.id())).isEqualTo(3);
         assertThat(pendingFor(owner.id())).isZero();
-        assertThat(bulkPublications("COMPLETED") + bulkPublications("FAILED")).isZero();
+        assertThat(bulkPublicationStatuses()).isEmpty();
     }
 
     @Test

@@ -113,6 +113,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(resourceId)))
                 .isEqualTo(1);
+        awaitEventPublicationsDrained();
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
@@ -330,6 +331,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(resourceId)))
                 .isZero();
+        awaitEventPublicationsDrained();
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
     }
 
@@ -347,6 +349,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(storedCaption(messageId)).isEqualTo(CAPTION);
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        awaitEventPublicationsDrained();
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 

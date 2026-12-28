@@ -1,6 +1,7 @@
 package com.wilton.playground.notification.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.notification.domain.Notification;
@@ -11,6 +12,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -20,7 +22,6 @@ class NotificationRepositoryTest extends AbstractDataJpaTest {
 
     private static final Long TARGET_ID = 1L;
     private static final Long REQUESTER_ID = 2L;
-    private static final Long OTHER_REQUESTER_ID = 3L;
     private static final Long OTHER_TARGET_ID = 4L;
 
     @Autowired
@@ -33,7 +34,6 @@ class NotificationRepositoryTest extends AbstractDataJpaTest {
     void setUp() {
         insertUser(TARGET_ID, "target");
         insertUser(REQUESTER_ID, "requester");
-        insertUser(OTHER_REQUESTER_ID, "other-requester");
         insertUser(OTHER_TARGET_ID, "other-target");
     }
 
@@ -100,40 +100,62 @@ class NotificationRepositoryTest extends AbstractDataJpaTest {
     class DeleteFollowRequestReceivedNotifications {
 
         @Test
-        void deletesTheRequestNotificationsForThePair_readOrNot() {
-            insertNotification(
-                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(REQUESTER_ID));
-            insertNotification(
-                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, true, requestTokens(REQUESTER_ID));
-            Long otherRequester = insertNotification(
-                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(OTHER_REQUESTER_ID));
+        void deletesTheNotificationsOfTheRequest_readOrNot() {
+            insertNotification(TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(11L));
+            insertNotification(TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, true, requestTokens(11L));
+            Long laterRequestOfTheSamePerson = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(12L));
             Long otherTarget = insertNotification(
-                    OTHER_TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(REQUESTER_ID));
-            Long otherTemplate = insertNotification(
-                    TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, requestTokens(REQUESTER_ID));
-            Long withoutRequester = insertNotification(
-                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requestId", 99L));
-            Long nonNumericRequester = insertNotification(
-                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requesterId", "x"));
+                    OTHER_TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(11L));
+            Long otherTemplate =
+                    insertNotification(TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, requestTokens(11L));
+            Long withoutRequest = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requesterId", 11L));
+            Long nonNumericRequest = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requestId", "x"));
             entityManager.flush();
             entityManager.clear();
 
-            assertThat(notificationRepository.deleteFollowRequestReceivedNotifications(TARGET_ID, REQUESTER_ID))
+            assertThat(notificationRepository.deleteFollowRequestReceivedNotifications(TARGET_ID, 11L))
                     .isEqualTo(2);
 
             assertThat(remainingIds())
                     .containsExactlyInAnyOrder(
-                            otherRequester, otherTarget, otherTemplate, withoutRequester, nonNumericRequester);
+                            laterRequestOfTheSamePerson, otherTarget, otherTemplate, withoutRequest, nonNumericRequest);
         }
     }
 
-    private static Map<String, Object> requestTokens(Long requesterId) {
-        return Map.of("requesterId", requesterId, "requestId", 10L + requesterId);
+    @Nested
+    class OncePerCause {
+
+        private static final UUID CAUSE_ID = UUID.randomUUID();
+
+        @Test
+        void samePersonAndTemplateAgain_isRefused() {
+            insertNotification(CAUSE_ID, TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, Map.of());
+            insertNotification(CAUSE_ID, TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_APPROVED, false, Map.of());
+            insertNotification(CAUSE_ID, OTHER_TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, Map.of());
+            entityManager.flush();
+
+            insertNotification(CAUSE_ID, TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, Map.of());
+
+            assertThatThrownBy(entityManager::flush).hasMessageContaining("notification_cause_uq");
+        }
+    }
+
+    private static Map<String, Object> requestTokens(Long requestId) {
+        return Map.of("requesterId", REQUESTER_ID, "requestId", requestId);
     }
 
     private Long insertNotification(
             Long userId, NotificationTemplate template, boolean read, Map<String, Object> tokenMap) {
+        return insertNotification(UUID.randomUUID(), userId, template, read, tokenMap);
+    }
+
+    private Long insertNotification(
+            UUID causeId, Long userId, NotificationTemplate template, boolean read, Map<String, Object> tokenMap) {
         Notification notification = new Notification();
+        notification.setCauseId(causeId);
         notification.setUser(entityManager.getReference(PlaygroundUser.class, userId));
         notification.setTemplate(template);
         notification.setRead(read);

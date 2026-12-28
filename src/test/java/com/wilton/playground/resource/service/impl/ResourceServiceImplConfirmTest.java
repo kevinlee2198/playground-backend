@@ -34,7 +34,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -44,8 +43,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.context.ApplicationEventPublisher;
 
 class ResourceServiceImplConfirmTest {
 
@@ -79,6 +77,9 @@ class ResourceServiceImplConfirmTest {
     @Mock
     private UploadVerifier uploadVerifier;
 
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
 
@@ -93,16 +94,11 @@ class ResourceServiceImplConfirmTest {
                 permissionService,
                 uploadTargetGuards,
                 uploadRateLimiter,
-                uploadVerifier);
+                uploadVerifier,
+                applicationEventPublisher);
         principal = TestConstants.principal(1L);
         allowConfirm(true);
         when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
-        TransactionSynchronizationManager.initSynchronization();
-    }
-
-    @AfterEach
-    void tearDown() {
-        TransactionSynchronizationManager.clearSynchronization();
     }
 
     private void allowConfirm(boolean allowed) {
@@ -323,8 +319,7 @@ class ResourceServiceImplConfirmTest {
             verify(resourceMetadataRepository, never()).deleteAll(anyIterable());
 
             verify(s3StorageClient, never()).deleteObject(any());
-            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
-            verify(s3StorageClient).deleteObject("user/7/old.png");
+            verify(applicationEventPublisher).publishEvent(new StoredFileRemovedEvent("user/7/old.png"));
         }
 
         @Test
@@ -350,7 +345,7 @@ class ResourceServiceImplConfirmTest {
 
             verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:7"));
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
-            assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+            verifyNoInteractions(applicationEventPublisher);
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
         }
 
@@ -378,7 +373,7 @@ class ResourceServiceImplConfirmTest {
             assertThat(thrown).isInstanceOf(InputNotAcceptedException.class);
             verifyNoInteractions(advisoryLock);
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
-            assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+            verifyNoInteractions(applicationEventPublisher);
         }
     }
 

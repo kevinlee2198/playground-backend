@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 
 class ResourceServiceImplDownloadTest {
 
@@ -49,6 +50,9 @@ class ResourceServiceImplDownloadTest {
     @Mock
     private UploadVerifier uploadVerifier;
 
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
     private ResourceServiceImpl service;
     private ResourceMetadata row;
 
@@ -63,7 +67,8 @@ class ResourceServiceImplDownloadTest {
                 permissionService,
                 uploadTargetGuards,
                 uploadRateLimiter,
-                uploadVerifier);
+                uploadVerifier,
+                applicationEventPublisher);
         row = new ResourceMetadata();
         row.setId(RESOURCE_ID);
         row.setKey(KEY);

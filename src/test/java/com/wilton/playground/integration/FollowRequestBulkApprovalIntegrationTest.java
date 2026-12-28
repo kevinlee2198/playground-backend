@@ -44,7 +44,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
         List<Long> requesters = insertBacklog(owner.id(), createdDates);
 
         setVisibility(owner, "PUBLIC");
-        awaitBulkPublications("COMPLETED", 1);
+        awaitBulkApprovalDone();
 
         assertThat(followersOf(owner.id())).isEqualTo(250);
         assertThat(requesters.stream().allMatch(requester -> follows(requester, owner.id()) == 1))
@@ -126,7 +126,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
             jdbcTemplate.update(
                     "delete from follow_request where requester_id = ? and target_id = ?", cancelled, owner.id());
         }
-        awaitBulkPublications("COMPLETED", 1);
+        awaitBulkApprovalDone();
 
         assertThat(pendingFor(owner.id())).isZero();
         assertThat(followersOf(owner.id())).isEqualTo(149);
@@ -152,7 +152,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
                             owner.id()))
                     .isOne();
         }
-        awaitBulkPublications("COMPLETED", 1);
+        awaitBulkApprovalDone();
 
         assertThat(follows(cancelled, owner.id())).isZero();
         assertThat(followersOf(owner.id())).isEqualTo(149);
@@ -171,7 +171,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
             setVisibility(owner, "PRIVATE");
             assertThat(follow(late, owner)).isEqualTo("FollowRequestSentResponse");
         }
-        awaitBulkPublications("COMPLETED", 1);
+        awaitBulkApprovalDone();
 
         assertThat(followersOf(owner.id())).isEqualTo(100);
         assertThat(pendingFor(owner.id())).isEqualTo(151);
@@ -192,7 +192,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
             setVisibility(owner, "PUBLIC");
             gate.awaitWaiters(2);
         }
-        awaitBulkPublications("COMPLETED", 2);
+        awaitBulkApprovalDone();
 
         assertThat(pendingFor(owner.id())).isZero();
         assertThat(followersOf(owner.id())).isEqualTo(251);
@@ -211,7 +211,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
             assertThat(follow(direct, owner)).isEqualTo("FollowUserResponse");
             assertThat(requests(direct.id(), owner.id())).isZero();
         }
-        awaitBulkPublications("COMPLETED", 1);
+        awaitBulkApprovalDone();
 
         assertThat(followersOf(owner.id())).isEqualTo(251);
         assertThat(pendingFor(owner.id())).isZero();
@@ -221,7 +221,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
     void followsApprovedInOneChunk_shareOneDate_pagesOfOneWalkEachFollowerOnce_forwardAndBackward() {
         List<Long> requesters = insertBacklog(owner.id(), 4);
         setVisibility(owner, "PUBLIC");
-        awaitBulkPublications("COMPLETED", 1);
+        awaitBulkApprovalDone();
         assertThat(jdbcTemplate.queryForObject(
                         "select count(distinct created_date) from follow where following_id = ?",
                         Long.class,

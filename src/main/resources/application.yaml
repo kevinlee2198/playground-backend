@@ -24,6 +24,10 @@ spring:
       # Otherwise Hibernate binds a LocalDateTime through java.sql.Timestamp, which moves an hour that the server's own zone skips.
       hibernate.type.java_time_use_direct_jdbc: true
 
+  modulith:
+    events:
+      completion-mode: delete
+
   threads:
     virtual:
       enabled: true

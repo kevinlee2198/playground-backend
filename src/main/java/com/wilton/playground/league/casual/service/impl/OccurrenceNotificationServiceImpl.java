@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -169,13 +170,8 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
             if (due.gameId() != null) {
                 tokens.put("gameId", due.gameId());
             }
-            notificationPublisher.publish(recipientIds.stream()
-                    .map(recipientId -> CreateNotificationRequest.builder()
-                            .template(template)
-                            .recipientId(recipientId)
-                            .tokenMap(tokens)
-                            .build())
-                    .toList());
+            notificationPublisher.publish(
+                    CreateNotificationRequest.forRecipients(UUID.randomUUID(), template, recipientIds, tokens));
         }
         return true;
     }

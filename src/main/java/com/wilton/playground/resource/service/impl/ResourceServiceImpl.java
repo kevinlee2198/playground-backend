@@ -38,6 +38,7 @@ import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -45,8 +46,6 @@ import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 class ResourceServiceImpl implements ResourceService {
@@ -61,6 +60,7 @@ class ResourceServiceImpl implements ResourceService {
     private final UploadTargetGuards uploadTargetGuards;
     private final UploadRateLimiter uploadRateLimiter;
     private final UploadVerifier uploadVerifier;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     ResourceServiceImpl(
@@ -71,7 +71,8 @@ class ResourceServiceImpl implements ResourceService {
             PermissionService permissionService,
             UploadTargetGuards uploadTargetGuards,
             UploadRateLimiter uploadRateLimiter,
-            UploadVerifier uploadVerifier) {
+            UploadVerifier uploadVerifier,
+            ApplicationEventPublisher applicationEventPublisher) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.advisoryLock = advisoryLock;
         this.s3StorageClient = s3StorageClient;
@@ -80,6 +81,7 @@ class ResourceServiceImpl implements ResourceService {
         this.uploadTargetGuards = uploadTargetGuards;
         this.uploadRateLimiter = uploadRateLimiter;
         this.uploadVerifier = uploadVerifier;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Override
@@ -271,17 +273,7 @@ class ResourceServiceImpl implements ResourceService {
     }
 
     private void deleteBackingFileAfterCommit(ResourceMetadata resource) {
-        String key = resource.getKey();
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                try {
-                    s3StorageClient.deleteObject(key);
-                } catch (RuntimeException e) {
-                    log.warn("orphaned_object reason={}", e.getClass().getSimpleName());
-                }
-            }
-        });
+        applicationEventPublisher.publishEvent(new StoredFileRemovedEvent(resource.getKey()));
     }
 
     @Override

@@ -186,19 +186,24 @@ abstract class AbstractFollowIntegrationTest extends AbstractIntegrationTest {
         return requestId;
     }
 
-    long bulkPublications(String status) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from event_publication where event_type = ? and status = ?",
-                Long.class,
-                BULK_EVENT,
-                status);
+    List<String> bulkPublicationStatuses() {
+        return jdbcTemplate.queryForList(
+                "select status from event_publication where event_type = ?", String.class, BULK_EVENT);
     }
 
-    void awaitBulkPublications(String status, long count) {
+    void awaitBulkApprovalDone() {
+        awaitBulkPublications();
+    }
+
+    void awaitBulkApprovalFailed() {
+        awaitBulkPublications("FAILED");
+    }
+
+    private void awaitBulkPublications(String... statuses) {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(10))
                 .pollInterval(Duration.ofMillis(50))
-                .until(() -> bulkPublications(status) == count);
+                .until(() -> bulkPublicationStatuses().equals(List.of(statuses)));
     }
 
     <T> T waiterBehind(String label, Runnable holderStep, Callable<T> waiter) throws Exception {

@@ -1,57 +1,23 @@
 package com.wilton.playground.notification.service.dto;
 
 import com.wilton.playground.notification.domain.NotificationTemplate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
-public class CreateNotificationRequest {
-    private NotificationTemplate template;
-    private Long recipientId;
-    private Map<String, Object> tokenMap;
+/**
+ * One notification to write. {@code causeId} names what the person is told about, such as the {@code eventId} of the
+ * event being handled. A person gets a template at most once for each cause, so a listener that runs again must pass
+ * the same id again.
+ */
+public record CreateNotificationRequest(
+        UUID causeId, NotificationTemplate template, Long recipientId, Map<String, Object> tokenMap) {
 
-    private CreateNotificationRequest(Builder builder) {
-        this.template = builder.template;
-        this.recipientId = builder.recipientId;
-        this.tokenMap = builder.tokenMap;
-    }
-
-    public NotificationTemplate getTemplate() {
-        return template;
-    }
-
-    public Long getRecipientId() {
-        return recipientId;
-    }
-
-    public Map<String, Object> getTokenMap() {
-        return tokenMap;
-    }
-
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    public static class Builder {
-        private NotificationTemplate template;
-        private Long recipientId;
-        private Map<String, Object> tokenMap;
-
-        public Builder template(NotificationTemplate template) {
-            this.template = template;
-            return this;
-        }
-
-        public Builder recipientId(Long recipientId) {
-            this.recipientId = recipientId;
-            return this;
-        }
-
-        public Builder tokenMap(Map<String, Object> tokenMap) {
-            this.tokenMap = tokenMap;
-            return this;
-        }
-
-        public CreateNotificationRequest build() {
-            return new CreateNotificationRequest(this);
-        }
+    public static List<CreateNotificationRequest> forRecipients(
+            UUID causeId, NotificationTemplate template, Collection<Long> recipientIds, Map<String, Object> tokenMap) {
+        return recipientIds.stream()
+                .map(recipientId -> new CreateNotificationRequest(causeId, template, recipientId, tokenMap))
+                .toList();
     }
 }

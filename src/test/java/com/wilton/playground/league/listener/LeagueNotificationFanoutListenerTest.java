@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.test.SampleRecords;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
@@ -35,18 +36,25 @@ import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.modulith.events.ApplicationModuleListener;
 
 class LeagueNotificationFanoutListenerTest {
 
@@ -463,6 +471,33 @@ class LeagueNotificationFanoutListenerTest {
         }
     }
 
+    static Stream<Method> handlers() {
+        return Arrays.stream(LeagueNotificationFanoutListener.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(ApplicationModuleListener.class));
+    }
+
+    @ParameterizedTest
+    @MethodSource("handlers")
+    void everyNotificationCarriesTheIdOfItsEvent(Method handler) throws Exception {
+        Set<Long> someone = Set.of(-1L);
+        when(recipients.gameRosters(any())).thenReturn(someone);
+        when(recipients.gameCaptains(any())).thenReturn(someone);
+        when(recipients.gameManagers(any())).thenReturn(someone);
+        when(recipients.leagueMembers(any())).thenReturn(someone);
+        when(recipients.leagueAdmins(any())).thenReturn(someone);
+        Class<?> eventType = handler.getParameterTypes()[0];
+        Object event = SampleRecords.sample(eventType);
+
+        handler.invoke(listener, event);
+
+        ArgumentCaptor<List<CreateNotificationRequest>> published = ArgumentCaptor.captor();
+        verify(notificationPublisher).publish(published.capture());
+        assertThat(published.getValue())
+                .isNotEmpty()
+                .extracting(CreateNotificationRequest::causeId)
+                .containsOnly((UUID) eventType.getMethod("eventId").invoke(event));
+    }
+
     @SuppressWarnings("unchecked")
     private void assertPublished(NotificationTemplate template, Map<Long, Map<String, Object>> expected) {
         ArgumentCaptor<List<CreateNotificationRequest>> captor = ArgumentCaptor.forClass(List.class);
@@ -470,8 +505,8 @@ class LeagueNotificationFanoutListenerTest {
         assertThat(captor.getValue()).hasSize(expected.size());
         Map<Long, Map<String, Object>> actual = new HashMap<>();
         for (CreateNotificationRequest request : captor.getValue()) {
-            assertThat(request.getTemplate()).isEqualTo(template);
-            actual.put(request.getRecipientId(), request.getTokenMap());
+            assertThat(request.template()).isEqualTo(template);
+            actual.put(request.recipientId(), request.tokenMap());
         }
         assertThat(actual).isEqualTo(expected);
     }

@@ -1,3 +1,11 @@
 package com.wilton.playground.league.competition.event;
 
-public record GameResultConfirmedEvent(Long gameId, Long gameResultId, Long leagueId, Long confirmedById) {}
+import java.util.UUID;
+
+public record GameResultConfirmedEvent(
+        UUID eventId, Long gameId, Long gameResultId, Long leagueId, Long confirmedById) {
+
+    public GameResultConfirmedEvent(Long gameId, Long gameResultId, Long leagueId, Long confirmedById) {
+        this(UUID.randomUUID(), gameId, gameResultId, leagueId, confirmedById);
+    }
+}

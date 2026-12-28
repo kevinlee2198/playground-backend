@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,14 +70,8 @@ class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
         Set<Long> recipientIds = recipients.gameRosters(gameId);
         log.debug("Pre-game reminder for league game {}: {} recipient(s)", gameId, recipientIds.size());
         if (!recipientIds.isEmpty()) {
-            Map<String, Object> tokens = Map.of("gameId", gameId);
-            notificationPublisher.publish(recipientIds.stream()
-                    .map(recipientId -> CreateNotificationRequest.builder()
-                            .template(NotificationTemplate.GAME_REMINDER)
-                            .recipientId(recipientId)
-                            .tokenMap(tokens)
-                            .build())
-                    .toList());
+            notificationPublisher.publish(CreateNotificationRequest.forRecipients(
+                    UUID.randomUUID(), NotificationTemplate.GAME_REMINDER, recipientIds, Map.of("gameId", gameId)));
         }
         return true;
     }
