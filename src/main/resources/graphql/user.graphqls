@@ -347,10 +347,12 @@ Fields not specified will not be updated.
 input UpdateUserInput {
     """
     Omit to leave unchanged. Setting to null will clear the biography.
+    At most 6000 characters; more is rejected with a BAD_REQUEST error.
     """
     biography: String
     """
     Omit to leave unchanged. Cannot be set to null.
+    At most 50 characters and not only spaces; anything else is rejected with a BAD_REQUEST error.
     """
     displayName: String
 }

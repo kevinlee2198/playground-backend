@@ -2,18 +2,39 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import graphql.ErrorClassification;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.GraphQlResponse;
 import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class UserIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private PlaygroundUserService playgroundUserService;
+
+    @Autowired
+    private PlaygroundUserRepository playgroundUserRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Nested
     class MeQuery {
@@ -209,6 +230,113 @@ class UserIntegrationTest extends AbstractIntegrationTest {
                             """).execute());
 
             assertThat(profile(tester)).isEqualTo(before);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"displayName, 50", "biography, 6000"})
+        void upToTheLimit_isSaved_andOneMoreIsABadRequest_whichChangesNothing(String field, int most) {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-limit");
+            String longest = "a".repeat(most);
+
+            assertSaved(update(tester, Map.of(field, longest)));
+            Map<String, Object> before = profile(tester);
+            assertThat(before).containsEntry(field, longest);
+
+            assertBadRequest(update(tester, Map.of(field, longest + "a")));
+            assertThat(profile(tester)).isEqualTo(before);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "   ", "\n\t", "\u00a0\u3000"})
+        void displayNameOfOnlySpaces_isABadRequest_andNothingChanges(String spaces) {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-spaces");
+            Map<String, Object> before = profile(tester);
+
+            assertBadRequest(update(tester, Map.of("displayName", spaces, "biography", "Not saved")));
+
+            assertThat(profile(tester)).isEqualTo(before);
+        }
+
+        @Test
+        void aFieldLeftOut_staysAsItWas_andNullClearsTheBiography() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-left-out");
+
+            assertSaved(update(tester, Map.of("displayName", "A new name")));
+            assertSaved(update(tester, Map.of("biography", "A new biography")));
+            assertThat(profile(tester))
+                    .containsEntry("displayName", "A new name")
+                    .containsEntry("biography", "A new biography");
+
+            assertSaved(update(tester, Collections.singletonMap("biography", null)));
+            assertThat(profile(tester))
+                    .containsEntry("displayName", "A new name")
+                    .containsEntry("biography", null);
+        }
+
+        @Test
+        void nameSavedWhileTheBiographyIsBeingSaved_bothKept() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-two-saves");
+
+            saveBiographyWhile(tester, () -> assertSaved(update(tester, Map.of("displayName", "A new name"))));
+
+            assertThat(profile(tester))
+                    .containsEntry("displayName", "A new name")
+                    .containsEntry("biography", "A new biography");
+        }
+
+        @Test
+        void signInWithANewFirstNameWhileTheBiographyIsBeingSaved_bothKept() {
+            String sub = USER_ID + "-sign-in";
+            HttpGraphQlTester tester = authenticatedTester(sub);
+            Long userId = getCurrentUserId(tester);
+
+            saveBiographyWhile(
+                    tester,
+                    () -> provisionUser(
+                            authenticatedTester(sub, sub, sub + "@test.example.com", false, "Renamed", "User")));
+
+            assertThat(asAnotherPersonSees(userId))
+                    .containsEntry("firstName", "Renamed")
+                    .containsEntry("biography", "A new biography");
+        }
+
+        private Map<String, Object> asAnotherPersonSees(Long userId) {
+            return authenticatedTester(USER_ID + "-viewer")
+                    .document("query { user(input: { id: %d }) { firstName biography } }".formatted(userId))
+                    .execute()
+                    .path("user")
+                    .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                    .get();
+        }
+
+        private void saveBiographyWhile(HttpGraphQlTester tester, Runnable otherSave) {
+            Long userId = getCurrentUserId(tester);
+            UpdateUserRequest biography = new UpdateUserRequest();
+            biography.setBiography(ArgumentValue.ofNullable("A new biography"));
+
+            new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+                playgroundUserRepository.findById(userId).orElseThrow();
+                otherSave.run();
+                playgroundUserService.updateUser(biography, TestConstants.principal(userId));
+            });
+        }
+
+        private GraphQlResponse update(HttpGraphQlTester tester, Map<String, Object> input) {
+            return tester.document("mutation($input: UpdateUserInput!) { updateUser(input: $input) { __typename } }")
+                    .variable("input", input)
+                    .execute()
+                    .returnResponse();
+        }
+
+        private static void assertSaved(GraphQlResponse answer) {
+            assertThat(answer.getErrors()).isEmpty();
+            assertThat(answer.field("updateUser.__typename").<String>getValue()).isEqualTo("UpdateUserResponse");
+        }
+
+        private static void assertBadRequest(GraphQlResponse answer) {
+            assertThat(answer.getErrors())
+                    .singleElement()
+                    .satisfies(error -> assertThat(error.getErrorType()).isEqualTo(ErrorType.BAD_REQUEST));
         }
     }
 

@@ -18,6 +18,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UpdateAthleticProfileRequest;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
+import jakarta.validation.Valid;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -75,7 +76,7 @@ class UserController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateUser(
-            @Argument UpdateUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid UpdateUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         UpdateUserRequest request = conversionService.convert(input, UpdateUserRequest.class);
         PlaygroundUser user = playgroundUserService.updateUser(request, principal);
         return new UpdateUserResponseGraphQLDto(toCurrentUserDto(user, principal.email()));
