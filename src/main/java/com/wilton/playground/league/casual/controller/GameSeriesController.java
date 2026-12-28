@@ -49,6 +49,7 @@ import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -103,7 +104,8 @@ class GameSeriesController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createGameSeries(
-            @Argument CreateGameSeriesInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid CreateGameSeriesInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             GameSeries series = gameSeriesService.createGameSeries(
                     conversionService.convert(input, CreateGameSeriesRequest.class), principal);
@@ -122,7 +124,8 @@ class GameSeriesController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateGameSeries(
-            @Argument UpdateGameSeriesInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid UpdateGameSeriesInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             GameSeries series = gameSeriesService.updateGameSeries(
                     conversionService.convert(input, UpdateGameSeriesRequest.class), principal);

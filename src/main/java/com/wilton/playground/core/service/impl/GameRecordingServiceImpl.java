@@ -304,7 +304,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
 
     private static void requireFormat(ParticipationRule rule, LogGameSideRequest side) {
         int players = side.players().size();
-        if (rule.type() == ParticipationType.INDIVIDUAL) {
+        if (rule.isSingles()) {
             requireSize(players, 1);
             if (side.name() != null) {
                 throw new InvalidRequestException();

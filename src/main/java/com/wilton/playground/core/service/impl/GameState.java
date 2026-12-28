@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.core.domain.ParticipationType;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -13,15 +12,20 @@ record GameState(
         ParticipationRule rule,
         Map<Long, Set<Long>> playersByTeam,
         Set<Long> singlesPlayers,
+        long singlesSides,
         Long viewerId) {
 
     boolean isSingles() {
-        return rule.type() == ParticipationType.INDIVIDUAL;
+        return rule.isSingles();
     }
 
     boolean viewerPlays() {
         return singlesPlayers.contains(viewerId)
                 || playersByTeam.values().stream().anyMatch(players -> players.contains(viewerId));
+    }
+
+    boolean hasRoomForSingles() {
+        return isSingles() && ParticipationRule.allowsSinglesOf(singlesSides + 1);
     }
 
     boolean hasRoomOn(Long teamInstanceId) {

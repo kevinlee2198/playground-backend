@@ -93,17 +93,25 @@ input OwnPlaceInput {
   coordinates: CoordinatesInput
 }
 
-"""The city and the country may not be blank."""
+"""The city and the country may not be blank. An address that breaks this or a limit is rejected with a BAD_REQUEST error."""
 input AddressInput {
+  """At most 200 characters."""
   street: String
+  """At most 100 characters."""
   city: String!
+  """At most 100 characters."""
   state: String
+  """At most 20 characters."""
   postalCode: String
+  """At most 100 characters."""
   country: String!
 }
 
+"""A point outside these ranges is rejected with a BAD_REQUEST error."""
 input CoordinatesInput {
+  """From -90 to 90."""
   latitude: Float!
+  """From -180 to 180."""
   longitude: Float!
 }
 

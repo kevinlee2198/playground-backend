@@ -382,6 +382,7 @@ type Game implements Node {
   court: String
   """
   Whether this game is open for anyone with a user account to join, or invite-only.
+  In a league's game the league fills the sides, whatever the visibility.
   """
   visibility: GameVisibility!
   """
@@ -596,7 +597,7 @@ input AddTeamInstanceInput {
 """
 Add an individual participant to a game.
 Use for individual sports (singles tennis, 3v3 basketball).
-Adding someone who is already in the game returns their participant.
+Adding someone who is already in the game returns their participant. Refused when both sides are taken.
 """
 input AddIndividualParticipantInput {
   gameId: ID!

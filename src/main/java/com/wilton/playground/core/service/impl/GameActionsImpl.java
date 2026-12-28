@@ -160,12 +160,14 @@ class GameActionsImpl implements GameActions {
                 players.add(row.getUserId());
             }
         }
+        ParticipationRule rule = ParticipationRule.of(gameMetadataService.getGameMetadata(game));
         return new GameState(
                 game.getGameStatus(),
                 game.isRecorded(),
-                ParticipationRule.of(gameMetadataService.getGameMetadata(game)),
+                rule,
                 playersByTeam,
                 individualParticipantRepository.findUserIdsByGameId(game.getId()),
+                rule.isSingles() ? individualParticipantRepository.countByGame_Id(game.getId()) : 0,
                 viewerId);
     }
 

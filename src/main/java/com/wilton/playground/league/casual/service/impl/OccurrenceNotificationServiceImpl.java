@@ -3,9 +3,12 @@ package com.wilton.playground.league.casual.service.impl;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.domain.OccurrenceNotificationSentId;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
@@ -47,6 +50,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
     private final GameSeriesRepository gameSeriesRepository;
     private final GroupRepository groupRepository;
     private final GameRepository gameRepository;
+    private final GameWriteGate gameWriteGate;
     private final OccurrenceRsvpRepository occurrenceRsvpRepository;
     private final OccurrenceNotificationSentRepository sentRepository;
     private final SeriesOccurrenceCalculator occurrenceCalculator;
@@ -58,6 +62,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
             GameSeriesRepository gameSeriesRepository,
             GroupRepository groupRepository,
             GameRepository gameRepository,
+            GameWriteGate gameWriteGate,
             OccurrenceRsvpRepository occurrenceRsvpRepository,
             OccurrenceNotificationSentRepository sentRepository,
             SeriesOccurrenceCalculator occurrenceCalculator,
@@ -66,6 +71,7 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
         this.gameSeriesRepository = gameSeriesRepository;
         this.groupRepository = groupRepository;
         this.gameRepository = gameRepository;
+        this.gameWriteGate = gameWriteGate;
         this.occurrenceRsvpRepository = occurrenceRsvpRepository;
         this.sentRepository = sentRepository;
         this.occurrenceCalculator = occurrenceCalculator;
@@ -95,6 +101,18 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
     @Transactional
     public boolean sendReminder(OccurrenceNotificationUnit unit, Instant now) {
         return send(unit, now, NotificationTemplate.GAME_SERIES_OCCURRENCE_REMINDER);
+    }
+
+    @Override
+    @Transactional
+    public void forgetReminder(Long gameId) {
+        gameRepository
+                .findById(gameId)
+                .filter(game -> game.getSourceSeriesId() != null)
+                .ifPresent(game -> sentRepository.deleteById(new OccurrenceNotificationSentId(
+                        game.getSourceSeriesId(),
+                        game.getSourceOccurrenceDate(),
+                        NotificationTemplate.GAME_SERIES_OCCURRENCE_REMINDER)));
     }
 
     private List<OccurrenceNotificationUnit> findDue(Instant after, Instant atOrBefore) {
@@ -201,7 +219,8 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
     }
 
     private DueOccurrence resolve(Materialized unit) {
-        Game game = gameRepository.findById(unit.gameId()).orElse(null);
+        Game game =
+                gameWriteGate.lockForWrite(unit.gameId()).map(LockedGame::game).orElse(null);
         if (game == null || game.getSourceSeriesId() == null || game.getGameStatus() != GameStatus.SCHEDULED) {
             return null;
         }

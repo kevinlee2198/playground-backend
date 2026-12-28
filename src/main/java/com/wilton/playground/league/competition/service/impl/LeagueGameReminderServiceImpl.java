@@ -3,6 +3,8 @@ package com.wilton.playground.league.competition.service.impl;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.competition.repository.GameReminderSentRepository;
 import com.wilton.playground.league.competition.service.LeagueGameReminderService;
 import com.wilton.playground.league.shared.service.NotificationRecipients;
@@ -27,6 +29,7 @@ class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
     private static final Logger log = LoggerFactory.getLogger(LeagueGameReminderServiceImpl.class);
 
     private final GameRepository gameRepository;
+    private final GameWriteGate gameWriteGate;
     private final GameReminderSentRepository sentRepository;
     private final NotificationRecipients recipients;
     private final NotificationPublisher notificationPublisher;
@@ -34,10 +37,12 @@ class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
     @Autowired
     LeagueGameReminderServiceImpl(
             GameRepository gameRepository,
+            GameWriteGate gameWriteGate,
             GameReminderSentRepository sentRepository,
             NotificationRecipients recipients,
             NotificationPublisher notificationPublisher) {
         this.gameRepository = gameRepository;
+        this.gameWriteGate = gameWriteGate;
         this.sentRepository = sentRepository;
         this.recipients = recipients;
         this.notificationPublisher = notificationPublisher;
@@ -57,7 +62,7 @@ class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
     @Override
     @Transactional
     public boolean remind(Long gameId, Instant now) {
-        Game game = gameRepository.findById(gameId).orElse(null);
+        Game game = gameWriteGate.lockForWrite(gameId).map(LockedGame::game).orElse(null);
         if (game == null
                 || game.getLeagueId() == null
                 || game.getGameStatus() != GameStatus.SCHEDULED
@@ -74,5 +79,11 @@ class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
                     UUID.randomUUID(), NotificationTemplate.GAME_REMINDER, recipientIds, Map.of("gameId", gameId)));
         }
         return true;
+    }
+
+    @Override
+    @Transactional
+    public void forgetReminder(Long gameId) {
+        sentRepository.deleteById(gameId);
     }
 }

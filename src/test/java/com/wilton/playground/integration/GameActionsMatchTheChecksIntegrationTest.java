@@ -24,8 +24,10 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_LEAGUE;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FOOTBALL;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FULL_SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FULL_TEAM;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.GROUP;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.HALF_FULL_SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LEAGUE;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LOGGED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MANAGER_ONLY;
@@ -162,6 +164,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         FULL_TEAM,
         MEMBER_AND_GUEST,
         SINGLES,
+        HALF_FULL_SINGLES,
+        FULL_SINGLES,
         PROTECTED_SINGLES,
         LOGGED,
         LEAGUE,
@@ -347,6 +351,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static Stream<Row> joiningSingles() {
         return Stream.of(
                 row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, SCHEDULED, ALLOWED),
+                row(JOIN_SINGLES, JOINING, STRANGER, HALF_FULL_SINGLES, SCHEDULED, ALLOWED),
+                row(JOIN_SINGLES, JOINING, STRANGER, FULL_SINGLES, SCHEDULED, REFUSED),
                 row(JOIN_SINGLES, JOINING, STRANGER, PROTECTED_SINGLES, SCHEDULED, REFUSED),
                 row(JOIN_SINGLES, JOINING, BLOCKED_THE_OWNER, SINGLES, SCHEDULED, REFUSED),
                 row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, CANCELLED, REFUSED),
@@ -515,6 +521,21 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 yield finished(gameId, row, people);
             }
             case SINGLES -> finished(game(owner, "tennis", "SINGLES", "PUBLIC"), row, people);
+            case HALF_FULL_SINGLES, FULL_SINGLES -> {
+                String gameId = game(owner, "tennis", "SINGLES", "PUBLIC");
+                int players = place == FULL_SINGLES ? 2 : 1;
+                for (int player = 0; player < players; player++) {
+                    change(
+                            owner,
+                            JOIN_SINGLES.formatted(
+                                    gameId,
+                                    null,
+                                    null,
+                                    null,
+                                    account("match-singles-player-" + player).id()));
+                }
+                yield finished(gameId, row, people);
+            }
             case PROTECTED_SINGLES -> finished(game(owner, "tennis", "SINGLES", "PROTECTED"), row, people);
             case LOGGED -> finished(logTennisSingles(owner, me(), guest("Dave"), false), row, people);
             case LEAGUE, ARCHIVED_LEAGUE -> {

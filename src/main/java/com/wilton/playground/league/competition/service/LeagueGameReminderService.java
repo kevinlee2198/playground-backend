@@ -8,4 +8,6 @@ public interface LeagueGameReminderService {
     List<Long> findDueGameIds(Instant now);
 
     boolean remind(Long gameId, Instant now);
+
+    void forgetReminder(Long gameId);
 }

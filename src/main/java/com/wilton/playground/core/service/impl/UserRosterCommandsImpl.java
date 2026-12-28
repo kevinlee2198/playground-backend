@@ -52,7 +52,6 @@ class UserRosterCommandsImpl implements UserRosterCommands {
 
     private static final String TEAM_INSTANCE = "team-instance";
     private static final String INDIVIDUAL_PARTICIPANT = "individual-participant";
-    private static final int SINGLES_SIDES = 2;
 
     private final GameParticipantService gameParticipantService;
     private final GameRepository gameRepository;
@@ -224,10 +223,10 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private void admitIndividual(Game game, Long newcomer, PlaygroundPrincipal principal) {
+        if (!ParticipationRule.allowsSinglesOf(individualParticipantRepository.countByGame_Id(game.getId()) + 1)) {
+            throw new FullException();
+        }
         if (game.isRecorded()) {
-            if (individualParticipantRepository.countByGame_Id(game.getId()) >= SINGLES_SIDES) {
-                throw new FullException();
-            }
             refuseSelfRemoved(game.getId(), Set.of(newcomer), principal);
         }
     }

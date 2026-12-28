@@ -620,12 +620,25 @@ class UserRosterCommandsImplTest {
         }
 
         @Test
-        void plannedGame_unchanged_addIsDelegated() {
+        void plannedSingles_full_nobodyCanBeAdded_alsoNotByTheOwner() {
             stubEveryPermission(true);
             when(individualParticipantRepository.countByGame_Id(GAME_ID)).thenReturn(2L);
-            CreateIndividualParticipantRequest thirdRow = individualRequest(GAME_ID, CALLER_ID);
 
-            commands.addIndividualParticipant(thirdRow, principal);
+            assertRefused(
+                    () -> commands.addIndividualParticipant(individualRequest(GAME_ID, CALLER_ID), principal),
+                    FullException.class);
+            assertRefused(
+                    () -> commands.addIndividualParticipant(individualRequest(GAME_ID, 60L), principal),
+                    FullException.class);
+        }
+
+        @Test
+        void plannedGame_unchanged_addIsDelegated() {
+            stubEveryPermission(true);
+            when(individualParticipantRepository.countByGame_Id(GAME_ID)).thenReturn(1L);
+            CreateIndividualParticipantRequest secondRow = individualRequest(GAME_ID, CALLER_ID);
+
+            commands.addIndividualParticipant(secondRow, principal);
             commands.addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
             commands.addUserToTeamInstance(TEAM_ID, 60L, principal);
 

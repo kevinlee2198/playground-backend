@@ -161,6 +161,16 @@ class GameRulesTest {
         }
 
         @Test
+        void joiningASinglesGame_needsAFreeSide_andAGuestTakesOne() {
+            Set<Long> onePlayer = Set.of(OTHER_PLAYER_ID);
+            GameState alone = singlesGame(GameStatus.SCHEDULED, false, onePlayer, 1);
+            GameState withAGuest = singlesGame(GameStatus.SCHEDULED, false, onePlayer, 2);
+
+            assertThat(possible(Action.JOIN, alone)).isTrue();
+            assertThat(possible(Action.JOIN, withAGuest)).isFalse();
+        }
+
+        @Test
         void joiningATeam_needsRoomOnThatTeam() {
             Map<Long, Set<Long>> thisTeamFull = Map.of(TEAM_ID, Set.of(8L, 9L), OTHER_TEAM_ID, Set.of(12L));
             Map<Long, Set<Long>> otherTeamFull = Map.of(TEAM_ID, Set.of(8L), OTHER_TEAM_ID, Set.of(9L, 12L));
@@ -358,7 +368,7 @@ class GameRulesTest {
     private static GameState teamGame(
             GameStatus status, boolean recorded, Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.TEAM, maxTeamSize);
-        return new GameState(status, recorded, rule, playersByTeam, Set.of(), VIEWER_ID);
+        return new GameState(status, recorded, rule, playersByTeam, Set.of(), 0, VIEWER_ID);
     }
 
     private static GameState scheduledTeamGame(Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
@@ -370,7 +380,11 @@ class GameRulesTest {
     }
 
     private static GameState singlesGame(GameStatus status, boolean recorded, Set<Long> players) {
+        return singlesGame(status, recorded, players, players.size());
+    }
+
+    private static GameState singlesGame(GameStatus status, boolean recorded, Set<Long> players, int sides) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.INDIVIDUAL, null);
-        return new GameState(status, recorded, rule, Map.of(), players, VIEWER_ID);
+        return new GameState(status, recorded, rule, Map.of(), players, sides, VIEWER_ID);
     }
 }
