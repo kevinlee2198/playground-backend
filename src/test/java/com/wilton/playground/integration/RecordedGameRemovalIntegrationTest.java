@@ -52,6 +52,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         saveOwnStats(owner, StatsMutation.TENNIS, gameId, "aces: 3");
         Long rowId = singlesRowOf(gameId, owner);
         List<Map<String, Object>> setsBefore = setScores(rowId);
+        assertThat(setsBefore).extracting(set -> set.get("games")).containsExactly(6, 6);
 
         Map<String, Object> removed = removeSinglesRow(rowId);
 
@@ -60,7 +61,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
                 .containsEntry("id", String.valueOf(rowId));
         assertThat(rosters.sidesOf(Long.valueOf(gameId))).hasSize(2);
         assertThat(rosters.singlesSideHasNoPlayer(rowId)).isTrue();
-        assertThat(setScores(rowId)).isNotEmpty().isEqualTo(setsBefore);
+        assertThat(setScores(rowId)).isEqualTo(setsBefore);
         assertThat(participantTypenames(gameId)).containsExactlyInAnyOrder(null, "GuestParticipant");
         assertThat(statsCount(TENNIS_STATS, owner, gameId)).isZero();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
