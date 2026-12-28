@@ -35,12 +35,7 @@ import org.hibernate.annotations.Formula;
  */
 @Entity
 @DynamicUpdate
-@Table(
-        name = "game",
-        indexes = {
-            @Index(name = "game_status_start_date_idx", columnList = "game_status, start_date"),
-            @Index(name = "game_sport_start_date_idx", columnList = "sport_type, start_date")
-        })
+@Table(name = "game", indexes = @Index(name = "game_status_start_date_idx", columnList = "game_status, start_date"))
 public class Game extends AbstractAuditingEntity<Long> {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "game_seq_gen")

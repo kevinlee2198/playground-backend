@@ -155,7 +155,7 @@ type Query {
   """
   Activity feed: games the current user plays in, and games played by people they follow whose Show game history is on.
   Leaves out every game whose owner, or whoever entered its result after it was played, has blocked or been blocked by the current user, except games they play in.
-  Ordered by start date DESC (most recent first).
+  Latest start first, games still to come included: startedAt, or startDate while nobody has started the game.
   User must be authenticated.
   """
   followingActivityFeed(

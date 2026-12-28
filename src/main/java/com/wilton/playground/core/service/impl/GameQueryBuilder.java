@@ -15,6 +15,8 @@ final class GameQueryBuilder {
 
     public record Result(String sql, Map<String, Object> parameters) {}
 
+    static final String PLAYED_AT = "COALESCE(g.started_at, g.start_date)";
+
     static final String OWNER_NOT_IN_A_BLOCK = ownerNotInABlock("");
 
     private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS =
@@ -60,11 +62,11 @@ final class GameQueryBuilder {
         }
 
         if (request.getStartAfter() != null) {
-            whereClauses.add("g.start_date >= :startAfter");
+            whereClauses.add(PLAYED_AT + " >= :startAfter");
             parameters.put("startAfter", request.getStartAfter());
         }
         if (request.getStartBefore() != null) {
-            whereClauses.add("g.start_date <= :startBefore");
+            whereClauses.add(PLAYED_AT + " <= :startBefore");
             parameters.put("startBefore", request.getStartBefore());
         }
 
@@ -138,11 +140,12 @@ final class GameQueryBuilder {
 
         // No DISTINCT: PostgreSQL would then refuse to ORDER BY an expression that is not in the select list, which
         // keyset pagination on the distance needs.
-        String select = """
-                SELECT g.id, g.start_date AS startDate,
+        String select =
+                """
+                SELECT g.id, %s AS playedAt,
                        %s AS distance
                 FROM game g
-                """.formatted(hasNearLocation ? NearbyGames.DISTANCE : "CAST(NULL AS double precision)");
+                """.formatted(PLAYED_AT, hasNearLocation ? NearbyGames.DISTANCE : "CAST(NULL AS double precision)");
 
         String sql;
         if (whereClauses.isEmpty()) {

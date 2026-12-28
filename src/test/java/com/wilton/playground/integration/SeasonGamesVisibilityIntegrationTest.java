@@ -116,6 +116,23 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     @Test
+    void aGameStartedBeforeItsPlannedDay_keepsItsPlaceInTheSchedule() {
+        String first = schedule("PUBLIC", 0);
+        String second = schedule("PUBLIC", 1);
+        String startedEarly = schedule("PUBLIC", 2);
+
+        change(
+                creator,
+                "startGame(input: { id: %s, startedAt: \"%s\" })"
+                        .formatted(startedEarly, FIRST_START.minus(4, ChronoUnit.DAYS)));
+
+        assertThat(page(creator.tester(), "sort: SCHEDULED_AT_ASC, first: 10").ids())
+                .containsExactly(first, second, startedEarly);
+        assertThat(page(creator.tester(), "sort: SCHEDULED_AT_DESC, first: 10").ids())
+                .containsExactly(startedEarly, second, first);
+    }
+
+    @Test
     void aStatusNoReadableGameHas_isAnEmptyLastPage() {
         schedule("PUBLIC", 0);
         String privateGame = schedule("PRIVATE", 1);

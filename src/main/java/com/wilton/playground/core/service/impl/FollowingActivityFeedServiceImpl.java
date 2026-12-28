@@ -28,7 +28,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -53,7 +52,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             WHERE f.follower_id = :userId AND COALESCE(up.show_game_history, TRUE)""";
 
     private static final String FEED_QUERY = """
-            SELECT g.id, g.start_date AS startDate
+            SELECT g.id, %2$s AS playedAt
             FROM game g
             WHERE (
               g.id IN (SELECT ti.game_id FROM team_instance ti
@@ -62,7 +61,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
               OR g.id IN (SELECT ip.game_id FROM individual_participant ip
                           WHERE ip.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
             )
-            """.formatted(FOLLOWED_WITH_HISTORY_SHOWN);
+            """.formatted(FOLLOWED_WITH_HISTORY_SHOWN, GameQueryBuilder.PLAYED_AT);
 
     private static final String VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK =
             """
@@ -77,25 +76,14 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             """.formatted(GameQueryBuilder.OWNER_NOT_IN_A_BLOCK);
 
     private static final KeysetConfig<FeedGameResult> FEED_KEYSET = KeysetConfig.builder(FeedGameResult.class)
-            .column("start_date", Instant.class)
-            .sqlColumn("g.start_date")
-            .extractor(FeedGameResult::startDate)
+            .column("played_at", Instant.class)
+            .sqlColumn(GameQueryBuilder.PLAYED_AT)
+            .extractor(FeedGameResult::playedAt)
             .descending()
             .done()
             .column("id", Long.class)
             .sqlColumn("g.id")
             .extractor(FeedGameResult::id)
-            .descending()
-            .done()
-            .build();
-
-    private static final KeysetConfig<Game> FEED_KEYSET_GAME = KeysetConfig.builder(Game.class)
-            .column("start_date", Instant.class)
-            .extractor(Game::getStartDate)
-            .descending()
-            .done()
-            .column("id", Long.class)
-            .extractor(Game::getId)
             .descending()
             .done()
             .build();
@@ -166,20 +154,14 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
         Map<Long, Game> gameMap = gameRepository.findAllById(gameIds).stream()
                 .collect(Collectors.toMap(Game::getId, Function.identity()));
 
-        List<Game> orderedGames = feedWindow.stream()
-                .map(result -> gameMap.get(result.id()))
-                .filter(Objects::nonNull)
+        List<FeedGameResult> found = feedWindow.stream()
+                .filter(result -> gameMap.containsKey(result.id()))
                 .toList();
 
-        boolean hasNext = feedWindow.hasNext();
         return Window.from(
-                orderedGames,
-                index -> {
-                    Game game = orderedGames.get(index);
-                    Map<String, Object> cursor = FEED_KEYSET_GAME.extractCursor(game);
-                    return ScrollPosition.forward(cursor);
-                },
-                hasNext);
+                found.stream().map(result -> gameMap.get(result.id())).toList(),
+                index -> ScrollPosition.forward(FEED_KEYSET.extractCursor(found.get(index))),
+                feedWindow.hasNext());
     }
 
     private SqlFragment readableBy(PlaygroundPrincipal principal) {

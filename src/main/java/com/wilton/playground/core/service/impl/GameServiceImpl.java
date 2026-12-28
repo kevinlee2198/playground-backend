@@ -451,9 +451,9 @@ class GameServiceImpl implements GameService {
                             .extractor(GameSearchResult::distance);
                     (direction == Sort.Direction.DESC ? colBuilder.descending() : colBuilder.ascending()).done();
                 } else if (field == GameSortFieldInputGraphQLDto.START_DATE) {
-                    var colBuilder = builder.column("start_date", Instant.class)
-                            .sqlColumn("g.start_date")
-                            .extractor(GameSearchResult::startDate);
+                    var colBuilder = builder.column("played_at", Instant.class)
+                            .sqlColumn(GameQueryBuilder.PLAYED_AT)
+                            .extractor(GameSearchResult::playedAt);
                     (direction == Sort.Direction.DESC ? colBuilder.descending() : colBuilder.ascending()).done();
                 }
             }
