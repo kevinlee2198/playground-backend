@@ -243,9 +243,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                                 .formatted(competition.homeTeamInstanceId()),
                         "refreshTeamInstanceFromTeam"),
                 competition);
-        assertThat(jdbcTemplate.queryForObject(
-                        "select name from team_instance where id = ?", String.class, competition.homeTeamInstanceId()))
-                .isEqualTo("Home");
+        assertThat(rosters.nameOfTeam(competition.homeTeamInstanceId())).isEqualTo("Home");
     }
 
     @Test
@@ -738,11 +736,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private int scoreRows(Competition competition) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from points_score where team_instance_id in (?, ?)",
-                Integer.class,
-                competition.homeTeamInstanceId(),
-                competition.awayTeamInstanceId());
+        return rosters.pointsOfTeams(competition.homeTeamInstanceId(), competition.awayTeamInstanceId())
+                .size();
     }
 
     private String gameStatus(Long gameId) {

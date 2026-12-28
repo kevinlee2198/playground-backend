@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -86,11 +87,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     () -> mutationTypename(player, addSingles(gameId, player)));
 
             assertThat(answers).containsExactly("CancelGameResponse", "RefusedError");
-            assertThat(jdbcTemplate.queryForObject(
-                            "SELECT count(*) FROM individual_participant WHERE game_id = ?",
-                            Long.class,
-                            Long.valueOf(gameId)))
-                    .isZero();
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
         }
 
         @Test
@@ -180,10 +177,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         void someoneOnATeamThatIsAlreadyTooLarge_addedAgain_works_andNothingIsSaved() {
             Account third = account("roster-rules-third");
             for (Account account : List.of(owner, other, third)) {
-                jdbcTemplate.update(
-                        "INSERT INTO team_instance_members (team_instance_id, user_id) VALUES (?, ?)",
-                        Long.parseLong(teams.away()),
-                        account.id());
+                rosters.putOnTeam(account.id(), Long.valueOf(teams.away()));
             }
 
             assertNothingSaved("AddUserToTeamInstanceResponse", owner, teams.in(ADD_USER, third));
@@ -390,16 +384,13 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private List<Map<String, Object>> saved() {
         awaitEventPublicationsDrained();
-        return jdbcTemplate.queryForList("""
-                SELECT 'team' AS kind, t.id, t.name, m.user_id FROM team_instance t
-                LEFT JOIN team_instance_members m ON m.team_instance_id = t.id
+        List<Map<String, Object>> saved = new ArrayList<>(rosters.savedSidesPlayersAndScores());
+        saved.addAll(jdbcTemplate.queryForList("""
+                SELECT 'revision' AS kind, game_id, revision FROM game_revision
                 UNION ALL
-                SELECT 'single', i.id, NULL, i.user_id FROM individual_participant i
-                UNION ALL
-                SELECT 'revision', r.game_id, NULL, r.revision FROM game_revision r
-                UNION ALL
-                SELECT 'notification', count(*), NULL, NULL FROM notification
-                ORDER BY 1, 2, 4
-                """);
+                SELECT 'notification', count(*), NULL FROM notification
+                ORDER BY 1, 2
+                """));
+        return saved;
     }
 }

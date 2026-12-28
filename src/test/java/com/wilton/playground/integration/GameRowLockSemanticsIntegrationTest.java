@@ -148,12 +148,8 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         Long teamId = basketballTeamWithTheOwner();
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = GameRowLockGate.holding(
-                        transactionManager,
-                        jdbc,
-                        "team",
-                        () -> jdbc.queryForObject(
-                                "SELECT id FROM team_instance WHERE id = ? FOR UPDATE", Long.class, teamId))) {
+                GameRowLockGate gate =
+                        GameRowLockGate.holding(transactionManager, jdbc, "team", () -> rosters.lockTeam(teamId))) {
             gate.hold();
 
             String answer = withoutWaiting(
@@ -193,8 +189,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                     "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"
                             .formatted(teamId, ownerId)));
             gate.awaitWaiterOn(SINGLE_GAME_LOCK);
-            tx.executeWithoutResult(s -> jdbc.queryForObject(
-                    "SELECT id FROM team_instance WHERE id = ? FOR UPDATE NOWAIT", Long.class, teamId));
+            rosters.lockTeamOrFail(teamId);
             gate.release();
 
             assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RemoveUserFromTeamInstanceResponse");
@@ -216,18 +211,16 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
 
             assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RemoveGameParticipantResponse");
         }
-        assertThat(jdbc.queryForObject(
-                        "select count(*) from individual_participant where id = ?", Long.class, participantId))
-                .isZero();
+        assertThat(rosters.sidesOf(gameId)).isEmpty();
     }
 
     @Test
     void deleteTeamInstance_onAStandaloneGame_waitsOnTheGameLock() throws Exception {
         Long teamId = basketballTeamWithTheOwner();
+        Long teamGameId = gameOfTeam(teamId);
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate =
-                        new GameRowLockGate(transactionManager, gameRepository, jdbc, gameOfTeam(teamId))) {
+                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, teamGameId)) {
             gate.hold();
             Future<String> removal = pool.submit(() ->
                     typename(owner, "removeGameParticipant(input: { teamInstance: { id: %s } })".formatted(teamId)));
@@ -236,8 +229,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
 
             assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RemoveGameParticipantResponse");
         }
-        assertThat(jdbc.queryForObject("select count(*) from team_instance where id = ?", Long.class, teamId))
-                .isZero();
+        assertThat(rosters.sidesOf(teamGameId)).isEmpty();
     }
 
     @Test
@@ -346,21 +338,12 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     void statsSave_afterAConcurrentRosterRemovalCommits_isRefused_noRow() throws Exception {
         Account logger = account("grls-logger");
         Long loggedId = basketballGameLoggedBy(logger);
-        Long teamA = jdbc.queryForObject(
-                "select m.team_instance_id from team_instance_members m"
-                        + " join team_instance t on t.id = m.team_instance_id"
-                        + " where t.game_id = ? and m.user_id = ?",
-                Long.class,
-                loggedId,
-                logger.id());
+        Long teamA = teamOf(loggedId, logger);
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbc, "removal", () -> {
                     gameRepository.findWithLockById(loggedId);
-                    jdbc.update(
-                            "DELETE FROM team_instance_members WHERE team_instance_id = ? AND user_id = ?",
-                            teamA,
-                            logger.id());
+                    rosters.takeOffTeam(logger.id(), teamA);
                 })) {
             gate.hold();
             Future<String> save = pool.submit(() -> saveBasketballStats(logger, loggedId));
@@ -427,13 +410,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private Long teamOf(Long loggedId, Account player) {
-        return jdbc.queryForObject(
-                "select m.team_instance_id from team_instance_members m"
-                        + " join team_instance t on t.id = m.team_instance_id"
-                        + " where t.game_id = ? and m.user_id = ?",
-                Long.class,
-                loggedId,
-                player.id());
+        return rosters.sideOrNull(player.id(), loggedId);
     }
 
     private Long basketballGameLoggedBy(Account logger) {
@@ -454,12 +431,11 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private Long gameOfTeam(Long teamId) {
-        return jdbc.queryForObject("select game_id from team_instance where id = ?", Long.class, teamId);
+        return rosters.gameOfTeam(teamId);
     }
 
     private List<Long> teamMembers(Long teamId) {
-        return jdbc.queryForList(
-                "select user_id from team_instance_members where team_instance_id = ?", Long.class, teamId);
+        return rosters.membersOfTeam(teamId);
     }
 
     private HttpGraphQlTester provisionedTester(String sub) {
@@ -525,11 +501,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private Long participantId(Long participantGameId, Long userId) {
-        return jdbc.queryForObject(
-                "select id from individual_participant where game_id = ? and user_id = ?",
-                Long.class,
-                participantGameId,
-                userId);
+        return rosters.sideOrNull(userId, participantGameId);
     }
 
     private Long groupSinglesGameWithTheOwnerPlaying() {

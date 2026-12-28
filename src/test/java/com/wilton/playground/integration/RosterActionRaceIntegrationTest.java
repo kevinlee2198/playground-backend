@@ -55,7 +55,7 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
                     teamInstanceRepository.findWithLockById(teamInstanceId).orElseThrow();
                     teamInstanceRepository.removeUserFromTeamInstance(teamInstanceId, memberId);
                 },
-                "from team_instance",
+                RosterTestFixtures.TEAM_LOCK,
                 this::leave);
 
         assertThat(answer).isEqualTo("RefusedError");

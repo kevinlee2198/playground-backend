@@ -7,8 +7,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
 
@@ -51,7 +53,8 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             try (Connection holder = dataSource.getConnection()) {
                 holder.setAutoCommit(false);
                 try {
-                    lockRow(holder, "select id from team_instance where id = ? for update", teamId);
+                    new RosterTestFixtures(new JdbcTemplate(new SingleConnectionDataSource(holder, true)))
+                            .lockTeam(Long.valueOf(teamId));
                     long start = System.nanoTime();
                     response = stranger.tester()
                             .document("""
@@ -105,7 +108,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     class BlockedAccounts {
 
         @Test
-        void owner_addUser_accountThatBlockedTheOwner_isRefused() throws SQLException {
+        void owner_addUser_accountThatBlockedTheOwner_isRefused() {
             String teamId = createTeam(createBasketballGame());
             block(other, owner);
 
@@ -114,7 +117,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void owner_addIndividual_accountTheOwnerBlocked_isRefused() throws SQLException {
+        void owner_addIndividual_accountTheOwnerBlocked_isRefused() {
             String gameId = createTennisSinglesGameAndGetId(owner.tester());
             block(owner, other);
 
@@ -123,7 +126,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void editor_addUser_accountThatBlockedTheOwner_succeeds_accountOnTheRoster() throws SQLException {
+        void editor_addUser_accountThatBlockedTheOwner_succeeds_accountOnTheRoster() {
             String gameId = createBasketballGame();
             String teamId = createTeam(gameId);
             Account editor = editor(gameId);
@@ -135,8 +138,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void editorAfterTransferringOwnership_addsAccountsBlockedWithTheNewOwner_bothDirections_succeed()
-                throws SQLException {
+        void editorAfterTransferringOwnership_addsAccountsBlockedWithTheNewOwner_bothDirections_succeed() {
             String gameId = createTennisSinglesGameAndGetId(owner.tester());
             Account newOwner = other;
             Account blockedByTheNewOwner = account("daa-blocked-by-owner");
@@ -166,7 +168,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void editor_addsTheOwner_whenTheOwnerBlockedTheEditor_isRefused() throws SQLException {
+        void editor_addsTheOwner_whenTheOwnerBlockedTheEditor_isRefused() {
             String gameId = createBasketballGame();
             String teamId = createTeam(gameId);
             Account editor = editor(gameId);
@@ -177,7 +179,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void editor_addUser_accountThatBlockedTheEditor_isRefused() throws SQLException {
+        void editor_addUser_accountThatBlockedTheEditor_isRefused() {
             String gameId = createBasketballGame();
             String teamId = createTeam(gameId);
             Account editor = editor(gameId);
@@ -188,7 +190,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void owner_addGameParticipant_teamWithABlockedAccount_noTeamCreated() throws SQLException {
+        void owner_addGameParticipant_teamWithABlockedAccount_noTeamCreated() {
             String gameId = createBasketballGame();
             block(other, owner);
 
@@ -196,12 +198,11 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                     owner,
                     "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team\", userIds: [%s, %s] } })"
                             .formatted(UUID.randomUUID(), gameId, stranger.id(), other.id()));
-            assertThat(ids("select id from team_instance where game_id = ?", gameId))
-                    .isEmpty();
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
         }
 
         @Test
-        void owner_addsTwoAccountsWhoBlockEachOther_succeeds() throws SQLException {
+        void owner_addsTwoAccountsWhoBlockEachOther_succeeds() {
             String teamId = createTeam(createBasketballGame());
             block(stranger, other);
 
@@ -213,7 +214,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void accountThatBlockedTheOwner_selfJoinsThePublicGame_isRefused() throws SQLException {
+        void accountThatBlockedTheOwner_selfJoinsThePublicGame_isRefused() {
             String teamId = createTeam(createBasketballGame());
             block(other, owner);
 
@@ -222,7 +223,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void stranger_targetingABlockedPair_isRefusedAsForAnUnblockedPair() throws SQLException {
+        void stranger_targetingABlockedPair_isRefusedAsForAnUnblockedPair() {
             String teamId = createTeam(createBasketballGame());
             String singlesId = createTennisSinglesGameAndGetId(owner.tester());
             Account blocked = other;
@@ -242,7 +243,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     class UnknownAccounts {
 
         @Test
-        void owner_createsATeam_oneUnknownAmongExisting_isRefused_nothingSaved() throws SQLException {
+        void owner_createsATeam_oneUnknownAmongExisting_isRefused_nothingSaved() {
             String gameId = createBasketballGame();
 
             assertRefused(
@@ -254,15 +255,14 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                                     other.id(),
                                     unknownAccount().id(),
                                     stranger.id()));
-            assertThat(ids("select id from team_instance where game_id = ?", gameId))
-                    .isEmpty();
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
             awaitEventPublicationsDrained();
             awaitNotificationCount(other.tester(), 0);
             awaitNotificationCount(stranger.tester(), 0);
         }
 
         @Test
-        void stranger_addUser_isRefusedWhetherOrNotTheAccountExists() throws SQLException {
+        void stranger_addUser_isRefusedWhetherOrNotTheAccountExists() {
             String teamId = createTeam(createBasketballGame());
 
             assertRefused(stranger, addUserCall(teamId, other));
@@ -319,28 +319,17 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         return editor;
     }
 
-    private List<String> roster(String teamId) throws SQLException {
-        return ids("select user_id from team_instance_members where team_instance_id = ? order by user_id", teamId);
+    private List<String> roster(String teamId) {
+        return rosters.membersOfTeam(Long.valueOf(teamId)).stream()
+                .map(String::valueOf)
+                .toList();
     }
 
-    private List<String> individualRows(String gameId) throws SQLException {
-        return ids(
-                "select user_id from individual_participant where game_id = ? and user_id is not null order by user_id",
-                gameId);
-    }
-
-    private List<String> ids(String sql, String id) throws SQLException {
-        List<String> ids = new ArrayList<>();
-        try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, Long.parseLong(id));
-            try (ResultSet rows = statement.executeQuery()) {
-                while (rows.next()) {
-                    ids.add(String.valueOf(rows.getLong(1)));
-                }
-            }
-        }
-        return ids;
+    private List<String> individualRows(String gameId) {
+        return rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId)).stream()
+                .filter(Objects::nonNull)
+                .map(String::valueOf)
+                .toList();
     }
 
     private static void lockRow(Connection holder, String sql, String id) throws SQLException {

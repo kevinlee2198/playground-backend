@@ -574,10 +574,7 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
             followUser(viewer.tester(), followed.id());
             String gameId = basketballGameWith(followed, followed);
             addTeam(followed, gameId, "Other team");
-            jdbcTemplate.update("""
-                    INSERT INTO team_instance_members (team_instance_id, user_id)
-                    SELECT id, ? FROM team_instance WHERE game_id = ? AND name = 'Other team'
-                    """, followed.id(), Long.valueOf(gameId));
+            rosters.putOnTeam(followed.id(), rosters.teamNamed("Other team", Long.valueOf(gameId)));
 
             assertThat(followingUserIds(viewer.tester(), gameId)).containsExactly(followed.id());
         }

@@ -7,10 +7,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.GraphQlResponse;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
 
@@ -19,9 +17,6 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
     private static final String TEAM_DESCRIPTION = "Back door plays";
     private static final String GUEST_NAME = "Quiet Ringer";
     private static final String PLAYER_USERNAME = "rr-roster-player";
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     private HttpGraphQlTester owner;
     private HttpGraphQlTester player;
@@ -199,18 +194,11 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<Long> rosterUserIds(String teamId) {
-        return jdbcTemplate.queryForList(
-                "select user_id from team_instance_members where team_instance_id = ? order by user_id",
-                Long.class,
-                Long.parseLong(teamId));
+        return rosters.membersOfTeam(Long.valueOf(teamId));
     }
 
     private List<String> guestNames(String teamId) {
-        return jdbcTemplate.queryForList(
-                "select g.display_name from team_instance_guests tg join guest_participant g on g.id = tg.guest_participant_id"
-                        + " where tg.team_instance_id = ?",
-                String.class,
-                Long.parseLong(teamId));
+        return rosters.guestNamesOnTeam(Long.valueOf(teamId));
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

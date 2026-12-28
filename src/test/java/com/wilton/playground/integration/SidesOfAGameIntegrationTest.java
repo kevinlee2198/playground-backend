@@ -27,7 +27,7 @@ class SidesOfAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 leagues.createTeam(seasonId, "Home"),
                 leagues.createTeam(seasonId, "Away"),
                 "PUBLIC");
-        giveLowerIdToTheSecondSide("team_instance", gameId);
+        giveLowerIdToTheSecondSide(gameId);
 
         assertThat(teamNames(gameId, "first: 10")).containsExactly("Home", "Away");
         assertThat(teamNames(gameId, "first: 1, after: \"%s\"".formatted(cursorOfTheFirstSide(gameId))))
@@ -40,7 +40,7 @@ class SidesOfAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void loggedSingles_keepTheOrderTheyWereEntered() {
         String gameId = logTennisSingles(owner, me(), guest("Di"), false);
-        giveLowerIdToTheSecondSide("individual_participant", gameId);
+        giveLowerIdToTheSecondSide(gameId);
 
         List<String> types = owner.tester()
                 .document("""
@@ -58,7 +58,7 @@ class SidesOfAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Test
     void plannedTeams_comeInTheOrderTheyWereAdded_andATeamAddedAfterARemovalComesLast() {
         Sides sides = plannedTeams(owner, "basketball", "{ format: FIVE_ON_FIVE }", "PUBLIC");
-        giveLowerIdToTheSecondSide("team_instance", sides.gameId());
+        giveLowerIdToTheSecondSide(sides.gameId());
         assertThat(teamNames(sides.gameId(), "first: 10")).containsExactly("Home", "Away");
 
         assertThat(mutationTypename(
@@ -73,10 +73,8 @@ class SidesOfAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(teamNames(sides.gameId(), "first: 10")).containsExactly("Away", "Late");
     }
 
-    private void giveLowerIdToTheSecondSide(String table, String gameId) {
-        int moved = jdbcTemplate.update(
-                "UPDATE " + table + " SET id = -id WHERE game_id = ? AND side_number = 2", Long.valueOf(gameId));
-        assertThat(moved).isEqualTo(1);
+    private void giveLowerIdToTheSecondSide(String gameId) {
+        assertThat(rosters.giveLowerIdToTheSecondSide(Long.valueOf(gameId))).isEqualTo(1);
     }
 
     private List<String> teamNames(String gameId, String page) {

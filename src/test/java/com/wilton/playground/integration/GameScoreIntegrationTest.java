@@ -125,7 +125,7 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 fixtures.createTeam(seasonId, "Home"),
                 fixtures.createTeam(seasonId, "Away"),
                 "PUBLIC");
-        Sides sides = sidesOf(gameId, "team_instance");
+        Sides sides = sidesOf(gameId);
         save(owner, sides, "{ points: 21 }", "{ points: 15 }");
 
         Map<String, Object> refreshed = mutation(

@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -127,17 +128,8 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
     }
 
     private List<Map<String, Object>> savedPlayers() {
-        return jdbcTemplate.queryForList("""
-                SELECT t.game_id, t.name, m.user_id, r.revision,
-                       (SELECT count(*) FROM team_instance_guests s WHERE s.team_instance_id = t.id) AS guests
-                FROM team_instance t
-                LEFT JOIN game_revision r ON r.game_id = t.game_id
-                LEFT JOIN team_instance_members m ON m.team_instance_id = t.id
-                UNION ALL
-                SELECT i.game_id, NULL, i.user_id, r.revision, 0
-                FROM individual_participant i
-                LEFT JOIN game_revision r ON r.game_id = i.game_id
-                ORDER BY 1, 2, 3
-                """);
+        List<Map<String, Object>> saved = new ArrayList<>(rosters.savedSidesPlayersAndScores());
+        saved.addAll(jdbcTemplate.queryForList("SELECT game_id, revision FROM game_revision ORDER BY game_id"));
+        return saved;
     }
 }

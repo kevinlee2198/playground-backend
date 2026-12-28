@@ -71,8 +71,8 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRows(gameId)).as("game_result rows after dispute").isZero();
         assertThat(jdbcTemplate.queryForList(
                         "select action, actor_id, reason, snapshot ->> 'reportedById' as reported_by,"
-                                + " snapshot ->> 'winnerTeamInstanceId' as winner,"
-                                + " winner_team_instance_id from game_result_audit where game_id = ?",
+                                + " snapshot ->> 'winnerTeamInstanceId' as winner"
+                                + " from game_result_audit where game_id = ?",
                         Long.valueOf(gameId)))
                 .singleElement()
                 .satisfies(row -> {
@@ -80,8 +80,8 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                     assertThat(row.get("actor_id")).isEqualTo(awayId);
                     assertThat(row.get("reported_by")).isEqualTo(String.valueOf(homeId));
                     assertThat(row.get("winner")).isEqualTo(homeTi);
-                    assertThat(row.get("winner_team_instance_id")).isEqualTo(Long.valueOf(homeTi));
                 });
+        assertThat(rosters.auditedWinner(Long.valueOf(gameId), "DISPUTE")).isEqualTo(Long.valueOf(homeTi));
 
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 5, awayTi, 2);
         assertThat(resultRows(gameId)).as("game_result rows after re-report").isOne();
@@ -302,16 +302,16 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(gameId)).isEqualTo("COMPLETE");
         assertThat(resultRows(gameId)).as("game_result rows after void").isZero();
         assertThat(jdbcTemplate.queryForList(
-                        "select action, actor_id, reason, snapshot ->> 'confirmedById' as confirmed_by,"
-                                + " winner_team_instance_id from game_result_audit where game_id = ?",
+                        "select action, actor_id, reason, snapshot ->> 'confirmedById' as confirmed_by"
+                                + " from game_result_audit where game_id = ?",
                         Long.valueOf(gameId)))
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row).containsEntry("action", "VOID").containsEntry("reason", "scorer mistake");
                     assertThat(row.get("actor_id")).isEqualTo(getCurrentUserId(owner));
                     assertThat(row.get("confirmed_by")).isEqualTo(String.valueOf(awayId));
-                    assertThat(row.get("winner_team_instance_id")).isEqualTo(Long.valueOf(homeTi));
                 });
+        assertThat(rosters.auditedWinner(Long.valueOf(gameId), "VOID")).isEqualTo(Long.valueOf(homeTi));
 
         assertThat(savePoints(owner, gameId, homeTi, 9, awayTi, 1)).isEqualTo("SaveGameScoreResponse");
 

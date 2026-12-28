@@ -453,8 +453,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     private void removeFromHome(String gameId, Account player) {
-        Long teamId = jdbcTemplate.queryForObject(
-                "select id from team_instance where game_id = ? and name = 'Home'", Long.class, Long.valueOf(gameId));
+        Long teamId = rosters.teamNamed("Home", Long.valueOf(gameId));
         assertThat(mutationTypename(
                         owner,
                         "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"

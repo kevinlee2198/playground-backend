@@ -308,7 +308,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     void logGame_guestNameOfIdeographicSpaces_isInput_notABadRequest() {
         Account logger = account("rec-ideographic");
         long gamesBefore = count("game");
-        long guestsBefore = count("guest_participant");
+        List<String> guestsBefore = rosters.guestNames();
 
         Map<String, Object> payload = logGameRaw(
                 logger,
@@ -321,7 +321,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         assertThat(payload).containsEntry("__typename", "InputError");
         assertThat(count("game")).isEqualTo(gamesBefore);
-        assertThat(count("guest_participant")).isEqualTo(guestsBefore);
+        assertThat(rosters.guestNames()).isEqualTo(guestsBefore);
     }
 
     @ParameterizedTest(name = "guest {0}, side {1}, caption {2}")
@@ -347,7 +347,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     void aWrongKind_isRefused() {
         Account logger = account("rec-other-sport");
         long gamesBefore = count("game");
-        long guestsBefore = count("guest_participant");
+        List<String> guestsBefore = rosters.guestNames();
 
         Map<String, Object> payload = logGameRaw(
                 logger,
@@ -360,7 +360,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         assertThat(payload).containsEntry("__typename", "RefusedError");
         assertThat(count("game")).isEqualTo(gamesBefore);
-        assertThat(count("guest_participant")).isEqualTo(guestsBefore);
+        assertThat(rosters.guestNames()).isEqualTo(guestsBefore);
     }
 
     @Test
@@ -446,7 +446,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         String answer = mutationTypename(
                 logger,
                 saveGameScore(
-                        sidesOf(gameId, "individual_participant"),
+                        sidesOf(gameId),
                         "{ tennisSets: [{ games: 6 }, { games: 6 }] }",
                         "{ tennisSets: [{ games: 3 }, { games: 4 }] }"));
 
@@ -477,13 +477,12 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         Account logger = account("rec-team-score-later");
         String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
 
-        String answer = mutationTypename(
-                logger, saveGameScore(sidesOf(gameId, "team_instance"), "{ points: 21 }", "{ points: 15 }"));
+        Sides sides = sidesOf(gameId);
+
+        String answer = mutationTypename(logger, saveGameScore(sides, "{ points: 21 }", "{ points: 15 }"));
 
         assertThat(answer).isEqualTo("SaveGameScoreResponse");
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT points FROM points_score ORDER BY team_instance_id", Integer.class))
-                .containsExactly(21, 15);
+        assertThat(rosters.pointsOfTeams(sides.first(), sides.second())).containsExactly(21, 15);
     }
 
     @Test

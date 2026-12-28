@@ -220,7 +220,7 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aMissingScore_doesNotLose() {
         Sides sides = twoTeams(SportType.BASKETBALL);
-        jdbc.update("INSERT INTO points_score (team_instance_id, points) VALUES (?, 3)", sides.first());
+        rosters.enterPoints(sides.first(), 3);
 
         assertThat(resultOf(sides)).isEqualTo(new NotEntered());
     }
@@ -248,7 +248,7 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     void threeTeams_haveNoResult() {
         Sides sides = twoTeams(SportType.BASKETBALL);
         save(sides, new Points(3), new Points(2));
-        jdbc.update("INSERT INTO points_score (team_instance_id, points) VALUES (?, 1)", saveTeam(sides.game()));
+        rosters.enterPoints(saveTeam(sides.game()), 1);
 
         assertThat(resultOf(sides)).isEqualTo(new NotEntered());
     }

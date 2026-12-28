@@ -103,10 +103,7 @@ final class ArchiveRaceSupport {
                             transactionManager,
                             jdbcTemplate,
                             "TeamInstance " + teamInstanceId,
-                            () -> jdbcTemplate.queryForObject(
-                                    "select id from team_instance where id = ? for update",
-                                    Long.class,
-                                    teamInstanceId))) {
+                            () -> new RosterTestFixtures(jdbcTemplate).lockTeam(teamInstanceId))) {
                         teamInstance.hold();
                     }
                 })

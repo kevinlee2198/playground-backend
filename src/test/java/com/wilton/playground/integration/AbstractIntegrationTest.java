@@ -50,7 +50,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureHttpGraphQlTester
-@Import({StatementCounter.class, RequestThreadResumption.class})
+@Import({StatementCounter.class, RequestThreadResumption.class, RosterTestFixtures.class})
 public abstract class AbstractIntegrationTest {
 
     protected static final String API_BASE_URL = "https://api.playground.test";
@@ -103,6 +103,9 @@ public abstract class AbstractIntegrationTest {
     protected HttpGraphQlTester graphQlTester;
 
     @Autowired
+    RosterTestFixtures rosters;
+
+    @Autowired
     private EntityManagerFactory entityManagerFactory;
 
     @LocalServerPort
@@ -138,14 +141,14 @@ public abstract class AbstractIntegrationTest {
                                 + " football_defensive_stats, football_game_metadata,"
                                 + " football_offensive_stats, football_special_teams_stats,"
                                 + " game, game_invitation, game_media,"
-                                + " game_member, group_membership, group_player, guest_participant,"
-                                + " individual_participant, invitation, invite_link,"
+                                + " game_member, group_membership, group_player,"
+                                + " invitation, invite_link,"
                                 + " invite_link_redemption, league, league_membership,"
                                 + " league_player, league_team, league_team_roster, location,"
                                 + " notification, organization, organization_admin,"
                                 + " pickleball_game_metadata, pickleball_stats, playground_user,"
-                                + " resource_metadata, soccer_game_metadata, soccer_stats, team_instance, team_instance_guests,"
-                                + " team_instance_members, tennis_game_metadata,"
+                                + " resource_metadata, soccer_game_metadata, soccer_stats,"
+                                + " tennis_game_metadata,"
                                 + " tennis_stats, user_block, user_preferences,"
                                 + " volleyball_game_metadata, volleyball_stats"
                                 + " CASCADE");

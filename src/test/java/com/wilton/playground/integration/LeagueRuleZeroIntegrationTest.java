@@ -157,12 +157,8 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from game_result where id = ?", Integer.class, Long.valueOf(gameId)))
                 .isZero();
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from points_score where team_instance_id in (?, ?)",
-                        Integer.class,
-                        Long.valueOf(homeId),
-                        Long.valueOf(awayId)))
-                .isZero();
+        assertThat(rosters.pointsOfTeams(Long.valueOf(homeId), Long.valueOf(awayId)))
+                .isEmpty();
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

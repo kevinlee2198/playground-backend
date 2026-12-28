@@ -119,10 +119,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<Long> rosterOf(Side side) {
-        return jdbc.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
-                Long.class,
-                side.teamInstanceId());
+        return rosters.membersOfTeam(side.teamInstanceId());
     }
 
     private long revisionOf(Side side) {

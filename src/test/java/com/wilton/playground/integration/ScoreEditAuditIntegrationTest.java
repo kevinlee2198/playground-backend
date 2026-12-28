@@ -66,7 +66,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         saveScore(owner, 0, 1);
 
         Map<String, Object> audit = jdbcTemplate.queryForMap("""
-                select action, actor_id, winner_team_instance_id,
+                select action, actor_id,
                        snapshot->'scoresBefore'->>? as home_before, snapshot->'scoresAfter'->>? as home_after,
                        snapshot->'scoresBefore'->>? as away_before, snapshot->'scoresAfter'->>? as away_after,
                        snapshot->>'winnerBefore' as winner_before, snapshot->>'winnerAfter' as winner_after
@@ -77,7 +77,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         assertThat(audit.get("home_after")).isEqualTo("0");
         assertThat(audit.get("away_before")).isEqualTo("1");
         assertThat(audit.get("away_after")).isEqualTo("1");
-        assertThat(audit.get("winner_team_instance_id")).isEqualTo(Long.valueOf(awayTi));
+        assertThat(rosters.auditedWinner(Long.valueOf(gameId), "SCORE_EDIT")).isEqualTo(Long.valueOf(awayTi));
         assertThat(audit.get("winner_before")).isEqualTo(homeTi);
         assertThat(audit.get("winner_after")).isEqualTo(awayTi);
 
@@ -117,21 +117,20 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         saveScore(owner, 0, 1);
 
         assertThat(jdbcTemplate.queryForList("""
-                        select actor_id, winner_team_instance_id, snapshot->>'winnerBefore' as winner_before,
+                        select actor_id, snapshot->>'winnerBefore' as winner_before,
                                snapshot->'scoresBefore'->>? as home_before, snapshot->'scoresAfter'->>? as home_after
                         from game_result_audit where game_id = ? and action = 'SCORE_EDIT'
                         """, homeTi, homeTi, Long.valueOf(gameId)))
                 .containsExactly(Map.of(
                         "actor_id",
                         getCurrentUserId(owner),
-                        "winner_team_instance_id",
-                        Long.valueOf(awayTi),
                         "winner_before",
                         homeTi,
                         "home_before",
                         "3",
                         "home_after",
                         "0"));
+        assertThat(rosters.auditedWinner(Long.valueOf(gameId), "SCORE_EDIT")).isEqualTo(Long.valueOf(awayTi));
     }
 
     @Test

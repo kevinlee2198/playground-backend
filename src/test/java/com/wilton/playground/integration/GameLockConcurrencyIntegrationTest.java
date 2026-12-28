@@ -184,8 +184,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
             Future<String> delete = pool.submit(() -> typename(owner, "deleteGame", "id: %s".formatted(gameId)));
             gate.awaitWaiters(1);
 
-            assertThat(jdbcTemplate.queryForList(
-                            "select id from team_instance where game_id = ? for key share nowait", Long.class, id))
+            assertThat(rosters.teamsNobodyIsDeleting(id))
                     .containsExactlyInAnyOrder(Long.valueOf(homeTi), Long.valueOf(awayTi));
 
             gate.release();
@@ -193,8 +192,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         }
         assertThat(jdbcTemplate.queryForObject("select count(*) from game where id = ?", Long.class, id))
                 .isZero();
-        assertThat(jdbcTemplate.queryForObject("select count(*) from team_instance where game_id = ?", Long.class, id))
-                .isZero();
+        assertThat(rosters.sidesOf(id)).isEmpty();
     }
 
     @Test
@@ -285,12 +283,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         }
         assertThat(resultRows()).isZero();
         assertThat(gameRevision(owner, gameId)).isEqualTo(before);
-        assertThat(jdbcTemplate.queryForMap(
-                        "select ti.name, s.points from team_instance ti"
-                                + " join points_score s on s.team_instance_id = ti.id where ti.id = ?",
-                        Long.valueOf(homeTi)))
-                .containsEntry("name", "Reds")
-                .containsEntry("points", 3);
+        assertThat(rosters.nameOfTeam(Long.valueOf(homeTi))).isEqualTo("Reds");
+        assertThat(rosters.pointsOfTeams(Long.valueOf(homeTi))).containsExactly(3);
     }
 
     private String send(HttpGraphQlTester caller, LeagueWrite write) {
@@ -409,12 +403,8 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
                 "select count(*) from game_result where id = ?", Long.class, Long.valueOf(gameId));
     }
 
-    private Long scoreRows() {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from points_score where team_instance_id in (?, ?)",
-                Long.class,
-                Long.valueOf(homeTi),
-                Long.valueOf(awayTi));
+    private int scoreRows() {
+        return rosters.pointsOfTeams(Long.valueOf(homeTi), Long.valueOf(awayTi)).size();
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

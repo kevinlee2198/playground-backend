@@ -131,12 +131,7 @@ class AddSeveralToAChatIntegrationTest extends AbstractFollowIntegrationTest {
         return Stream.generate(AbstractFollowIntegrationTest::nativeId)
                 .limit(howMany)
                 .peek(friend -> {
-                    jdbcTemplate.update(
-                            "insert into playground_user (id, keycloak_sub, username, first_name, last_name, locale)"
-                                    + " values (?, ?, ?, 'Chat', 'Friend', 'en')",
-                            friend,
-                            "asc-friend-" + friend,
-                            "ascfriend" + friend);
+                    rosters.saveAccount(friend, "asc-friend-" + friend, "ascfriend" + friend, "Chat", "Friend");
                     insertFollow(person.id(), friend);
                     insertFollow(friend, person.id());
                 })

@@ -31,7 +31,7 @@ class ScoreReadStatementsIntegrationTest extends AbstractGameRecordingIntegratio
                             side(owner, named("Home"), null),
                             side(owner, named("Away"), null),
                             "")));
-            save(gameId, "team_instance", "{ sets: [{ points: 25 }, { points: 25 }] }");
+            save(gameId, "{ sets: [{ points: 25 }, { points: 25 }] }");
         }
 
         assertOneReadOf("sets_score", "VOLLEYBALL");
@@ -41,7 +41,7 @@ class ScoreReadStatementsIntegrationTest extends AbstractGameRecordingIntegratio
     void theScoresOfManySinglesTennisGames_areOneRead() {
         for (int number = 0; number < MANY_GAMES; number++) {
             String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
-            save(gameId, "individual_participant", "{ tennisSets: [{ games: 6 }, { games: 7 }] }");
+            save(gameId, "{ tennisSets: [{ games: 6 }, { games: 7 }] }");
         }
 
         assertOneReadOf("tennis_score", "TENNIS");
@@ -85,8 +85,8 @@ class ScoreReadStatementsIntegrationTest extends AbstractGameRecordingIntegratio
                 .toList();
     }
 
-    private void save(String gameId, String sideTable, String score) {
-        assertThat(mutationTypename(owner, saveGameScore(sidesOf(gameId, sideTable), score, score)))
+    private void save(String gameId, String score) {
+        assertThat(mutationTypename(owner, saveGameScore(sidesOf(gameId), score, score)))
                 .isEqualTo("SaveGameScoreResponse");
     }
 }
