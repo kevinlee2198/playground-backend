@@ -463,7 +463,7 @@ class IcalFeedServiceImplTest {
                             argThat(p -> p.id().equals(USER_ID)),
                             argThat(r -> r.getKind().equals("group")),
                             eq(PlaygroundResourceAction.READ));
-            verify(gameSeriesService, never()).expandAllSeriesInWindow(any(), any(), any(), any());
+            verify(gameSeriesService, never()).expandAllSeriesInWindow(any(), any(), any());
             assertSingleInfoLog("ical_feed_read_denied userId=7 kind=GROUP", groupToken);
         }
 
@@ -482,8 +482,7 @@ class IcalFeedServiceImplTest {
                     .thenReturn(Map.of(201L, new Place("A park", null, null, "Court 3")));
             when(gameSeriesRepository.findAllById(anyCollection())).thenReturn(List.of(series));
             Instant skippedStart = NOW.plus(Duration.ofDays(2));
-            when(gameSeriesService.expandAllSeriesInWindow(
-                            GROUP_ID, "America/New_York", NOW, NOW.plus(Duration.ofDays(90))))
+            when(gameSeriesService.expandAllSeriesInWindow(GROUP_ID, NOW, NOW.plus(Duration.ofDays(90))))
                     .thenReturn(List.of(
                             new GameSeriesOccurrence(series, LocalDate.of(2026, 5, 3), skippedStart, true, null)));
 

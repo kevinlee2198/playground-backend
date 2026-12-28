@@ -120,7 +120,7 @@ class GameFromSeriesServiceImplTest {
         MockitoAnnotations.openMocks(this);
         service = new GameFromSeriesServiceImpl(
                 new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
-                groupRepository,
+                new SeriesTimeZones(groupRepository),
                 new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                 gameService,
                 gameWriteGate,
@@ -206,7 +206,7 @@ class GameFromSeriesServiceImplTest {
             Clock december = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneOffset.UTC);
             service = new GameFromSeriesServiceImpl(
                     new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
-                    groupRepository,
+                    new SeriesTimeZones(groupRepository),
                     new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                     gameService,
                     gameWriteGate,

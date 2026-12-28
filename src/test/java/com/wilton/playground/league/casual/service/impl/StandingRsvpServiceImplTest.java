@@ -108,7 +108,7 @@ class StandingRsvpServiceImplTest {
                 standingRsvpRepository,
                 rsvpRepository,
                 gameSeriesRepository,
-                groupRepository,
+                new SeriesTimeZones(groupRepository),
                 gameRepository,
                 seriesAccess,
                 new OccurrenceWaitlist(eventPublisher, membershipRepository),

@@ -97,7 +97,7 @@ class OccurrenceNotificationServiceImplTest {
         RruleValidator rruleValidator = new RruleValidator();
         service = new OccurrenceNotificationServiceImpl(
                 gameSeriesRepository,
-                groupRepository,
+                new SeriesTimeZones(groupRepository),
                 gameRepository,
                 gameWriteGate,
                 occurrenceRsvpRepository,

@@ -126,6 +126,7 @@ class GameSeriesServiceImplTest {
                 groupRepository,
                 permissionContext,
                 new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
+                new SeriesTimeZones(groupRepository),
                 rruleValidator,
                 new SeriesOccurrenceCalculator(rruleValidator, new WeeklyRruleExpander()),
                 gameRepository,
@@ -766,8 +767,6 @@ class GameSeriesServiceImplTest {
     @Nested
     class ExpandAllSeriesInWindow {
 
-        private static final String TIMEZONE = "America/New_York";
-
         @Test
         void keepsVirtualAndSkippedDates_dropsMaterializedOnes() {
             GameSeries existing = series();
@@ -781,7 +780,7 @@ class GameSeriesServiceImplTest {
                     .thenReturn(List.of(materialized));
 
             List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-22T00:00:00Z"), Instant.parse("2026-05-12T23:00:00Z"));
+                    GROUP_ID, Instant.parse("2026-04-22T00:00:00Z"), Instant.parse("2026-05-12T23:00:00Z"));
 
             assertThat(result)
                     .extracting(GameSeriesOccurrence::localOccurrenceDate)
@@ -799,7 +798,7 @@ class GameSeriesServiceImplTest {
                     .thenReturn(List.of(series()));
 
             List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-22T00:30:00Z"), Instant.parse("2026-04-29T00:00:00Z"));
+                    GROUP_ID, Instant.parse("2026-04-22T00:30:00Z"), Instant.parse("2026-04-29T00:00:00Z"));
 
             assertThat(result)
                     .extracting(GameSeriesOccurrence::localOccurrenceDate)
@@ -815,7 +814,7 @@ class GameSeriesServiceImplTest {
                     .thenReturn(List.of(broken, series()));
 
             List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-22T00:00:00Z"));
+                    GROUP_ID, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-22T00:00:00Z"));
 
             assertThat(result).extracting(o -> o.series().getId()).containsExactly(SERIES_ID);
         }
@@ -828,7 +827,7 @@ class GameSeriesServiceImplTest {
                     .thenReturn(List.of(late));
 
             List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-22T04:15:00Z"), Instant.parse("2026-04-23T00:00:00Z"));
+                    GROUP_ID, Instant.parse("2026-04-22T04:15:00Z"), Instant.parse("2026-04-23T00:00:00Z"));
 
             assertThat(result)
                     .extracting(GameSeriesOccurrence::localOccurrenceDate)
@@ -841,7 +840,7 @@ class GameSeriesServiceImplTest {
                     .thenReturn(List.of(series()));
 
             List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
-                    GROUP_ID, TIMEZONE, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-28T22:59:59Z"));
+                    GROUP_ID, Instant.parse("2026-04-21T00:00:00Z"), Instant.parse("2026-04-28T22:59:59Z"));
 
             assertThat(result)
                     .extracting(GameSeriesOccurrence::localOccurrenceDate)

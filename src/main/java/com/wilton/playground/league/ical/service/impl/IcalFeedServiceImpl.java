@@ -230,7 +230,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             }
         }
         for (GameSeriesOccurrence occurrence :
-                gameSeriesService.expandAllSeriesInWindow(group.getId(), group.getTimezone(), now, now.plus(WINDOW))) {
+                gameSeriesService.expandAllSeriesInWindow(group.getId(), now, now.plus(WINDOW))) {
             events.add(occurrenceEvent(occurrence, group));
         }
         events.sort(Comparator.comparing(IcalEvent::start).thenComparing(IcalEvent::uid));

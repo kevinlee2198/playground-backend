@@ -33,7 +33,7 @@ public interface GameSeriesService {
 
     Map<SeriesDate, GameSeriesOccurrence> findOccurrences(Collection<SeriesDate> keys, PlaygroundPrincipal principal);
 
-    List<GameSeriesOccurrence> expandAllSeriesInWindow(Long groupId, String timezone, Instant from, Instant to);
+    List<GameSeriesOccurrence> expandAllSeriesInWindow(Long groupId, Instant from, Instant to);
 
     Optional<GameSeries> findInGroup(Long seriesId, Long groupId);
 

@@ -74,6 +74,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
     private final GroupRepository groupRepository;
     private final LeaguePermissionContext permissionContext;
     private final SeriesAccess seriesAccess;
+    private final SeriesTimeZones seriesTimeZones;
     private final RruleValidator rruleValidator;
     private final SeriesOccurrenceCalculator occurrenceCalculator;
     private final GameRepository gameRepository;
@@ -87,6 +88,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
             GroupRepository groupRepository,
             LeaguePermissionContext permissionContext,
             SeriesAccess seriesAccess,
+            SeriesTimeZones seriesTimeZones,
             RruleValidator rruleValidator,
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameRepository gameRepository,
@@ -97,6 +99,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         this.groupRepository = groupRepository;
         this.permissionContext = permissionContext;
         this.seriesAccess = seriesAccess;
+        this.seriesTimeZones = seriesTimeZones;
         this.rruleValidator = rruleValidator;
         this.occurrenceCalculator = occurrenceCalculator;
         this.gameRepository = gameRepository;
@@ -117,7 +120,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
                 principal, resource(series.getGroupId(), seriesId), PlaygroundResourceAction.READ)) {
             throw new GameSeriesNotFoundException(seriesId);
         }
-        String timezone = requireGroup(series.getGroupId()).getTimezone();
+        String timezone = seriesTimeZones.zoneOf(series);
 
         List<LocalDate> dates = occurrenceCalculator.occurrenceDates(series, from, to);
         if (dates.isEmpty()) {
@@ -143,11 +146,9 @@ class GameSeriesServiceImpl implements GameSeriesService {
                     .computeIfAbsent(key.seriesId(), _ -> new ArrayList<>())
                     .add(key.date());
         }
-        Map<Long, String> timezoneByGroupId = new HashMap<>();
         for (GameSeries series :
                 findReadableByIds(datesBySeriesId.keySet(), principal).values()) {
-            String timezone = timezoneByGroupId.computeIfAbsent(
-                    series.getGroupId(), groupId -> requireGroup(groupId).getTimezone());
+            String timezone = seriesTimeZones.zoneOf(series);
             List<LocalDate> dates = datesBySeriesId.get(series.getId());
             Map<LocalDate, Game> gamesByDate = new HashMap<>();
             for (Game game : gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(series.getId(), dates)) {
@@ -165,12 +166,11 @@ class GameSeriesServiceImpl implements GameSeriesService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<GameSeriesOccurrence> expandAllSeriesInWindow(Long groupId, String timezone, Instant from, Instant to) {
-        ZoneId zone = ZoneId.of(timezone);
+    public List<GameSeriesOccurrence> expandAllSeriesInWindow(Long groupId, Instant from, Instant to) {
         List<GameSeriesOccurrence> result = new ArrayList<>();
         for (GameSeries series : gameSeriesRepository.findByGroupIdAndStatus(groupId, GameSeriesStatus.ACTIVE)) {
             try {
-                result.addAll(virtualOccurrencesInWindow(series, timezone, zone, from, to));
+                result.addAll(virtualOccurrencesInWindow(series, from, to));
             } catch (RRuleInvalidException e) {
                 log.warn("Series {} has an invalid rule; omitted from the window", series.getId(), e);
             }
@@ -178,8 +178,9 @@ class GameSeriesServiceImpl implements GameSeriesService {
         return result;
     }
 
-    private List<GameSeriesOccurrence> virtualOccurrencesInWindow(
-            GameSeries series, String timezone, ZoneId zone, Instant from, Instant to) {
+    private List<GameSeriesOccurrence> virtualOccurrencesInWindow(GameSeries series, Instant from, Instant to) {
+        String timezone = seriesTimeZones.zoneOf(series);
+        ZoneId zone = ZoneId.of(timezone);
         LocalDate fromDate = from.minus(Duration.ofMinutes(series.getDurationMinutes()))
                 .atZone(zone)
                 .toLocalDate();

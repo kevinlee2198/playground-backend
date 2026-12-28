@@ -23,7 +23,6 @@ import com.wilton.playground.league.casual.domain.RsvpSource;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
 import com.wilton.playground.league.casual.domain.StandingRsvp;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
-import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.repository.OccurrenceRsvpRepository;
 import com.wilton.playground.league.casual.repository.StandingRsvpRepository;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
@@ -34,7 +33,6 @@ import com.wilton.playground.league.casual.service.dto.UpsertOccurrenceRsvpResul
 import com.wilton.playground.league.casual.service.dto.WithdrawalResult;
 import com.wilton.playground.league.exception.GameNotScheduledException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
-import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyStartedException;
@@ -76,7 +74,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     private final OccurrenceRsvpRepository rsvpRepository;
     private final StandingRsvpRepository standingRsvpRepository;
     private final GameSeriesRepository gameSeriesRepository;
-    private final GroupRepository groupRepository;
+    private final SeriesTimeZones seriesTimeZones;
     private final SeriesAccess seriesAccess;
     private final OccurrenceWaitlist waitlist;
     private final SeriesOccurrenceCalculator occurrenceCalculator;
@@ -93,7 +91,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             OccurrenceRsvpRepository rsvpRepository,
             StandingRsvpRepository standingRsvpRepository,
             GameSeriesRepository gameSeriesRepository,
-            GroupRepository groupRepository,
+            SeriesTimeZones seriesTimeZones,
             SeriesAccess seriesAccess,
             OccurrenceWaitlist waitlist,
             SeriesOccurrenceCalculator occurrenceCalculator,
@@ -107,7 +105,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
                 rsvpRepository,
                 standingRsvpRepository,
                 gameSeriesRepository,
-                groupRepository,
+                seriesTimeZones,
                 seriesAccess,
                 waitlist,
                 occurrenceCalculator,
@@ -124,7 +122,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             OccurrenceRsvpRepository rsvpRepository,
             StandingRsvpRepository standingRsvpRepository,
             GameSeriesRepository gameSeriesRepository,
-            GroupRepository groupRepository,
+            SeriesTimeZones seriesTimeZones,
             SeriesAccess seriesAccess,
             OccurrenceWaitlist waitlist,
             SeriesOccurrenceCalculator occurrenceCalculator,
@@ -138,7 +136,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         this.rsvpRepository = rsvpRepository;
         this.standingRsvpRepository = standingRsvpRepository;
         this.gameSeriesRepository = gameSeriesRepository;
-        this.groupRepository = groupRepository;
+        this.seriesTimeZones = seriesTimeZones;
         this.seriesAccess = seriesAccess;
         this.waitlist = waitlist;
         this.occurrenceCalculator = occurrenceCalculator;
@@ -242,7 +240,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     @Override
     @Transactional
     public void promoteUpToCapForFutureOccurrences(GameSeries series) {
-        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(timezone(series))));
+        LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(seriesTimeZones.zoneOf(series))));
         Set<LocalDate> dates = new TreeSet<>();
         for (OccurrenceRsvp row : rsvpRepository
                 .findBySeriesIdAndStatusAndResolvedToGameIdIsNullAndTombstonedAtIsNullAndLocalOccurrenceDateGreaterThanEqual(
@@ -364,7 +362,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         if (!occurrenceCalculator.isOccurrence(series, date)) {
             throw new InvalidOccurrenceDateException(seriesId, date);
         }
-        Instant start = occurrenceCalculator.startInstant(series, timezone(series), date);
+        Instant start = occurrenceCalculator.startInstant(series, seriesTimeZones.zoneOf(series), date);
         if (!clock.instant().isBefore(start)) {
             throw new OccurrenceAlreadyStartedException(seriesId, date, start);
         }
@@ -388,7 +386,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     }
 
     private void promoteIfOpen(GameSeries series, LocalDate date, Instant now) {
-        if (now.isBefore(occurrenceCalculator.startInstant(series, timezone(series), date))) {
+        if (now.isBefore(occurrenceCalculator.startInstant(series, seriesTimeZones.zoneOf(series), date))) {
             waitlist.promoteUpToCap(series, date, lockRows(series, date), null, now);
         }
     }
@@ -487,13 +485,6 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         row.setLocalOccurrenceDate(date);
         row.setUserId(userId);
         return row;
-    }
-
-    private String timezone(GameSeries series) {
-        return groupRepository
-                .findById(series.getGroupId())
-                .orElseThrow(() -> new GroupNotFoundException(series.getGroupId()))
-                .getTimezone();
     }
 
     static String normalizeGuestName(String guestName, RsvpStatus answer) {

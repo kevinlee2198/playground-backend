@@ -157,7 +157,7 @@ class OccurrenceRsvpServiceImplTest {
                 rsvpRepository,
                 standingRsvpRepository,
                 gameSeriesRepository,
-                groupRepository,
+                new SeriesTimeZones(groupRepository),
                 seriesAccess,
                 new OccurrenceWaitlist(eventPublisher, membershipRepository),
                 new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
