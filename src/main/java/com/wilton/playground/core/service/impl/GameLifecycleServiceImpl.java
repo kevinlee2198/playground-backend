@@ -84,6 +84,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game startGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
         Game game = lockGameFor(Action.START, id, principal);
+        requireNotInTheFuture(eventTime);
 
         GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.START);
         game.setGameStatus(nextState);
@@ -102,6 +103,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game endGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
         Game game = lockGameFor(Action.END, id, principal);
+        requireNotInTheFuture(eventTime);
 
         GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.FINISH);
         game.setGameStatus(nextState);
@@ -138,6 +140,12 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         Game game = lockGameFor(Action.UNFINALIZE_RESULTS, gameId, principal);
 
         return unfinalize(game, principal.id());
+    }
+
+    private static void requireNotInTheFuture(Instant moment) {
+        if (moment.isAfter(Instant.now().plus(GameStartResolver.CLOCK_SKEW_ALLOWANCE))) {
+            throw new WrongStateException();
+        }
     }
 
     private Game lockGameFor(Action action, Long gameId, PlaygroundPrincipal principal) {
