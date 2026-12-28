@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
@@ -30,6 +31,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
 
     private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
     private static final String YOUTUBE_URL_2 = "https://www.youtube.com/watch?v=abcdefghijk";
+    private static final String ARTICLE_URL = "https://example.com/article";
     private static final String UNREACHABLE_URL = "https://unreachable.invalid/clip";
     private static final int LINKS_PER_GAME_AND_HOUR = 10;
     private static final String MISSING_ID = "999999999";
@@ -43,6 +45,14 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
     private static final String ADD_LINK = """
             mutation {
               answer: addGameMediaLink(input: { gameId: %s, url: "%s" }) { __typename ... on Error { message } }
+            }
+            """;
+    private static final String ADD_LINK_AND_READ_IT = """
+            mutation {
+              answer: addGameMediaLink(input: { gameId: %s, url: "%s" }) {
+                __typename
+                ... on AddGameMediaLinkResponse { gameMedia { id addedBy { id } } }
+              }
             }
             """;
     private static final String DELETE_MEDIA = """
@@ -571,8 +581,8 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         }
 
         @ParameterizedTest
-        @ValueSource(booleans = {true, false})
-        void theSameLinkAfterABlock_returnsTheFirst_andStaysHidden(boolean callerBlocks) {
+        @CsvSource({"true, " + YOUTUBE_URL, "false, " + ARTICLE_URL})
+        void aLinkSomeoneElseAdded_isReturnedWithThem_andWithoutAnItemOnceInABlock(boolean callerBlocks, String url) {
             HttpGraphQlTester owner = authenticatedTester(USER_ID + "-owner-again-" + callerBlocks);
             HttpGraphQlTester adder = authenticatedTester(USER_ID + "-adder-again-" + callerBlocks);
             provisionUser(adder);
@@ -580,14 +590,22 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createTennisSinglesGameAndGetId(owner);
             startGame(owner, gameId);
             addIndividualParticipant(owner, gameId, adderId);
-            String first = addGameMediaLinkAndGetId(adder, gameId, YOUTUBE_URL);
+            String first = addGameMediaLinkAndGetId(adder, gameId, url);
+            HttpGraphQlTester someoneElse = authenticatedTester(USER_ID + "-someone-else-" + callerBlocks);
+            provisionUser(someoneElse);
+            block(owner, getCurrentUserId(someoneElse));
+            assertThat(answer(owner, ADD_LINK_AND_READ_IT, gameId, url))
+                    .containsEntry(TYPE, "AddGameMediaLinkResponse")
+                    .containsEntry("gameMedia", Map.of("id", first, "addedBy", Map.of("id", adderId.toString())));
             if (callerBlocks) {
                 block(owner, adderId);
             } else {
                 block(adder, getCurrentUserId(owner));
             }
 
-            assertThat(addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL)).isEqualTo(first);
+            assertThat(answer(owner, ADD_LINK_AND_READ_IT, gameId, url))
+                    .containsEntry(TYPE, "AddGameMediaLinkResponse")
+                    .containsEntry("gameMedia", null);
 
             assertThat(savedMedia(gameId)).containsExactly(Long.valueOf(first));
             owner.document("query { game(id: %s) { media(first: 10) { edges { node { id } } } } }".formatted(gameId))

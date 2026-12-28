@@ -454,6 +454,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
     private GameMediaGraphQLDto buildGameMediaDto(Long id, MediaType type, MediaSource source) {
         GameMediaGraphQLDto dto = new GameMediaGraphQLDto();
         dto.setId(id);
+        dto.setUserId(1L);
         dto.setType(type);
         dto.setSource(source);
         dto.setUrl("https://example.com/media/" + id);

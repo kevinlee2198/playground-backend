@@ -255,14 +255,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "ViewerFollowingUsers.nodes",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
                     "FeedIntegrationTest.ViewerFollowingUsers#viewerBlocksSomeoneTheyFollow_thatPersonIsNotInNodes"),
-            pinned(
-                    "ImageMedia.addedBy",
-                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
-                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
-            pinned(
-                    "LinkMedia.addedBy",
-                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
-                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
+            mediaAdder("ImageMedia.addedBy"),
+            mediaAdder("LinkMedia.addedBy"),
+            mediaAdder("VideoMedia.addedBy"),
             pinned(
                     "Follow.follower",
                     BlockTreatment.SHOWN_ON_PURPOSE,
@@ -340,7 +335,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             statsUser("TennisStats.user"),
             shown("TextChatMessage.user"),
             shown("UserChatMessage.user"),
-            shown("VideoMedia.addedBy"),
             statsUser("VolleyballStats.user"),
             shown("WithdrawFromOccurrenceResponse.promotedUser"));
 
@@ -350,6 +344,15 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     private static Map.Entry<String, UserFieldRule> pinned(
             String field, BlockTreatment treatment, String... pinningTests) {
         return Map.entry(field, new UserFieldRule(treatment, List.of(pinningTests)));
+    }
+
+    private static Map.Entry<String, UserFieldRule> mediaAdder(String field) {
+        return pinned(
+                field,
+                BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia",
+                "GameMediaIntegrationTest.Authorization"
+                        + "#aLinkSomeoneElseAdded_isReturnedWithThem_andWithoutAnItemOnceInABlock");
     }
 
     private static Map.Entry<String, UserFieldRule> statsUser(String field) {

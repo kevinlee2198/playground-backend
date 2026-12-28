@@ -492,8 +492,8 @@ type Mutation {
   """
   Add an external link (URL) as a GameMedia item to a game.
   Phase 2 of the Add Link flow -- call resolveUrl first to obtain the preview.
-  Refused for the same reasons as resolveUrl, and the URL is checked again. A URL that is already in the game returns
-  its existing item.
+  Refused for the same reasons as resolveUrl, and the URL is checked again. A URL that is already in the game is
+  not added again and returns its existing item, if Game.media shows it to you.
   """
   addGameMediaLink(input: AddGameMediaLinkInput!): AddGameMediaLinkResult!
   """

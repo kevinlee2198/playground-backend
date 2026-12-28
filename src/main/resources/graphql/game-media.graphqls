@@ -137,7 +137,11 @@ input AddGameMediaLinkInput {
 }
 
 type AddGameMediaLinkResponse {
-  gameMedia: GameMedia!
+  """
+  Null if the link was already in the game and Game.media leaves its item out for you, because you and the person who
+  added it are in a block (either of you blocked the other).
+  """
+  gameMedia: GameMedia
 }
 
 union AddGameMediaLinkResult =
