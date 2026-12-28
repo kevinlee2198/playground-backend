@@ -99,7 +99,8 @@ input CoordinatesInput {
 
 type Query {
   """
-  Get a user by ID or username. Not found when there is no such user, or one of you has blocked the other.
+  Get a user by ID or username. Null, with a NOT_FOUND error, when there is no such user or one of you has blocked the
+  other.
   """
   user(input: QueryUserInput!): User
   """

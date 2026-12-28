@@ -219,7 +219,7 @@ type UnfollowUserResponse {
 }
 
 type RemoveFollowerResponse {
-    """The ID of the removed follower."""
+    """The ID of the person who does not follow you now."""
     userId: ID!
 }
 
@@ -237,7 +237,7 @@ input UnblockUserInput {
 }
 
 type UnblockUserResponse {
-    """The ID of the unblocked user."""
+    """The ID of the person you do not block now."""
     userId: ID!
 }
 
