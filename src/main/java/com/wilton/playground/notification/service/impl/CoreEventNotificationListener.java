@@ -9,6 +9,7 @@ import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -51,9 +52,9 @@ class CoreEventNotificationListener {
     @ApplicationModuleListener
     public void onGameStarted(GameStartedEvent event) {
         tell(
-                participants.resolveParticipantUserIds(event.gameId()),
                 event.eventId(),
                 NotificationTemplate.GAME_STARTED,
+                participants.resolveParticipantUserIds(event.gameId()),
                 Map.of("gameId", event.gameId()));
     }
 
@@ -65,28 +66,28 @@ class CoreEventNotificationListener {
             tokens.put("previousStartDate", event.previousStart().toString());
         }
         tell(
-                participantsExcept(event.actorId(), event.gameId()),
                 event.eventId(),
                 NotificationTemplate.GAME_RESCHEDULED,
+                participantsExcept(event.actorId(), event.gameId()),
                 tokens);
     }
 
     @ApplicationModuleListener
     public void onGameCancelled(GameCancelledEvent event) {
         tell(
-                participantsExcept(event.actorId(), event.gameId()),
                 event.eventId(),
                 NotificationTemplate.GAME_CANCELLED,
+                participantsExcept(event.actorId(), event.gameId()),
                 Map.of("gameId", event.gameId()));
     }
 
     @ApplicationModuleListener
     public void onAddedToGameNotification(AddedToGameNotificationEvent event) {
-        notificationPublisher.publish(CreateNotificationRequest.forRecipients(
+        tell(
                 event.eventId(),
                 NotificationTemplate.ADDED_TO_GAME,
                 event.recipientIds(),
-                Map.of("gameId", event.gameId(), "actorId", event.actorId())));
+                Map.of("gameId", event.gameId(), "actorId", event.actorId()));
     }
 
     private Set<Long> participantsExcept(Long actorId, Long gameId) {
@@ -95,7 +96,8 @@ class CoreEventNotificationListener {
         return others;
     }
 
-    private void tell(Set<Long> recipientIds, UUID causeId, NotificationTemplate template, Map<String, Object> tokens) {
+    private void tell(
+            UUID causeId, NotificationTemplate template, Collection<Long> recipientIds, Map<String, Object> tokens) {
         log.debug("Telling {} of game {} to {} recipients", template, tokens.get("gameId"), recipientIds.size());
         if (recipientIds.isEmpty()) {
             return;
