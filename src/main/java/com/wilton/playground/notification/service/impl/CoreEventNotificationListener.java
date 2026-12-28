@@ -6,7 +6,6 @@ import com.wilton.playground.core.service.dto.event.GameStartedNotificationEvent
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
-import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,22 +44,19 @@ class CoreEventNotificationListener {
                 "Processing game started notifications for game {} with {} recipients",
                 event.gameId(),
                 event.recipientIds().size());
-        List<CreateNotificationRequest> requests = event.recipientIds().stream()
-                .map(recipientId -> new CreateNotificationRequest(
-                        event.eventId(),
-                        NotificationTemplate.GAME_STARTED,
-                        recipientId,
-                        Map.of("gameId", event.gameId())))
-                .toList();
-        notificationPublisher.publish(requests);
+        notificationPublisher.publish(CreateNotificationRequest.forRecipients(
+                event.eventId(),
+                NotificationTemplate.GAME_STARTED,
+                event.recipientIds(),
+                Map.of("gameId", event.gameId())));
     }
 
     @ApplicationModuleListener
     public void onAddedToGameNotification(AddedToGameNotificationEvent event) {
-        Map<String, Object> tokenMap = Map.of("gameId", event.gameId(), "actorId", event.actorId());
-        notificationPublisher.publish(event.recipientIds().stream()
-                .map(recipientId -> new CreateNotificationRequest(
-                        event.eventId(), NotificationTemplate.ADDED_TO_GAME, recipientId, tokenMap))
-                .toList());
+        notificationPublisher.publish(CreateNotificationRequest.forRecipients(
+                event.eventId(),
+                NotificationTemplate.ADDED_TO_GAME,
+                event.recipientIds(),
+                Map.of("gameId", event.gameId(), "actorId", event.actorId())));
     }
 }

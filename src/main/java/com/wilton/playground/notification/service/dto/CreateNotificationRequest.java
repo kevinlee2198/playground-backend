@@ -1,6 +1,8 @@
 package com.wilton.playground.notification.service.dto;
 
 import com.wilton.playground.notification.domain.NotificationTemplate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -10,4 +12,12 @@ import java.util.UUID;
  * the same id again.
  */
 public record CreateNotificationRequest(
-        UUID causeId, NotificationTemplate template, Long recipientId, Map<String, Object> tokenMap) {}
+        UUID causeId, NotificationTemplate template, Long recipientId, Map<String, Object> tokenMap) {
+
+    public static List<CreateNotificationRequest> forRecipients(
+            UUID causeId, NotificationTemplate template, Collection<Long> recipientIds, Map<String, Object> tokenMap) {
+        return recipientIds.stream()
+                .map(recipientId -> new CreateNotificationRequest(causeId, template, recipientId, tokenMap))
+                .toList();
+    }
+}

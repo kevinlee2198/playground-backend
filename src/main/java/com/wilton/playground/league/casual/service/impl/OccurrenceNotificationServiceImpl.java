@@ -170,10 +170,8 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
             if (due.gameId() != null) {
                 tokens.put("gameId", due.gameId());
             }
-            UUID causeId = UUID.randomUUID();
-            notificationPublisher.publish(recipientIds.stream()
-                    .map(recipientId -> new CreateNotificationRequest(causeId, template, recipientId, tokens))
-                    .toList());
+            notificationPublisher.publish(
+                    CreateNotificationRequest.forRecipients(UUID.randomUUID(), template, recipientIds, tokens));
         }
         return true;
     }

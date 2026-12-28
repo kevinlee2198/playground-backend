@@ -70,12 +70,8 @@ class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
         Set<Long> recipientIds = recipients.gameRosters(gameId);
         log.debug("Pre-game reminder for league game {}: {} recipient(s)", gameId, recipientIds.size());
         if (!recipientIds.isEmpty()) {
-            Map<String, Object> tokens = Map.of("gameId", gameId);
-            UUID causeId = UUID.randomUUID();
-            notificationPublisher.publish(recipientIds.stream()
-                    .map(recipientId -> new CreateNotificationRequest(
-                            causeId, NotificationTemplate.GAME_REMINDER, recipientId, tokens))
-                    .toList());
+            notificationPublisher.publish(CreateNotificationRequest.forRecipients(
+                    UUID.randomUUID(), NotificationTemplate.GAME_REMINDER, recipientIds, Map.of("gameId", gameId)));
         }
         return true;
     }

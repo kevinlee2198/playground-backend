@@ -344,9 +344,7 @@ class LeagueNotificationFanoutListener {
         if (actorUserId != null) {
             targets.remove(actorUserId);
         }
-        return targets.stream()
-                .map(recipientId -> new CreateNotificationRequest(causeId, template, recipientId, tokens))
-                .toList();
+        return CreateNotificationRequest.forRecipients(causeId, template, targets, tokens);
     }
 
     private void publish(String source, List<CreateNotificationRequest> requests) {
