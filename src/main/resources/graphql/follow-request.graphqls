@@ -51,11 +51,6 @@ type FollowRequestSentResponse {
     followRequest: FollowRequest!
 }
 
-type FollowRequestAlreadyExistsError implements Error {
-    message: String!
-    requestId: ID!
-}
-
 union ApproveFollowRequestResult = ApproveFollowRequestResponse | RefusedError
 union DeclineFollowRequestResult = DeclineFollowRequestResponse | RefusedError
 union CancelFollowRequestResult = CancelFollowRequestResponse | RefusedError

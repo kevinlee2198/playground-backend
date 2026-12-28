@@ -31,7 +31,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
@@ -151,14 +150,8 @@ class FollowController {
     @MutationMapping
     public Object unfollowUser(
             @Argument UnfollowUserInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Optional<UnfollowResult> result = followService.unfollowUser(input.userId(), principal);
-        if (result.isEmpty()) {
-            return new UnfollowUserResponseGraphQLDto(input.userId(), null, false);
-        }
-        UnfollowResult unfollowResult = result.get();
-        UserGraphQLDto userDto =
-                conversionService.convert(unfollowResult.deletedFollow().getFollowing(), UserGraphQLDto.class);
-        return new UnfollowUserResponseGraphQLDto(input.userId(), userDto, unfollowResult.wasMutualFollow());
+        UnfollowResult result = followService.unfollowUser(input.userId(), principal);
+        return new UnfollowUserResponseGraphQLDto(input.userId(), result.wasMutualFollow());
     }
 
     @PreAuthorize("isAuthenticated()")

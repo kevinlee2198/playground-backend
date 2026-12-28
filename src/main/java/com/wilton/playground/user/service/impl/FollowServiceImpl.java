@@ -114,22 +114,21 @@ class FollowServiceImpl implements FollowService {
 
     @Override
     @Transactional
-    public Optional<UnfollowResult> unfollowUser(Long targetUserId, PlaygroundPrincipal principal) {
+    public UnfollowResult unfollowUser(Long targetUserId, PlaygroundPrincipal principal) {
         requireSomeoneElse(targetUserId, principal);
         userPairLock.lock(principal.id(), targetUserId);
 
         Optional<Follow> followOptional =
                 followRepository.findByFollower_IdAndFollowing_Id(principal.id(), targetUserId);
         if (followOptional.isEmpty()) {
-            return Optional.empty();
+            return new UnfollowResult(false);
         }
 
-        Follow follow = followOptional.get();
         boolean wasMutualFollow = followRepository.existsByFollower_IdAndFollowing_Id(targetUserId, principal.id());
-        followRepository.delete(follow);
+        followRepository.delete(followOptional.get());
 
         log.debug("Unfollowed an account");
-        return Optional.of(new UnfollowResult(follow, wasMutualFollow));
+        return new UnfollowResult(wasMutualFollow);
     }
 
     @Override

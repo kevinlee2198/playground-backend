@@ -46,7 +46,7 @@ class PeopleActionsIntegrationTest extends AbstractFollowIntegrationTest {
 
     private enum PeopleAction {
         FOLLOW("followUser", "... on FollowUserResponse { user { id } }"),
-        UNFOLLOW("unfollowUser", "... on UnfollowUserResponse { userId user { id username } wasMutualFollow }"),
+        UNFOLLOW("unfollowUser", "... on UnfollowUserResponse { userId wasMutualFollow }"),
         REMOVE_FOLLOWER("removeFollower", "... on RemoveFollowerResponse { userId }"),
         BLOCK("blockUser", "... on BlockUserResponse { userId }"),
         UNBLOCK("unblockUser", "... on UnblockUserResponse { userId }");

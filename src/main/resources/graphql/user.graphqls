@@ -212,8 +212,6 @@ type FollowUserResponse {
 type UnfollowUserResponse {
     """The ID of the person who is no longer followed."""
     userId: ID!
-    """The unfollowed user with updated counts and follow state. Null when nobody was unfollowed."""
-    user: User
     """Whether the unfollow broke a mutual follow (the other user still follows the caller)."""
     wasMutualFollow: Boolean!
 }
@@ -361,9 +359,9 @@ type UpdateUserResponse {
     user: CurrentUser!
 }
 
-union UpdateUserResult = UpdateUserResponse | RefusedError | InvalidInputError
+union UpdateUserResult = UpdateUserResponse | RefusedError
 
-union FollowUserResult = FollowUserResponse | FollowRequestSentResponse | RefusedError | FollowRequestAlreadyExistsError
+union FollowUserResult = FollowUserResponse | FollowRequestSentResponse | RefusedError
 union UnfollowUserResult = UnfollowUserResponse | RefusedError
 union RemoveFollowerResult = RemoveFollowerResponse | RefusedError
 union BlockUserResult = BlockUserResponse | RefusedError
