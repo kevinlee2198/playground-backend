@@ -625,7 +625,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void createsTeam() {
-            Game game = teamGame();
+            Game game = createGame(1L, 1L);
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> {
                 TeamInstance ti = inv.getArgument(0);
                 ti.setId(100L);
@@ -642,7 +642,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void createTeamInstance_asksForAddingATeam_beforeSaving() {
-            Game game = teamGame();
+            Game game = createGame(1L, 1L);
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
 
             service.createTeamInstance(locked(game), teamRequest("Team A"), TestConstants.principal(1L));
@@ -654,14 +654,6 @@ class GameParticipantServiceImplTest {
                             lockOf(game),
                             eq(TestConstants.principal(1L)));
             order.verify(teamInstanceRepository).save(any(TeamInstance.class));
-        }
-
-        private Game teamGame() {
-            Game game = createGame(1L, 1L);
-            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
-            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
-            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
-            return game;
         }
 
         private static CreateTeamInstanceRequest teamRequest(String name) {
