@@ -591,6 +591,9 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             startGame(owner, gameId);
             addIndividualParticipant(owner, gameId, adderId);
             String first = addGameMediaLinkAndGetId(adder, gameId, url);
+            HttpGraphQlTester someoneElse = authenticatedTester(USER_ID + "-someone-else-" + callerBlocks);
+            provisionUser(someoneElse);
+            block(owner, getCurrentUserId(someoneElse));
             assertThat(answer(owner, ADD_LINK_AND_READ_IT, gameId, url))
                     .containsEntry(TYPE, "AddGameMediaLinkResponse")
                     .containsEntry("gameMedia", Map.of("id", first, "addedBy", Map.of("id", adderId.toString())));
