@@ -78,7 +78,7 @@ public final class SecurityUtil {
                 return Optional.of(new AuthenticationResult(principal, jwt.getExpiresAt()));
             }
         } catch (JwtException e) {
-            log.warn("Failed to decode JWT token: {}", e.getMessage());
+            log.warn("Failed to decode JWT token: {}", e.getClass().getSimpleName());
         }
 
         return Optional.empty();
