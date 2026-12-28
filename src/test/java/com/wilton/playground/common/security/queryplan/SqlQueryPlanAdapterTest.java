@@ -67,7 +67,7 @@ class SqlQueryPlanAdapterTest {
                     .setKind(Engine.PlanResourcesFilter.Kind.KIND_ALWAYS_ALLOWED)
                     .build();
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, Map.of());
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, Map.of(), "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.AlwaysAllowed.class);
         }
@@ -78,7 +78,7 @@ class SqlQueryPlanAdapterTest {
                     .setKind(Engine.PlanResourcesFilter.Kind.KIND_ALWAYS_DENIED)
                     .build();
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, Map.of());
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, Map.of(), "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.AlwaysDenied.class);
         }
@@ -94,7 +94,7 @@ class SqlQueryPlanAdapterTest {
             Map<String, SqlAttributeMapping> attrMap =
                     Map.of("request.resource.attr.visibility", new ColumnMapping("g.visibility"));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
@@ -126,7 +126,7 @@ class SqlQueryPlanAdapterTest {
             Map<String, SqlAttributeMapping> attrMap =
                     Map.of("request.resource.attr.visibility", new ColumnMapping("g.visibility"));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
@@ -166,7 +166,7 @@ class SqlQueryPlanAdapterTest {
             Map<String, SqlAttributeMapping> attrMap =
                     Map.of("request.resource.attr.visibility", new ColumnMapping("g.visibility"));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
@@ -218,7 +218,7 @@ class SqlQueryPlanAdapterTest {
                     "request.resource.attr.visibility", new ColumnMapping("g.visibility"),
                     "request.resource.attr.status", new ColumnMapping("g.status"));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
@@ -267,7 +267,7 @@ class SqlQueryPlanAdapterTest {
                     "request.resource.attr.visibility", new ColumnMapping("g.visibility"),
                     "request.resource.attr.status", new ColumnMapping("g.status"));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
@@ -302,7 +302,7 @@ class SqlQueryPlanAdapterTest {
             Map<String, SqlAttributeMapping> attrMap =
                     Map.of("request.resource.attr.visibility", new ColumnMapping("g.visibility"));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
@@ -368,7 +368,7 @@ class SqlQueryPlanAdapterTest {
                     "request.resource.attr.visibility", new ColumnMapping("g.visibility"),
                     "request.resource.attr.status", new ColumnMapping("g.status"));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
@@ -394,7 +394,7 @@ class SqlQueryPlanAdapterTest {
             Map<String, SqlAttributeMapping> attrMap =
                     Map.of("request.resource.attr.visibility", new SqlFragmentMapping(mockFactory));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
@@ -414,7 +414,7 @@ class SqlQueryPlanAdapterTest {
 
             Map<String, SqlAttributeMapping> attrMap = Map.of();
 
-            assertThatThrownBy(() -> SqlQueryPlanAdapter.toSql(filter, attrMap))
+            assertThatThrownBy(() -> SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Unknown attribute");
         }
@@ -443,7 +443,7 @@ class SqlQueryPlanAdapterTest {
             Map<String, SqlAttributeMapping> attrMap =
                     Map.of("request.resource.attr.visibility", new ColumnMapping("g.visibility"));
 
-            assertThatThrownBy(() -> SqlQueryPlanAdapter.toSql(filter, attrMap))
+            assertThatThrownBy(() -> SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Unknown operator");
         }
@@ -475,13 +475,29 @@ class SqlQueryPlanAdapterTest {
             Map<String, SqlAttributeMapping> attrMap =
                     Map.of("request.resource.attr.count", new ColumnMapping("g.count"));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
             assertThat(conditional.parameters()).containsEntry("cerbos_p0", 42L);
             assertThat(conditional.parameters().get("cerbos_p0")).isInstanceOf(Long.class);
         }
+    }
+
+    @Test
+    void twoPlansWithTheirOwnPrefixes_nameTheirValuesApart() {
+        Map<String, SqlAttributeMapping> attrMap =
+                Map.of("request.resource.attr.visibility", new ColumnMapping("g.visibility"));
+
+        SqlFragment first = SqlQueryPlanAdapter.toSql(
+                        buildConditionalEq("request.resource.attr.visibility", "PUBLIC"), attrMap, "first")
+                .condition();
+        SqlFragment second = SqlQueryPlanAdapter.toSql(
+                        buildConditionalEq("request.resource.attr.visibility", "PROTECTED"), attrMap, "second")
+                .condition();
+
+        assertThat(first).isEqualTo(new SqlFragment("g.visibility = :first_p0", Map.of("first_p0", "PUBLIC")));
+        assertThat(second).isEqualTo(new SqlFragment("g.visibility = :second_p0", Map.of("second_p0", "PROTECTED")));
     }
 
     @Nested
@@ -501,7 +517,7 @@ class SqlQueryPlanAdapterTest {
             Map<String, SqlAttributeMapping> attrMap =
                     Map.of("request.resource.attr.active", new ColumnMapping("g.active"));
 
-            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap);
+            SqlQueryPlanResult result = SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos");
 
             assertThat(result).isInstanceOf(SqlQueryPlanResult.Conditional.class);
             SqlQueryPlanResult.Conditional conditional = (SqlQueryPlanResult.Conditional) result;
@@ -523,7 +539,7 @@ class SqlQueryPlanAdapterTest {
             Map<String, SqlAttributeMapping> attrMap =
                     Map.of("request.resource.attr.active", new SqlFragmentMapping(mockFactory));
 
-            assertThatThrownBy(() -> SqlQueryPlanAdapter.toSql(filter, attrMap))
+            assertThatThrownBy(() -> SqlQueryPlanAdapter.toSql(filter, attrMap, "cerbos"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Bare variable is only supported with ColumnMapping");
         }

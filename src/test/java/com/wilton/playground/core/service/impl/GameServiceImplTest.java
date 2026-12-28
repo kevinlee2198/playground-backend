@@ -197,6 +197,8 @@ class GameServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         PlaceTimeZones placeTimeZones = new PlaceTimeZones(timeZoneAreaRepository);
+        GamePermissionPrincipals gamePermissionPrincipals =
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of());
         gameService = new GameServiceImpl(
                 entityManager,
                 gameRepository,
@@ -208,7 +210,8 @@ class GameServiceImplTest {
                 playgroundUserRepository,
                 gameParticipantUserIdResolver,
                 gameInviteeResolver,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                gamePermissionPrincipals,
+                new GameAccessSql(permissionService, gamePermissionPrincipals),
                 gameWriteGate,
                 userPreferencesService,
                 gameEventPublisher,
@@ -641,11 +644,11 @@ class GameServiceImplTest {
         void sqlMap_linkScoped_mapsLinkAccessToTrue_otherwiseFalse() {
             String linkAccess = "request.resource.attr.link_access";
 
-            assertThat(sqlFor(GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED, linkAccess))
+            assertThat(sqlFor(GameAccessSql.ATTRIBUTES_WITH_EVERY_LINK, linkAccess))
                     .isEqualTo("TRUE");
-            assertThat(sqlFor(GameServiceImpl.GAME_SQL_ATTR_MAP, linkAccess)).isEqualTo("FALSE");
+            assertThat(sqlFor(GameAccessSql.ATTRIBUTES, linkAccess)).isEqualTo("FALSE");
             for (Map<String, SqlAttributeMapping> map :
-                    List.of(GameServiceImpl.GAME_SQL_ATTR_MAP, GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED)) {
+                    List.of(GameAccessSql.ATTRIBUTES, GameAccessSql.ATTRIBUTES_WITH_EVERY_LINK)) {
                 assertThat(map.get("request.resource.attr.game_origin"))
                         .isEqualTo(new SqlAttributeMapping.ColumnMapping("g.origin"));
                 SqlFragmentFactory factory = ((SqlAttributeMapping.SqlFragmentMapping) map.get(linkAccess)).factory();

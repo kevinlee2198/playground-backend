@@ -1,7 +1,5 @@
 package com.wilton.playground.core.service.impl;
 
-import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
-
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
@@ -9,18 +7,13 @@ import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.queryplan.SqlFragment;
-import com.wilton.playground.common.security.queryplan.SqlQueryPlanAdapter;
-import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
-import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.dto.FeedGameResult;
 import com.wilton.playground.core.service.dto.ViewerFollowingUsersResult;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,8 +36,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
     private final EntityManager entityManager;
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
-    private final PermissionService permissionService;
-    private final GamePermissionPrincipals gamePermissionPrincipals;
+    private final GameAccessSql gameAccessSql;
 
     private static final String FOLLOWED_WITH_HISTORY_SHOWN = """
             SELECT f.following_id FROM follow f
@@ -114,13 +106,11 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             EntityManager entityManager,
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
-            PermissionService permissionService,
-            GamePermissionPrincipals gamePermissionPrincipals) {
+            GameAccessSql gameAccessSql) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
-        this.permissionService = permissionService;
-        this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.gameAccessSql = gameAccessSql;
     }
 
     @Override
@@ -129,7 +119,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
-        SqlFragment readable = readableBy(principal);
+        SqlFragment readable = gameAccessSql.readableWithEveryLinkBy(principal).condition();
         String sql = FEED_QUERY + "AND " + readable.sql() + "\n"
                 + (blockedUserIds.isEmpty() ? "" : VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK);
         Map<String, Object> parameters = new HashMap<>(readable.parameters());
@@ -162,16 +152,6 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
                 found.stream().map(result -> gameMap.get(result.id())).toList(),
                 index -> ScrollPosition.forward(FEED_KEYSET.extractCursor(found.get(index))),
                 feedWindow.hasNext());
-    }
-
-    private SqlFragment readableBy(PlaygroundPrincipal principal) {
-        PlanResourcesResult plan =
-                permissionService.planResources(gamePermissionPrincipals.build(principal), GAME_RESOURCE_NAME, "read");
-        return switch (SqlQueryPlanAdapter.toSql(plan, GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED)) {
-            case SqlQueryPlanResult.AlwaysDenied _ -> new SqlFragment("FALSE", Map.of());
-            case SqlQueryPlanResult.AlwaysAllowed _ -> new SqlFragment("TRUE", Map.of());
-            case SqlQueryPlanResult.Conditional c -> new SqlFragment(c.sql(), c.parameters());
-        };
     }
 
     @Override
