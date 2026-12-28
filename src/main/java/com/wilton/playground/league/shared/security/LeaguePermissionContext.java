@@ -1,7 +1,6 @@
 package com.wilton.playground.league.shared.security;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -168,7 +167,7 @@ public class LeaguePermissionContext {
             OwnerType ownerType,
             Long ownerId,
             Long organizationId) {
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (!SecurityUtil.isSignedIn(principal)) {
             return false;
         }
         PermissionResource resource = PermissionResource.builder()

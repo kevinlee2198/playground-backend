@@ -4,7 +4,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.AthleticProfileVisibility;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.ProfileVisibility;
@@ -90,7 +90,7 @@ public class UserPreferencesService {
             Collection<Long> userIds,
             PlaygroundPrincipal viewer,
             BiFunction<Set<Long>, Long, Set<Long>> visibleAmongOthers) {
-        Long viewerId = signedInId(viewer);
+        Long viewerId = SecurityUtil.signedInId(viewer);
         Set<Long> visible = new HashSet<>();
         Set<Long> others = new HashSet<>(userIds);
         if (viewerId != null && others.remove(viewerId)) {
@@ -156,10 +156,6 @@ public class UserPreferencesService {
         }
         visible.addAll(followedAmong(viewerId, needsFollow));
         return visible;
-    }
-
-    private static Long signedInId(PlaygroundPrincipal viewer) {
-        return viewer != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(viewer.id()) ? viewer.id() : null;
     }
 
     private Set<Long> followedAmong(Long viewerId, Set<Long> userIds) {

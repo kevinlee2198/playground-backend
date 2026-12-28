@@ -9,7 +9,7 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -137,7 +137,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, ChatMessage> findMessagesWhereMember(Set<Long> ids, Long userId) {
-        if (userId == null || SecurityConstants.ANONYMOUS_USER_ID.equals(userId) || ids.isEmpty()) {
+        if (!SecurityUtil.isSignedIn(userId) || ids.isEmpty()) {
             return Map.of();
         }
         return chatMessageRepository.findByIdInAndRoom_Members_User_Id(ids, userId).stream()

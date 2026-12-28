@@ -2,6 +2,7 @@ package com.wilton.playground.common.graphql;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.graphql.ExecutionGraphQlService;
@@ -21,7 +22,7 @@ public class TestGraphQlConfiguration {
                     if (authentication != null
                             && authentication.getPrincipal() instanceof PlaygroundPrincipal principal) {
                         request.configureExecutionInput((executionInput, builder) -> builder.graphQLContext(ctx -> {
-                                    ctx.put("principal", principal);
+                                    ctx.put(SecurityUtil.PRINCIPAL_CONTEXT_KEY, principal);
                                     ctx.put("blockedUserContext", blockedUserContextFactory.create(principal.id()));
                                 })
                                 .build());

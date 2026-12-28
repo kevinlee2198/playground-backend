@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.test.TestConstants;
 import graphql.GraphQLContext;
 import graphql.execution.SubscriptionExecutionStrategy;
@@ -44,13 +45,13 @@ class OrderedSubscriptionEventsGraphQlInterceptorTest {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             WebSocketGraphQlRequest request = webSocketRequest();
             request.configureExecutionInput((_, builder) -> builder.graphQLContext(
-                            ctx -> ctx.put(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, principal))
+                            ctx -> ctx.put(SecurityUtil.PRINCIPAL_CONTEXT_KEY, principal))
                     .build());
             AtomicReference<GraphQLContext> context = new AtomicReference<>();
 
             interceptor.intercept(request, capturingContext(context)).block();
 
-            assertThat(context.get().<PlaygroundPrincipal>get(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY))
+            assertThat(context.get().<PlaygroundPrincipal>get(SecurityUtil.PRINCIPAL_CONTEXT_KEY))
                     .isSameAs(principal);
             assertThat(context.get().<Boolean>get(SubscriptionExecutionStrategy.KEEP_SUBSCRIPTION_EVENTS_ORDERED))
                     .isTrue();

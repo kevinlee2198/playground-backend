@@ -71,7 +71,13 @@ class SharedCheckConventionsTest {
             "SecurityUtil.logDenied(log, principal, kind, id, action, outcome) (com.wilton.playground.common.security)",
             "\\blog\\s*\\.\\w+\\(\\s*\"authz_denied");
 
-    private static final List<SharedCheck> SHARED_CHECKS = List.of(EMPTY, BLANK, DEFAULT, PERSON, REFUSAL);
+    private static final SharedCheck CONTEXT_PRINCIPAL = new SharedCheck(
+            "SecurityUtil.principalIn(context), or SecurityUtil.PRINCIPAL_CONTEXT_KEY where only the key is needed"
+                    + " (com.wilton.playground.common.security)",
+            "(?<!public static final String PRINCIPAL_CONTEXT_KEY = )\"principal\"");
+
+    private static final List<SharedCheck> SHARED_CHECKS =
+            List.of(EMPTY, BLANK, DEFAULT, PERSON, REFUSAL, CONTEXT_PRINCIPAL);
 
     @Test
     void aCheckWithASharedWayToWriteItIsNotWrittenByHand() throws IOException {
@@ -163,6 +169,16 @@ class SharedCheckConventionsTest {
         @ParameterizedTest
         @ValueSource(
                 strings = {
+                    "private static final String PRINCIPAL_CONTEXT_KEY = \"principal\";",
+                    "environment.<GraphQLContext>getContext().get(\"principal\")"
+                })
+        void aPrincipalKeyByHandNamesTheMethod(String source) {
+            assertNamesOnly(CONTEXT_PRINCIPAL, source);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
                     "return id == null ? null : id.toString();",
                     "return game != null ? toDto(game) : null;",
                     "return byDay == null ? Set.of() : Set.copyOf(byDay);",
@@ -176,7 +192,6 @@ class SharedCheckConventionsTest {
                     "if (twoPointers == null) {\n    twoPointers = new GenericShotGroup();\n}",
                     "if (name == null) {\n    name = DEFAULT_NAME;\n} else {\n    name = name.strip();\n}",
                     "return Objects.requireNonNullElse(userId, SecurityConstants.ANONYMOUS_USER_ID);",
-                    "if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {",
                     "return reader(token).orElseGet(SecurityUtil::getAnonymousUser);",
                     "if (token == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn reader(token);",
                     "return verified ? reader(token) : SecurityUtil.getAnonymousUser();",

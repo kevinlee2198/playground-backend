@@ -1,11 +1,11 @@
 package com.wilton.playground.notification.controller;
 
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatQuestion;
-import graphql.GraphQLContext;
 import graphql.schema.DataFetchingEnvironment;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -24,15 +24,14 @@ class ChatActionController {
     // the later dispatches of the chat's level take the members' questions as they come in, in one batch or more.
     private static final String CHAT_ACTIONS_LOADER = "chatRoomActions";
     private static final String MEMBER_ACTIONS_LOADER = "chatMemberActions";
-    private static final String PRINCIPAL_CONTEXT_KEY = "principal";
 
     @Autowired
     ChatActionController(ChatActions chatActions, BatchLoaderRegistry batchLoaderRegistry) {
         for (String loader : List.of(CHAT_ACTIONS_LOADER, MEMBER_ACTIONS_LOADER)) {
             batchLoaderRegistry
                     .<ChatQuestion, Boolean>forName(loader)
-                    .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(() -> chatActions.can(
-                            questions, environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
+                    .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(
+                            () -> chatActions.can(questions, SecurityUtil.principalIn(environment.getContext()))));
         }
     }
 

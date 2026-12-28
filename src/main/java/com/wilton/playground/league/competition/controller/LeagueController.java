@@ -3,7 +3,6 @@ package com.wilton.playground.league.competition.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
@@ -347,7 +346,7 @@ class LeagueController {
             }
         }
         Map<Long, ChatRoom> roomsById =
-                chatRoomService.findRoomsWhereMember(chatRoomIds, principal != null ? principal.id() : null);
+                chatRoomService.findRoomsWhereMember(chatRoomIds, SecurityUtil.signedInId(principal));
         Map<LeagueGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
         for (LeagueGraphQLDto league : sources) {
             ChatRoom chatRoom = league.getChatRoomId() != null ? roomsById.get(league.getChatRoomId()) : null;
@@ -362,7 +361,7 @@ class LeagueController {
             @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
                     PlaygroundPrincipal principal) {
         Map<LeagueGraphQLDto, Boolean> result = new HashMap<>();
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (!SecurityUtil.isSignedIn(principal)) {
             for (LeagueGraphQLDto league : sources) {
                 result.put(league, false);
             }
@@ -410,7 +409,7 @@ class LeagueController {
             @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
                     PlaygroundPrincipal principal) {
         Map<LeagueGraphQLDto, LeagueMembershipGraphQLDto> result = new HashMap<>();
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (!SecurityUtil.isSignedIn(principal)) {
             for (LeagueGraphQLDto league : sources) {
                 result.put(league, null);
             }

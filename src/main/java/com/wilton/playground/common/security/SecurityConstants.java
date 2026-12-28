@@ -9,7 +9,7 @@ public final class SecurityConstants {
      */
     public static final String EMAIL_VERIFIED_AUTHORITY = "EMAIL_VERIFIED";
 
-    public static final Long ANONYMOUS_USER_ID = -1L;
+    static final Long ANONYMOUS_USER_ID = -1L;
     public static final Long SYSTEM_USER_ID = -2L;
 
     private SecurityConstants() {}

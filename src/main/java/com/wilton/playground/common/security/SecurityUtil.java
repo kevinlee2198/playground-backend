@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import graphql.GraphQLContext;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +34,8 @@ import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.util.StringUtils;
 
 public final class SecurityUtil {
+    public static final String PRINCIPAL_CONTEXT_KEY = "principal";
+
     private static final Logger log = LoggerFactory.getLogger(SecurityUtil.class);
 
     private static final String BEARER_PREFIX = "Bearer ";
@@ -138,6 +141,22 @@ public final class SecurityUtil {
 
     public static PlaygroundPrincipal orAnonymous(PlaygroundPrincipal principal) {
         return Objects.requireNonNullElse(principal, getAnonymousUser());
+    }
+
+    public static boolean isSignedIn(PlaygroundPrincipal principal) {
+        return principal != null && isSignedIn(principal.id());
+    }
+
+    public static boolean isSignedIn(Long userId) {
+        return userId != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(userId);
+    }
+
+    public static Long signedInId(PlaygroundPrincipal principal) {
+        return isSignedIn(principal) ? principal.id() : null;
+    }
+
+    public static PlaygroundPrincipal principalIn(GraphQLContext context) {
+        return context.get(PRINCIPAL_CONTEXT_KEY) instanceof PlaygroundPrincipal principal ? principal : null;
     }
 
     public static PlaygroundPrincipal getSystemUser() {

@@ -2,7 +2,6 @@ package com.wilton.playground.league.casual.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -335,7 +334,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     public Map<SeriesDate, OccurrenceRsvp> findMineForOccurrences(
             Collection<SeriesDate> occurrences, PlaygroundPrincipal principal) {
         Map<SeriesDate, OccurrenceRsvp> result = new HashMap<>();
-        if (occurrences.isEmpty() || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (occurrences.isEmpty() || !SecurityUtil.isSignedIn(principal)) {
             return result;
         }
         for (OccurrenceRsvp row : rsvpRepository.findBySeriesIdInAndLocalOccurrenceDateInAndUserIdAndTombstonedAtIsNull(

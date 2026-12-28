@@ -2,7 +2,6 @@ package com.wilton.playground.configuration.graphql;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import java.util.Map;
@@ -28,7 +27,6 @@ import reactor.core.publisher.Mono;
 public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, WebSocketGraphQlInterceptor {
     private static final Logger log = LoggerFactory.getLogger(AuthenticationGraphQlInterceptor.class);
     private static final String AUTHORIZATION_KEY = "Authorization";
-    static final String PRINCIPAL_KEY = "principal";
     static final String BLOCKED_CONTEXT_KEY = "blockedUserContext";
 
     private final JwtDecoder jwtDecoder;
@@ -51,7 +49,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     @Override
     public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
         if (request instanceof WebSocketGraphQlRequest wsRequest) {
-            Object principal = wsRequest.getSessionInfo().getAttributes().get(PRINCIPAL_KEY);
+            Object principal = wsRequest.getSessionInfo().getAttributes().get(SecurityUtil.PRINCIPAL_CONTEXT_KEY);
             if (principal instanceof PlaygroundPrincipal sessionPrincipal) {
                 PlaygroundPrincipal operationPrincipal = sessionPrincipal.withEmptyAttributes();
                 MDC.put("userId", operationPrincipal.id().toString());
@@ -86,7 +84,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
 
     private void putPrincipalInContext(WebGraphQlRequest request, PlaygroundPrincipal principal) {
         request.configureExecutionInput((_, builder) -> builder.graphQLContext(ctx -> {
-                    ctx.put(PRINCIPAL_KEY, principal);
+                    ctx.put(SecurityUtil.PRINCIPAL_CONTEXT_KEY, principal);
                     ctx.put(BLOCKED_CONTEXT_KEY, blockedUserContextFor(principal, blockedUserContextFactory));
                 })
                 .build());
@@ -94,9 +92,9 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
 
     static BlockedUserContext blockedUserContextFor(
             PlaygroundPrincipal principal, BlockedUserContext.Factory blockedUserContextFactory) {
-        return SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())
-                ? BlockedUserContext.empty()
-                : blockedUserContextFactory.create(principal.id());
+        return SecurityUtil.isSignedIn(principal)
+                ? blockedUserContextFactory.create(principal.id())
+                : BlockedUserContext.empty();
     }
 
     @Override
@@ -107,7 +105,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
             var result = SecurityUtil.extractAuthenticationResult(tokenString, jwtDecoder, converter)
                     .orElse(null);
             if (result != null) {
-                sessionInfo.getAttributes().put(PRINCIPAL_KEY, result.principal());
+                sessionInfo.getAttributes().put(SecurityUtil.PRINCIPAL_CONTEXT_KEY, result.principal());
                 log.info(
                         "WebSocket connection_init authenticated user {} on session {}",
                         result.principal().id(),

@@ -1,7 +1,6 @@
 package com.wilton.playground.core.security;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -49,7 +48,7 @@ public class GamePermissionPrincipals {
 
     public PermissionPrincipal build(PlaygroundPrincipal principal) {
         PermissionPrincipal base = SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
-        if (SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (!SecurityUtil.isSignedIn(principal)) {
             return base;
         }
         GroupAccess access =

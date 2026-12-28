@@ -3,7 +3,6 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.CancelGameInputGraphQLDto;
@@ -227,10 +226,9 @@ class GameController {
     @BatchMapping(typeName = "Game", field = "shareToken")
     public Map<GameGraphQLDto, String> shareToken(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        boolean signedIn = principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
         List<GameGraphQLDto> publicLogged =
                 games.stream().filter(GameController::isPublicLogged).toList();
-        Set<Long> candidateIds = signedIn
+        Set<Long> candidateIds = SecurityUtil.isSignedIn(principal)
                 ? publicLogged.stream()
                         .filter(game -> !game.isLinkAuthorized())
                         .map(GameGraphQLDto::getId)
@@ -263,7 +261,7 @@ class GameController {
     @BatchMapping(typeName = "Game", field = "viewerFollowingUsers")
     public Map<GameGraphQLDto, ViewerFollowingUsersGraphQLDto> viewerFollowingUsers(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        if (principal == null) {
+        if (!SecurityUtil.isSignedIn(principal)) {
             ViewerFollowingUsersGraphQLDto empty = new ViewerFollowingUsersGraphQLDto(List.of());
             return games.stream().collect(Collectors.toMap(Function.identity(), _ -> empty));
         }

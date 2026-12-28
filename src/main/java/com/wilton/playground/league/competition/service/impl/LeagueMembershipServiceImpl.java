@@ -2,7 +2,7 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -184,7 +184,7 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
             MembershipState state,
             Scrollable scrollable,
             PlaygroundPrincipal principal) {
-        if (isAnonymous(principal)) {
+        if (!SecurityUtil.isSignedIn(principal)) {
             return emptyWindow();
         }
         if (state == MembershipState.DEPARTED) {
@@ -211,7 +211,7 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
     @Override
     @Transactional(readOnly = true)
     public Set<Long> departedVisibleLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        if (isAnonymous(principal) || leagueIds.isEmpty()) {
+        if (!SecurityUtil.isSignedIn(principal) || leagueIds.isEmpty()) {
             return Set.of();
         }
         ConcurrentMap<Long, Boolean> memo =
@@ -311,10 +311,6 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
             team.setCaptainUserId(null);
         }
         leagueTeamRepository.saveAll(captained);
-    }
-
-    private static boolean isAnonymous(PlaygroundPrincipal principal) {
-        return principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
     }
 
     private static Window<LeagueMembership> emptyWindow() {

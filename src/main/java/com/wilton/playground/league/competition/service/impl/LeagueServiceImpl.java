@@ -2,7 +2,6 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -319,7 +318,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> administrableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (!SecurityUtil.isSignedIn(principal)) {
             return Set.of();
         }
         return allowedLeagueIds(leagueIds, principal, PlaygroundResourceAction.UPDATE);
@@ -328,7 +327,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, LeagueArchivePreview> archivePreviews(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (!SecurityUtil.isSignedIn(principal)) {
             return Map.of();
         }
         List<League> activeLeagues = leagueRepository.findByIdIn(leagueIds).stream()

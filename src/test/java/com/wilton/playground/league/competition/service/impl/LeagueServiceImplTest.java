@@ -19,7 +19,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -786,7 +785,7 @@ class LeagueServiceImplTest {
 
             ArgumentCaptor<PlaygroundPrincipal> principalCaptor = ArgumentCaptor.forClass(PlaygroundPrincipal.class);
             verify(permissionContext).isAllowedMany(principalCaptor.capture(), anyList());
-            assertThat(principalCaptor.getValue().id()).isEqualTo(SecurityConstants.ANONYMOUS_USER_ID);
+            assertThat(principalCaptor.getValue()).isEqualTo(SecurityUtil.getAnonymousUser());
         }
 
         @Test

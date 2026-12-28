@@ -2,6 +2,7 @@ package com.wilton.playground.configuration.graphql;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import graphql.ExecutionResult;
 import graphql.GraphQLContext;
 import graphql.execution.ExecutionContext;
@@ -28,12 +29,13 @@ public class SubscriptionEventPrincipalInstrumentation implements Instrumentatio
             InstrumentationFieldParameters parameters, InstrumentationState state) {
         ExecutionContext execution = parameters.getExecutionContext();
         GraphQLContext context = execution.getGraphQLContext();
-        if (context.get(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY) instanceof PlaygroundPrincipal pp) {
-            pp.attributes().clear();
+        PlaygroundPrincipal principal = SecurityUtil.principalIn(context);
+        if (principal != null) {
+            principal.attributes().clear();
             if (context.hasKey(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY)) {
                 context.put(
                         AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY,
-                        AuthenticationGraphQlInterceptor.blockedUserContextFor(pp, blockedUserContextFactory));
+                        AuthenticationGraphQlInterceptor.blockedUserContextFor(principal, blockedUserContextFactory));
             }
         }
         execution.getDataLoaderRegistry().getDataLoaders().forEach(DataLoader::clearAll);

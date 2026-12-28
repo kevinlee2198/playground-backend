@@ -18,7 +18,6 @@ import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
@@ -376,11 +375,7 @@ class GameServiceImpl implements GameService {
 
     @Override
     public boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal) {
-        return isSignedIn(principal) && request.getUserId() != null;
-    }
-
-    private static boolean isSignedIn(PlaygroundPrincipal principal) {
-        return principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
+        return SecurityUtil.isSignedIn(principal) && request.getUserId() != null;
     }
 
     @Override
@@ -401,7 +396,7 @@ class GameServiceImpl implements GameService {
 
         Map<String, SqlAttributeMapping> sqlAttrMap =
                 isLinkScoped(request, principal) ? GAME_SQL_ATTR_MAP_LINKED : GAME_SQL_ATTR_MAP;
-        if (isSignedIn(principal)) {
+        if (SecurityUtil.isSignedIn(principal)) {
             request.setViewerUserId(principal.id());
         }
         principal = SecurityUtil.orAnonymous(principal);

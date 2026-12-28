@@ -3,7 +3,7 @@ package com.wilton.playground.user.service.impl;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -153,12 +153,14 @@ class FollowServiceImpl implements FollowService {
 
     @Override
     public Window<Follow> getFollowers(Long userId, Scrollable scrollable, PlaygroundPrincipal viewer) {
-        return followRepository.scroll(FollowSpecifications.followersOf(userId, signedInId(viewer)), scrollable);
+        return followRepository.scroll(
+                FollowSpecifications.followersOf(userId, SecurityUtil.signedInId(viewer)), scrollable);
     }
 
     @Override
     public Window<Follow> getFollowing(Long userId, Scrollable scrollable, PlaygroundPrincipal viewer) {
-        return followRepository.scroll(FollowSpecifications.followingOf(userId, signedInId(viewer)), scrollable);
+        return followRepository.scroll(
+                FollowSpecifications.followingOf(userId, SecurityUtil.signedInId(viewer)), scrollable);
     }
 
     @Override
@@ -166,10 +168,6 @@ class FollowServiceImpl implements FollowService {
         return followRepository
                 .scroll(FollowSpecifications.mutualFollowsOf(principal.id()), scrollable)
                 .map(Follow::getFollowing);
-    }
-
-    private static Long signedInId(PlaygroundPrincipal viewer) {
-        return viewer == null || SecurityConstants.ANONYMOUS_USER_ID.equals(viewer.id()) ? null : viewer.id();
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserPreferencesInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserPreferencesResponseGraphQLDto;
@@ -11,7 +12,6 @@ import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
-import graphql.GraphQLContext;
 import graphql.schema.DataFetchingEnvironment;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -43,7 +43,6 @@ class UserPreferencesController {
 
     private static final String PROFILE_VISIBLE_LOADER = "profileVisible";
     private static final String ATHLETIC_PROFILE_VISIBLE_LOADER = "athleticProfileVisible";
-    private static final String PRINCIPAL_CONTEXT_KEY = "principal";
 
     private final UserPreferencesService userPreferencesService;
     private final UserPreferencesRepository userPreferencesRepository;
@@ -72,10 +71,8 @@ class UserPreferencesController {
             BiFunction<Collection<Long>, PlaygroundPrincipal, Set<Long>> visibleIds) {
         batchLoaderRegistry
                 .<UserGraphQLDto, Boolean>forName(name)
-                .registerMappedBatchLoader((users, environment) -> Mono.fromCallable(() -> visibleByUser(
-                        users,
-                        visibleIds,
-                        environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
+                .registerMappedBatchLoader((users, environment) -> Mono.fromCallable(
+                        () -> visibleByUser(users, visibleIds, SecurityUtil.principalIn(environment.getContext()))));
     }
 
     private static Map<UserGraphQLDto, Boolean> visibleByUser(

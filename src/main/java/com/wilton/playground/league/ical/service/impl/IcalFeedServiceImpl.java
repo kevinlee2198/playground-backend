@@ -238,7 +238,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
 
     private boolean canRead(PlaygroundPrincipal reader, OwnerType kind, PermissionResource resource) {
         boolean allowed = permissionContext.isAllowed(reader, resource, PlaygroundResourceAction.READ);
-        if (!allowed && !SecurityConstants.ANONYMOUS_USER_ID.equals(reader.id())) {
+        if (!allowed && SecurityUtil.isSignedIn(reader)) {
             log.info("ical_feed_read_denied userId={} kind={}", reader.id(), kind);
         }
         return allowed;

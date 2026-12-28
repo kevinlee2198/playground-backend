@@ -64,6 +64,48 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
         assertGeneralError(onlyError(postSignedIn(document).body().path("errors")), "FORBIDDEN");
     }
 
+    @Test
+    void aSignedOutVisitor_hasNothingOfTheirOwn_overHttpAndOverASocket() {
+        var owner = authenticatedTester("anonymous-case-owner");
+        String document = """
+                {
+                  game(id: %s) {
+                    shareToken
+                    viewerInvitation { id }
+                    invitations(first: 5) { edges { cursor } }
+                    viewerFollowingUsers { nodes { id } }
+                    can(action: UPDATE)
+                  }
+                  user(input: { id: %s }) {
+                    viewerSentFollowRequest { id }
+                    viewerReceivedFollowRequest { id }
+                    can(action: SEND_MESSAGE)
+                  }
+                }
+                """.formatted(createPublicBasketballGameAndGetId(owner), getCurrentUserId(owner));
+        JsonNode nothing = json.readTree("""
+                {
+                  "game": {
+                    "shareToken": null,
+                    "viewerInvitation": null,
+                    "invitations": { "edges": [] },
+                    "viewerFollowingUsers": { "nodes": [] },
+                    "can": false
+                  },
+                  "user": {
+                    "viewerSentFollowRequest": null,
+                    "viewerReceivedFollowRequest": null,
+                    "can": false
+                  }
+                }
+                """);
+
+        assertThat(post(document).body().path("data")).isEqualTo(nothing);
+        try (GraphQlSocket socket = connect()) {
+            assertThat(socket.ask(document).at("/payload/data")).isEqualTo(nothing);
+        }
+    }
+
     private String readOfAPrivateGame() {
         String gameId = createPublicBasketballGameAndGetId(authenticatedTester("anonymous-case-owner"));
         jdbc.update("update game set visibility = 'PRIVATE' where id = ?", Long.valueOf(gameId));

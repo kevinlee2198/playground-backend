@@ -17,7 +17,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Location;
-import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
@@ -247,7 +247,7 @@ class IcalFeedServiceImplTest {
 
             assertThat(service.leagueFeed(otherLeague, "metro", "hoops")).isSameAs(IcalCalendar.empty());
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAs(SecurityUtil.getAnonymousUser().id());
             assertSingleInfoLog("ical_feed_token_rejected userId=7 kind=LEAGUE reason=MAC_MISMATCH", otherLeague);
         }
 
@@ -258,7 +258,7 @@ class IcalFeedServiceImplTest {
 
             service.leagueFeed(groupWithLeagueId, "metro", "hoops");
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAs(SecurityUtil.getAnonymousUser().id());
             assertSingleInfoLog("ical_feed_token_rejected userId=7 kind=LEAGUE reason=MAC_MISMATCH", groupWithLeagueId);
         }
 
@@ -268,7 +268,7 @@ class IcalFeedServiceImplTest {
 
             service.leagueFeed(ICAL_TOKEN, "metro", "hoops");
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAs(SecurityUtil.getAnonymousUser().id());
             verify(userIcalTokenService, never()).findIcalToken(any());
             assertSingleInfoLog("ical_feed_token_rejected userId=null kind=LEAGUE reason=MALFORMED", ICAL_TOKEN);
         }
@@ -280,7 +280,7 @@ class IcalFeedServiceImplTest {
 
             service.leagueFeed(leagueToken, "metro", "hoops");
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAs(SecurityUtil.getAnonymousUser().id());
             assertSingleInfoLog("ical_feed_token_rejected userId=7 kind=LEAGUE reason=MAC_MISMATCH", leagueToken);
         }
 
@@ -291,7 +291,7 @@ class IcalFeedServiceImplTest {
 
             service.leagueFeed(unknownUser, "metro", "hoops");
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAs(SecurityUtil.getAnonymousUser().id());
             assertSingleInfoLog("ical_feed_token_rejected userId=8 kind=LEAGUE reason=NO_ICAL_TOKEN", unknownUser);
         }
 
@@ -324,7 +324,8 @@ class IcalFeedServiceImplTest {
 
             verify(permissionContext, times(2))
                     .isAllowed(
-                            argThat(p -> p.id().equals(SecurityConstants.ANONYMOUS_USER_ID)),
+                            argThat(p -> p.id().equals(
+                                            SecurityUtil.getAnonymousUser().id())),
                             any(),
                             eq(PlaygroundResourceAction.READ));
             assertSingleInfoLog("ical_feed_token_rejected userId=null kind=LEAGUE reason=MALFORMED", "rotated-away");
@@ -340,7 +341,8 @@ class IcalFeedServiceImplTest {
 
             verify(permissionContext, times(3))
                     .isAllowed(
-                            argThat(p -> p.id().equals(SecurityConstants.ANONYMOUS_USER_ID)),
+                            argThat(p -> p.id().equals(
+                                            SecurityUtil.getAnonymousUser().id())),
                             any(),
                             eq(PlaygroundResourceAction.READ));
             verify(userIcalTokenService, never()).findIcalToken(any());

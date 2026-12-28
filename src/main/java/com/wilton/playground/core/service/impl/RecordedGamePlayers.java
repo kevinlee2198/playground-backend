@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
-import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAddNotice;
 import com.wilton.playground.core.domain.GameSelfRemoval;
@@ -110,7 +110,7 @@ class RecordedGamePlayers {
     }
 
     Map<Long, List<Long>> selfRemovedVisibleTo(Collection<Long> gameIds, Long viewerId) {
-        if (viewerId == null || SecurityConstants.ANONYMOUS_USER_ID.equals(viewerId)) {
+        if (!SecurityUtil.isSignedIn(viewerId)) {
             return Map.of();
         }
         Set<Long> organized = gameMemberRepository.findByGame_IdInAndUser_Id(gameIds, viewerId).stream()
