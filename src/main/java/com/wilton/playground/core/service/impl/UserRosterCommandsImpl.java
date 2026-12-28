@@ -28,7 +28,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
@@ -126,14 +126,17 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         Long userId = request.getUserId();
         GameAccess game = gameAccess(gameId);
         assertMayAddIndividual(game, userId, principal);
-        Game locked = lockedGame(gameId);
+        LockedGame locked = lockedGame(gameId);
         refuseMissingOrBlocked(List.of(userId), principal);
         Optional<IndividualParticipant> there = individualParticipantRepository.findByGame_IdAndUserId(gameId, userId);
         if (there.isPresent()) {
             return there.get();
         }
-        admitIndividual(locked, userId, principal);
-        return joining(locked, () -> gameParticipantService.createIndividualParticipant(request, principal), principal);
+        admitIndividual(locked.game(), userId, principal);
+        return joining(
+                locked.game(),
+                () -> gameParticipantService.createIndividualParticipant(locked, userId, principal),
+                principal);
     }
 
     @Override
@@ -142,14 +145,15 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         Long gameId = request.getGameId();
         GameAccess game = gameAccess(gameId);
         assertMayCreateTeam(game, principal);
-        Game locked = lockedGame(gameId);
+        LockedGame locked = lockedGame(gameId);
         Optional<TeamInstance> created =
                 teamInstanceRepository.findByGame_IdAndRequestId(gameId, request.getRequestId());
         if (created.isPresent()) {
             return created.get();
         }
-        admitToTeam(createdTeam(locked, request), principal);
-        return joining(locked, () -> gameParticipantService.createTeamInstance(request, principal), principal);
+        admitToTeam(createdTeam(locked.game(), request), principal);
+        return joining(
+                locked.game(), () -> gameParticipantService.createTeamInstance(locked, request, principal), principal);
     }
 
     @Override
@@ -158,13 +162,11 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUser(teamInstanceId, team, userId, principal);
         Long gameId = team.game().scope().gameId();
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> teamNotFound(teamInstanceId));
+        LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> teamNotFound(teamInstanceId));
+        Game game = locked.game();
         TeamAdd add = lockedTeamAdd(game, teamInstanceId, userId);
         if (add.newcomers().contains(principal.id()) && playsIn(game, principal.id())) {
-            parentLock.requireCovers(game);
-            gameActions.require(
-                    Set.of(GameQuestion.ofGame(gameId, Action.ADD_PARTICIPANTS)), game, parentLock, principal);
+            gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.ADD_PARTICIPANTS)), locked, principal);
         }
         admitToTeam(add, principal);
         return joining(
@@ -193,10 +195,9 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                 game, null, Objects.requireNonNullElse(request.getUserIds(), Collections.emptySet()), List.of());
     }
 
-    private Game lockedGame(Long gameId) {
-        gameWriteGate.lockParentsOf(List.of(gameId));
-        return gameRepository
-                .findWithLockById(gameId)
+    private LockedGame lockedGame(Long gameId) {
+        return gameWriteGate
+                .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
     }
 

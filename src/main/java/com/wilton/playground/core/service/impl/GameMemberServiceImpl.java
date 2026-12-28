@@ -11,17 +11,15 @@ import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
-import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMemberService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class GameMemberServiceImpl implements GameMemberService {
     private final GameMemberRepository gameMemberRepository;
-    private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final GameWriteGate gameWriteGate;
     private final GameEventPublisher gameEventPublisher;
@@ -42,14 +39,12 @@ class GameMemberServiceImpl implements GameMemberService {
     @Autowired
     GameMemberServiceImpl(
             GameMemberRepository gameMemberRepository,
-            GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
             GameWriteGate gameWriteGate,
             GameEventPublisher gameEventPublisher,
             FollowService followService,
             GameActions gameActions) {
         this.gameMemberRepository = gameMemberRepository;
-        this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameWriteGate = gameWriteGate;
         this.gameEventPublisher = gameEventPublisher;
@@ -129,13 +124,11 @@ class GameMemberServiceImpl implements GameMemberService {
     }
 
     private Game lockGameToManageEditors(Long gameId, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository
-                .findWithLockById(gameId)
+        LockedGame locked = gameWriteGate
+                .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        parentLock.requireCovers(game);
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.MANAGE_EDITORS)), game, parentLock, principal);
-        return game;
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.MANAGE_EDITORS)), locked, principal);
+        return locked.game();
     }
 
     @Override

@@ -33,7 +33,7 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.SaveGameScoreRequest;
 import com.wilton.playground.core.service.dto.SideScoreEntry;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Points;
@@ -110,12 +110,11 @@ class GameScoreServiceImpl implements GameScoreService {
     @Transactional
     public Game saveGameScore(SaveGameScoreRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.gameId();
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository
-                .findWithLockById(gameId)
+        LockedGame locked = gameWriteGate
+                .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
-        parentLock.requireCovers(game);
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.UPDATE)), game, parentLock, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.UPDATE)), locked, principal);
+        Game game = locked.game();
 
         ParticipationType type = gameMetadataService.getGameMetadata(game).getParticipationType();
         List<Long> sideIds =

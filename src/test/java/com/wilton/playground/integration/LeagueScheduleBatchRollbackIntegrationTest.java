@@ -120,7 +120,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
         doThrow(new IllegalStateException("team instance insert failed"))
                 .when(gameParticipantService)
                 .createTeamInstance(
-                        argThat(request -> Long.valueOf(brokenTeamId).equals(request.getSourceTeamId())), any());
+                        any(), argThat(request -> Long.valueOf(brokenTeamId).equals(request.getSourceTeamId())), any());
         return new ScheduleSetup(admin, leagueId, seasonId, homeTeamId, awayTeamId, brokenTeamId, homePlayer);
     }
 

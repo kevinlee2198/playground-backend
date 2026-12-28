@@ -44,9 +44,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * that a caller without rights does not wait for a game, and again after it, with the caller's roles read again
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
      * a game (confirming, disputing and voiding a result, rescheduling, forfeiting) and the changes of the game itself,
-     * its score included, authorize only after it. The methods of
-     * {@code GameParticipantService} that create a team or an individual participant do not take it: their callers
-     * hold it or inserted the game in the same transaction.
+     * its score included, authorize only after it. In the core, writers of one game come here through
+     * {@code GameWriteGate.lockForWrite}, which locks the parent first. The methods of {@code GameParticipantService}
+     * that create a team or an individual participant take the {@code LockedGame} it returns.
      * An add to a team takes the parent lock, then the game and then the team, before any admission read; the
      * service repeats the three in the same transaction. {@code deleteSeason} locks league →
      * season → games (id order), and then the season's {@code league_team} rows and their rosters, which its delete

@@ -39,9 +39,8 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.GameWriteKind;
-import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
@@ -148,17 +147,15 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public IndividualParticipant createIndividualParticipant(
-            CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(request.getGameId()));
-        Game game = requireIndividualParticipationGame(request.getGameId());
-        parentLock.requireCovers(game);
+            LockedGame locked, Long userId, PlaygroundPrincipal principal) {
+        Game game = locked.game();
+        requireIndividualParticipation(game);
 
-        Long userId = request.getUserId();
         if (!playgroundUserRepository.existsById(userId)) {
             throw new ResourceNotFoundException("user", "id", userId);
         }
 
-        requireMayAdd(userId, GameQuestion.ofGame(game.getId(), Action.JOIN), game, parentLock, principal);
+        requireMayAdd(userId, GameQuestion.ofGame(game.getId(), Action.JOIN), locked, principal);
 
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setUserId(userId);
@@ -168,9 +165,14 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public IndividualParticipant createGuestParticipant(
-            Long gameId, String displayName, Long addedByUserId, GuestSource source, PlaygroundPrincipal principal) {
-        Game game = requireIndividualParticipationGame(gameId);
-        assertCanManageGuests(GameAuthScope.of(game), gameOwnershipResolver.resolve(gameId), principal);
+            LockedGame locked,
+            String displayName,
+            Long addedByUserId,
+            GuestSource source,
+            PlaygroundPrincipal principal) {
+        Game game = locked.game();
+        requireIndividualParticipation(game);
+        assertCanManageGuests(GameAuthScope.of(game), gameOwnershipResolver.resolve(game.getId()), principal);
 
         GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, addedByUserId, source));
         IndividualParticipant individualParticipant = new IndividualParticipant();
@@ -178,14 +180,11 @@ class GameParticipantServiceImpl implements GameParticipantService {
         return saveIndividualParticipant(game, individualParticipant);
     }
 
-    private Game requireIndividualParticipationGame(Long gameId) {
-        Game game =
-                gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
+    private void requireIndividualParticipation(Game game) {
         if (ParticipationType.INDIVIDUAL
                 != gameMetadataService.getGameMetadata(game).getParticipationType()) {
             throw new InvalidRequestException();
         }
-        return game;
     }
 
     private IndividualParticipant saveIndividualParticipant(Game game, IndividualParticipant participant) {
@@ -205,15 +204,12 @@ class GameParticipantServiceImpl implements GameParticipantService {
         UnlockedGameAccess unlocked = unlockedGameAccess(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
         assertCanManageGuests(unlocked.scope(), unlocked.ownership(), principal);
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        lockGame(parentLock);
-        TeamInstance teamInstance = teamInstanceRepository
-                .findWithLockById(teamInstanceId)
+        LockedTeam locked = findLockedTeam(teamInstanceId, gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
-        Game game = teamInstance.getGame();
-        parentLock.requireCovers(game);
+        TeamInstance teamInstance = locked.team();
+        Game game = locked.game().game();
         assertCanManageGuests(GameAuthScope.of(game), gameOwnershipResolver.resolve(gameId), principal);
-        parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
+        locked.game().requireWritable(GameWriteKind.ROSTER);
         if (game.isRecorded()) {
             requirePlaceForOneMore(teamInstance);
         }
@@ -284,15 +280,10 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional
-    public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(request.getGameId()));
-        Game game = gameRepository
-                .findById(request.getGameId())
-                .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
-        parentLock.requireCovers(game);
-
-        gameActions.require(
-                Set.of(GameQuestion.ofGame(game.getId(), Action.ADD_PARTICIPANTS)), game, parentLock, principal);
+    public TeamInstance createTeamInstance(
+            LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
+        Game game = locked.game();
+        gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), Action.ADD_PARTICIPANTS)), locked, principal);
 
         TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
         TeamInstance saved = teamInstanceRepository.save(teamInstanceToSave);
@@ -334,20 +325,21 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 List.of(unlockedCheck.get()),
                 actionDenied(PlaygroundResourceAction.DELETE, INDIVIDUAL_PARTICIPANT_RESOURCE_NAME),
                 principal);
-        GameParentLock parentLock =
-                gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(List.of(id)));
-        lockGame(parentLock);
-        Optional<IndividualParticipant> participantOptional = individualParticipantRepository.findWithLockById(id);
+        Optional<LockedGame> lockedGame = individualParticipantRepository.findGameIdsByIdIn(List.of(id)).stream()
+                .findFirst()
+                .flatMap(gameWriteGate::lockForWrite);
+        Optional<IndividualParticipant> participantOptional =
+                lockedGame.flatMap(_ -> individualParticipantRepository.findWithLockById(id));
         if (participantOptional.isEmpty()) {
             return participantOptional;
         }
+        LockedGame locked = lockedGame.get();
+        Game game = locked.game();
         IndividualParticipant participant = participantOptional.get();
-        Game game = participant.getGame();
-        parentLock.requireCovers(game);
         Long userId = participant.getUserId();
 
         if (principal.id().equals(userId)) {
-            requireMayLeave(game, parentLock, principal);
+            requireMayLeave(locked, principal);
         } else {
             var ownership = gameOwnershipResolver.resolve(game.getId());
             var invitees = gameInviteeResolver.resolve(game.getId());
@@ -358,7 +350,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                     participant,
                     PlaygroundResourceAction.DELETE,
                     RosterResources.individualParticipant(GameAuthScope.of(game), ownership, invitees, userId));
-            parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
+            locked.requireWritable(GameWriteKind.ROSTER);
         }
         Set<Long> before = accountsBefore(game);
 
@@ -396,16 +388,14 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 List.of(unlockedCheck.get()),
                 actionDenied(PlaygroundResourceAction.DELETE, TEAM_INSTANCE_RESOURCE_NAME),
                 principal);
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(
-                teamInstanceRepository.findGameIdById(id).stream().toList());
-        lockGame(parentLock);
-        Optional<TeamInstance> teamInstanceOpt = teamInstanceRepository.findWithLockById(id);
-        if (teamInstanceOpt.isEmpty()) {
+        Optional<LockedTeam> lockedTeam =
+                teamInstanceRepository.findGameIdById(id).flatMap(gameId -> findLockedTeam(id, gameId));
+        if (lockedTeam.isEmpty()) {
             return Optional.empty();
         }
-        TeamInstance teamInstance = teamInstanceOpt.get();
-        Game game = teamInstance.getGame();
-        parentLock.requireCovers(game);
+        TeamInstance teamInstance = lockedTeam.get().team();
+        LockedGame locked = lockedTeam.get().game();
+        Game game = locked.game();
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
         var invitees = gameInviteeResolver.resolve(game.getId());
@@ -416,7 +406,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstance,
                 PlaygroundResourceAction.DELETE,
                 RosterResources.teamInstance(GameAuthScope.of(game), ownership, invitees, null, null));
-        parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
+        locked.requireWritable(GameWriteKind.ROSTER);
         if (game.getGameStatus() == GameStatus.FORFEITED) {
             throw new WrongStateException();
         }
@@ -461,18 +451,13 @@ class GameParticipantServiceImpl implements GameParticipantService {
         if (teamInstanceRepository.existsByIdAndRoster_Id(teamInstanceId, userId)) {
             return locked.team();
         }
-        Game game = locked.team().getGame();
-        requireMayAdd(
-                userId,
-                GameQuestion.ofTeam(game.getId(), teamInstanceId, Action.JOIN),
-                game,
-                locked.parentLock(),
-                principal);
+        Long gameId = locked.game().game().getId();
+        requireMayAdd(userId, GameQuestion.ofTeam(gameId, teamInstanceId, Action.JOIN), locked.game(), principal);
         validateUserExists(userId);
 
         teamInstanceRepository.addUserToTeamInstance(teamInstanceId, userId);
 
-        gameEventPublisher.pushGameChanged(game.getId());
+        gameEventPublisher.pushGameChanged(gameId);
         return getTeamInstanceStrict(teamInstanceId);
     }
 
@@ -551,28 +536,30 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
     }
 
-    private record LockedTeam(TeamInstance team, GameParentLock parentLock) {}
+    private record LockedTeam(TeamInstance team, LockedGame game) {}
 
     private LockedTeam lockTeam(Long teamInstanceId) {
-        Long gameId = teamInstanceRepository
+        return teamInstanceRepository
                 .findGameIdById(teamInstanceId)
+                .flatMap(gameId -> findLockedTeam(teamInstanceId, gameId))
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        lockGame(parentLock);
-        TeamInstance teamInstance = teamInstanceRepository
-                .findWithLockById(teamInstanceId)
-                .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
-        parentLock.requireCovers(teamInstance.getGame());
-        return new LockedTeam(teamInstance, parentLock);
+    }
+
+    private Optional<LockedTeam> findLockedTeam(Long teamInstanceId, Long gameId) {
+        return gameWriteGate
+                .lockForWrite(gameId)
+                .flatMap(game -> teamInstanceRepository
+                        .findWithLockById(teamInstanceId)
+                        .map(team -> new LockedTeam(team, game)));
     }
 
     private TeamInstance lockTeamForRemoval(
             Long teamInstanceId, Collection<Long> targetUserIds, PlaygroundPrincipal principal) {
         LockedTeam locked = lockTeam(teamInstanceId);
         TeamInstance teamInstance = locked.team();
-        Game game = teamInstance.getGame();
+        Game game = locked.game().game();
         if (Set.of(principal.id()).equals(Set.copyOf(targetUserIds))) {
-            requireMayLeave(game, locked.parentLock(), principal);
+            requireMayLeave(locked.game(), principal);
             return teamInstance;
         }
 
@@ -588,26 +575,21 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 RosterResources.teamInstancePerTarget(
                         teamInstanceId, GameAuthScope.of(game), ownership, invitees, rosterUserIds, targetUserIds),
                 removalDenied());
-        locked.parentLock().requireWritable(game.getId(), GameWriteKind.ROSTER);
+        locked.game().requireWritable(GameWriteKind.ROSTER);
         return teamInstance;
     }
 
-    private void requireMayAdd(
-            Long userId, GameQuestion joining, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        GameQuestion adding = GameQuestion.ofGame(game.getId(), Action.ADD_PARTICIPANTS);
+    private void requireMayAdd(Long userId, GameQuestion joining, LockedGame locked, PlaygroundPrincipal principal) {
+        GameQuestion adding = GameQuestion.ofGame(locked.game().getId(), Action.ADD_PARTICIPANTS);
         Set<GameQuestion> anyOf = userId.equals(principal.id()) ? Set.of(joining, adding) : Set.of(adding);
-        gameActions.require(anyOf, game, parentLock, principal);
+        gameActions.require(anyOf, locked, principal);
     }
 
-    private void requireMayLeave(Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        Set<GameQuestion> anyOf = Set.of(
-                GameQuestion.ofGame(game.getId(), Action.LEAVE),
-                GameQuestion.ofGame(game.getId(), Action.ADD_PARTICIPANTS));
-        gameActions.require(anyOf, game, parentLock, principal);
-    }
-
-    private void lockGame(GameParentLock parentLock) {
-        parentLock.parentsByGameId().keySet().forEach(gameRepository::findWithLockById);
+    private void requireMayLeave(LockedGame locked, PlaygroundPrincipal principal) {
+        Long gameId = locked.game().getId();
+        Set<GameQuestion> anyOf =
+                Set.of(GameQuestion.ofGame(gameId, Action.LEAVE), GameQuestion.ofGame(gameId, Action.ADD_PARTICIPANTS));
+        gameActions.require(anyOf, locked, principal);
     }
 
     private Set<Long> accountsBefore(Game game) {

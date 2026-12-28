@@ -8,8 +8,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
+import com.wilton.playground.core.service.GameWriteGate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -24,11 +25,19 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GameParticipantService gameParticipantService;
+
+    @Autowired
+    private GameWriteGate gameWriteGate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -193,17 +202,18 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         jdbcTemplate.update("update game set league_id = ? where id = ?", Long.valueOf(leagueId), Long.valueOf(gameId));
         LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
         otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Four"), "Their League", "PUBLIC");
-        CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
-        request.setGameId(Long.valueOf(gameId));
-        request.setUserId(getCurrentUserId(member));
+        Long memberId = getCurrentUserId(member);
 
-        assertThatThrownBy(
-                        () -> gameParticipantService.createIndividualParticipant(request, principalOf(otherOrgAdmin)))
+        assertThatThrownBy(() -> addToGame(gameId, memberId, principalOf(otherOrgAdmin)))
                 .isInstanceOf(AccessDeniedException.class);
-        assertThat(gameParticipantService
-                        .createIndividualParticipant(request, principalOf(orgAdmin))
-                        .getUserId())
-                .isEqualTo(getCurrentUserId(member));
+        assertThat(addToGame(gameId, memberId, principalOf(orgAdmin)).getUserId())
+                .isEqualTo(memberId);
+    }
+
+    private IndividualParticipant addToGame(String gameId, Long userId, PlaygroundPrincipal principal) {
+        return new TransactionTemplate(transactionManager)
+                .execute(_ -> gameParticipantService.createIndividualParticipant(
+                        gameWriteGate.lockForWrite(Long.valueOf(gameId)).orElseThrow(), userId, principal));
     }
 
     private String createPrivateTennisGame(HttpGraphQlTester creator) {

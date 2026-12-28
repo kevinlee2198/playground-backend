@@ -1,6 +1,8 @@
 package com.wilton.playground.league.casual.service.impl;
 
 import static com.wilton.playground.common.test.EventMatchers.sameEventAs;
+import static com.wilton.playground.core.service.GameParentLocks.lockOf;
+import static com.wilton.playground.core.service.GameParentLocks.locked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,7 +35,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
@@ -82,7 +84,6 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -133,6 +134,9 @@ class OccurrenceRsvpServiceImplTest {
     private GameMetadataService gameMetadataService;
 
     @Mock
+    private GameWriteGate gameWriteGate;
+
+    @Mock
     private GameParticipantService gameParticipantService;
 
     @Mock
@@ -159,6 +163,7 @@ class OccurrenceRsvpServiceImplTest {
                 new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                 gameRepository,
                 gameMetadataService,
+                gameWriteGate,
                 gameParticipantService,
                 individualParticipantRepository,
                 ownerArchiveGate,
@@ -248,6 +253,7 @@ class OccurrenceRsvpServiceImplTest {
         TennisGameMetadata metadata = new TennisGameMetadata();
         metadata.setFormat(TennisFormat.SINGLES);
         when(gameMetadataService.getGameMetadata(game)).thenReturn(metadata);
+        when(gameWriteGate.lockForWrite(game.getId())).thenReturn(Optional.of(locked(game)));
     }
 
     private void teamGame(Game game) {
@@ -637,7 +643,7 @@ class OccurrenceRsvpServiceImplTest {
             IndividualParticipant bobsParticipant = new IndividualParticipant();
             bobsParticipant.setId(5151L);
             when(gameParticipantService.createGuestParticipant(
-                            eq(GAME_ID), eq("Bob"), eq(OTHER_ID), eq(GuestSource.RSVP), any()))
+                            lockOf(game), eq("Bob"), eq(OTHER_ID), eq(GuestSource.RSVP), any()))
                     .thenReturn(bobsParticipant);
 
             WithdrawalResult result = service.withdrawFromOccurrence(SERIES_ID, DATE, caller());
@@ -651,15 +657,12 @@ class OccurrenceRsvpServiceImplTest {
                     .deleteIndividualParticipant(eq(4242L), argThat(OccurrenceRsvpServiceImplTest::isSystem));
 
             assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
-            ArgumentCaptor<CreateIndividualParticipantRequest> added =
-                    ArgumentCaptor.forClass(CreateIndividualParticipantRequest.class);
             verify(gameParticipantService)
-                    .createIndividualParticipant(added.capture(), argThat(OccurrenceRsvpServiceImplTest::isSystem));
-            assertThat(added.getValue().getUserId()).isEqualTo(OTHER_ID);
-            assertThat(added.getValue().getGameId()).isEqualTo(GAME_ID);
+                    .createIndividualParticipant(
+                            lockOf(game), eq(OTHER_ID), argThat(OccurrenceRsvpServiceImplTest::isSystem));
             verify(gameParticipantService)
                     .createGuestParticipant(
-                            eq(GAME_ID),
+                            lockOf(game),
                             eq("Bob"),
                             eq(OTHER_ID),
                             eq(GuestSource.RSVP),
@@ -684,7 +687,7 @@ class OccurrenceRsvpServiceImplTest {
             service.withdrawFromOccurrence(SERIES_ID, DATE, caller());
 
             verify(gameParticipantService, never()).deleteIndividualParticipant(any(), any());
-            verify(gameParticipantService, never()).createIndividualParticipant(any(), any());
+            verify(gameParticipantService, never()).createIndividualParticipant(any(), any(), any());
         }
 
         @Test
@@ -712,7 +715,7 @@ class OccurrenceRsvpServiceImplTest {
                     .removeUserFromTeamInstance(eq(41L), eq(CALLER_ID), argThat(p -> CALLER_ID.equals(p.id())));
             verify(gameParticipantService, never()).removeUserFromTeamInstance(eq(42L), anyLong(), any());
             verify(gameParticipantService, never()).deleteIndividualParticipant(any(), any());
-            verify(gameParticipantService, never()).createIndividualParticipant(any(), any());
+            verify(gameParticipantService, never()).createIndividualParticipant(any(), any(), any());
             assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
         }
 

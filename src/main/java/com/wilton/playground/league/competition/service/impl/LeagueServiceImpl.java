@@ -8,7 +8,7 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.util.TimeZones;
-import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
@@ -90,7 +90,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
     private final GameResultRepository gameResultRepository;
-    private final GameLifecycleService gameLifecycleService;
+    private final GameCommands gameCommands;
     private final SeasonRepository seasonRepository;
 
     @Autowired
@@ -105,7 +105,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             ChatRoomService chatRoomService,
             ApplicationEventPublisher eventPublisher,
             GameResultRepository gameResultRepository,
-            GameLifecycleService gameLifecycleService,
+            GameCommands gameCommands,
             SeasonRepository seasonRepository) {
         this.leagueRepository = leagueRepository;
         this.organizationRepository = organizationRepository;
@@ -117,7 +117,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         this.chatRoomService = chatRoomService;
         this.eventPublisher = eventPublisher;
         this.gameResultRepository = gameResultRepository;
-        this.gameLifecycleService = gameLifecycleService;
+        this.gameCommands = gameCommands;
         this.seasonRepository = seasonRepository;
     }
 
@@ -234,8 +234,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         invitationRepository.revokePendingForOwner(
                 OwnerType.LEAGUE, leagueId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
         inviteLinkRepository.revokeActiveForOwner(OwnerType.LEAGUE, leagueId, now, principal.id());
-        List<Long> cancelled = gameLifecycleService.cancelForOwnerArchive(
-                gameResultRepository.findIdsToCancelAtArchive(leagueId, now), now);
+        List<Long> cancelled =
+                gameCommands.cancelForOwnerArchive(gameResultRepository.findIdsToCancelAtArchive(leagueId, now), now);
         completeActiveSeasons(leagueId);
         eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id(), cancelled.size()));
         return new ArchivedLeague(saved, cancelled.size());

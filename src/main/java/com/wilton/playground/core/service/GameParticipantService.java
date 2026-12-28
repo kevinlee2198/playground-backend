@@ -7,7 +7,6 @@ import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.Collection;
@@ -20,8 +19,7 @@ import org.springframework.data.domain.Window;
 public interface GameParticipantService {
     Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
 
-    IndividualParticipant createIndividualParticipant(
-            CreateIndividualParticipantRequest request, PlaygroundPrincipal principal);
+    IndividualParticipant createIndividualParticipant(LockedGame locked, Long userId, PlaygroundPrincipal principal);
 
     /**
      * Adds a named, account-less guest to an INDIVIDUAL-participation game. Guests are added by
@@ -29,7 +27,11 @@ public interface GameParticipantService {
      * {@code individual-participant.create} rules).
      */
     IndividualParticipant createGuestParticipant(
-            Long gameId, String displayName, Long addedByUserId, GuestSource source, PlaygroundPrincipal principal);
+            LockedGame locked,
+            String displayName,
+            Long addedByUserId,
+            GuestSource source,
+            PlaygroundPrincipal principal);
 
     TeamInstance addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal);
 
@@ -37,7 +39,8 @@ public interface GameParticipantService {
 
     List<GuestParticipant> getGuestParticipants(Set<Long> guestParticipantIds);
 
-    TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
+    TeamInstance createTeamInstance(
+            LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
 
     Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal);
 

@@ -1,5 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.locked;
+import static com.wilton.playground.core.service.GameParentLocks.lockedReadOnly;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,6 +49,7 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.LockedGame;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -457,10 +460,26 @@ class GameActionsImplTest {
         @Test
         void readsTheLockedGameAndTheParentLock_neverTheLoaderOrTheGate() {
             game(GAME_ID, GameStatus.SCHEDULED);
-            Game locked = TestConstants.game(GAME_ID, SportType.BASKETBALL, GameStatus.IN_PROGRESS);
+            Game started = TestConstants.game(GAME_ID, SportType.BASKETBALL, GameStatus.IN_PROGRESS);
 
-            assertThatThrownBy(() -> gameActions.require(Set.of(start), locked, open(), viewer))
+            assertThatThrownBy(() -> gameActions.require(Set.of(start), locked(started), viewer))
                     .isInstanceOf(WrongStateException.class);
+            verifyNoInteractions(gameRepository, gameWriteGate);
+        }
+
+        @Test
+        void aGameLockedForSharing_isAnsweredFromTheGivenGameAndParentLock() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            Game started = gamesById.get(GAME_ID);
+            GameParentLock writable = GameParentLocks.parentLock(Set.of(), started);
+            GameParentLock readOnly = GameParentLocks.parentLock(Set.of(GAME_ID), started);
+
+            assertThatCode(() -> gameActions.require(Set.of(update), started, writable, viewer))
+                    .doesNotThrowAnyException();
+            assertThatThrownBy(() -> gameActions.require(Set.of(start), started, writable, viewer))
+                    .isInstanceOf(WrongStateException.class);
+            assertThatThrownBy(() -> gameActions.require(Set.of(update), started, readOnly, viewer))
+                    .isInstanceOf(GameReadOnlyException.class);
             verifyNoInteractions(gameRepository, gameWriteGate);
         }
 
@@ -490,16 +509,16 @@ class GameActionsImplTest {
             assertThatThrownBy(() -> require(open(), joinTeam(TEAM_ID))).isInstanceOf(WrongStateException.class);
         }
 
-        private void require(GameParentLock parentLock, GameQuestion... anyOf) {
-            gameActions.require(Set.of(anyOf), gamesById.get(GAME_ID), parentLock, viewer);
+        private void require(LockedGame lockedGame, GameQuestion... anyOf) {
+            gameActions.require(Set.of(anyOf), lockedGame, viewer);
         }
 
-        private GameParentLock open() {
-            return GameParentLocks.writable(List.of(GAME_ID));
+        private LockedGame open() {
+            return locked(gamesById.get(GAME_ID));
         }
 
-        private GameParentLock archived() {
-            return GameParentLocks.parentLock(Set.of(GAME_ID), gamesById.get(GAME_ID));
+        private LockedGame archived() {
+            return lockedReadOnly(gamesById.get(GAME_ID));
         }
     }
 

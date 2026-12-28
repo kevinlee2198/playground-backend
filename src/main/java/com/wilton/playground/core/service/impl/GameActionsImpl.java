@@ -22,6 +22,7 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.LockedGame;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -100,6 +101,12 @@ class GameActionsImpl implements GameActions {
                 knownFacts.of(gameIdsOf(writable).stream().map(games::get).toList(), this::policyFactsOf);
         Set<GameQuestion> permitted = permitted(writable, facts, states, principal);
         return answers(questions, withoutJoinsAcrossABlock(permitted, facts, principal.id()));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void require(Set<GameQuestion> anyOf, LockedGame lockedGame, PlaygroundPrincipal principal) {
+        requireOneOf(anyOf, lockedGame.game(), lockedGame.parentLock().readOnlyGameIds(), principal);
     }
 
     @Override

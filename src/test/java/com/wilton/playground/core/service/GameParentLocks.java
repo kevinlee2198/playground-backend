@@ -1,5 +1,7 @@
 package com.wilton.playground.core.service;
 
+import static org.mockito.ArgumentMatchers.argThat;
+
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameWriteGate.GameParent;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
@@ -24,5 +26,17 @@ public final class GameParentLocks {
             parents.put(game.getId(), new GameParent(game.getLeagueId(), game.getGroupId()));
         }
         return new GameParentLock(parents, readOnlyGameIds);
+    }
+
+    public static LockedGame locked(Game game) {
+        return new LockedGame(game, parentLock(Set.of(), game));
+    }
+
+    public static LockedGame lockedReadOnly(Game game) {
+        return new LockedGame(game, parentLock(Set.of(game.getId()), game));
+    }
+
+    public static LockedGame lockOf(Game game) {
+        return argThat(locked -> locked != null && locked.game() == game);
     }
 }

@@ -1,10 +1,11 @@
 package com.wilton.playground.core.service.impl;
 
-import static com.wilton.playground.core.service.GameParentLocks.parentLock;
+import static com.wilton.playground.core.service.GameParentLocks.lockOf;
+import static com.wilton.playground.core.service.GameParentLocks.locked;
+import static com.wilton.playground.core.service.GameParentLocks.lockedReadOnly;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
@@ -33,18 +34,15 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
-import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.SentGameInvitations;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -73,9 +71,6 @@ class GameInvitationServiceImplTest {
 
     @Mock
     private GameInvitationRepository gameInvitationRepository;
-
-    @Mock
-    private GameRepository gameRepository;
 
     @Mock
     private PlaygroundUserRepository playgroundUserRepository;
@@ -107,11 +102,8 @@ class GameInvitationServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        when(gameWriteGate.lockParentsOf(anyCollection()))
-                .thenAnswer(inv -> GameParentLocks.writable(inv.getArgument(0)));
         gameInvitationService = new GameInvitationServiceImpl(
                 gameInvitationRepository,
-                gameRepository,
                 playgroundUserRepository,
                 permissionService,
                 gameOwnershipResolver,
@@ -134,7 +126,7 @@ class GameInvitationServiceImplTest {
             PlaygroundPrincipal principal = TestConstants.principal(ownerId);
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
@@ -170,7 +162,7 @@ class GameInvitationServiceImplTest {
             Long ownerId = 1L;
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
@@ -188,7 +180,7 @@ class GameInvitationServiceImplTest {
             Long gameOwnerId = 2L;
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, gameOwnerId);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
@@ -207,7 +199,7 @@ class GameInvitationServiceImplTest {
             Long ownerId = 2L;
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             when(gameOwnershipResolver.resolve(gameId))
                     .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of(editorId)));
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
@@ -226,7 +218,7 @@ class GameInvitationServiceImplTest {
             Long inviteeId = 2L;
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
@@ -243,7 +235,7 @@ class GameInvitationServiceImplTest {
             Long inviteeId = 2L;
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of(inviteeId));
@@ -260,7 +252,7 @@ class GameInvitationServiceImplTest {
             Long inviteeId = 2L;
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
@@ -288,7 +280,7 @@ class GameInvitationServiceImplTest {
             PlaygroundPrincipal principal = TestConstants.principal(ownerId);
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
@@ -322,7 +314,7 @@ class GameInvitationServiceImplTest {
             PlaygroundPrincipal principal = TestConstants.principal(ownerId);
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
@@ -369,7 +361,7 @@ class GameInvitationServiceImplTest {
             PlaygroundPrincipal principal = TestConstants.principal(ownerId);
             Game game = createGame(gameId);
 
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
@@ -396,7 +388,7 @@ class GameInvitationServiceImplTest {
 
         @Test
         void gameNotFound_throwsResourceNotFoundException() {
-            when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
+            when(gameWriteGate.lockForWrite(999L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(
                             () -> gameInvitationService.sendInvitations(999L, List.of(2L), TestConstants.principal(1L)))
@@ -405,7 +397,7 @@ class GameInvitationServiceImplTest {
 
         @Test
         void sendMany_databaseFailureForOnePerson_failsTheWholeCall() {
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(createGame(1L)));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(createGame(1L))));
             stubOwnershipResolve(1L, 1L);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
@@ -421,21 +413,19 @@ class GameInvitationServiceImplTest {
         @Test
         void sendMany_locksTheParentThenTheGame_thenRequiresInvite() {
             Game game = createGame(1L);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(1L, 1L);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
 
             gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L));
 
-            InOrder order = inOrder(gameWriteGate, gameRepository, gameActions, gameInvitationRepository);
-            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
-            order.verify(gameRepository).findWithLockById(1L);
+            InOrder order = inOrder(gameWriteGate, gameActions, gameInvitationRepository);
+            order.verify(gameWriteGate).lockForWrite(1L);
             order.verify(gameActions)
                     .require(
                             eq(Set.of(GameQuestion.ofGame(1L, Action.INVITE))),
-                            same(game),
-                            eq(GameParentLocks.writable(List.of(1L))),
+                            lockOf(game),
                             eq(TestConstants.principal(1L)));
             order.verify(gameInvitationRepository).save(any(GameInvitation.class));
         }
@@ -453,19 +443,6 @@ class GameInvitationServiceImplTest {
             verify(gameInvitationRepository, never()).save(any());
             verifyNoInteractions(applicationEventPublisher);
         }
-
-        @Test
-        void sendMany_lockedGameNotCoveredByThePreRead_throwsMismatch() {
-            when(gameWriteGate.lockParentsOf(List.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(createGame(1L)));
-            stubOwnershipResolve(1L, 1L);
-
-            assertThatThrownBy(
-                            () -> gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L)))
-                    .isInstanceOf(GameParentLockMismatchException.class);
-            verifyNoInteractions(gameActions);
-            verify(gameInvitationRepository, never()).save(any());
-        }
     }
 
     @Nested
@@ -475,7 +452,7 @@ class GameInvitationServiceImplTest {
 
         @BeforeEach
         void allowEverything() {
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(createGame(1L)));
+            when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(createGame(1L))));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.CANCEL_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
@@ -911,11 +888,9 @@ class GameInvitationServiceImplTest {
     private Game readOnlyLeagueGame(Long id) {
         Game game = createGame(id);
         game.setLeagueId(7L);
-        when(gameRepository.findWithLockById(id)).thenReturn(Optional.of(game));
-        when(gameWriteGate.lockParentsOf(List.of(id))).thenReturn(parentLock(Set.of(id), game));
-        doThrow(new GameReadOnlyException())
-                .when(gameActions)
-                .require(any(), same(game), eq(parentLock(Set.of(id), game)), any());
+        LockedGame locked = lockedReadOnly(game);
+        when(gameWriteGate.lockForWrite(id)).thenReturn(Optional.of(locked));
+        doThrow(new GameReadOnlyException()).when(gameActions).require(any(), same(locked), any());
         return game;
     }
 

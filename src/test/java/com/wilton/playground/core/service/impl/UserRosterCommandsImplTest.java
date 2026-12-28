@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.locked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -7,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.refEq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -56,10 +56,10 @@ import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
-import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
@@ -196,9 +196,9 @@ class UserRosterCommandsImplTest {
             Collection<Long> ids = invocation.getArgument(0);
             return ids.stream().map(games::get).filter(Objects::nonNull).toList();
         });
-        when(gameRepository.findWithLockById(anyLong()))
+        when(gameWriteGate.lockForWrite(anyLong()))
                 .thenAnswer(invocation -> Optional.ofNullable(games.get(invocation.<Long>getArgument(0)))
-                        .map(UserRosterCommandsImplTest::lockedGame));
+                        .map(row -> locked(lockedGame(row))));
         when(teamInstanceRepository.findRosterRowsByIdIn(anyCollection())).thenAnswer(invocation -> {
             Collection<Long> ids = invocation.getArgument(0);
             return rosterRows.stream()
@@ -290,7 +290,7 @@ class UserRosterCommandsImplTest {
             stubPermission(PlaygroundResourceAction.CREATE, true);
             CreateIndividualParticipantRequest request = individualRequest(GAME_ID, 60L);
             IndividualParticipant created = new IndividualParticipant();
-            when(gameParticipantService.createIndividualParticipant(request, principal))
+            when(gameParticipantService.createIndividualParticipant(lockOn(GAME_ID), eq(60L), eq(principal)))
                     .thenReturn(created);
 
             assertThat(commands.addIndividualParticipant(request, principal)).isSameAs(created);
@@ -356,7 +356,7 @@ class UserRosterCommandsImplTest {
                 assertThat(resource.getId()).isNull();
                 assertThat(resource.getAttributes()).doesNotContainKeys("team_member_ids", "target_user_id");
             });
-            verify(gameParticipantService).createTeamInstance(request, principal);
+            verify(gameParticipantService).createTeamInstance(lockOn(GAME_ID), eq(request), eq(principal));
         }
     }
 
@@ -383,7 +383,7 @@ class UserRosterCommandsImplTest {
 
             verify(followService).blockedAmong(Set.of(30L), Set.of(EDITOR_ID));
             verifyNoMoreInteractions(followService);
-            verify(gameParticipantService).createIndividualParticipant(refEq(request), eq(editor));
+            verify(gameParticipantService).createIndividualParticipant(lockOn(GAME_ID), eq(30L), eq(editor));
         }
 
         @Test
@@ -406,7 +406,7 @@ class UserRosterCommandsImplTest {
             commands.addIndividualParticipant(request, principal);
 
             verifyNoInteractions(followService);
-            verify(gameParticipantService).createIndividualParticipant(request, principal);
+            verify(gameParticipantService).createIndividualParticipant(lockOn(GAME_ID), eq(CALLER_ID), eq(principal));
         }
 
         @Test
@@ -472,24 +472,21 @@ class UserRosterCommandsImplTest {
         @Test
         void aPlayerOfTheGame_isAskedForAddingParticipants_afterTheLocks() {
             stubPermission(PlaygroundResourceAction.ADD_USER, true);
-            when(gameWriteGate.lockParentsOf(List.of(GAME_ID))).thenReturn(GameParentLocks.writable(List.of(GAME_ID)));
             when(teamInstanceRepository.findUserIdsInGame(GAME_ID, Set.of(CALLER_ID)))
                     .thenReturn(Set.of(CALLER_ID));
-            doThrow(new AccessDeniedException("refused")).when(gameActions).require(any(), any(), any(), any());
+            doThrow(new AccessDeniedException("refused")).when(gameActions).require(any(), lockOn(GAME_ID), any());
 
             assertRefused(
                     () -> commands.addUserToTeamInstance(TEAM_ID, CALLER_ID, principal), AccessDeniedException.class);
 
-            InOrder order = inOrder(gameWriteGate, gameRepository, teamInstanceRepository, gameActions);
-            order.verify(gameWriteGate).lockParentsOf(List.of(GAME_ID));
-            order.verify(gameRepository).findWithLockById(GAME_ID);
+            InOrder order = inOrder(gameWriteGate, teamInstanceRepository, gameActions);
+            order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(teamInstanceRepository).findWithLockById(TEAM_ID);
             order.verify(teamInstanceRepository).findUserIdsInGame(GAME_ID, Set.of(CALLER_ID));
             order.verify(gameActions)
                     .require(
                             eq(Set.of(GameQuestion.ofGame(GAME_ID, Action.ADD_PARTICIPANTS))),
-                            argThat(game -> GAME_ID.equals(game.getId())),
-                            eq(GameParentLocks.writable(List.of(GAME_ID))),
+                            lockOn(GAME_ID),
                             eq(principal));
         }
 
@@ -521,13 +518,14 @@ class UserRosterCommandsImplTest {
 
             InOrder order = inOrder(followService, gameParticipantService, teamInstanceRepository, recordedGamePlayers);
             order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
-            order.verify(gameParticipantService).createTeamInstance(team, principal);
+            order.verify(gameParticipantService).createTeamInstance(lockOn(RECORDED_GAME_ID), eq(team), eq(principal));
             order.verify(teamInstanceRepository).flush();
             order.verify(recordedGamePlayers).accountsOn(RECORDED_GAME_ID);
             order.verify(recordedGamePlayers).rejoined(RECORDED_GAME_ID, CALLER_ID);
             order.verify(recordedGamePlayers).added(RECORDED_GAME_ID, Set.of(CALLER_ID, 60L), CALLER_ID);
             order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
-            order.verify(gameParticipantService).createIndividualParticipant(any(), eq(principal));
+            order.verify(gameParticipantService)
+                    .createIndividualParticipant(lockOn(RECORDED_SINGLES_ID), eq(60L), eq(principal));
             order.verify(teamInstanceRepository).flush();
             order.verify(recordedGamePlayers).accountsOn(RECORDED_SINGLES_ID);
             order.verify(recordedGamePlayers).added(RECORDED_SINGLES_ID, Set.of(60L), CALLER_ID);
@@ -631,7 +629,7 @@ class UserRosterCommandsImplTest {
             commands.addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
             commands.addUserToTeamInstance(TEAM_ID, 60L, principal);
 
-            verify(gameParticipantService).createIndividualParticipant(refEq(thirdRow), eq(principal));
+            verify(gameParticipantService).createIndividualParticipant(lockOn(GAME_ID), eq(CALLER_ID), eq(principal));
             verify(gameParticipantService).addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
             verify(gameParticipantService).addUserToTeamInstance(TEAM_ID, 60L, principal);
             verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
@@ -726,16 +724,17 @@ class UserRosterCommandsImplTest {
 
             InOrder order = inOrder(
                     permissionService,
-                    gameRepository,
+                    gameWriteGate,
                     playgroundUserRepository,
                     teamInstanceRepository,
                     gameParticipantService);
             order.verify(permissionService)
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            order.verify(gameRepository).findWithLockById(RECORDED_GAME_ID);
+            order.verify(gameWriteGate).lockForWrite(RECORDED_GAME_ID);
             order.verify(playgroundUserRepository).findIdsByIdIn(Set.of(60L));
             order.verify(teamInstanceRepository).findRosterRowsByGameId(RECORDED_GAME_ID);
-            order.verify(gameParticipantService).createTeamInstance(request, principal);
+            order.verify(gameParticipantService)
+                    .createTeamInstance(lockOn(RECORDED_GAME_ID), eq(request), eq(principal));
         }
 
         @Test
@@ -760,7 +759,7 @@ class UserRosterCommandsImplTest {
             commands.createTeamInstance(callersTeam, principal);
 
             verifyNoInteractions(playgroundUserRepository);
-            verify(gameParticipantService).createTeamInstance(callersTeam, principal);
+            verify(gameParticipantService).createTeamInstance(lockOn(RECORDED_GAME_ID), eq(callersTeam), eq(principal));
         }
 
         @Test
@@ -794,7 +793,8 @@ class UserRosterCommandsImplTest {
 
             commands.addIndividualParticipant(request, principal);
 
-            verify(gameParticipantService).createIndividualParticipant(refEq(request), eq(principal));
+            verify(gameParticipantService)
+                    .createIndividualParticipant(lockOn(RECORDED_SINGLES_ID), eq(CALLER_ID), eq(principal));
         }
 
         @Test
@@ -914,8 +914,7 @@ class UserRosterCommandsImplTest {
             for (ThrowingCallable call : calls) {
                 assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
             }
-            verify(gameRepository, never()).findWithLockById(any());
-            verifyNoInteractions(recordedGamePlayers, followService, gameParticipantService);
+            verifyNoInteractions(gameWriteGate, recordedGamePlayers, followService, gameParticipantService);
         }
 
         @Test
@@ -926,8 +925,8 @@ class UserRosterCommandsImplTest {
 
             commands.addUserToTeamInstance(RECORDED_TEAM_1, 60L, editor);
 
-            InOrder order = inOrder(gameRepository, followService, teamInstanceRepository, recordedGamePlayers);
-            order.verify(gameRepository).findWithLockById(RECORDED_GAME_ID);
+            InOrder order = inOrder(gameWriteGate, followService, teamInstanceRepository, recordedGamePlayers);
+            order.verify(gameWriteGate).lockForWrite(RECORDED_GAME_ID);
             order.verify(followService).blockedAmong(Set.of(60L), Set.of(EDITOR_ID));
             order.verify(teamInstanceRepository).findRosterRowsByGameId(RECORDED_GAME_ID);
             order.verify(teamInstanceRepository).findGuestCountsByGameId(RECORDED_GAME_ID);
@@ -980,7 +979,7 @@ class UserRosterCommandsImplTest {
 
                 @Override
                 void write(GameParticipantService service, PlaygroundPrincipal principal) {
-                    service.createIndividualParticipant(any(), eq(principal));
+                    service.createIndividualParticipant(any(), any(), eq(principal));
                 }
             },
             CREATE_TEAM_INSTANCE(RECORDED_GAME_ID) {
@@ -991,7 +990,7 @@ class UserRosterCommandsImplTest {
 
                 @Override
                 void write(GameParticipantService service, PlaygroundPrincipal principal) {
-                    service.createTeamInstance(any(), eq(principal));
+                    service.createTeamInstance(any(), any(), eq(principal));
                 }
             },
             ADD_USER_TO_TEAM_INSTANCE(RECORDED_GAME_ID) {
@@ -1061,7 +1060,7 @@ class UserRosterCommandsImplTest {
             commands.addIndividualParticipant(selfRow, principal);
 
             verify(gameParticipantService).addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
-            verify(gameParticipantService).createIndividualParticipant(refEq(selfRow), eq(principal));
+            verify(gameParticipantService).createIndividualParticipant(lockOn(GAME_ID), eq(CALLER_ID), eq(principal));
             verifyNoInteractions(recordedGamePlayers);
         }
     }
@@ -1078,16 +1077,10 @@ class UserRosterCommandsImplTest {
             commands.addUserToTeamInstance(LEAGUE_TEAM_ID, 60L, principal);
 
             InOrder order = inOrder(
-                    permissionService,
-                    gameWriteGate,
-                    gameRepository,
-                    teamInstanceRepository,
-                    followService,
-                    gameParticipantService);
+                    permissionService, gameWriteGate, teamInstanceRepository, followService, gameParticipantService);
             order.verify(permissionService)
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            order.verify(gameWriteGate).lockParentsOf(List.of(LEAGUE_GAME_ID));
-            order.verify(gameRepository).findWithLockById(LEAGUE_GAME_ID);
+            order.verify(gameWriteGate).lockForWrite(LEAGUE_GAME_ID);
             order.verify(teamInstanceRepository).findWithLockById(LEAGUE_TEAM_ID);
             order.verify(teamInstanceRepository).findRosterRowsByIdIn(List.of(LEAGUE_TEAM_ID));
             order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
@@ -1103,7 +1096,7 @@ class UserRosterCommandsImplTest {
 
             verifyAuthorizedThenLockedThenBlockChecked()
                     .verify(gameParticipantService)
-                    .createIndividualParticipant(refEq(request), eq(principal));
+                    .createIndividualParticipant(lockOn(GAME_ID), eq(60L), eq(principal));
         }
 
         @Test
@@ -1115,16 +1108,14 @@ class UserRosterCommandsImplTest {
 
             verifyAuthorizedThenLockedThenBlockChecked()
                     .verify(gameParticipantService)
-                    .createTeamInstance(request, principal);
+                    .createTeamInstance(lockOn(GAME_ID), eq(request), eq(principal));
         }
 
         private InOrder verifyAuthorizedThenLockedThenBlockChecked() {
-            InOrder order =
-                    inOrder(permissionService, gameWriteGate, gameRepository, followService, gameParticipantService);
+            InOrder order = inOrder(permissionService, gameWriteGate, followService, gameParticipantService);
             order.verify(permissionService)
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            order.verify(gameWriteGate).lockParentsOf(List.of(GAME_ID));
-            order.verify(gameRepository).findWithLockById(GAME_ID);
+            order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
             return order;
         }
@@ -1132,7 +1123,7 @@ class UserRosterCommandsImplTest {
         @Test
         void addUserToTeamInstance_gameGoneAtTheLock_teamNotFound_withTheTeamIdOnly() {
             stubEveryPermission(true);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal))
                     .isInstanceOf(ResourceNotFoundException.class)
@@ -1143,7 +1134,7 @@ class UserRosterCommandsImplTest {
         @Test
         void addIndividualParticipant_gameGoneAtTheLock_gameNotFound() {
             stubEveryPermission(true);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.empty());
 
             List<ThrowingCallable> gamePaths = List.of(
                     () -> commands.addIndividualParticipant(individualRequest(GAME_ID, 60L), principal),
@@ -1161,7 +1152,7 @@ class UserRosterCommandsImplTest {
             stubEveryPermission(true);
             Game recordedSinceTheRead = lockedGame(
                     new AuthRow(GAME_ID, GameStatus.COMPLETE, GameVisibility.PUBLIC, null, null, RECORDED_AT));
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(recordedSinceTheRead));
+            when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(recordedSinceTheRead)));
             when(recordedGamePlayers.selfRemoved(GAME_ID, Set.of(60L))).thenReturn(Set.of(60L));
 
             assertRefused(() -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal), WrongStateException.class);
@@ -1198,8 +1189,8 @@ class UserRosterCommandsImplTest {
             verify(individualParticipantRepository).countByGame_Id(groupGameId);
             verify(recordedGamePlayers, times(2)).added(eq(leagueGameId), any(), eq(CALLER_ID));
             verify(recordedGamePlayers, times(2)).added(eq(groupGameId), any(), eq(CALLER_ID));
-            verify(gameRepository, times(2)).findWithLockById(leagueGameId);
-            verify(gameRepository, times(2)).findWithLockById(groupGameId);
+            verify(gameWriteGate, times(2)).lockForWrite(leagueGameId);
+            verify(gameWriteGate, times(2)).lockForWrite(groupGameId);
         }
 
         @Test
@@ -1213,7 +1204,6 @@ class UserRosterCommandsImplTest {
             for (ThrowingCallable call : calls) {
                 assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
             }
-            verify(gameRepository, never()).findWithLockById(any());
             verifyNoInteractions(gameWriteGate);
         }
 
@@ -1227,9 +1217,13 @@ class UserRosterCommandsImplTest {
             assertThatThrownBy(() -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessage(new ResourceNotFoundException(TEAM_INSTANCE, "id", TEAM_ID).getMessage());
-            verify(gameRepository).findWithLockById(GAME_ID);
+            verify(gameWriteGate).lockForWrite(GAME_ID);
             verifyNoInteractions(followService, gameParticipantService);
         }
+    }
+
+    private static LockedGame lockOn(Long gameId) {
+        return argThat(locked -> locked != null && gameId.equals(locked.game().getId()));
     }
 
     private static Game lockedGame(GameAuthRow row) {
@@ -1274,8 +1268,7 @@ class UserRosterCommandsImplTest {
 
     private void assertDenied(ThrowingCallable call, String text) {
         assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class).hasMessage(text);
-        verifyNoInteractions(gameParticipantService);
-        verify(gameRepository, never()).findWithLockById(any());
+        verifyNoInteractions(gameParticipantService, gameWriteGate);
         verify(gameRepository, never()).findById(any());
         verify(gameRepository, never()).findAllById(any());
         verify(teamInstanceRepository, never()).findWithLockById(any());
