@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -29,7 +30,10 @@ import com.wilton.playground.league.exception.SeasonNotFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -410,7 +414,8 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void createScheduledGames_unexpectedRowFailures_returnFixedMessage_notTheExceptionText() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void createScheduledGames_unexpectedRowFailures_returnFixedMessage_notTheExceptionText(CapturedOutput output) {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
@@ -457,6 +462,12 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createScheduledGames.results[2].result.message")
                 .entity(String.class)
                 .isEqualTo("This game could not be scheduled. Try again.");
+        assertThat(output.getAll())
+                .contains(
+                        "Failure at Mutation.createScheduledGames",
+                        DataIntegrityViolationException.class.getName(),
+                        NullPointerException.class.getName())
+                .doesNotContain("SECRET-MARKER");
     }
 
     @Test

@@ -4,6 +4,8 @@ import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
+import com.wilton.playground.common.logging.FailureLog;
+import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
@@ -46,6 +48,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -208,7 +211,7 @@ class LeagueScheduleController {
                 new InsufficientLeagueRoleError(ex.getMessage(), ex.getLeagueId());
             case InvalidScheduleInputException ex -> new InvalidScheduleInputError(ex.getMessage());
             default -> {
-                log.error("Unexpected error scheduling game", e);
+                FailureLog.write(log, Level.ERROR, "Mutation.createScheduledGames", RequestReference.current(), e);
                 yield new InvalidScheduleInputError(UNEXPECTED_ROW_FAILURE_MESSAGE);
             }
         };
