@@ -81,7 +81,7 @@ class GameCommandsImpl implements GameCommands {
         if (Objects.equals(before, after)) {
             return;
         }
-        boolean onlyTheCourtChanges = Objects.equals(withoutCourt(before), withoutCourt(after));
+        boolean onlyTheCourtChanges = areEqualExceptForTheCourt(before, after);
         Instant now = clock.instant();
         List<Long> ids = gameRepository.findIdsBySourceSeriesIdAndGameStatusAndStartDateAfter(
                 seriesId, GameStatus.SCHEDULED, now);
@@ -89,7 +89,7 @@ class GameCommandsImpl implements GameCommands {
             Game game = locked.game();
             boolean isWhereTheSeriesWas = onlyTheCourtChanges
                     ? Objects.equals(game.getPlace(), before)
-                    : Objects.equals(withoutCourt(game.getPlace()), withoutCourt(before));
+                    : areEqualExceptForTheCourt(game.getPlace(), before);
             if (isScheduledAfter(now, game) && isWhereTheSeriesWas) {
                 gameMover.moveTo(locked, actorId, after, timeZone == null ? game.getTimeZone() : timeZone);
                 gameRepository.save(game);
@@ -103,7 +103,7 @@ class GameCommandsImpl implements GameCommands {
                 && game.getStartDate().isAfter(moment);
     }
 
-    private static Place withoutCourt(Place place) {
-        return Place.atCourt(place, null);
+    private static boolean areEqualExceptForTheCourt(Place one, Place other) {
+        return Objects.equals(Place.atCourt(one, null), Place.atCourt(other, null));
     }
 }

@@ -356,12 +356,12 @@ class GameSeriesServiceImpl implements GameSeriesService {
         } catch (ObjectOptimisticLockingFailureException e) {
             throw new StaleWriteException("GameSeries", series.getId());
         }
-        boolean sameTimeZone = Objects.equals(saved.getTimeZone(), previousTimeZone);
+        boolean timeZoneChanged = !Objects.equals(saved.getTimeZone(), previousTimeZone);
         gameCommands.moveWithSeries(
                 saved.getId(),
                 previousPlace,
                 saved.getPlace(),
-                sameTimeZone ? null : seriesTimeZones.zoneOf(saved),
+                timeZoneChanged ? seriesTimeZones.zoneOf(saved) : null,
                 principal.id());
         if (previousCap != null && saved.getMaxParticipants() > previousCap) {
             occurrenceRsvpService.promoteUpToCapForFutureOccurrences(saved);

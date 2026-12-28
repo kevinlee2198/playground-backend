@@ -34,10 +34,13 @@ public record Place(
      * @throws WrongStateException if there is a court but no place
      */
     public static Place atCourt(Place place, String court) {
-        if (place == null && court != null) {
+        if (place != null) {
+            return place.withCourt(court);
+        }
+        if (court != null) {
             throw new WrongStateException();
         }
-        return place == null ? null : place.withCourt(court);
+        return null;
     }
 
     public Place withCourt(String newCourt) {
