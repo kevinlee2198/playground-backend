@@ -154,7 +154,7 @@ class GameQueryBuilderTest {
                     .orElseThrow();
 
             assertThat(result.sql())
-                    .contains("ST_DWithin(venue.geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)")
+                    .contains("ST_DWithin(near.geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)")
                     .contains("ST_DWithin(own.place_geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)")
                     .contains("(g.venue_id IS NOT NULL OR (g.game_status IN (:openDuring)"
                             + " AND (COALESCE(g.end_date, g.start_date) > :openAfter OR g.started_at > :openAfter))"

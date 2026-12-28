@@ -14,8 +14,9 @@ final class NearbyGames {
 
     static String gamesWithTheirPoint() {
         return "(SELECT played.*, venue.geo AS point"
-                + " FROM venue JOIN game played ON played.venue_id = venue.id"
-                + " WHERE " + isNear("venue.geo")
+                + " FROM game played JOIN venue ON venue.id = played.venue_id"
+                + " WHERE played.venue_id = ANY"
+                + " (ARRAY(SELECT near.id FROM venue near WHERE " + isNear("near.geo") + "))"
                 + " UNION ALL SELECT own.*, own.place_geo"
                 + " FROM game own"
                 + " WHERE " + isNear("own.place_geo") + ")";
