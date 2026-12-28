@@ -509,36 +509,13 @@ For a PRIVATE profile, the viewer's access is determined as follows:
 2. If the viewer is a follower of the target → full profile
 3. Otherwise (anonymous or authenticated non-follower) → partial User with restricted fields set to `null`
 
-Restricted fields that are nulled for non-followers: `firstName`, `lastName`, `biography`. Fields that remain visible: `id`, `username`, `displayName`, `profileVisibility`, `profilePicture`, `player`, `followerCount`, `followingCount`, `viewerFollowsUser`.
+Restricted fields that are nulled for non-followers: `firstName`, `lastName`, `biography`, `birthDate`, `age`, `height`, `weight`, `followers`, `following`. Every other field of `User` remains visible, `profileVisible` and `can` among them.
 
 **Interaction with blocking:** The blocked-user check runs before the visibility check. If user A has blocked user B, `user(input)` answers A about B as if there were no such user (`NOT_FOUND`), regardless of visibility settings.
 
-#### Masking Paths (where enforcement is applied)
+#### Where Masking Applies
 
-Profile visibility masking is applied in all of the following paths:
-
-| Path                                                  | Description                                                                                          |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `user(input)` query                                   | Direct profile lookup — returns partial User for PRIVATE non-followers                               |
-| `searchUsers`                                         | Search results — PRIVATE profiles appear but with restricted fields nulled                           |
-| `HasUser` batch mapping                               | `GameMember.user`, `ChatRoomMember.user`, `UserChatMessage.user` — partial User for PRIVATE profiles |
-| `Player.user` batch mapping                           | Players in game rosters — partial User for PRIVATE profiles                                          |
-| `Follow.follower` / `Follow.following` batch mappings | Users in follower/following lists — partial User for PRIVATE profiles                                |
-
-#### Consent-Based Paths (intentionally unmasked)
-
-These paths expose User fields regardless of `profileVisibility` because the target user took an action implying consent:
-
-| Path                                                                                                 | Reason                                           |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `NewFollowerNotification.follower`                                                                   | They chose to follow you                         |
-| `GameInvitation.inviter` / `GameInvitation.invitee`                                                  | Mutual game invitation action                    |
-| `GameInvitationReceivedNotification.inviter`                                                         | They invited you to a game                       |
-| `MemberJoinedChatMessage.member` / `MemberLeftChatMessage.member`                                    | Voluntary group chat action                      |
-| `mutualFollows`                                                                                      | Your own social graph data                       |
-| `blockedUsers`                                                                                       | You blocked them — you already know who they are |
-| `FollowUserResponse.user` / `UnfollowUserResponse.user`                                              | Mutation response on your own action             |
-| `GameMedia.addedBy` (all concrete types: `ImageMedia`, `VideoMedia`, `LinkMedia`)                    | They chose to add media publicly                 |
+Wherever a `User` is returned: the check is on the fields of the type, not on the query that leads to it. There are no exceptions. Someone who invites you to a game, asks to follow you or follows you is masked too, as long as their profile is PRIVATE and you do not follow them.
 
 #### Games and Statistics
 
@@ -624,8 +601,6 @@ When the target has `profileVisibility = PRIVATE`, `followUser` creates a `Follo
 - Cancel: deletes the request and removes the `FollowRequestReceivedNotification` for this pair, read or not (spam prevention).
 - Block: `blockUser` deletes any pending requests in both directions.
 - PRIVATE → PUBLIC: `updateUserPreferences` auto-approves all pending requests for the user.
-
-**Consent-based masking:** `FollowRequest.requester` and `FollowRequest.target` resolve full `User` objects without partial masking. The requester consented by sending the request, and the target is viewing their own inbox. Same applies to `FollowRequestReceivedNotification.requester` and `FollowRequestApprovedNotification.approver`.
 
 **Two people at once:**
 
