@@ -151,11 +151,13 @@ class VenueIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void nearMe_doesNotShowAPrivateGameAtAVenue_toAStranger() {
-        String gameId = created(at(beachHall), GameVisibility.PRIVATE);
+    void nearMe_fillsAStrangersPage_withoutThePrivateGameAtAVenue() {
+        String privateGame = created(at(beachHall), GameVisibility.PRIVATE);
+        String publicGame = created(at(venue("Hill Hall", LATITUDE + 0.02, LONGITUDE)));
 
-        assertThat(near(stranger.tester(), "first: 10")).isEmpty();
-        assertThat(near(owner.tester(), "first: 10")).containsExactly(gameId);
+        assertThat(near(stranger.tester(), "first: 1")).containsExactly(publicGame);
+        assertThat(near(graphQlTester, "first: 1")).containsExactly(publicGame);
+        assertThat(near(owner.tester(), "first: 1")).containsExactly(privateGame);
     }
 
     @Test
@@ -194,6 +196,43 @@ class VenueIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         assertThat(statementsOfTheSeriesOf(groupId, 4)).isEqualTo(forOne);
+    }
+
+    @Test
+    void aWeeklyGameWithoutAPlace_hasNone_besideOneAtAVenue() {
+        String groupId = group();
+        String nowhere = series(groupId, "court: null");
+        String atTheVenue = series(groupId, at(beachHall));
+
+        assertThat(seriesOf(groupId, nowhere)).containsEntry("place", null).containsEntry("court", null);
+        assertThat(owner.tester()
+                        .document(
+                                "query { group(idOrSlug: \"%s\") { gameSeries(first: 10) { edges { node { id %s } } } } }"
+                                        .formatted(groupId, PLACE))
+                        .execute()
+                        .path("group.gameSeries.edges[*].node")
+                        .entityList(MAP)
+                        .get())
+                .satisfiesExactlyInAnyOrder(
+                        weekly ->
+                                assertThat(weekly).containsEntry("id", nowhere).containsEntry("place", null),
+                        weekly -> assertThat(weekly)
+                                .containsEntry("id", atTheVenue)
+                                .containsEntry("place", placeAt(beachHall, "Beach Hall")));
+    }
+
+    @Test
+    void aCalendar_readsItsVenuesWithTheSameStatements_howeverManyThereAre() {
+        String groupId = group();
+        weeklyGameWithOneGameAtANewVenue(groupId);
+        String calendar = groupFeedPath(owner.tester(), groupId);
+        long forOne = venueReadsOf(calendar);
+        for (int more = 0; more < 3; more++) {
+            weeklyGameWithOneGameAtANewVenue(groupId);
+        }
+
+        assertThat(forOne).isPositive();
+        assertThat(venueReadsOf(calendar)).isEqualTo(forOne);
     }
 
     @Test
@@ -357,6 +396,19 @@ class VenueIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         .path("group.gameSeries.edges[*].node.place.venue.id")
                         .entityList(String.class)
                         .hasSize(series))
+                .count();
+    }
+
+    private void weeklyGameWithOneGameAtANewVenue(String groupId) {
+        gameOn(series(groupId, at(venue("A hall", LATITUDE, LONGITUDE))), tomorrow());
+    }
+
+    private long venueReadsOf(String calendar) {
+        return StatementCounter.statementsOnEveryThread(
+                        () -> assertThat(http("GET", calendar).body()).contains("LOCATION:A hall"))
+                .statements()
+                .stream()
+                .filter(statement -> statement.sql().contains("from venue "))
                 .count();
     }
 
