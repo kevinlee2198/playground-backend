@@ -1121,6 +1121,23 @@ class GameServiceImplTest {
         }
 
         @Test
+        void aCourtSentWithAPlace_isJudgedByThatPlace_notByTheOldOne() {
+            Game game = updatableGame();
+            game.setPlace(named("A park").withCourt("Court 3"));
+            UpdateGameRequest toAnotherParkWithoutACourt = createOmittedUpdateRequest(1L);
+            toAnotherParkWithoutACourt.setPlace(ArgumentValue.ofNullable(named("Another park")));
+            toAnotherParkWithoutACourt.setCourt(ArgumentValue.ofNullable(null));
+            UpdateGameRequest toACourtWithoutAPlace = createOmittedUpdateRequest(1L);
+            toACourtWithoutAPlace.setPlace(ArgumentValue.ofNullable(null));
+            toACourtWithoutAPlace.setCourt(ArgumentValue.ofNullable("Court 4"));
+
+            gameService.updateGame(toAnotherParkWithoutACourt, TestConstants.principal(1L));
+            assertThat(game.getPlace()).isEqualTo(named("Another park"));
+
+            assertUpdateThrows(toACourtWithoutAPlace, WrongStateException.class);
+        }
+
+        @Test
         void updateGame_nullForASettingThatCannotBeEmpty_isRefused() {
             Map<String, Consumer<UpdateGameRequest>> nulls = Map.of(
                     "metadata", r -> r.setMetadata(ArgumentValue.ofNullable(null)),

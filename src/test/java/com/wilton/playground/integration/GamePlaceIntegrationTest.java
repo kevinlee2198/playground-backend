@@ -5,12 +5,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
+@ExtendWith(OutputCaptureExtension.class)
 class GamePlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String ADDRESS = "address: { street: \"12 Example Street\", city: \"Test City\","
@@ -32,6 +38,11 @@ class GamePlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @BeforeEach
     void signIn() {
         owner = account("game-place-owner");
+    }
+
+    @AfterEach
+    void noPlaceWasLeftToTheDatabaseToRefuse(CapturedOutput output) {
+        assertThat(output.getAll()).doesNotContain(DataIntegrityViolationException.class.getSimpleName());
     }
 
     @Test
@@ -99,15 +110,23 @@ class GamePlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void theLongestNameAndCourt_areTaken_andOneLetterMoreIsABadRequest() {
-        String withLengths = "place: { own: { name: \"%s\" } }, court: \"%s\"";
-        String longestName = "a".repeat(200);
-        String longestCourt = "a".repeat(50);
+    void theLongestName_isTaken_andOneLetterMoreIsABadRequest() {
+        String named = "place: { own: { name: \"%s\" } }";
+        String longest = "a".repeat(200);
 
-        assertBadRequest(call(Way.CREATE).formatted(withLengths.formatted(longestName + "a", longestCourt)));
-        assertBadRequest(call(Way.CREATE).formatted(withLengths.formatted(longestName, longestCourt + "a")));
-        assertThat(read(created(withLengths.formatted(longestName, longestCourt))))
-                .containsEntry("court", longestCourt);
+        assertBadRequest(call(Way.CREATE).formatted(named.formatted(longest + "a")));
+        assertThat(map(read(created(named.formatted(longest))).get("place"))).containsEntry("name", longest);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Way.class)
+    void theLongestCourt_isTaken_andOneLetterMoreIsABadRequest_howeverItIsSent(Way way) {
+        String call = call(way);
+        String longest = "a".repeat(50);
+
+        assertBadRequest(call.formatted(AT_A_PARK + ", court: \"" + longest + "a\""));
+        assertThat(mutationTypename(owner, call.formatted(AT_A_PARK + ", court: \"" + longest + "\"")))
+                .endsWith("Response");
     }
 
     @Test
