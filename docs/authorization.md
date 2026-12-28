@@ -195,6 +195,8 @@ Nothing connects an action to its mutation: when step 3 is forgotten, only the a
 | **PROTECTED** | Anyone (incl. anonymous) | Owner, editors, admins and accepted invitees only | Appears in all feeds and searches |
 | **PRIVATE**   | Involved people only     | Owner, editors, admins and accepted invitees only | Invisible to uninvolved users     |
 
+In a league game only the owner, editors and admins can put themselves on a side, in every tier, see [Joining a game yourself](#individual-participant).
+
 "Involved" means the user is the owner, an editor, a participant, an invitee (PENDING or ACCEPTED), a member of the game's group, or an admin of its group or league. A game that was logged after it was played is read by other people only through its link, and only when it is not `PRIVATE`.
 
 **PRIVATE game filtering:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `followingActivityFeed`, `Season.games`) and from a league's calendar feed when the viewer is not involved. A calendar feed read without a valid token is read as an anonymous user; the URL of a PUBLIC league's feed carries no token, so it never answers with a PRIVATE game. `Group.games` and a group's calendar feed are for the group's members only, who are involved in all of its games; somebody else gets nothing there, even a participant who can open the game itself. `followingActivityFeed` and the list of a person's games also show logged games that are not `PRIVATE`, because both hand out the game's link. `game(id)` returns `null` for uninvolved users. The `gameEvents` subscription rejects uninvolved users with `AccessDeniedException`.
@@ -890,7 +892,7 @@ Game organizers and editors can invite users to join their games. Invitations gr
 
 There is no `DECLINED` status — declining deletes the invitation row entirely (to avoid social awkwardness in a friends app). There is no expiry mechanism.
 
-**Accept does not auto-join.** Accepting grants permission to join (and view access for PRIVATE games). The invitee then uses the normal self-join flow.
+**Accept does not auto-join.** Accepting grants permission to join (and view access for PRIVATE games). The invitee then uses the normal self-join flow. In a league game accepting gives no way onto a side: the owner, an editor or an admin puts the invitee on one.
 
 ### Invitation Operations
 
@@ -1026,7 +1028,7 @@ Common error scenarios:
 
 ### Game Operations
 
-An admin of the game's league or group may do what an editor may do here, except sending, cancelling and viewing invitations.
+An admin of the game's league or group may do what an editor may do here, except sending, cancelling and viewing invitations. In a league game the two self-join rows hold only for the owner, editors and admins.
 
 | Action                                  | Anonymous | Authenticated | Owner | Editor | Participant | Accepted Invitee | Pending Invitee |
 | --------------------------------------- | --------- | ------------- | ----- | ------ | ----------- | ---------------- | --------------- |
