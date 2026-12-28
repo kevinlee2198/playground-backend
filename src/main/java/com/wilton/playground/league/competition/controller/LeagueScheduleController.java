@@ -23,8 +23,6 @@ import com.wilton.playground.league.competition.controller.dto.ForfeitGameInputG
 import com.wilton.playground.league.competition.controller.dto.ForfeitGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.RefreshTeamInstanceInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.RefreshTeamInstanceResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RescheduleGameInputGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RescheduleGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.ArchivedLeagueTeamError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidScheduleInputError;
@@ -127,24 +125,6 @@ class LeagueScheduleController {
                         mapCreateScheduledGameError(failure.error(), rowInput.leagueId(), rowInput.seasonId()));
             }
         };
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object rescheduleGame(
-            @Argument RescheduleGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Game game = scheduleService.rescheduleGame(input.gameId(), input.newLocalStart(), principal);
-            return new RescheduleGameResponseGraphQLDto(toGameDto(game));
-        } catch (GameNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), input.gameId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InvalidScheduleInputException | InvalidGameStatusTransitionException e) {
-            return new InvalidGameStatusTransitionError(e.getMessage(), null);
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
     }
 
     @PreAuthorize("isAuthenticated()")

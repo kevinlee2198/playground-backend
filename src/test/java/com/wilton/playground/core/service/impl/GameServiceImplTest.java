@@ -83,6 +83,7 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
+import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -110,6 +111,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
@@ -117,6 +120,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.graphql.data.ArgumentValue;
@@ -186,14 +190,18 @@ class GameServiceImplTest {
     @Mock
     private GameActions gameActions;
 
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        PlaceTimeZones placeTimeZones = new PlaceTimeZones(timeZoneAreaRepository);
         gameService = new GameServiceImpl(
                 entityManager,
                 gameRepository,
                 permissionService,
-                new PlaceTimeZones(timeZoneAreaRepository),
+                placeTimeZones,
                 gameMetadataService,
                 gameOwnershipResolver,
                 gameMemberRepository,
@@ -208,7 +216,9 @@ class GameServiceImplTest {
                 individualParticipantRepository,
                 gameInvitationRepository,
                 gameMediaRepository,
-                gameActions);
+                gameActions,
+                new GameMover(placeTimeZones),
+                applicationEventPublisher);
 
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
@@ -757,25 +767,19 @@ class GameServiceImplTest {
             verify(gameRepository, never()).findById(any());
         }
 
-        @Test
-        void startDateAfterEndDate_throwsInputNotAccepted() {
-            Game game = createGame(1L, 1L);
-            game.setEndDate(Instant.parse("2025-01-01T00:00:00Z"));
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.READ);
+        @ParameterizedTest
+        @EnumSource(names = {"IN_PROGRESS", "COMPLETE"})
+        void aGameThatIsRunningOrOver_doesNotTakeAStartAfterItsEnd(GameStatus status) {
+            Game game = updatableGame();
+            game.setGameStatus(status);
+            game.setEndDate(Instant.parse("2025-06-01T14:00:00Z"));
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T14:01")));
 
-            UpdateGameRequest request = new UpdateGameRequest();
-            request.setId(1L);
-            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T00:00")));
-            request.setPlace(ArgumentValue.omitted());
-            request.setMetadata(ArgumentValue.omitted());
-            request.setVisibility(ArgumentValue.omitted());
-            request.setStatEntryMode(ArgumentValue.omitted());
+            assertUpdateThrows(request, InputNotAcceptedException.class);
 
-            assertThrows(
-                    InputNotAcceptedException.class,
-                    () -> gameService.updateGame(request, TestConstants.principal(1L)));
+            assertThat(game.getStartDate()).isEqualTo(Instant.parse("2025-06-01T12:00:00Z"));
+            verify(gameRepository, never()).save(any());
         }
 
         @Test
@@ -1070,7 +1074,52 @@ class GameServiceImplTest {
             gameService.updateGame(request, TestConstants.principal(1L));
             gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L));
 
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(gameEventPublisher, applicationEventPublisher);
+        }
+
+        @Test
+        void aPlannedGame_isMovedByANewStartPlaceOrCourt_andNamesTheStartBeforeOnlyIfTheClockTimeChanged() {
+            Instant before = Instant.parse("2025-06-01T12:00:00Z");
+            UpdateGameRequest start = createOmittedUpdateRequest(1L);
+            start.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T13:00")));
+            UpdateGameRequest place = createOmittedUpdateRequest(1L);
+            place.setPlace(ArgumentValue.ofNullable(named("Another park")));
+            UpdateGameRequest court = createOmittedUpdateRequest(1L);
+            court.setCourt(ArgumentValue.ofNullable("Court 4"));
+            UpdateGameRequest zoneAndStart = toLosAngeles();
+            zoneAndStart.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T13:00")));
+
+            assertThat(moveOf(start).previousStart()).isEqualTo(before);
+            assertThat(moveOf(zoneAndStart).previousStart()).isEqualTo(before);
+            assertThat(moveOf(place).previousStart()).isNull();
+            assertThat(moveOf(court).previousStart()).isNull();
+            assertThat(moveOf(toLosAngeles()).previousStart()).isNull();
+        }
+
+        private GameMovedEvent moveOf(UpdateGameRequest request) {
+            clearInvocations(applicationEventPublisher);
+            updatableGame().setPlace(named("A park").withCourt("Court 3"));
+
+            gameService.updateGame(request, TestConstants.principal(7L));
+
+            ArgumentCaptor<GameMovedEvent> moved = ArgumentCaptor.forClass(GameMovedEvent.class);
+            verify(applicationEventPublisher).publishEvent(moved.capture());
+            assertThat(moved.getValue().gameId()).isEqualTo(1L);
+            assertThat(moved.getValue().actorId()).isEqualTo(7L);
+            return moved.getValue();
+        }
+
+        @Test
+        void aGameThatStarted_isNotMovedByANewStartOrPlace() {
+            Game game = updatableGame();
+            game.setGameStatus(GameStatus.IN_PROGRESS);
+            UpdateGameRequest request = toLosAngeles();
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-01T11:00")));
+
+            gameService.updateGame(request, TestConstants.principal(1L));
+
+            assertThat(game.getStartDate()).isEqualTo(Instant.parse("2025-06-01T18:00:00Z"));
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -1179,12 +1228,42 @@ class GameServiceImplTest {
             assertThat(game.getEndDate()).isEqualTo(Instant.parse("2025-06-01T14:00:00Z"));
         }
 
+        @Test
+        void aPlannedGameMovedToTheNextDay_isStillTwoHoursLong() {
+            Game game = updatableGame();
+            game.setEndDate(Instant.parse("2025-06-01T14:00:00Z"));
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-02T18:00")));
+
+            gameService.updateGame(request, TestConstants.principal(1L));
+
+            assertThat(game.getStartDate()).isEqualTo(Instant.parse("2025-06-02T18:00:00Z"));
+            assertThat(game.getEndDate()).isEqualTo(Instant.parse("2025-06-02T20:00:00Z"));
+        }
+
+        @Test
+        void aPlannedGameMovedToAnotherZoneAndAnotherStart_isStillTwoHoursLong() {
+            Game game = updatableGame();
+            game.setEndDate(Instant.parse("2025-06-01T14:00:00Z"));
+            UpdateGameRequest request = toLosAngeles();
+            request.setLocalStart(ArgumentValue.ofNullable(LocalDateTime.parse("2025-06-02T18:00")));
+
+            gameService.updateGame(request, TestConstants.principal(1L));
+
+            assertThat(game.getStartDate()).isEqualTo(Instant.parse("2025-06-03T01:00:00Z"));
+            assertThat(game.getEndDate()).isEqualTo(Instant.parse("2025-06-03T03:00:00Z"));
+        }
+
         private void moveToLosAngeles() {
+            gameService.updateGame(toLosAngeles(), TestConstants.principal(1L));
+        }
+
+        private UpdateGameRequest toLosAngeles() {
             Point point = new GeometryFactory().createPoint(new Coordinate(-118.24, 34.05));
             when(timeZoneAreaRepository.findTimeZoneAt(point)).thenReturn(Optional.of("America/Los_Angeles"));
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
             request.setPlace(ArgumentValue.ofNullable(new Place("A park", null, point, null)));
-            gameService.updateGame(request, TestConstants.principal(1L));
+            return request;
         }
 
         private Game updatableGame() {

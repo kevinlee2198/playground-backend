@@ -34,7 +34,6 @@ import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
-import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -85,8 +84,6 @@ class LeagueScheduleServiceImplTest {
     private static final String GAME_TIME_ZONE = "America/Los_Angeles";
     private static final LocalDateTime LOCAL_START = LocalDateTime.parse("2026-06-01T11:00");
     private static final Instant START_DATE = Instant.parse("2026-06-01T18:00:00Z");
-    private static final LocalDateTime NEW_LOCAL_START = LocalDateTime.parse("2026-06-08T11:00");
-    private static final Instant NEW_START_DATE = Instant.parse("2026-06-08T18:00:00Z");
 
     @Mock
     private ScheduledGameCreator scheduledGameCreator;
@@ -322,151 +319,6 @@ class LeagueScheduleServiceImplTest {
                     result.results().get(1);
             assertThat(failure.rowIndex()).isEqualTo(1);
             assertThat(failure.error()).isInstanceOf(LeagueNotFoundException.class);
-        }
-    }
-
-    @Nested
-    class RescheduleGame {
-
-        @Test
-        void happyPath_updatesStartDateAndPublishesEvent() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(gameRepository.save(g)).thenReturn(g);
-
-            Game result = service.rescheduleGame(GAME_ID, NEW_LOCAL_START, principal());
-
-            assertThat(result.getStartDate()).isEqualTo(NEW_START_DATE);
-
-            ArgumentCaptor<GameRescheduledEvent> captor = ArgumentCaptor.forClass(GameRescheduledEvent.class);
-            verify(eventPublisher).publishEvent(captor.capture());
-            GameRescheduledEvent event = captor.getValue();
-            assertThat(event.gameId()).isEqualTo(GAME_ID);
-            assertThat(event.leagueId()).isEqualTo(LEAGUE_ID);
-            assertThat(event.oldStartDate()).isEqualTo(START_DATE);
-            assertThat(event.newStartDate()).isEqualTo(NEW_START_DATE);
-            assertThat(event.rescheduledById()).isEqualTo(CREATOR_ID);
-            verify(gameEventPublisher).pushGameChanged(GAME_ID);
-        }
-
-        @Test
-        void sameStartDate_pushesNoGameUpdate() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(gameRepository.save(g)).thenReturn(g);
-
-            service.rescheduleGame(GAME_ID, LOCAL_START, principal());
-
-            verifyNoInteractions(gameEventPublisher);
-        }
-
-        @Test
-        void reschedule_locksGameThenReadsBeforeLeagueRoleCheck() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            when(gameRepository.save(g)).thenReturn(g);
-
-            service.rescheduleGame(GAME_ID, NEW_LOCAL_START, principal());
-
-            InOrder order = inOrder(ownerArchiveGate, gameRepository, leagueGameReadGate, permissionContext);
-            order.verify(ownerArchiveGate).lockLeagueOfGame(GAME_ID);
-            order.verify(gameRepository).findWithLockById(GAME_ID);
-            order.verify(leagueGameReadGate).requireReadableLeagueGame(eq(GAME_ID), any());
-            order.verify(permissionContext).assertLeagueAdmin(any(), any(), any());
-            verify(gameRepository, never()).findById(any());
-        }
-
-        @Test
-        void archived_admin_throwsLeagueArchived_beforeStatusCheck() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.CANCELLED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            stubArchivedLeagueOfGame();
-
-            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_LOCAL_START, principal()))
-                    .isInstanceOfSatisfying(
-                            LeagueArchivedException.class,
-                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
-
-            assertThat(g.getStartDate()).isEqualTo(START_DATE);
-            verify(gameRepository, never()).save(any());
-            verify(eventPublisher, never()).publishEvent(any());
-        }
-
-        @Test
-        void archived_roleDenied_throwsInsufficientRole_notArchived() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            stubArchivedLeagueOfGame();
-            denyLeagueAdmin();
-
-            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_LOCAL_START, principal()))
-                    .isInstanceOf(InsufficientLeagueRoleException.class);
-
-            verify(gameRepository, never()).save(any());
-        }
-
-        @Test
-        void archived_unreadableGame_throwsGameNotFound_notArchived() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            stubArchivedLeagueOfGame();
-            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
-
-            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_LOCAL_START, principal()))
-                    .isInstanceOf(GameNotFoundException.class);
-
-            verify(permissionContext, never()).assertLeagueAdmin(any(), any(), any());
-            verify(gameRepository, never()).save(any());
-        }
-
-        @Test
-        void gameNotFound_throwsGameNotFound() {
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_LOCAL_START, principal()))
-                    .isInstanceOf(GameNotFoundException.class);
-        }
-
-        @Test
-        void unreadableOrCasualGame_throwsGameNotFound_beforeAnyRoleCheck() {
-            Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(GameLeagueLock.NONE);
-            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
-
-            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_LOCAL_START, principal()))
-                    .isInstanceOf(GameNotFoundException.class);
-
-            verify(permissionContext, never()).assertLeagueAdmin(any(), any(), any());
-            verify(gameRepository, never()).save(any());
-        }
-
-        @Test
-        void notScheduled_throwsInvalidScheduleInput() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.IN_PROGRESS);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-
-            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_LOCAL_START, principal()))
-                    .isInstanceOf(InvalidScheduleInputException.class);
-        }
-
-        @Test
-        void cerbosDenial_propagates() {
-            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            denyLeagueAdmin();
-
-            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_LOCAL_START, principal()))
-                    .isInstanceOf(InsufficientLeagueRoleException.class);
-
-            verify(gameRepository, never()).save(any());
         }
     }
 

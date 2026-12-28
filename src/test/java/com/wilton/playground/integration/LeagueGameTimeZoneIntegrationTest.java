@@ -34,7 +34,7 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> game = scheduleInNewYorkLeague("2026-07-04T19:00", LOS_ANGELES_COURT);
         assertTimes(game, "2026-07-05T02:00:00Z", "2026-07-04T19:00", "America/Los_Angeles");
 
-        Map<String, Object> moved = reschedule(game, "2026-12-04T19:00");
+        Map<String, Object> moved = move(game, "2026-12-04T19:00");
         assertTimes(moved, "2026-12-05T03:00:00Z", "2026-12-04T19:00", "America/Los_Angeles");
     }
 
@@ -43,7 +43,7 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> game = scheduleInNewYorkLeague("2026-07-04T19:00", "null");
         assertTimes(game, "2026-07-04T23:00:00Z", "2026-07-04T19:00", "America/New_York");
 
-        Map<String, Object> moved = reschedule(game, "2026-12-04T19:00");
+        Map<String, Object> moved = move(game, "2026-12-04T19:00");
         assertTimes(moved, "2026-12-05T00:00:00Z", "2026-12-04T19:00", "America/New_York");
     }
 
@@ -51,7 +51,7 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
     void aGameMovedIntoTheHourThatIsSkipped_startsAnHourLater() {
         Map<String, Object> game = scheduleInNewYorkLeague("2026-07-04T19:00", "null");
 
-        Map<String, Object> moved = reschedule(game, "2027-03-14T02:30");
+        Map<String, Object> moved = move(game, "2027-03-14T02:30");
 
         assertTimes(moved, "2027-03-14T07:30:00Z", "2027-03-14T03:30", "America/New_York");
     }
@@ -102,11 +102,11 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
                         place));
     }
 
-    private Map<String, Object> reschedule(Map<String, Object> game, String newLocalStart) {
+    private Map<String, Object> move(Map<String, Object> game, String localStart) {
         return game(
-                "rescheduleGame",
-                "RescheduleGameResponse",
-                "gameId: \"%s\", newLocalStart: \"%s\"".formatted(game.get("id"), newLocalStart));
+                "updateGame",
+                "UpdateGameResponse",
+                "id: \"%s\", localStart: \"%s\"".formatted(game.get("id"), localStart));
     }
 
     private Map<String, Object> game(String mutation, String response, String input) {

@@ -7,7 +7,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
@@ -17,7 +16,6 @@ import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
-import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -37,7 +35,6 @@ import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueL
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -123,39 +120,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             }
         }
         return new CreateScheduledGamesServiceResult(items);
-    }
-
-    @Override
-    @Transactional
-    public Game rescheduleGame(Long gameId, LocalDateTime newLocalStart, PlaygroundPrincipal principal) {
-        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
-        leagueLock.requireLockedFor(game);
-        leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
-        League league = leagueRepository
-                .findById(game.getLeagueId())
-                .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
-        permissionContext.assertLeagueAdmin(principal, league, PlaygroundResourceAction.UPDATE);
-        if (leagueLock.archived()) {
-            throw new LeagueArchivedException(league.getId());
-        }
-
-        if (!GameResultStateRules.canReschedule(game.getGameStatus())) {
-            throw new InvalidScheduleInputException(
-                    "Only SCHEDULED games may be rescheduled (was " + game.getGameStatus() + ")");
-        }
-
-        Instant oldStartDate = game.getStartDate();
-        Instant newStartDate = TimeZones.momentOf(newLocalStart, game.getTimeZone());
-        game.setStartDate(newStartDate);
-        Game saved = gameRepository.save(game);
-        if (!newStartDate.equals(oldStartDate)) {
-            gameEventPublisher.pushGameChanged(gameId);
-        }
-        eventPublisher.publishEvent(
-                new GameRescheduledEvent(saved.getId(), league.getId(), oldStartDate, newStartDate, principal.id()));
-        log.debug("Rescheduled game {} from {} to {}", saved.getId(), oldStartDate, newStartDate);
-        return saved;
     }
 
     @Override

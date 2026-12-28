@@ -118,12 +118,12 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
 
         Instant movedStart = firstStart.plus(1, ChronoUnit.DAYS);
         rick.document("""
-                        mutation { rescheduleGame(input: { gameId: "%s", newLocalStart: "%s" }) { __typename } }
+                        mutation { updateGame(input: { id: "%s", localStart: "%s" }) { __typename } }
                         """.formatted(gameId, LeagueTestFixtures.newYorkClockTime(movedStart)))
                 .execute()
-                .path("rescheduleGame.__typename")
+                .path("updateGame.__typename")
                 .entity(String.class)
-                .isEqualTo("RescheduleGameResponse");
+                .isEqualTo("UpdateGameResponse");
         String afterMove = http("GET", playerFeed).body();
         assertThat(afterMove).containsOnlyOnce("\r\nUID:" + gameUid + "\r\n");
         assertThat(vevent(afterMove, gameUid))

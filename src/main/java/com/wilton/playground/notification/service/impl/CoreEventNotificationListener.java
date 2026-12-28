@@ -1,12 +1,17 @@
 package com.wilton.playground.notification.service.impl;
 
+import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
+import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedNotificationEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,10 +23,13 @@ class CoreEventNotificationListener {
 
     private static final Logger log = LoggerFactory.getLogger(CoreEventNotificationListener.class);
 
+    private final GameParticipantUserIdResolver participants;
     private final NotificationPublisher notificationPublisher;
 
     @Autowired
-    CoreEventNotificationListener(NotificationPublisher notificationPublisher) {
+    CoreEventNotificationListener(
+            GameParticipantUserIdResolver participants, NotificationPublisher notificationPublisher) {
+        this.participants = participants;
         this.notificationPublisher = notificationPublisher;
     }
 
@@ -49,6 +57,23 @@ class CoreEventNotificationListener {
                 NotificationTemplate.GAME_STARTED,
                 event.recipientIds(),
                 Map.of("gameId", event.gameId())));
+    }
+
+    @ApplicationModuleListener
+    public void onGameMoved(GameMovedEvent event) {
+        Set<Long> recipientIds = new HashSet<>(participants.resolveParticipantUserIds(event.gameId()));
+        recipientIds.remove(event.actorId());
+        log.debug("Processing moved game {} with {} recipients", event.gameId(), recipientIds.size());
+        if (recipientIds.isEmpty()) {
+            return;
+        }
+        Map<String, Object> tokens = new HashMap<>();
+        tokens.put("gameId", event.gameId());
+        if (event.previousStart() != null) {
+            tokens.put("previousStartDate", event.previousStart().toString());
+        }
+        notificationPublisher.publish(CreateNotificationRequest.forRecipients(
+                event.eventId(), NotificationTemplate.GAME_RESCHEDULED, recipientIds, tokens));
     }
 
     @ApplicationModuleListener

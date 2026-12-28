@@ -24,6 +24,8 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
@@ -34,7 +36,6 @@ import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.competition.service.GameResultService;
-import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import java.sql.Timestamp;
@@ -58,6 +59,7 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -69,7 +71,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private GameResultService gameResultService;
 
     @Autowired
-    private LeagueScheduleService leagueScheduleService;
+    private GameService gameService;
 
     @Autowired
     private SeasonService seasonService;
@@ -647,16 +649,15 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void rescheduleInFlight_archiveWaits_newStartLands_thenArchived() throws Exception {
+    void moveInFlight_archiveWaits_newStartLands_thenArchived() throws Exception {
         Competition competition = competition();
         Instant twoDaysAgo = aDayAgo().minus(1, ChronoUnit.DAYS);
 
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "rescheduleGame " + competition.gameId(),
-                () -> leagueScheduleService.rescheduleGame(
-                        competition.gameId(), newYorkClockTime(twoDaysAgo), principal(admin)),
+                "updateGame " + competition.gameId(),
+                () -> gameService.updateGame(startingAt(twoDaysAgo, competition.gameId()), principal(admin)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
 
@@ -737,16 +738,15 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void rescheduleInFlight_intoTheFuture_archiveWaitsOnTheLeague_thenCancelsTheGame() throws Exception {
+    void moveInFlight_intoTheFuture_archiveWaitsOnTheLeague_thenCancelsTheGame() throws Exception {
         Competition competition = competition();
         Instant newStart = threeDaysAhead();
 
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "rescheduleGame " + competition.gameId(),
-                () -> leagueScheduleService.rescheduleGame(
-                        competition.gameId(), newYorkClockTime(newStart), principal(admin)),
+                "updateGame " + competition.gameId(),
+                () -> gameService.updateGame(startingAt(newStart, competition.gameId()), principal(admin)),
                 LEAGUE_UPDATE,
                 () -> archive(competition.leagueId()));
 
@@ -777,7 +777,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveInFlight_rescheduleOfAGameItCancels_waitsOnTheLeague_thenGetsLeagueArchived() throws Exception {
+    void archiveInFlight_moveOfAGameItCancels_waitsOnTheLeague_thenIsRefused() throws Exception {
         Competition upcoming = upcomingGame(competition());
         Timestamp startBefore = startDate(upcoming.gameId());
 
@@ -789,12 +789,12 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 LEAGUE_SHARE_LOCK,
                 () -> typename(
                         admin,
-                        "rescheduleGame(input: { gameId: \"%d\", newLocalStart: \"%s\" })"
+                        "updateGame(input: { id: \"%d\", localStart: \"%s\" })"
                                 .formatted(
                                         upcoming.gameId(),
                                         newYorkClockTime(threeDaysAhead().plus(2, ChronoUnit.DAYS)))));
 
-        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(gameStatus(upcoming.gameId())).isEqualTo("CANCELLED");
         assertThat(startDate(upcoming.gameId())).isEqualTo(startBefore);
     }
@@ -1071,6 +1071,13 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private String archiveGroup(Long groupId) {
         return typename(admin, "archiveGroup(groupId: \"%d\")".formatted(groupId));
+    }
+
+    private static UpdateGameRequest startingAt(Instant start, Long gameId) {
+        UpdateGameRequest request = new UpdateGameRequest();
+        request.setId(gameId);
+        request.setLocalStart(ArgumentValue.ofNullable(newYorkClockTime(start)));
+        return request;
     }
 
     private static CreateGameSeriesRequest seriesRequest(Long groupId) {

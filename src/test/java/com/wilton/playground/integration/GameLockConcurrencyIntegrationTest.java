@@ -145,21 +145,21 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void rescheduleThenCancel_statusNotReverted() throws Exception {
-        List<String> outcome = race(() -> reschedule(), () -> cancel());
+    void moveThenCancel_statusNotReverted() throws Exception {
+        List<String> outcome = race(() -> move(), () -> cancel());
 
-        assertThat(outcome).containsExactly("RescheduleGameResponse", "CancelGameResponse");
+        assertThat(outcome).containsExactly("UpdateGameResponse", "CancelGameResponse");
         assertThat(gameStatus()).isEqualTo("CANCELLED");
         assertThat(startDate()).isEqualTo(NEW_START);
     }
 
     @Test
-    void cancelThenReschedule_rescheduleRejected_statusNotReverted() throws Exception {
+    void cancelThenMove_moveRefused_statusAndStartUnchanged() throws Exception {
         Instant originalStart = startDate();
 
-        List<String> outcome = race(() -> cancel(), () -> reschedule());
+        List<String> outcome = race(() -> cancel(), () -> move());
 
-        assertThat(outcome).containsExactly("CancelGameResponse", "InvalidGameStatusTransitionError");
+        assertThat(outcome).containsExactly("CancelGameResponse", "RefusedError");
         assertThat(gameStatus()).isEqualTo("CANCELLED");
         assertThat(startDate()).isEqualTo(originalStart);
     }
@@ -360,12 +360,11 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
                 "select action from game_result_audit where game_id = ?", String.class, Long.valueOf(gameId));
     }
 
-    private String reschedule() {
+    private String move() {
         return typename(
                 coAdmin,
-                "rescheduleGame",
-                "gameId: \"%s\", newLocalStart: \"%s\""
-                        .formatted(gameId, LeagueTestFixtures.newYorkClockTime(NEW_START)));
+                "updateGame",
+                "id: \"%s\", localStart: \"%s\"".formatted(gameId, LeagueTestFixtures.newYorkClockTime(NEW_START)));
     }
 
     private String cancel() {

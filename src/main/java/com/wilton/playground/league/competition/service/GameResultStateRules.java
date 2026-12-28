@@ -25,8 +25,4 @@ public final class GameResultStateRules {
     public static boolean canForfeit(GameStatus status, GameResult row) {
         return isReportableStatus(status) && (row == null || row.getConfirmedAt() == null);
     }
-
-    public static boolean canReschedule(GameStatus status) {
-        return status == GameStatus.SCHEDULED;
-    }
 }

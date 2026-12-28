@@ -16,7 +16,6 @@ import com.wilton.playground.league.casual.event.WaitlistPromotedEvent;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
-import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
@@ -37,7 +36,6 @@ import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import java.lang.reflect.Method;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -276,22 +274,6 @@ class LeagueNotificationFanoutListenerTest {
 
             Map<String, Object> tokens = Map.of("gameId", GAME_ID);
             assertPublished(NotificationTemplate.GAME_SCHEDULED, Map.of(2L, tokens, 3L, tokens));
-        }
-
-        @Test
-        void rescheduled_carriesPreviousStartDate() {
-            when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L));
-
-            listener.on(new GameRescheduledEvent(
-                    GAME_ID,
-                    LEAGUE_ID,
-                    Instant.parse("2026-05-01T18:00:00Z"),
-                    Instant.parse("2026-05-02T18:00:00Z"),
-                    1L));
-
-            assertPublished(
-                    NotificationTemplate.GAME_RESCHEDULED,
-                    Map.of(2L, Map.of("gameId", GAME_ID, "previousStartDate", "2026-05-01T18:00:00Z")));
         }
 
         @Test

@@ -65,12 +65,6 @@ class GameWritesConventionsTest {
             + " WRITES_UNTIL_THE_CORE_DOES_THEM: that list only shrinks";
 
     private static final Map<String, Set<String>> WRITES_UNTIL_THE_CORE_DOES_THEM = Map.of(
-            "moves a league's game, under the league's own lock. Goes when the core has one method that moves a game",
-            Set.of(
-                    "LeagueScheduleServiceImpl.rescheduleGame calls GameRepository.findWithLockById",
-                    "LeagueScheduleServiceImpl.rescheduleGame calls Game.setStartDate",
-                    "LeagueScheduleServiceImpl.rescheduleGame calls GameRepository.save",
-                    "LeagueScheduleServiceImpl.rescheduleGame calls GameEventPublisher.pushGameChanged"),
             "copies a league team into its side of a game, under the league's own lock. Goes when a command of the core"
                     + " refreshes a side",
             Set.of(
