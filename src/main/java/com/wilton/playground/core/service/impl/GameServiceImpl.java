@@ -557,11 +557,11 @@ class GameServiceImpl implements GameService {
         if (metadataChanged.get() || !after.equals(before)) {
             gameEventPublisher.pushGameChanged(game.getId());
         }
-        boolean sameClockTime = after.localStart().equals(before.localStart());
-        boolean samePlace = Objects.equals(after.place(), before.place());
-        if (game.getGameStatus() == GameStatus.SCHEDULED && !(sameClockTime && samePlace)) {
+        boolean clockTimeChanged = !after.localStart().equals(before.localStart());
+        boolean placeChanged = !Objects.equals(after.place(), before.place());
+        if (game.getGameStatus() == GameStatus.SCHEDULED && (clockTimeChanged || placeChanged)) {
             applicationEventPublisher.publishEvent(
-                    new GameMovedEvent(game.getId(), principal.id(), sameClockTime ? null : before.startDate()));
+                    new GameMovedEvent(game.getId(), principal.id(), clockTimeChanged ? before.startDate() : null));
         }
         return saved;
     }

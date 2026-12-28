@@ -81,9 +81,7 @@ class LeagueScheduleServiceImplTest {
     private static final Long GAME_ID = 300L;
     private static final Long HOME_TI_ID = 400L;
     private static final Long AWAY_TI_ID = 401L;
-    private static final String GAME_TIME_ZONE = "America/Los_Angeles";
     private static final LocalDateTime LOCAL_START = LocalDateTime.parse("2026-06-01T11:00");
-    private static final Instant START_DATE = Instant.parse("2026-06-01T18:00:00Z");
 
     @Mock
     private ScheduledGameCreator scheduledGameCreator;
@@ -189,8 +187,6 @@ class LeagueScheduleServiceImplTest {
         g.setSeasonId(seasonId);
         g.setGameStatus(status);
         g.setSportType(SportType.BASKETBALL);
-        g.setStartDate(START_DATE);
-        g.setTimeZone(GAME_TIME_ZONE);
         g.setVisibility(GameVisibility.PUBLIC);
         return g;
     }
