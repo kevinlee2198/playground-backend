@@ -6,7 +6,9 @@ import jakarta.validation.constraints.Size;
 import org.springframework.util.StringUtils;
 
 public record OwnPlaceInputGraphQLDto(
-        @Size(max = 200) String name, @Valid AddressInputGraphQLDto address, CoordinatesInputGraphQLDto coordinates) {
+        @Size(max = 200) String name,
+        @Valid AddressInputGraphQLDto address,
+        @Valid CoordinatesInputGraphQLDto coordinates) {
 
     @AssertTrue
     public boolean isNamedOrWithAnAddress() {

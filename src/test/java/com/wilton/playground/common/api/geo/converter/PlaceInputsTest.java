@@ -9,6 +9,9 @@ import com.wilton.playground.common.api.geo.dto.OwnPlaceInputGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Place;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.Test;
 
 class PlaceInputsTest {
@@ -39,6 +42,17 @@ class PlaceInputsTest {
         assertThat(place.geo().getX()).isEqualTo(-74.0);
         assertThat(place.geo().getY()).isEqualTo(40.7);
         assertThat(place.geo().getSRID()).isEqualTo(4326);
+    }
+
+    @Test
+    void aCoordinateThatIsNotANumber_isNotValid() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+
+            assertThat(validator.validate(coordinates(Double.NaN, 0))).isNotEmpty();
+            assertThat(validator.validate(coordinates(0, Double.NaN))).isNotEmpty();
+            assertThat(validator.validate(coordinates(0, 0))).isEmpty();
+        }
     }
 
     @Test

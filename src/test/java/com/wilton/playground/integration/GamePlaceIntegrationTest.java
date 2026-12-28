@@ -2,14 +2,17 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -116,6 +119,46 @@ class GamePlaceIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         assertBadRequest(call(Way.CREATE).formatted(named.formatted(longest + "a")));
         assertThat(map(read(created(named.formatted(longest))).get("place"))).containsEntry("name", longest);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"street, 200", "city, 100", "state, 100", "postalCode, 20", "country, 100"})
+    void theLongestPartOfAnAddress_isTaken_andOneLetterMoreIsABadRequest(String part, int most) {
+        String longest = "a".repeat(most);
+
+        assertBadRequest(call(Way.CREATE).formatted(addressWith(part, longest + "a")));
+        Map<String, Object> place =
+                map(read(created(addressWith(part, longest))).get("place"));
+        assertThat(map(place.get("address"))).containsEntry(part, longest);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Way.class)
+    void aPointThatIsNotOnTheEarth_isABadRequest_howeverItIsSent(Way way) {
+        String call = call(way);
+
+        assertBadRequest(call.formatted(at("90.1", "-180")));
+        assertThat(mutationTypename(owner, call.formatted(at("90", "-180")))).endsWith("Response");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-90.1, 180", "-90, 180.1", "90, -180.1", "1e400, 0"})
+    void aPointOutsideTheRange_isABadRequest(String latitude, String longitude) {
+        assertBadRequest(call(Way.CREATE).formatted(at(latitude, longitude)));
+        assertThat(created(at("-90", "180"))).isNotNull();
+    }
+
+    private static String at(String latitude, String longitude) {
+        return "place: { own: { %s, coordinates: { latitude: %s, longitude: %s } } }"
+                .formatted(ADDRESS, latitude, longitude);
+    }
+
+    private static String addressWith(String part, String text) {
+        Map<String, String> parts = new HashMap<>(Map.of("city", "Test City", "country", "US"));
+        parts.put(part, text);
+        return parts.entrySet().stream()
+                .map(entry -> "%s: \"%s\"".formatted(entry.getKey(), entry.getValue()))
+                .collect(Collectors.joining(", ", "place: { own: { address: { ", " } } }"));
     }
 
     @ParameterizedTest

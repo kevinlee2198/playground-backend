@@ -69,6 +69,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -157,6 +158,28 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
               }
             }
             """;
+
+    @ParameterizedTest
+    @CsvSource({
+        "'createGameSeries(input: { groupId: 99, recurrence: {}, dtstart: \"2026-04-21T19:00\", durationMinutes: 90,"
+                + " gameDefaults: { basketball: { format: FIVE_ON_FIVE } }'",
+        "'updateGameSeries(input: { seriesId: 300'"
+    })
+    void aPointThatIsNotOnTheEarth_isABadRequest(String call) {
+        when(gameSeriesService.createGameSeries(any(), any())).thenReturn(series());
+        when(gameSeriesService.updateGameSeries(any(), any())).thenReturn(series());
+        String mutation = "mutation { " + call + ", locationCoordinates: { latitude: %s, longitude: 180 } })"
+                + " { __typename } }";
+
+        graphQlTester
+                .document(mutation.formatted("90.1"))
+                .execute()
+                .errors()
+                .satisfy(errors -> assertThat(errors)
+                        .extracting(ResponseError::getErrorType)
+                        .containsExactly(ErrorType.BAD_REQUEST));
+        graphQlTester.document(mutation.formatted("90")).execute().errors().verify();
+    }
 
     @Nested
     class CreateGameSeries {
