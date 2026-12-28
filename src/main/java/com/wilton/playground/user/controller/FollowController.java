@@ -3,6 +3,7 @@ package com.wilton.playground.user.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.user.controller.dto.BlockUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.BlockUserResponseGraphQLDto;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
@@ -201,7 +202,7 @@ class FollowController {
             List<UserGraphQLDto> users,
             PlaygroundPrincipal principal,
             BiFunction<Long, Set<Long>, Set<Long>> filterFn) {
-        if (principal == null) {
+        if (!SecurityUtil.isSignedIn(principal)) {
             Map<UserGraphQLDto, Boolean> result = new HashMap<>();
             users.forEach(u -> result.put(u, null));
             return result;

@@ -77,6 +77,8 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                     can(action: UPDATE)
                   }
                   user(input: { id: %s }) {
+                    viewerFollowsUser
+                    userFollowsViewer
                     viewerSentFollowRequest { id }
                     viewerReceivedFollowRequest { id }
                     can(action: SEND_MESSAGE)
@@ -93,6 +95,8 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                     "can": false
                   },
                   "user": {
+                    "viewerFollowsUser": null,
+                    "userFollowsViewer": null,
                     "viewerSentFollowRequest": null,
                     "viewerReceivedFollowRequest": null,
                     "can": false
