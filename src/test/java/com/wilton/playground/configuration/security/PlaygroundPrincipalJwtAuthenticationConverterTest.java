@@ -9,16 +9,22 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.configuration.properties.PlaygroundSecurityProperties;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
@@ -29,6 +35,9 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
 
     private static final String SUB = "kc-sub-1";
     private static final String STORED_EMAIL = "Alice@Example.com";
+    private static final String CLIENT_ID = "playground";
+    private static final String USER_ROLE = SecurityConstants.ROLE_PREFIX + "USER";
+    private static final String STAFF_ROLE = SecurityConstants.ROLE_PREFIX + "STAFF";
 
     @Mock
     private PlaygroundUserService playgroundUserService;
@@ -38,7 +47,8 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        converter = new PlaygroundPrincipalJwtAuthenticationConverter(playgroundUserService);
+        converter = new PlaygroundPrincipalJwtAuthenticationConverter(
+                playgroundUserService, new PlaygroundSecurityProperties(CLIENT_ID));
 
         PlaygroundUser user = userWithEmail(STORED_EMAIL);
         when(playgroundUserService.getByKeycloakSub(SUB)).thenReturn(Optional.of(user));
@@ -55,13 +65,17 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
     }
 
     private Jwt jwt(String email, boolean emailVerified) {
+        return jwt(email, emailVerified, Map.of(CLIENT_ID, Map.of("roles", List.of("user"))));
+    }
+
+    private Jwt jwt(String email, boolean emailVerified, Object resourceAccess) {
         return Jwt.withTokenValue("token")
                 .header("alg", "none")
                 .subject(SUB)
                 .claim("preferred_username", "alice")
                 .claim("email", email)
                 .claim("email_verified", emailVerified)
-                .claim("resource_access", Map.of("playground", Map.of("roles", List.of("user"))))
+                .claim("resource_access", resourceAccess)
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(3600))
                 .build();
@@ -122,7 +136,58 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
                 .claim("email_verified", false)
                 .build();
 
-        assertThat(authorityNames(converter.convert(token))).containsExactly(SecurityConstants.ROLE_PREFIX + "USER");
+        assertThat(authorityNames(converter.convert(token))).containsExactly(USER_ROLE);
+    }
+
+    @Test
+    void staffOfThisAppsOwnClient_isStaff() {
+        Jwt token = jwtWithResourceAccess(Map.of(CLIENT_ID, Map.of("roles", List.of("offline", "staff"))));
+
+        assertThat(authorityNames(converter.convert(token))).containsExactlyInAnyOrder(USER_ROLE, STAFF_ROLE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"system", "SYSTEM", "admin", "STAFF", "anonymous"})
+    void aRoleTheAppDoesNotReadFromTokens_addsNothingToTheUserRole(String role) {
+        Jwt token = jwtWithResourceAccess(Map.of(CLIENT_ID, Map.of("roles", List.of(role))));
+
+        assertThat(authorityNames(converter.convert(token))).containsExactly(USER_ROLE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"system", "SYSTEM", "admin", "staff"})
+    void aRoleOfAnotherClient_addsNothingToTheUserRole(String role) {
+        Jwt token = jwtWithResourceAccess(
+                Map.of(CLIENT_ID, Map.of("roles", List.of("user")), "another-client", Map.of("roles", List.of(role))));
+
+        assertThat(authorityNames(converter.convert(token))).containsExactly(USER_ROLE);
+    }
+
+    @ParameterizedTest
+    @MethodSource("misshapenResourceAccess")
+    void aMisshapenResourceAccess_addsNothingToTheUserRole(Object resourceAccess) {
+        assertThat(authorityNames(converter.convert(jwtWithResourceAccess(resourceAccess))))
+                .containsExactly(USER_ROLE);
+    }
+
+    private static Stream<Object> misshapenResourceAccess() {
+        return Stream.of(
+                "staff",
+                List.of("staff"),
+                Map.of(),
+                Collections.singletonMap(CLIENT_ID, null),
+                Map.of(CLIENT_ID, "staff"),
+                Map.of(CLIENT_ID, List.of("staff")),
+                Map.of(CLIENT_ID, Map.of()),
+                Map.of(CLIENT_ID, Collections.singletonMap("roles", null)),
+                Map.of(CLIENT_ID, Map.of("roles", "staff")),
+                Map.of(CLIENT_ID, Map.of("roles", Map.of("staff", true))),
+                Map.of(CLIENT_ID, Map.of("roles", Collections.singletonList(null))),
+                Map.of(CLIENT_ID, Map.of("roles", List.of(List.of("staff")))));
+    }
+
+    private Jwt jwtWithResourceAccess(Object resourceAccess) {
+        return jwt("alice@example.com", false, resourceAccess);
     }
 
     @Test

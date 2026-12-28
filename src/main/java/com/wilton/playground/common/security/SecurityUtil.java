@@ -45,6 +45,7 @@ public final class SecurityUtil {
     private static final String FIRST_NAME_CLAIM = "given_name";
     private static final String LAST_NAME_CLAIM = "family_name";
     private static final String RESOURCE_ACCESS_CLAIM = "resource_access";
+    private static final String STAFF_ROLE = "staff";
 
     private static final String ROLE_SYSTEM = ROLE_PREFIX + "SYSTEM";
 
@@ -111,18 +112,12 @@ public final class SecurityUtil {
         return principal.getClaimAsString(LAST_NAME_CLAIM);
     }
 
-    public static Set<String> getPrincipalRoles(Jwt principal) {
-        Map<String, Object> resourceAccess =
-                Objects.requireNonNullElse(principal.getClaimAsMap(RESOURCE_ACCESS_CLAIM), Collections.emptyMap());
-
-        return resourceAccess.values().stream()
-                .filter(Objects::nonNull)
-                .filter(Map.class::isInstance)
-                .map(client -> ((Map<?, ?>) client).get("roles"))
-                .filter(List.class::isInstance)
-                .flatMap(roles ->
-                        ((List<?>) roles).stream().filter(Objects::nonNull).map(Object::toString))
-                .collect(Collectors.toSet());
+    public static Set<String> getPrincipalRoles(Jwt principal, String clientId) {
+        boolean staff = principal.getClaims().get(RESOURCE_ACCESS_CLAIM) instanceof Map<?, ?> resourceAccess
+                && resourceAccess.get(clientId) instanceof Map<?, ?> client
+                && client.get("roles") instanceof List<?> roles
+                && roles.contains(STAFF_ROLE);
+        return staff ? Set.of(STAFF_ROLE) : Set.of();
     }
 
     public static Long signedInId(PlaygroundPrincipal principal) {

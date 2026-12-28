@@ -31,6 +31,8 @@ spring:
 
 playground:
   api-base-url: 'http://localhost:8080'
+  security:
+    client-id: playground-web-client
   ical:
     feed-hmac-keys:
       v1: 'local-only-throwaway-ical-feed-hmac-key-0123456789'
