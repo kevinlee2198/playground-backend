@@ -15,30 +15,34 @@ final class OpenPlaces {
 
     private static final Set<GameStatus> OPEN_DURING = EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS);
 
-    private static final Duration OPEN_AFTER_THE_END = Duration.ofDays(1);
+    private static final Duration OPEN_FOR = Duration.ofDays(1);
 
     private OpenPlaces() {}
 
     static boolean isOpen(GamePlaceRow game, Instant now) {
-        return isOpen(game.getGameStatus(), game.getStartDate(), game.getEndDate(), now);
+        return isOpen(game.getGameStatus(), game.getStartDate(), game.getEndDate(), game.getStartedAt(), now);
     }
 
     static boolean isOpen(Game game, Instant now) {
-        return isOpen(game.getGameStatus(), game.getStartDate(), game.getEndDate(), now);
+        return isOpen(game.getGameStatus(), game.getStartDate(), game.getEndDate(), game.getStartedAt(), now);
     }
 
-    private static boolean isOpen(GameStatus status, Instant startDate, Instant endDate, Instant now) {
-        Instant end = Objects.requireNonNullElse(endDate, startDate);
-        return OPEN_DURING.contains(status) && end.isAfter(now.minus(OPEN_AFTER_THE_END));
+    private static boolean isOpen(
+            GameStatus status, Instant startDate, Instant endDate, Instant startedAt, Instant now) {
+        Instant openAfter = now.minus(OPEN_FOR);
+        return OPEN_DURING.contains(status)
+                && (Objects.requireNonNullElse(endDate, startDate).isAfter(openAfter)
+                        || startedAt != null && startedAt.isAfter(openAfter));
     }
 
     static SqlFragment isOpen(Instant now) {
         return new SqlFragment(
-                "(g.game_status IN (:openDuring) AND COALESCE(g.end_date, g.start_date) > :openWhenEndedAfter)",
+                "(g.game_status IN (:openDuring)"
+                        + " AND (COALESCE(g.end_date, g.start_date) > :openAfter OR g.started_at > :openAfter))",
                 Map.of(
                         "openDuring",
                         OPEN_DURING.stream().map(GameStatus::name).toList(),
-                        "openWhenEndedAfter",
-                        now.minus(OPEN_AFTER_THE_END)));
+                        "openAfter",
+                        now.minus(OPEN_FOR)));
     }
 }

@@ -378,8 +378,9 @@ type Game implements Node {
   gameStatus: GameStatus!
   metadata: GameMetadata!
   """
-  Where the game is played. Once the game is over, and at the latest a day after its planned end, people who are not in
-  it get only the city, the state and the country, and null when the place has no address.
+  Where the game is played. Once the game is over, and at the latest a day after its planned end or its real start,
+  whichever is later, people who are not in it get only the city, the state and the country, and null when the place has
+  no address.
   """
   place: Place
   """Where at the place, such as "Court 3". Null together with the place, and for whom the place is only a city."""

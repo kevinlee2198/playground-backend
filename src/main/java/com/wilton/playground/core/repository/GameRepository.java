@@ -165,7 +165,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<GameShareTokenRow> findPublicShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Query("select g.id as id, g.gameStatus as gameStatus, g.startDate as startDate, g.endDate as endDate,"
-            + " g.place as place from Game g where g.id in :ids")
+            + " g.startedAt as startedAt, g.place as place from Game g where g.id in :ids")
     List<GamePlaceRow> findPlaceRowsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Modifying
