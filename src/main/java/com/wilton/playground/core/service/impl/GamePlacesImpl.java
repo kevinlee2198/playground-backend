@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,33 +43,37 @@ class GamePlacesImpl implements GamePlaces {
         }
         Instant now = Instant.now();
         Map<Long, Place> places = new HashMap<>();
-        Set<Long> onlyCity = new HashSet<>();
+        Set<Long> closed = new HashSet<>();
         for (GamePlaceRow game : gameRepository.findPlaceRowsByIdIn(gameIds)) {
             if (game.getPlace() != null) {
                 places.put(game.getId(), game.getPlace());
                 if (!OpenPlaces.isOpen(game, now)) {
-                    onlyCity.add(game.getId());
+                    closed.add(game.getId());
                 }
             }
         }
-        if (!onlyCity.isEmpty()) {
-            findWholePlaceReadable(onlyCity, viewer).forEach(onlyCity::remove);
+        if (!closed.isEmpty()) {
+            Set<Long> wholePlaceReadable = findWholePlaceReadable(closed, viewer);
+            for (Long gameId : closed) {
+                if (!wholePlaceReadable.contains(gameId)) {
+                    places.computeIfPresent(gameId, (_, place) -> onlyCityOf(place));
+                }
+            }
         }
-        onlyCity.forEach(gameId -> places.computeIfPresent(gameId, (_, place) -> cityOf(place)));
         return places;
     }
 
-    private List<Long> findWholePlaceReadable(Set<Long> gameIds, PlaygroundPrincipal viewer) {
+    private Set<Long> findWholePlaceReadable(Set<Long> gameIds, PlaygroundPrincipal viewer) {
         SqlFragment readable = gameAccessSql.wholePlaceReadableBy(viewer).condition();
         Query query = entityManager
                 .createNativeQuery("SELECT g.id FROM game g WHERE g.id IN (:gameIds) AND " + readable.sql(), Long.class)
                 .setParameter("gameIds", gameIds);
         readable.parameters().forEach(query::setParameter);
         List<?> ids = query.getResultList();
-        return ids.stream().map(Long.class::cast).toList();
+        return ids.stream().map(Long.class::cast).collect(Collectors.toSet());
     }
 
-    private static Place cityOf(Place place) {
+    private static Place onlyCityOf(Place place) {
         Address address = place.address();
         if (address == null) {
             return null;
