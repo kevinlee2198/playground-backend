@@ -261,8 +261,8 @@ class UserIntegrationTest extends AbstractIntegrationTest {
         void aFieldLeftOut_staysAsItWas_andNullClearsTheBiography() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-left-out");
 
-            assertSaved(update(tester, Map.of("displayName", "A new name")));
             assertSaved(update(tester, Map.of("biography", "A new biography")));
+            assertSaved(update(tester, Map.of("displayName", "A new name")));
             assertThat(profile(tester))
                     .containsEntry("displayName", "A new name")
                     .containsEntry("biography", "A new biography");
