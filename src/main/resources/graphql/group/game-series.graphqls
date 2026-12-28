@@ -180,7 +180,8 @@ input UpdateGameSeriesInput {
   place: PlaceInput
   """
   Where at the place, such as "Court 3". At most 50 characters. Omit to leave
-  it unchanged. Null clears it. Refused on a series that has no place.
+  it unchanged. Null clears it. Refused on a series that has no place. When only
+  the court changes, the series' coming games on the old court change with it.
   """
   court: String
   """
