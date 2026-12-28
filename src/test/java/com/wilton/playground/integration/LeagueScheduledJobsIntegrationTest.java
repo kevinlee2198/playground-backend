@@ -1,6 +1,7 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.OccurrenceNotificationService;
@@ -35,6 +36,7 @@ import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
 import org.quartz.TriggerKey;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
@@ -368,6 +370,34 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             }
             assertThat(typenames(notifications(admin))).doesNotContain("GameReminderNotification");
         }
+
+        @Test
+        void theReminderCannotBeWritten_theGameIsNotMarked_andTheNextRunSendsIt() {
+            HttpGraphQlTester admin = provisionedTester("j-lgf-admin");
+            Long leagueId = createLeague(admin, "Failed Reminder League");
+            Long seasonId = createSeason(admin, leagueId, null);
+            HttpGraphQlTester rick = authenticatedTester("j-lgf-rick");
+            Long rickTeamId = provisionLeagueMemberAsCaptain(admin, rick, leagueId, seasonId, "Reds");
+            Long otherTeamId = createLeagueTeam(admin, seasonId, "Blues");
+            Instant start = Instant.now().plus(Duration.ofDays(3)).truncatedTo(ChronoUnit.MINUTES);
+            Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, otherTeamId, start);
+            awaitNoIncompletePublications();
+            Instant now = start.minus(Duration.ofMinutes(100));
+
+            execute("ALTER TABLE notification ADD CONSTRAINT refuses_reminders CHECK (template <> 'GAME_REMINDER')");
+            try {
+                assertThatThrownBy(() -> leagueGameReminderService.remind(gameId, now))
+                        .isInstanceOf(DataIntegrityViolationException.class);
+            } finally {
+                execute("ALTER TABLE notification DROP CONSTRAINT refuses_reminders");
+            }
+            assertThat(selectLong("SELECT count(*) FROM game_reminder_sent")).isZero();
+            assertThat(typenames(notifications(rick))).doesNotContain("GameReminderNotification");
+
+            assertThat(leagueGameReminderService.remind(gameId, now)).isTrue();
+            awaitNoIncompletePublications();
+            single(notifications(rick), "GameReminderNotification");
+        }
     }
 
     private final class GroupFixture {
@@ -653,10 +683,10 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
-    private void execute(String sql, Long param) {
+    private void execute(String sql, Long... params) {
         runInSession(conn -> {
             try (var stmt = conn.prepareStatement(sql)) {
-                bind(stmt, param);
+                bind(stmt, params);
                 return stmt.executeUpdate();
             }
         });

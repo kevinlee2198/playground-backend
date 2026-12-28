@@ -208,8 +208,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
 
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
         Game saved = gameRepository.save(game);
-        applicationEventPublisher.publishEvent(
-                new GameCancelledEvent(gameId, game.getLeagueId(), game.getGroupId(), principal.id(), reason));
+        applicationEventPublisher.publishEvent(new GameCancelledEvent(gameId, principal.id(), reason));
         gameEventPublisher.pushGameChanged(gameId);
         log.info("Game {} cancelled", gameId);
         return saved;

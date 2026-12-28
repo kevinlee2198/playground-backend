@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,13 +89,14 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupAdmin_cancelsOccurrenceGame() {
+    void groupAdmin_cancelsOccurrenceGame_andTheOtherPlayerHears() {
         HttpGraphQlTester groupAdmin = provisionedTester("ccg-group-admin");
         HttpGraphQlTester member = provisionedTester("ccg-group-member");
         String groupId = createGroup(groupAdmin);
         addGroupMember(groupAdmin, groupId, getCurrentUserId(member));
         String seriesId = createSeries(groupAdmin, groupId);
         String gameId = materializeToday(member, seriesId);
+        addTeam(member, gameId, groupAdmin, member);
 
         cancel(groupAdmin, gameId)
                 .path("cancelGame.__typename")
@@ -103,6 +105,8 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                 .path("cancelGame.game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("CANCELLED");
+
+        assertOnlyThisPlayerHears(member, gameId);
     }
 
     @Test
@@ -130,10 +134,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("CANCELLED");
 
-        awaitEventPublicationsCompleted();
-        List<Map<String, Object>> cancelled = notificationsOfType(rosterMember, "GameCancelledNotification");
-        assertThat(cancelled).hasSize(1);
-        assertThat(cancelled.getFirst().get("game")).isEqualTo(Map.of("id", gameId));
+        assertOnlyThisPlayerHears(rosterMember, gameId);
     }
 
     @Test
@@ -215,23 +216,23 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void casualGameCancel_sendsNoLeagueNotification() {
+    void aPickupGameIsCancelled_theOtherPlayerHears_theCancellerAndAGuestDoNot() {
         HttpGraphQlTester player = provisionedTester("ccg-player");
-        String gameId = createTennisGame(owner, "PUBLIC");
+        String gameId = createGame(owner, "basketball: { format: FIVE_ON_FIVE }", "PUBLIC");
+        addTeam(owner, gameId, owner, player);
         owner.document("""
-                        mutation { addGameParticipant(input: { individual: { gameId: %s, userId: %d } }) {
+                        mutation { addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: "Dave" }) {
                           __typename
                         } }
-                        """.formatted(gameId, getCurrentUserId(player)))
+                        """.formatted(rosters.teamsOf(Long.valueOf(gameId)).getFirst()))
                 .execute()
-                .path("addGameParticipant.__typename")
+                .path("addGuestToTeamInstance.__typename")
                 .entity(String.class)
-                .isEqualTo("AddGameParticipantResponse");
+                .isEqualTo("AddGuestToTeamInstanceResponse");
 
         cancel(owner, gameId).path("cancelGame.__typename").entity(String.class).isEqualTo("CancelGameResponse");
 
-        awaitEventPublicationsCompleted();
-        assertThat(notificationsOfType(player, "GameCancelledNotification")).isEmpty();
+        assertOnlyThisPlayerHears(player, gameId);
     }
 
     @Test
@@ -289,16 +290,44 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createTennisGame(HttpGraphQlTester tester, String visibility) {
+        return createGame(tester, "tennis: { format: SINGLES }", visibility);
+    }
+
+    private String createGame(HttpGraphQlTester tester, String sport, String visibility) {
         return tester.document("""
                         mutation { createGame(input: {
-                          requestId: "%s", localStart: "%s", timeZone: "UTC", sport: { tennis: { format: SINGLES } }, visibility: %s
+                          requestId: "%s", localStart: "%s", timeZone: "UTC", sport: { %s }, visibility: %s
                         }) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(
-                        UUID.randomUUID(), LocalDateTime.now(ZoneOffset.UTC).plusDays(3), visibility))
+                        UUID.randomUUID(), LocalDateTime.now(ZoneOffset.UTC).plusDays(3), sport, visibility))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
                 .get();
+    }
+
+    private void addTeam(HttpGraphQlTester tester, String gameId, HttpGraphQlTester... players) {
+        List<Long> userIds =
+                Stream.of(players).map(player -> getCurrentUserId(player)).toList();
+        tester.document("""
+                        mutation { addGameParticipant(input: { teamInstance: {
+                          requestId: "%s", gameId: %s, name: "Home", userIds: %s
+                        } }) { __typename } }
+                        """.formatted(UUID.randomUUID(), gameId, userIds))
+                .execute()
+                .path("addGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameParticipantResponse");
+    }
+
+    private void assertOnlyThisPlayerHears(HttpGraphQlTester player, String gameId) {
+        awaitEventPublicationsCompleted();
+        assertThat(jdbcTemplate.queryForList(
+                        "select user_id from notification where template = 'GAME_CANCELLED'", Long.class))
+                .containsExactly(getCurrentUserId(player));
+        assertThat(notificationsOfType(player, "GameCancelledNotification"))
+                .singleElement()
+                .satisfies(cancelled -> assertThat(cancelled).containsEntry("game", Map.of("id", gameId)));
     }
 
     private String gameStatus(String gameId) {

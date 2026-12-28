@@ -594,14 +594,12 @@ class GameLifecycleServiceImplTest {
         @Test
         void cancel_publishesTheApplicationEvent_andPushes() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
-            game.setLeagueId(7L);
             stubCancellable(game);
 
             Game result = lifecycleService.cancelGame(1L, "rain", TestConstants.principal(1L));
 
             assertThat(result.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
-            verify(applicationEventPublisher)
-                    .publishEvent(sameEventAs(new GameCancelledEvent(1L, 7L, null, 1L, "rain")));
+            verify(applicationEventPublisher).publishEvent(sameEventAs(new GameCancelledEvent(1L, 1L, "rain")));
             verify(gameEventPublisher).pushGameChanged(1L);
             verifyNoMoreInteractions(applicationEventPublisher, gameEventPublisher);
         }

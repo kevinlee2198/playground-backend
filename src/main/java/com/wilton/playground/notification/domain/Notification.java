@@ -43,7 +43,7 @@ public class Notification extends AbstractAuditingEntity<Long> {
     private NotificationTemplate template;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "token_map", columnDefinition = "jsonb")
+    @Column(name = "token_map", columnDefinition = "jsonb", updatable = false)
     private Map<String, Object> tokenMap;
 
     @Column(name = "is_read")

@@ -13,7 +13,9 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.GameRescheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
@@ -151,6 +153,20 @@ class NotificationController {
             List<GameStartedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return resolveGamesForNotifications(notifications, GameStartedNotificationGraphQLDto::getGameId, principal);
+    }
+
+    @BatchMapping(typeName = "GameRescheduledNotification", field = "game")
+    public Map<GameRescheduledNotificationGraphQLDto, GameGraphQLDto> gameRescheduledGame(
+            List<GameRescheduledNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGamesForNotifications(notifications, GameRescheduledNotificationGraphQLDto::getGameId, principal);
+    }
+
+    @BatchMapping(typeName = "GameCancelledNotification", field = "game")
+    public Map<GameCancelledNotificationGraphQLDto, GameGraphQLDto> gameCancelledGame(
+            List<GameCancelledNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGamesForNotifications(notifications, GameCancelledNotificationGraphQLDto::getGameId, principal);
     }
 
     @BatchMapping(typeName = "AddedToGameNotification", field = "game")
