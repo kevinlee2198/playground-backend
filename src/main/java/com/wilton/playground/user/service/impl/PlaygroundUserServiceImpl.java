@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -76,7 +75,7 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
                     ) typed
                     CROSS JOIN playground_user u
                     LEFT JOIN follow f ON (
-                        f.follower_id = :currentUserId AND f.following_id = u.id
+                        f.follower_id IN (:viewerIds) AND f.following_id = u.id
                     )
                     LEFT JOIN user_preferences p ON p.user_id = u.id
                     CROSS JOIN LATERAL (
@@ -86,7 +85,7 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
                             ELSE ''
                         END AS names
                     ) visible
-                    WHERE u.id NOT IN (:excludedUserIds)
+                    WHERE (u.id IN (:excludedUserIds)) IS NOT TRUE
                       AND (u.search_names || u.search_real_name) LIKE typed.patterns[1]
                       AND visible.names LIKE ALL (typed.patterns)
                     """.replace("SEARCH_RANK_SQL", SEARCH_RANK_SQL);
@@ -159,12 +158,10 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
     @Transactional(readOnly = true)
     public Window<PlaygroundUser> searchUsers(
             String query, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        Long currentUserId = SecurityUtil.orAnonymous(principal).id();
-        Set<Long> blockedIds = BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
+        List<Long> viewerIds = principal == null ? List.of() : List.of(principal.id());
 
-        List<Long> excludedUserIds = new ArrayList<>();
-        excludedUserIds.add(currentUserId);
-        excludedUserIds.addAll(blockedIds);
+        List<Long> excludedUserIds = new ArrayList<>(viewerIds);
+        excludedUserIds.addAll(BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
 
         Window<UserSearchResult> searchResults = KeysetWindows.execute(
                 scrollable,
@@ -175,7 +172,7 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
                         .orderBy(USER_SEARCH_KEYSET)
                         .limit(fetchLimit)
                         .parameter("query", query)
-                        .parameter("currentUserId", currentUserId)
+                        .parameter("viewerIds", viewerIds)
                         .parameter("excludedUserIds", excludedUserIds)
                         .resultClass(UserSearchResult.class)
                         .execute());

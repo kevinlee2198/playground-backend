@@ -5,7 +5,7 @@ import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
-import com.wilton.playground.configuration.graphql.GraphQlCaller;
+import com.wilton.playground.common.security.SecurityUtil;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
 import graphql.schema.DataFetchingEnvironment;
@@ -50,7 +50,7 @@ class GraphQLExceptionAdvice {
     public GraphQLError handleAccessDeniedException(AccessDeniedException ex, DataFetchingEnvironment env) {
         log.warn("Access denied at {}: {}", FailureLog.place(env), ex.getClass().getSimpleName());
         boolean needsSignIn =
-                ex instanceof AuthorizationDeniedException && GraphQlCaller.isAnonymous(env.getGraphQlContext());
+                ex instanceof AuthorizationDeniedException && SecurityUtil.principalIn(env.getGraphQlContext()) == null;
         return error(needsSignIn ? ErrorType.UNAUTHORIZED : ErrorType.FORBIDDEN, env);
     }
 

@@ -3,7 +3,6 @@ package com.wilton.playground.league.casual.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -186,12 +185,11 @@ class GroupController {
             @Argument GameSort sort,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
         Scrollable scrollable = new Scrollable(
                 GraphQLScrollUtil.defaultKeysetPosition(subrange),
                 GraphQLScrollUtil.defaultLimit(subrange),
                 GameSort.toSort(sort));
-        Window<Game> games = groupService.findGamesForGroup(source.getId(), status, scrollable, effective);
+        Window<Game> games = groupService.findGamesForGroup(source.getId(), status, scrollable, principal);
         Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(games.getContent());
         return games.map(game -> dtosById.get(game.getId()));
     }
@@ -206,7 +204,7 @@ class GroupController {
             }
         }
         Map<Long, ChatRoom> roomsById =
-                chatRoomService.findRoomsWhereMember(chatRoomIds, principal != null ? principal.id() : null);
+                chatRoomService.findRoomsWhereMember(chatRoomIds, SecurityUtil.signedInId(principal));
         Map<GroupGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
         for (GroupGraphQLDto group : sources) {
             ChatRoom chatRoom = group.getChatRoomId() != null ? roomsById.get(group.getChatRoomId()) : null;
@@ -250,7 +248,7 @@ class GroupController {
             V anonymousValue,
             Function<GroupMembership, V> mapper) {
         Map<GroupGraphQLDto, V> result = new HashMap<>();
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (principal == null) {
             for (GroupGraphQLDto group : sources) {
                 result.put(group, anonymousValue);
             }

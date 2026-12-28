@@ -18,7 +18,6 @@ import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
@@ -264,14 +263,13 @@ class GameServiceImpl implements GameService {
 
     @Override
     public boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
-        PlaygroundPrincipal viewer = SecurityUtil.orAnonymous(principal);
         var ownership = gameOwnershipResolver.resolve(game.getId());
         List<Long> participantUserIds =
                 List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()));
         var invitees = gameInviteeResolver.resolve(game.getId());
         return SecurityUtil.canUserPerformAction(
                 permissionService,
-                gamePermissionPrincipals.build(viewer),
+                gamePermissionPrincipals.build(principal),
                 GAME_RESOURCE_NAME,
                 game,
                 PlaygroundResourceAction.READ,
@@ -351,7 +349,7 @@ class GameServiceImpl implements GameService {
     }
 
     private Specification<Game> readableBy(PlaygroundPrincipal principal, Set<Long> linkGrantedGameIds) {
-        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(SecurityUtil.orAnonymous(principal));
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<Game>> attrMap = linkGrantedGameIds.isEmpty()
                 ? GAME_ATTR_MAP
@@ -376,11 +374,7 @@ class GameServiceImpl implements GameService {
 
     @Override
     public boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal) {
-        return isSignedIn(principal) && request.getUserId() != null;
-    }
-
-    private static boolean isSignedIn(PlaygroundPrincipal principal) {
-        return principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
+        return principal != null && request.getUserId() != null;
     }
 
     @Override
@@ -401,10 +395,9 @@ class GameServiceImpl implements GameService {
 
         Map<String, SqlAttributeMapping> sqlAttrMap =
                 isLinkScoped(request, principal) ? GAME_SQL_ATTR_MAP_LINKED : GAME_SQL_ATTR_MAP;
-        if (isSignedIn(principal)) {
+        if (principal != null) {
             request.setViewerUserId(principal.id());
         }
-        principal = SecurityUtil.orAnonymous(principal);
 
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");

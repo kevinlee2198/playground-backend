@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.AthleticProfileVisibility;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.domain.Follow;
@@ -224,21 +223,10 @@ class UserPreferencesServiceTest {
         }
 
         @Test
-        void anonymousPrincipal_isNotSelf_forTheAnonymousId() {
-            Long anonymousId = SecurityUtil.getAnonymousUser().id();
-            stubPrefs(prefs(anonymousId, ProfileVisibility.PRIVATE));
-
-            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), anonymousId)).isEmpty();
-            verifyNoInteractions(followRepository);
-        }
-
-        @Test
-        void publicProfile_isVisible_toNullViewerAnonymousAndAViewer_runsNoFollowQuery() {
+        void publicProfile_isVisible_toAnonymousAndAViewer_runsNoFollowQuery() {
             stubPrefs(prefs(PUBLIC_PROFILE, ProfileVisibility.PUBLIC));
 
             assertThat(visibleTo(null, PUBLIC_PROFILE)).containsExactly(PUBLIC_PROFILE);
-            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), PUBLIC_PROFILE))
-                    .containsExactly(PUBLIC_PROFILE);
             assertThat(visibleTo(TestConstants.principal(VIEWER), PUBLIC_PROFILE))
                     .containsExactly(PUBLIC_PROFILE);
             verifyNoInteractions(followRepository);
@@ -264,12 +252,10 @@ class UserPreferencesServiceTest {
         }
 
         @Test
-        void privateProfile_hiddenFromNullViewerAndAnonymous_runsNoFollowQuery() {
+        void privateProfile_hiddenFromAnonymous_runsNoFollowQuery() {
             stubPrefs(prefs(PRIVATE_PROFILE, ProfileVisibility.PRIVATE));
 
             assertThat(visibleTo(null, PRIVATE_PROFILE)).isEmpty();
-            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), PRIVATE_PROFILE))
-                    .isEmpty();
             verifyNoInteractions(followRepository);
         }
 
@@ -358,7 +344,6 @@ class UserPreferencesServiceTest {
 
             assertThat(visibleTo(TestConstants.principal(VIEWER), PUBLIC_OFF)).isEmpty();
             assertThat(visibleTo(null, PUBLIC_OFF)).isEmpty();
-            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), PUBLIC_OFF)).isEmpty();
         }
 
         @Test
@@ -371,11 +356,10 @@ class UserPreferencesServiceTest {
         }
 
         @Test
-        void publicHistoryOn_isVisible_toNullViewer_andToAnonymousPrincipal() {
+        void publicHistoryOn_isVisible_toAnonymous() {
             stubPrefs(prefs(PUBLIC_ON, ProfileVisibility.PUBLIC, true));
 
             assertThat(visibleTo(null, PUBLIC_ON)).containsExactly(PUBLIC_ON);
-            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), PUBLIC_ON)).containsExactly(PUBLIC_ON);
         }
 
         @Test
@@ -393,7 +377,6 @@ class UserPreferencesServiceTest {
             stubPrefs(prefs(PRIVATE_ON, ProfileVisibility.PRIVATE, true));
 
             assertThat(visibleTo(null, PRIVATE_ON)).isEmpty();
-            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), PRIVATE_ON)).isEmpty();
             verify(followRepository, never()).findByFollower_IdAndFollowing_IdIn(any(), any());
         }
 
@@ -481,14 +464,6 @@ class UserPreferencesServiceTest {
         }
 
         @Test
-        void anonymousPrincipal_isNotSelf_forTheAnonymousId() {
-            Long anonymousId = SecurityUtil.getAnonymousUser().id();
-            stubAthletic(new Row(anonymousId, AthleticProfileVisibility.PRIVATE));
-
-            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), anonymousId)).isEmpty();
-        }
-
-        @Test
         void signedOut_seesOnlyAthleticPublicWithAVisibleProfile_runsNoFollowQuery() {
             stubAthletic(
                     new Row(ATHLETIC_PUBLIC, AthleticProfileVisibility.PUBLIC),
@@ -499,7 +474,6 @@ class UserPreferencesServiceTest {
 
             Long[] all = {ATHLETIC_PUBLIC, ATHLETIC_PUBLIC_PRIVATE_PROFILE, FOLLOWERS_ONLY, ATHLETIC_PRIVATE};
             assertThat(visibleTo(null, all)).containsExactly(ATHLETIC_PUBLIC);
-            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), all)).containsExactly(ATHLETIC_PUBLIC);
             verifyNoInteractions(followRepository);
         }
 

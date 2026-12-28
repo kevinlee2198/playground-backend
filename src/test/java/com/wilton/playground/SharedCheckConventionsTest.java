@@ -27,10 +27,6 @@ class SharedCheckConventionsTest {
 
     private static final String IS_NOT_NULL_AND = VALUE + "\\s*!=\\s*null\\s*&&\\s*";
 
-    private static final String ANONYMOUS_USER = "SecurityUtil(?:\\.getAnonymousUser\\(\\)|::getAnonymousUser)";
-
-    private static final String ANONYMOUS_ID = "SecurityConstants\\.ANONYMOUS_USER_ID";
-
     private static final String CONSTANT = "(?:\"[^\"]*\"|-?\\d[\\w.]*|true|false"
             + "|(?:[A-Z]\\w*\\.)*[A-Z]\\w*(?:\\.(?:of|empty\\w*)\\(\\))?)(?![\\w.(])";
 
@@ -55,23 +51,16 @@ class SharedCheckConventionsTest {
             "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*\\1\\s*=\\s*" + CONSTANT + "\\s*;\\s*\\}(?!\\s*else)",
             "Optional\\s*\\.ofNullable\\(" + VALUE + "\\)\\s*\\.orElse\\(" + NEVER_NULL);
 
-    private static final SharedCheck PERSON = new SharedCheck(
-            "SecurityUtil.orAnonymous(principal) (com.wilton.playground.common.security)",
-            VALUE + "\\s*!=\\s*null\\s*\\?\\s*\\1(?:\\s*:\\s*" + ANONYMOUS_USER + "|\\.id\\(\\)\\s*:\\s*" + ANONYMOUS_ID
-                    + ")",
-            VALUE + "\\s*==\\s*null\\s*\\?\\s*(?:" + ANONYMOUS_USER + "\\s*:\\s*\\1|" + ANONYMOUS_ID
-                    + "\\s*:\\s*\\1\\.id\\(\\))(?=\\s*[;,)])",
-            "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*\\1\\s*=\\s*" + ANONYMOUS_USER,
-            "if\\s*\\(" + VALUE + "\\s*==\\s*null\\)\\s*\\{\\s*return\\s+" + ANONYMOUS_USER
-                    + "\\s*;\\s*\\}\\s*return\\s+\\1\\s*;",
-            "requireNonNullElse(?:Get)?\\([^,;]*,\\s*" + ANONYMOUS_USER,
-            "ofNullable\\(" + VALUE + "\\)\\s*\\.orElse(?:Get)?\\(" + ANONYMOUS_USER);
-
     private static final SharedCheck REFUSAL = new SharedCheck(
             "SecurityUtil.logDenied(log, principal, kind, id, action, outcome) (com.wilton.playground.common.security)",
             "\\blog\\s*\\.\\w+\\(\\s*\"authz_denied");
 
-    private static final List<SharedCheck> SHARED_CHECKS = List.of(EMPTY, BLANK, DEFAULT, PERSON, REFUSAL);
+    private static final SharedCheck CONTEXT_PRINCIPAL = new SharedCheck(
+            "SecurityUtil.principalIn(context), or SecurityUtil.PRINCIPAL_CONTEXT_KEY where only the key is needed"
+                    + " (com.wilton.playground.common.security)",
+            "(?<!public static final String PRINCIPAL_CONTEXT_KEY = )\"principal\"");
+
+    private static final List<SharedCheck> SHARED_CHECKS = List.of(EMPTY, BLANK, DEFAULT, REFUSAL, CONTEXT_PRINCIPAL);
 
     @Test
     void aCheckWithASharedWayToWriteItIsNotWrittenByHand() throws IOException {
@@ -131,33 +120,26 @@ class SharedCheckConventionsTest {
                     "return ids != null ? ids : new ArrayList<>();",
                     "if (visibility == null) {\n    visibility = GameVisibility.PUBLIC;\n}",
                     "if (input == null) {\n    input = Filter.empty();\n}",
-                    "return Optional.ofNullable(role).orElse(Role.MEMBER);",
-                    "return userId != null ? userId : SecurityConstants.ANONYMOUS_USER_ID;"
+                    "return Optional.ofNullable(role).orElse(Role.MEMBER);"
                 })
         void aNullDefaultByHandNamesTheMethod(String source) {
             assertNamesOnly(DEFAULT, source);
-        }
-
-        @ParameterizedTest
-        @ValueSource(
-                strings = {
-                    "return principal != null ? principal : SecurityUtil.getAnonymousUser();",
-                    "build(principal == null ? SecurityUtil.getAnonymousUser() : principal);",
-                    "viewer = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());",
-                    "viewer = Objects.requireNonNullElseGet(principal, SecurityUtil::getAnonymousUser);",
-                    "viewer = Optional.ofNullable(principal).orElseGet(SecurityUtil::getAnonymousUser);",
-                    "if (principal == null) {\n    principal = SecurityUtil.getAnonymousUser();\n}",
-                    "if (principal == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn principal;",
-                    "Long id = principal != null ? principal.id() : SecurityConstants.ANONYMOUS_USER_ID;"
-                })
-        void aMissingPersonByHandNamesTheMethod(String source) {
-            assertNamesOnly(PERSON, source);
         }
 
         @Test
         void aRefusalLoggedByHandNamesTheMethod() {
             assertNamesOnly(
                     REFUSAL, "log.warn(\n        \"authz_denied principalId={} kind={}\", principal.id(), kind);");
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "private static final String PRINCIPAL_CONTEXT_KEY = \"principal\";",
+                    "environment.<GraphQLContext>getContext().get(\"principal\")"
+                })
+        void aPrincipalKeyByHandNamesTheMethod(String source) {
+            assertNamesOnly(CONTEXT_PRINCIPAL, source);
         }
 
         @ParameterizedTest
@@ -175,12 +157,7 @@ class SharedCheckConventionsTest {
                     "if (id == null || id.length() > 4) {",
                     "if (twoPointers == null) {\n    twoPointers = new GenericShotGroup();\n}",
                     "if (name == null) {\n    name = DEFAULT_NAME;\n} else {\n    name = name.strip();\n}",
-                    "return Objects.requireNonNullElse(userId, SecurityConstants.ANONYMOUS_USER_ID);",
-                    "if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {",
-                    "return reader(token).orElseGet(SecurityUtil::getAnonymousUser);",
-                    "if (token == null) {\n    return SecurityUtil.getAnonymousUser();\n}\nreturn reader(token);",
-                    "return verified ? reader(token) : SecurityUtil.getAnonymousUser();",
-                    "putPrincipalInContext(request, SecurityUtil.getAnonymousUser());"
+                    "return Objects.requireNonNullElse(first, DEFAULT_FIRST);"
                 })
         void ordinaryMappingAndOtherQuestionsAboutNullPass(String source) {
             assertThat(violationsIn("Example.java", source)).isEmpty();

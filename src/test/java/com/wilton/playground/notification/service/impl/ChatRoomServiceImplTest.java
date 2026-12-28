@@ -20,7 +20,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -749,15 +748,6 @@ class ChatRoomServiceImplTest {
 
     @Nested
     class FindRoomsWhereMember {
-
-        @Test
-        void anonymous_returnsEmptyWithoutQuery() {
-            Map<Long, ChatRoom> result =
-                    chatRoomService.findRoomsWhereMember(Set.of(1L, 2L), SecurityConstants.ANONYMOUS_USER_ID);
-
-            assertTrue(result.isEmpty());
-            verifyNoInteractions(chatRoomMemberRepository);
-        }
 
         @Test
         void nullUser_returnsEmptyWithoutQuery() {

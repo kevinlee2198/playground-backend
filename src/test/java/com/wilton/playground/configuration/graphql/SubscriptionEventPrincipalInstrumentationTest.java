@@ -65,7 +65,7 @@ class SubscriptionEventPrincipalInstrumentationTest {
             principal.attributes().put("league.roles", "memoised");
             when(executionContext.getGraphQLContext())
                     .thenReturn(GraphQLContext.newContext()
-                            .of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, principal)
+                            .of(SecurityUtil.PRINCIPAL_CONTEXT_KEY, principal)
                             .build());
 
             instrumentation.beginSubscribedFieldEvent(parameters, null);
@@ -85,7 +85,7 @@ class SubscriptionEventPrincipalInstrumentationTest {
         void otherTypeUnderPrincipalKey_isNoOp() {
             when(executionContext.getGraphQLContext())
                     .thenReturn(GraphQLContext.newContext()
-                            .of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, "not-a-principal")
+                            .of(SecurityUtil.PRINCIPAL_CONTEXT_KEY, "not-a-principal")
                             .build());
 
             assertThatNoException().isThrownBy(() -> instrumentation.beginSubscribedFieldEvent(parameters, null));
@@ -97,7 +97,7 @@ class SubscriptionEventPrincipalInstrumentationTest {
             BlockedUserContext previous = mock(BlockedUserContext.class);
             when(userBlockRepository.findCounterpartIdsOf(principal.id())).thenReturn(Set.of());
             GraphQLContext context = GraphQLContext.newContext()
-                    .of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, principal)
+                    .of(SecurityUtil.PRINCIPAL_CONTEXT_KEY, principal)
                     .of(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY, previous)
                     .build();
             when(executionContext.getGraphQLContext()).thenReturn(context);
@@ -113,24 +113,9 @@ class SubscriptionEventPrincipalInstrumentationTest {
         }
 
         @Test
-        void eachEvent_anonymousPrincipal_emptyContext_factoryNotCalled() {
-            GraphQLContext context = GraphQLContext.newContext()
-                    .of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, SecurityUtil.getAnonymousUser())
-                    .of(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY, mock(BlockedUserContext.class))
-                    .build();
-            when(executionContext.getGraphQLContext()).thenReturn(context);
-
-            instrumentation.beginSubscribedFieldEvent(parameters, null);
-
-            assertThat((Object) context.get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY))
-                    .isSameAs(BlockedUserContext.empty());
-            verifyNoInteractions(blockedUserContextFactory);
-        }
-
-        @Test
         void eachEvent_noContextUnderTheKey_noneAdded() {
             GraphQLContext context = GraphQLContext.newContext()
-                    .of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, TestConstants.principal(1L))
+                    .of(SecurityUtil.PRINCIPAL_CONTEXT_KEY, TestConstants.principal(1L))
                     .build();
             when(executionContext.getGraphQLContext()).thenReturn(context);
 

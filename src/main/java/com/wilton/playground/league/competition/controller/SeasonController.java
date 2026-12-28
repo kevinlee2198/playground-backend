@@ -3,7 +3,6 @@ package com.wilton.playground.league.competition.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -238,12 +237,11 @@ class SeasonController {
             @Argument GameSort sort,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Scrollable scrollable = new Scrollable(position, limit, GameSort.toSort(sort));
         Window<Game> games =
-                seasonService.findGamesForSeason(source.getId(), source.getLeagueId(), status, scrollable, effective);
+                seasonService.findGamesForSeason(source.getId(), source.getLeagueId(), status, scrollable, principal);
         Map<Long, GameGraphQLDto> dtosById = gameGraphQLDtoFactory.createMap(games.getContent());
         return games.map(game -> dtosById.get(game.getId()));
     }

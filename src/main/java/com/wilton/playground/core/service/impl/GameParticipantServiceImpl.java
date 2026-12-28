@@ -12,6 +12,7 @@ import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
@@ -541,7 +542,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, List<Long>> getSelfRemovedUserIds(Collection<Long> gameIds, PlaygroundPrincipal principal) {
-        return recordedGamePlayers.selfRemovedVisibleTo(gameIds, principal != null ? principal.id() : null);
+        return recordedGamePlayers.selfRemovedVisibleTo(gameIds, SecurityUtil.signedInId(principal));
     }
 
     private void validateUserExists(Long userId) {

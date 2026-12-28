@@ -1,7 +1,6 @@
 package com.wilton.playground.league.casual.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.league.casual.controller.dto.AddGroupMemberInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.AddGroupMemberResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.DemoteFromGroupAdminResponseGraphQLDto;
@@ -159,8 +158,7 @@ class GroupMembershipController {
                     .add(membership);
         }
         Map<GroupMembershipGraphQLDto, GroupGraphQLDto> result = new HashMap<>();
-        PlaygroundPrincipal effective = SecurityUtil.orAnonymous(principal);
-        for (Group group : groupService.findReadableByIds(groupIds, effective).values()) {
+        for (Group group : groupService.findReadableByIds(groupIds, principal).values()) {
             GroupGraphQLDto dto = conversionService.convert(group, GroupGraphQLDto.class);
             List<GroupMembershipGraphQLDto> matching = sourcesByGroupId.get(group.getId());
             if (matching != null) {

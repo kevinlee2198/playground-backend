@@ -9,7 +9,6 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
@@ -157,7 +156,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId) {
-        if (userId == null || SecurityConstants.ANONYMOUS_USER_ID.equals(userId) || chatRoomIds.isEmpty()) {
+        if (userId == null || chatRoomIds.isEmpty()) {
             return Map.of();
         }
         Map<Long, ChatRoom> result = new HashMap<>();

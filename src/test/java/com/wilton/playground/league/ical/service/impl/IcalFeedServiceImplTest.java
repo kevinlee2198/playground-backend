@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -17,7 +18,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Location;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
@@ -162,6 +162,10 @@ class IcalFeedServiceImplTest {
                 .isAllowed(argThat(p -> p.id().equals(principalId)), any(), eq(PlaygroundResourceAction.READ));
     }
 
+    private void verifyReadAsAVisitor() {
+        verify(permissionContext).isAllowed(isNull(), any(), eq(PlaygroundResourceAction.READ));
+    }
+
     private void assertSingleInfoLog(String expected, String token) {
         assertThat(logs.list).hasSize(1);
         ILoggingEvent event = logs.list.getFirst();
@@ -247,7 +251,7 @@ class IcalFeedServiceImplTest {
 
             assertThat(service.leagueFeed(otherLeague, "metro", "hoops")).isSameAs(IcalCalendar.empty());
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAsAVisitor();
             assertSingleInfoLog("ical_feed_token_rejected userId=7 kind=LEAGUE reason=MAC_MISMATCH", otherLeague);
         }
 
@@ -258,7 +262,7 @@ class IcalFeedServiceImplTest {
 
             service.leagueFeed(groupWithLeagueId, "metro", "hoops");
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAsAVisitor();
             assertSingleInfoLog("ical_feed_token_rejected userId=7 kind=LEAGUE reason=MAC_MISMATCH", groupWithLeagueId);
         }
 
@@ -268,7 +272,7 @@ class IcalFeedServiceImplTest {
 
             service.leagueFeed(ICAL_TOKEN, "metro", "hoops");
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAsAVisitor();
             verify(userIcalTokenService, never()).findIcalToken(any());
             assertSingleInfoLog("ical_feed_token_rejected userId=null kind=LEAGUE reason=MALFORMED", ICAL_TOKEN);
         }
@@ -280,7 +284,7 @@ class IcalFeedServiceImplTest {
 
             service.leagueFeed(leagueToken, "metro", "hoops");
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAsAVisitor();
             assertSingleInfoLog("ical_feed_token_rejected userId=7 kind=LEAGUE reason=MAC_MISMATCH", leagueToken);
         }
 
@@ -291,7 +295,7 @@ class IcalFeedServiceImplTest {
 
             service.leagueFeed(unknownUser, "metro", "hoops");
 
-            verifyReadAs(SecurityConstants.ANONYMOUS_USER_ID);
+            verifyReadAsAVisitor();
             assertSingleInfoLog("ical_feed_token_rejected userId=8 kind=LEAGUE reason=NO_ICAL_TOKEN", unknownUser);
         }
 
@@ -322,11 +326,7 @@ class IcalFeedServiceImplTest {
             service.leagueFeed("rotated-away", "metro", "hoops");
             service.leagueFeed(null, "metro", "hoops");
 
-            verify(permissionContext, times(2))
-                    .isAllowed(
-                            argThat(p -> p.id().equals(SecurityConstants.ANONYMOUS_USER_ID)),
-                            any(),
-                            eq(PlaygroundResourceAction.READ));
+            verify(permissionContext, times(2)).isAllowed(isNull(), any(), eq(PlaygroundResourceAction.READ));
             assertSingleInfoLog("ical_feed_token_rejected userId=null kind=LEAGUE reason=MALFORMED", "rotated-away");
         }
 
@@ -338,11 +338,7 @@ class IcalFeedServiceImplTest {
             service.leagueFeed("  ", "metro", "hoops");
             service.leagueFeed(null, "metro", "hoops");
 
-            verify(permissionContext, times(3))
-                    .isAllowed(
-                            argThat(p -> p.id().equals(SecurityConstants.ANONYMOUS_USER_ID)),
-                            any(),
-                            eq(PlaygroundResourceAction.READ));
+            verify(permissionContext, times(3)).isAllowed(isNull(), any(), eq(PlaygroundResourceAction.READ));
             verify(userIcalTokenService, never()).findIcalToken(any());
             assertThat(logs.list).noneMatch(event -> event.getFormattedMessage().contains("ical_feed_token_rejected"));
         }

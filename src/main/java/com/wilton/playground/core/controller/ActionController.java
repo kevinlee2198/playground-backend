@@ -1,13 +1,12 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
-import graphql.GraphQLContext;
 import graphql.schema.DataFetchingEnvironment;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -27,15 +26,14 @@ class ActionController {
     // the later dispatches of the game's level take the teams' questions as they come in, in one batch or more.
     private static final String GAME_ACTIONS_LOADER = "gameActions";
     private static final String TEAM_ACTIONS_LOADER = "teamActions";
-    private static final String PRINCIPAL_CONTEXT_KEY = "principal";
 
     @Autowired
     ActionController(GameActions gameActions, BatchLoaderRegistry batchLoaderRegistry) {
         for (String loader : List.of(GAME_ACTIONS_LOADER, TEAM_ACTIONS_LOADER)) {
             batchLoaderRegistry
                     .<GameQuestion, Boolean>forName(loader)
-                    .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(() -> gameActions.can(
-                            questions, environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
+                    .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(
+                            () -> gameActions.can(questions, SecurityUtil.principalIn(environment.getContext()))));
         }
     }
 
@@ -66,7 +64,7 @@ class ActionController {
             GameQuestion question,
             PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (principal == null) {
             return CompletableFuture.completedFuture(false);
         }
         DataLoader<GameQuestion, Boolean> loader = environment.getDataLoader(loaderName);

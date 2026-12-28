@@ -37,8 +37,6 @@ import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.repository.geo.LocationRepository;
 import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.SqlAttributeMapping;
 import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.queryplan.SqlFragmentFactory;
@@ -389,7 +387,7 @@ class GameServiceImplTest {
         }
 
         @Test
-        void anonymousUserIdList_nullPrincipal_isNotLinkScoped() {
+        void aVisitorsUserIdList_isNotLinkScoped() {
             QueryGameRequest request = new QueryGameRequest();
             request.setUserId(7L);
             when(userPreferencesService.filterGameHistoryVisible(Set.of(7L), null))
@@ -401,24 +399,6 @@ class GameServiceImplTest {
             gameService.getGames(request, List.of(), ScrollSubrange.create(null, 10, true), null, null);
 
             assertThat(linkScoped).isFalse();
-            assertThat(sql.getValue()).contains("\nAND FALSE").doesNotContain("TRUE");
-        }
-
-        @Test
-        void anonymousPrincipalObject_isNotLinkScoped_andSetsNoViewerId() {
-            PlaygroundPrincipal anonymous = SecurityUtil.getAnonymousUser();
-            QueryGameRequest request = new QueryGameRequest();
-            request.setUserId(7L);
-            when(userPreferencesService.filterGameHistoryVisible(Set.of(7L), anonymous))
-                    .thenReturn(Set.of(7L));
-            stubLinkAccessPlan();
-            ArgumentCaptor<String> sql = stubNativeQuery();
-
-            boolean linkScoped = gameService.isLinkScoped(request, anonymous);
-            gameService.getGames(request, List.of(), ScrollSubrange.create(null, 10, true), anonymous, null);
-
-            assertThat(linkScoped).isFalse();
-            assertThat(request.getViewerUserId()).isNull();
             assertThat(sql.getValue()).contains("\nAND FALSE").doesNotContain("TRUE");
         }
 

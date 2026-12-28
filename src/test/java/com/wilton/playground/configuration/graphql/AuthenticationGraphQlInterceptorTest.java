@@ -11,8 +11,10 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
+import graphql.GraphQLContext;
 import java.net.URI;
 import java.time.Instant;
 import java.util.HashMap;
@@ -171,8 +173,7 @@ class AuthenticationGraphQlInterceptorTest {
             sessionPrincipal.attributes().put("league.roles", "memoised");
             WebSocketSessionInfo sessionInfo = mock(WebSocketSessionInfo.class);
             when(sessionInfo.getAttributes())
-                    .thenReturn(
-                            new HashMap<>(Map.of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, sessionPrincipal)));
+                    .thenReturn(new HashMap<>(Map.of(SecurityUtil.PRINCIPAL_CONTEXT_KEY, sessionPrincipal)));
             when(blockedUserContextFactory.create(any())).thenReturn(mock(BlockedUserContext.class));
 
             SecurityContext handshakeContext = new SecurityContextImpl(
@@ -183,9 +184,8 @@ class AuthenticationGraphQlInterceptorTest {
             AtomicReference<Object> graphQlContextPrincipal = new AtomicReference<>();
             WebGraphQlInterceptor.Chain chain = request -> Mono.deferContextual(ctx -> {
                 reactorContext.set(ctx.get(SecurityContext.class.getName()));
-                graphQlContextPrincipal.set(request.toExecutionInput()
-                        .getGraphQLContext()
-                        .get(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY));
+                graphQlContextPrincipal.set(
+                        request.toExecutionInput().getGraphQLContext().get(SecurityUtil.PRINCIPAL_CONTEXT_KEY));
                 return Mono.just(mock(WebGraphQlResponse.class));
             });
 
@@ -203,21 +203,20 @@ class AuthenticationGraphQlInterceptorTest {
         }
 
         @Test
-        void anonymousOperation_emptyBlockedContext_factoryNotCalled() {
+        void aVisitorsOperation_findsNobodyInTheContext_asOverHttp() {
             WebSocketSessionInfo sessionInfo = mock(WebSocketSessionInfo.class);
             when(sessionInfo.getAttributes()).thenReturn(new HashMap<>());
-            when(blockedUserContextFactory.create(any())).thenReturn(mock(BlockedUserContext.class));
-            AtomicReference<Object> blockedContext = new AtomicReference<>();
+            AtomicReference<GraphQLContext> context = new AtomicReference<>();
             WebGraphQlInterceptor.Chain chain = request -> {
-                blockedContext.set(request.toExecutionInput()
-                        .getGraphQLContext()
-                        .get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY));
+                context.set(request.toExecutionInput().getGraphQLContext());
                 return Mono.just(mock(WebGraphQlResponse.class));
             };
 
             interceptor.intercept(webSocketRequest(sessionInfo), chain).block();
 
-            assertThat(blockedContext.get()).isSameAs(BlockedUserContext.empty());
+            assertThat(context.get().hasKey(SecurityUtil.PRINCIPAL_CONTEXT_KEY)).isFalse();
+            assertThat(context.get().hasKey(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY))
+                    .isFalse();
             verifyNoInteractions(blockedUserContextFactory);
         }
 

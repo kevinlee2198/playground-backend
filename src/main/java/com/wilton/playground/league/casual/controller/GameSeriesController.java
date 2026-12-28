@@ -6,7 +6,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -194,7 +193,7 @@ class GameSeriesController {
                 GraphQLScrollUtil.defaultLimit(subrange),
                 Sort.by("id").descending());
         return gameSeriesService
-                .findForGroup(source.getId(), status, scrollable, SecurityUtil.orAnonymous(principal))
+                .findForGroup(source.getId(), status, scrollable, principal)
                 .map(this::toDto);
     }
 
@@ -245,7 +244,7 @@ class GameSeriesController {
             @Argument LocalDate to,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         List<GameSeriesOccurrence> occurrences =
-                gameSeriesService.upcomingOccurrences(source.getId(), from, to, SecurityUtil.orAnonymous(principal));
+                gameSeriesService.upcomingOccurrences(source.getId(), from, to, principal);
         Map<Long, GameGraphQLDto> gamesById = gameGraphQLDtoFactory.createMap(occurrences.stream()
                 .map(GameSeriesOccurrence::materializedGame)
                 .filter(Objects::nonNull)

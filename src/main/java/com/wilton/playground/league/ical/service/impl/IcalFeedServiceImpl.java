@@ -4,7 +4,6 @@ import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -233,12 +232,12 @@ class IcalFeedServiceImpl implements IcalFeedService {
     private PlaygroundPrincipal reader(String token, OwnerType kind, Long ownerId) {
         return verifiedUserId(token, kind, ownerId)
                 .map(IcalFeedServiceImpl::feedPrincipal)
-                .orElseGet(SecurityUtil::getAnonymousUser);
+                .orElse(null);
     }
 
     private boolean canRead(PlaygroundPrincipal reader, OwnerType kind, PermissionResource resource) {
         boolean allowed = permissionContext.isAllowed(reader, resource, PlaygroundResourceAction.READ);
-        if (!allowed && !SecurityConstants.ANONYMOUS_USER_ID.equals(reader.id())) {
+        if (!allowed && reader != null) {
             log.info("ical_feed_read_denied userId={} kind={}", reader.id(), kind);
         }
         return allowed;

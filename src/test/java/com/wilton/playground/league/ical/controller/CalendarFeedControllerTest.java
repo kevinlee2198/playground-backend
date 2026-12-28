@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.GroupMembership;
@@ -181,12 +180,11 @@ class CalendarFeedControllerTest {
         }
 
         @Test
-        void anonymousPrincipal_neverGetsAPersonalUrl_evenIfUnlistedWereReadable() {
-            PlaygroundPrincipal anonymous = SecurityUtil.getAnonymousUser();
+        void anonymous_neverGetsAPersonalUrl_evenIfUnlistedWereReadable() {
             when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of(1L, 2L));
 
             Map<LeagueGraphQLDto, CalendarFeedGraphQLDto> result =
-                    controller.leagueCalendarFeed(List.of(publicLeague, unlistedLeague), anonymous);
+                    controller.leagueCalendarFeed(List.of(publicLeague, unlistedLeague), null);
 
             assertThat(result.get(publicLeague).isPersonal()).isFalse();
             assertThat(result).containsKey(unlistedLeague);
@@ -229,13 +227,11 @@ class CalendarFeedControllerTest {
 
         @Test
         void anonymous_isNull() {
-            for (PlaygroundPrincipal anonymous : new PlaygroundPrincipal[] {null, SecurityUtil.getAnonymousUser()}) {
-                Map<GroupGraphQLDto, CalendarFeedGraphQLDto> result =
-                        controller.groupCalendarFeed(List.of(sundayHoops), anonymous);
+            Map<GroupGraphQLDto, CalendarFeedGraphQLDto> result =
+                    controller.groupCalendarFeed(List.of(sundayHoops), null);
 
-                assertThat(result).containsKey(sundayHoops);
-                assertThat(result.get(sundayHoops)).isNull();
-            }
+            assertThat(result).containsKey(sundayHoops);
+            assertThat(result.get(sundayHoops)).isNull();
             verifyNoInteractions(groupMembershipService, userIcalTokenService);
         }
     }

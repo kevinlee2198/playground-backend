@@ -2,8 +2,6 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -292,9 +290,11 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> readableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        PlaygroundPrincipal checked = SecurityUtil.orAnonymous(principal);
+        if (principal == null) {
+            return allowedLeagueIds(leagueIds, principal, PlaygroundResourceAction.READ);
+        }
         ConcurrentMap<Long, Boolean> memo =
-                checked.getAttribute(LeaguePrincipalAttributes.ATTR_READABLE_LEAGUES, ConcurrentHashMap::new);
+                principal.getAttribute(LeaguePrincipalAttributes.ATTR_READABLE_LEAGUES, ConcurrentHashMap::new);
         Set<Long> misses = new HashSet<>();
         for (Long leagueId : leagueIds) {
             if (!memo.containsKey(leagueId)) {
@@ -302,7 +302,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             }
         }
         if (!misses.isEmpty()) {
-            Set<Long> allowed = allowedLeagueIds(misses, checked, PlaygroundResourceAction.READ);
+            Set<Long> allowed = allowedLeagueIds(misses, principal, PlaygroundResourceAction.READ);
             for (Long leagueId : misses) {
                 memo.put(leagueId, allowed.contains(leagueId));
             }
@@ -319,7 +319,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> administrableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (principal == null) {
             return Set.of();
         }
         return allowedLeagueIds(leagueIds, principal, PlaygroundResourceAction.UPDATE);
@@ -328,7 +328,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, LeagueArchivePreview> archivePreviews(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (principal == null) {
             return Map.of();
         }
         List<League> activeLeagues = leagueRepository.findByIdIn(leagueIds).stream()

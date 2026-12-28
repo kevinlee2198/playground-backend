@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import graphql.GraphQLContext;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +34,8 @@ import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.util.StringUtils;
 
 public final class SecurityUtil {
+    public static final String PRINCIPAL_CONTEXT_KEY = "principal";
+
     private static final Logger log = LoggerFactory.getLogger(SecurityUtil.class);
 
     private static final String BEARER_PREFIX = "Bearer ";
@@ -43,7 +46,6 @@ public final class SecurityUtil {
     private static final String LAST_NAME_CLAIM = "family_name";
     private static final String RESOURCE_ACCESS_CLAIM = "resource_access";
 
-    private static final String ROLE_ANONYMOUS = ROLE_PREFIX + "ANONYMOUS";
     private static final String ROLE_SYSTEM = ROLE_PREFIX + "SYSTEM";
 
     private SecurityUtil() {}
@@ -123,21 +125,12 @@ public final class SecurityUtil {
                 .collect(Collectors.toSet());
     }
 
-    public static PlaygroundPrincipal getAnonymousUser() {
-        return new PlaygroundPrincipal(
-                SecurityConstants.ANONYMOUS_USER_ID,
-                "",
-                "",
-                "",
-                "",
-                "",
-                Collections.singleton(new SimpleGrantedAuthority(ROLE_ANONYMOUS)),
-                Locale.US,
-                new ConcurrentHashMap<>());
+    public static Long signedInId(PlaygroundPrincipal principal) {
+        return principal != null ? principal.id() : null;
     }
 
-    public static PlaygroundPrincipal orAnonymous(PlaygroundPrincipal principal) {
-        return Objects.requireNonNullElse(principal, getAnonymousUser());
+    public static PlaygroundPrincipal principalIn(GraphQLContext context) {
+        return context.get(PRINCIPAL_CONTEXT_KEY) instanceof PlaygroundPrincipal principal ? principal : null;
     }
 
     public static PlaygroundPrincipal getSystemUser() {
@@ -162,7 +155,7 @@ public final class SecurityUtil {
             String outcome) {
         logger.warn(
                 "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                principal.id(),
+                signedInId(principal),
                 kind,
                 id,
                 action,
@@ -188,7 +181,7 @@ public final class SecurityUtil {
      * not allowed.
      *
      * @param permissionService    the service used to invoke the Cerbos authorization check
-     * @param playgroundPrincipal  the authenticated user
+     * @param playgroundPrincipal  the signed-in person, or null for a visitor
      * @param resourceName         the Cerbos resource kind
      * @param entity               the entity being acted upon; may be null for CREATE checks
      * @param resourceAction       the action being checked
@@ -218,7 +211,7 @@ public final class SecurityUtil {
      * action is denied.
      *
      * @param permissionService    the service used to invoke the Cerbos authorization check
-     * @param playgroundPrincipal  the authenticated user
+     * @param playgroundPrincipal  the signed-in person, or null for a visitor
      * @param resourceName         the Cerbos resource kind
      * @param entity               the entity being acted upon; may be null for CREATE checks
      * @param resourceAction       the action being checked
@@ -280,8 +273,8 @@ public final class SecurityUtil {
             PlaygroundPrincipal playgroundPrincipal) {
         if (playgroundPrincipal == null) {
             return PermissionPrincipal.builder()
-                    .id("")
-                    .roles(Collections.emptySet())
+                    .id(SecurityConstants.ANONYMOUS_USER_ID.toString())
+                    .roles(Set.of("anonymous"))
                     .build();
         }
         return PermissionPrincipal.builder()
@@ -300,7 +293,7 @@ public final class SecurityUtil {
      * the set of blocked user IDs from the given {@link BlockedUserContext}. If the context is null or
      * holds no blocked user IDs, the principal is returned without a {@code blocked_user_ids} attribute.
      *
-     * @param principal           the authenticated user
+     * @param principal           the signed-in person, or null for a visitor
      * @param blockedUserContext  the blocked-user context for the current request (may be null)
      * @return a {@link PermissionPrincipal} with optional {@code blocked_user_ids} attribute
      */

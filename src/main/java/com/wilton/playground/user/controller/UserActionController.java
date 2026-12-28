@@ -1,10 +1,10 @@
 package com.wilton.playground.user.controller;
 
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.UserActions;
 import com.wilton.playground.user.service.UserQuestion;
-import graphql.GraphQLContext;
 import graphql.schema.DataFetchingEnvironment;
 import java.util.concurrent.CompletableFuture;
 import org.dataloader.DataLoader;
@@ -19,14 +19,13 @@ import reactor.core.publisher.Mono;
 class UserActionController {
 
     private static final String USER_ACTIONS_LOADER = "userActions";
-    private static final String PRINCIPAL_CONTEXT_KEY = "principal";
 
     @Autowired
     UserActionController(UserActions userActions, BatchLoaderRegistry batchLoaderRegistry) {
         batchLoaderRegistry
                 .<UserQuestion, Boolean>forName(USER_ACTIONS_LOADER)
-                .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(() -> userActions.can(
-                        questions, environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
+                .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(
+                        () -> userActions.can(questions, SecurityUtil.principalIn(environment.getContext()))));
     }
 
     @SchemaMapping(typeName = "User", field = "can")

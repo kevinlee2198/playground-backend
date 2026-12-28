@@ -1,7 +1,6 @@
 package com.wilton.playground.league.casual.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesOccurrenceGraphQLDto;
@@ -45,9 +44,7 @@ class GameContextGroupContributor {
                 .map(GameGraphQLDto::getGroupId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, Group> readable = groupIds.isEmpty()
-                ? Map.of()
-                : groupService.findReadableByIds(groupIds, SecurityUtil.orAnonymous(principal));
+        Map<Long, Group> readable = groupIds.isEmpty() ? Map.of() : groupService.findReadableByIds(groupIds, principal);
 
         Map<GameGraphQLDto, GroupGraphQLDto> result = new HashMap<>();
         for (GameGraphQLDto game : games) {
@@ -98,8 +95,6 @@ class GameContextGroupContributor {
                 .map(GameGraphQLDto::getSourceSeriesId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return seriesIds.isEmpty()
-                ? Map.of()
-                : gameSeriesService.findReadableByIds(seriesIds, SecurityUtil.orAnonymous(principal));
+        return seriesIds.isEmpty() ? Map.of() : gameSeriesService.findReadableByIds(seriesIds, principal);
     }
 }

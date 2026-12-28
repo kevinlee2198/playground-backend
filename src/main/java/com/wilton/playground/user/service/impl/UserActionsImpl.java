@@ -1,7 +1,6 @@
 package com.wilton.playground.user.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.UserActions;
@@ -26,7 +25,7 @@ class UserActionsImpl implements UserActions {
 
     @Override
     public Map<UserQuestion, Boolean> can(Set<UserQuestion> questions, PlaygroundPrincipal principal) {
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+        if (principal == null) {
             return questions.stream().collect(Collectors.toMap(Function.identity(), _ -> false));
         }
         Long viewerId = principal.id();

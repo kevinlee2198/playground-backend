@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -307,19 +306,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
             SecurityContextHolder.getContext()
                     .setAuthentication(new AnonymousAuthenticationToken(
                             "anonymous", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
-            when(gameService.getGameStrict(eq(2L), any(), isNull())).thenReturn(loggedGame(2L, ShareTokens.newToken()));
-
-            GraphQlTester.Response response = graphQlTester
-                    .document("query { unmarked: game(id: 2) { shareToken } }")
-                    .execute();
-
-            assertThat(hasNullShareToken(response, "unmarked")).isTrue();
-            verifyNoInteractions(gameRepository);
-        }
-
-        @Test
-        void shareToken_anonymousPrincipalObject_unmarked_null_runsNoMembershipQuery() {
-            setAuthentication(SecurityUtil.getAnonymousUser());
             when(gameService.getGameStrict(eq(2L), any(), isNull())).thenReturn(loggedGame(2L, ShareTokens.newToken()));
 
             GraphQlTester.Response response = graphQlTester

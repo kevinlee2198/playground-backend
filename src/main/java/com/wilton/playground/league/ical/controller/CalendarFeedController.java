@@ -1,7 +1,6 @@
 package com.wilton.playground.league.ical.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
@@ -60,7 +59,6 @@ class CalendarFeedController {
         }
         Set<Long> readable = leagueService.readableLeagueIds(leagueIds, principal);
         Map<Long, String> orgSlugs = orgSlugsOfReadable(sources, readable);
-        boolean signedIn = isSignedIn(principal);
         String icalToken = null;
         Map<LeagueGraphQLDto, CalendarFeedGraphQLDto> result = new HashMap<>();
         for (LeagueGraphQLDto league : sources) {
@@ -69,7 +67,7 @@ class CalendarFeedController {
                 String orgSlug = orgSlugs.get(league.getOrganizationId());
                 if (league.getVisibility() == LeagueVisibility.PUBLIC) {
                     feed = new CalendarFeedGraphQLDto(urlBuilder.leagueFeedUrl(orgSlug, league.getSlug(), null), false);
-                } else if (signedIn) {
+                } else if (principal != null) {
                     if (icalToken == null) {
                         icalToken = icalTokenFor(principal.id());
                     }
@@ -86,7 +84,7 @@ class CalendarFeedController {
     public Map<GroupGraphQLDto, CalendarFeedGraphQLDto> groupCalendarFeed(
             List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Map<GroupGraphQLDto, CalendarFeedGraphQLDto> result = new HashMap<>();
-        if (!isSignedIn(principal)) {
+        if (principal == null) {
             for (GroupGraphQLDto group : sources) {
                 result.put(group, null);
             }
@@ -132,9 +130,5 @@ class CalendarFeedController {
         return userIcalTokenService
                 .findIcalToken(userId)
                 .orElseGet(() -> userIcalTokenService.getOrCreateIcalToken(userId));
-    }
-
-    private static boolean isSignedIn(PlaygroundPrincipal principal) {
-        return principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
     }
 }

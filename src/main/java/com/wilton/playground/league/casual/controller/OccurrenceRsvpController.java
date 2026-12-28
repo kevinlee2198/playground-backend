@@ -1,7 +1,6 @@
 package com.wilton.playground.league.casual.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesOccurrenceGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.OccurrenceRsvpGraphQLDto;
@@ -151,7 +150,7 @@ class OccurrenceRsvpController {
             List<GameSeriesOccurrenceGraphQLDto> occurrences,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         Map<SeriesDate, OccurrenceRsvp> mine =
-                occurrenceRsvpService.findMineForOccurrences(keys(occurrences), SecurityUtil.orAnonymous(principal));
+                occurrenceRsvpService.findMineForOccurrences(keys(occurrences), principal);
         Map<GameSeriesOccurrenceGraphQLDto, OccurrenceRsvpGraphQLDto> result = new HashMap<>();
         for (GameSeriesOccurrenceGraphQLDto occurrence : occurrences) {
             OccurrenceRsvp rsvp = mine.get(key(occurrence));
@@ -174,8 +173,7 @@ class OccurrenceRsvpController {
         for (OccurrenceRsvpGraphQLDto source : sources) {
             seriesIds.add(source.seriesId());
         }
-        Map<Long, GameSeries> readable =
-                gameSeriesService.findReadableByIds(seriesIds, SecurityUtil.orAnonymous(principal));
+        Map<Long, GameSeries> readable = gameSeriesService.findReadableByIds(seriesIds, principal);
         Map<OccurrenceRsvpGraphQLDto, GameSeriesGraphQLDto> result = new HashMap<>();
         for (OccurrenceRsvpGraphQLDto source : sources) {
             GameSeries series = readable.get(source.seriesId());

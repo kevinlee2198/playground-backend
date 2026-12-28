@@ -64,6 +64,126 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
         assertGeneralError(onlyError(postSignedIn(document).body().path("errors")), "FORBIDDEN");
     }
 
+    @Test
+    void aSignedOutVisitor_hasNothingOfTheirOwn_overHttpAndOverASocket() {
+        var owner = authenticatedTester("anonymous-case-owner");
+        String document = """
+                {
+                  game(id: %s) {
+                    shareToken
+                    viewerInvitation { id }
+                    invitations(first: 5) { edges { cursor } }
+                    viewerFollowingUsers { nodes { id } }
+                    can(action: UPDATE)
+                  }
+                  user(input: { id: %s }) {
+                    viewerFollowsUser
+                    userFollowsViewer
+                    viewerSentFollowRequest { id }
+                    viewerReceivedFollowRequest { id }
+                    can(action: SEND_MESSAGE)
+                  }
+                }
+                """.formatted(createPublicBasketballGameAndGetId(owner), getCurrentUserId(owner));
+        JsonNode nothing = json.readTree("""
+                {
+                  "game": {
+                    "shareToken": null,
+                    "viewerInvitation": null,
+                    "invitations": { "edges": [] },
+                    "viewerFollowingUsers": { "nodes": [] },
+                    "can": false
+                  },
+                  "user": {
+                    "viewerFollowsUser": null,
+                    "userFollowsViewer": null,
+                    "viewerSentFollowRequest": null,
+                    "viewerReceivedFollowRequest": null,
+                    "can": false
+                  }
+                }
+                """);
+
+        assertThatAVisitorIsAnswered(document, nothing);
+    }
+
+    @Test
+    void aSignedOutVisitor_readsAPublicLeagueButNoUnlistedOne_overHttpAndOverASocket() {
+        var fixtures = new LeagueTestFixtures(authenticatedTester("anonymous-case-owner"));
+        String organizationId = fixtures.createOrganization("Visited Org");
+        String document = """
+                {
+                  open: league(idOrSlug: "%s") {
+                    name
+                    viewerIsAdmin
+                    viewerMembership { id }
+                    archivePreview { activeSeasonCount }
+                    chatRoom { id }
+                    members(first: 5) { edges { cursor } }
+                    calendarFeed { isPersonal }
+                    organization { viewerIsAdmin leagues(first: 5) { edges { node { name } } } }
+                  }
+                  unlisted: league(idOrSlug: "%s") { name }
+                }
+                """.formatted(
+                        fixtures.createLeague(organizationId, "Open League", "PUBLIC"),
+                        fixtures.createLeague(organizationId, "Unlisted League", "UNLISTED"));
+
+        assertThatAVisitorIsAnswered(document, json.readTree("""
+                {
+                  "open": {
+                    "name": "Open League",
+                    "viewerIsAdmin": false,
+                    "viewerMembership": null,
+                    "archivePreview": null,
+                    "chatRoom": null,
+                    "members": { "edges": [] },
+                    "calendarFeed": { "isPersonal": false },
+                    "organization": {
+                      "viewerIsAdmin": false,
+                      "leagues": { "edges": [{ "node": { "name": "Open League" } }] }
+                    }
+                  },
+                  "unlisted": null
+                }
+                """));
+    }
+
+    @Test
+    void socket_aVisitorFollowsAPublicGame() {
+        String gameId = createPublicBasketballGameAndGetId(authenticatedTester("anonymous-case-owner"));
+
+        try (GraphQlSocket socket = connect()) {
+            JsonNode first = socket.ask("""
+                    subscription { gameEvents(gameId: %s) {
+                      __typename
+                      ... on GameSubscriptionStartedEvent {
+                        game { id can(action: UPDATE) viewerInvitation { id } viewerLeagueRole }
+                      }
+                    } }
+                    """.formatted(gameId));
+
+            assertThat(first.path("payload")).isEqualTo(json.readTree("""
+                    {
+                      "data": {
+                        "gameEvents": {
+                          "__typename": "GameSubscriptionStartedEvent",
+                          "game": { "id": "%s", "can": false, "viewerInvitation": null, "viewerLeagueRole": null }
+                        }
+                      }
+                    }
+                    """.formatted(gameId)));
+        }
+    }
+
+    private void assertThatAVisitorIsAnswered(String document, JsonNode expected) {
+        JsonNode withoutErrors = json.createObjectNode().set("data", expected);
+        assertThat(post(document).body()).isEqualTo(withoutErrors);
+        try (GraphQlSocket socket = connect()) {
+            assertThat(socket.ask(document).path("payload")).isEqualTo(withoutErrors);
+        }
+    }
+
     private String readOfAPrivateGame() {
         String gameId = createPublicBasketballGameAndGetId(authenticatedTester("anonymous-case-owner"));
         jdbc.update("update game set visibility = 'PRIVATE' where id = ?", Long.valueOf(gameId));
