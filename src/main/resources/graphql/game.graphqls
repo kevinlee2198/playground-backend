@@ -513,11 +513,12 @@ Games created with logGame are returned only to a signed-in viewer, and only whe
 """
 input GameFilterInput {
   """
-  Inclusive
+  Only games played at or after this moment: startedAt when the game was started, else startDate.
+  To find live games ask for the status IN_PROGRESS without a date, however long ago they started.
   """
   startAfter: DateTime
   """
-  Inclusive
+  Only games played at or before this moment: startedAt when the game was started, else startDate.
   """
   startBefore: DateTime
   """
@@ -557,6 +558,9 @@ input GameFilterInput {
 Fields to sort a game by
 """
 enum GameSortField {
+  """
+  When the game was played: startedAt when the game was started, else startDate.
+  """
   START_DATE
   GAME_STATUS
   """

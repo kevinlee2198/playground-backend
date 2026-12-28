@@ -362,6 +362,42 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(newPath)), http("GET", newPath));
     }
 
+    @Test
+    void groupFeed_anOccurrenceStartedADayEarly_keepsItsPlannedTime() {
+        String groupId = createGroup("Ical Early");
+        String seriesId = new GroupTestFixtures(admin).createGameSeries(groupId);
+        String gameId = admin.document(
+                        """
+                        mutation {
+                          createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
+                            ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
+                          }
+                        }
+                        """.formatted(seriesId, LocalDate.now(NEW_YORK).plusDays(1)))
+                .execute()
+                .path("createGameFromSeriesOccurrence.game.id")
+                .entity(String.class)
+                .get();
+        String path = groupFeedPath(admin, groupId);
+        List<String> planned = timesIn(http("GET", path).body());
+        assertThat(planned).isNotEmpty();
+
+        admin.document("mutation { startGame(input: { id: %s, startedAt: \"%s\" }) { __typename } }"
+                        .formatted(gameId, Instant.now().minus(1, ChronoUnit.HOURS)))
+                .execute()
+                .path("startGame.__typename")
+                .entity(String.class)
+                .isEqualTo("StartGameResponse");
+
+        assertThat(timesIn(http("GET", path).body())).isEqualTo(planned);
+    }
+
+    private static List<String> timesIn(String calendar) {
+        return calendar.lines()
+                .filter(line -> line.startsWith("DTSTART") || line.startsWith("DTEND"))
+                .toList();
+    }
+
     private static void rotateIcalToken(HttpGraphQlTester tester) {
         tester.document("mutation { rotateIcalToken { __typename } }")
                 .execute()

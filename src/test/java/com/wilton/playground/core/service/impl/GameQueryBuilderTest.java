@@ -33,7 +33,7 @@ class GameQueryBuilderTest {
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result).isNotNull();
-            assertThat(result.sql()).contains("SELECT g.id, g.start_date AS startDate");
+            assertThat(result.sql()).contains("SELECT g.id, COALESCE(g.started_at, g.start_date) AS playedAt");
             assertThat(result.sql()).contains("FROM game g");
             assertThat(result.sql()).doesNotContain("ST_Distance");
             assertThat(result.sql()).doesNotContain("place_geo");
@@ -80,7 +80,7 @@ class GameQueryBuilderTest {
             GameQueryBuilder.Result result =
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
-            assertThat(result.sql()).contains("g.start_date >= :startAfter");
+            assertThat(result.sql()).contains("COALESCE(g.started_at, g.start_date) >= :startAfter");
             assertThat(result.parameters()).containsEntry("startAfter", after);
         }
 
@@ -94,7 +94,7 @@ class GameQueryBuilderTest {
             GameQueryBuilder.Result result =
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
-            assertThat(result.sql()).contains("g.start_date <= :startBefore");
+            assertThat(result.sql()).contains("COALESCE(g.started_at, g.start_date) <= :startBefore");
             assertThat(result.parameters()).containsEntry("startBefore", before);
         }
 
@@ -125,7 +125,7 @@ class GameQueryBuilderTest {
 
             assertThat(result.sql()).contains("g.sport_type = :sportType");
             assertThat(result.sql()).contains("g.game_status IN (:gameStatuses)");
-            assertThat(result.sql()).contains("g.start_date >= :startAfter");
+            assertThat(result.sql()).contains("COALESCE(g.started_at, g.start_date) >= :startAfter");
             assertThat(result.sql()).contains("WHERE");
             assertThat(result.sql()).contains("AND");
         }
