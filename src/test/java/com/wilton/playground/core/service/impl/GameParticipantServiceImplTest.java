@@ -76,8 +76,10 @@ import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -96,6 +98,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -231,6 +234,19 @@ class GameParticipantServiceImplTest {
             assertTrue(result.get(11L));
             org.junit.jupiter.api.Assertions.assertFalse(result.get(12L));
         }
+    }
+
+    @Test
+    void aLockedGame_isTakenOnlyInsideTheCallersTransaction() {
+        List<Method> takingALock = Arrays.stream(GameParticipantServiceImpl.class.getMethods())
+                .filter(method -> List.of(method.getParameterTypes()).contains(LockedGame.class))
+                .toList();
+
+        assertThat(takingALock)
+                .hasSize(3)
+                .allSatisfy(method -> assertThat(
+                                method.getAnnotation(Transactional.class).propagation())
+                        .isEqualTo(Propagation.MANDATORY));
     }
 
     @Nested

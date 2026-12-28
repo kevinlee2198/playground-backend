@@ -117,10 +117,13 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
         String awayTeamId = fixtures.createTeam(seasonId, "Away");
         String brokenTeamId = fixtures.createTeam(seasonId, "Broken");
         HttpGraphQlTester homePlayer = rosteredMember(fixtures, leagueId, homeTeamId, prefix + "-home-player");
-        doThrow(new IllegalStateException("team instance insert failed"))
-                .when(gameParticipantService)
-                .createTeamInstance(
-                        any(), argThat(request -> Long.valueOf(brokenTeamId).equals(request.getSourceTeamId())), any());
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(_ -> doThrow(new IllegalStateException("team instance insert failed"))
+                        .when(gameParticipantService)
+                        .createTeamInstance(
+                                any(),
+                                argThat(request -> Long.valueOf(brokenTeamId).equals(request.getSourceTeamId())),
+                                any()));
         return new ScheduleSetup(admin, leagueId, seasonId, homeTeamId, awayTeamId, brokenTeamId, homePlayer);
     }
 

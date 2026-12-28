@@ -63,6 +63,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
@@ -145,7 +146,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public IndividualParticipant createIndividualParticipant(
             LockedGame locked, Long userId, PlaygroundPrincipal principal) {
         Game game = locked.game();
@@ -163,7 +164,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public IndividualParticipant createGuestParticipant(
             LockedGame locked,
             String displayName,
@@ -279,7 +280,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public TeamInstance createTeamInstance(
             LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         Game game = locked.game();
