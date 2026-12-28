@@ -21,9 +21,7 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.QueryPlanResult;
-import com.wilton.playground.common.security.queryplan.SqlAttributeMapping;
 import com.wilton.playground.common.security.queryplan.SqlFragment;
-import com.wilton.playground.common.security.queryplan.SqlQueryPlanAdapter;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -70,7 +68,6 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -97,80 +94,6 @@ class GameServiceImpl implements GameService {
     private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP =
             GameVisibilityAttributeMaps.forJpa(root -> root, Set.of());
 
-    static final Map<String, SqlAttributeMapping> GAME_SQL_ATTR_MAP = buildGameSqlAttrMap(false);
-
-    static final Map<String, SqlAttributeMapping> GAME_SQL_ATTR_MAP_LINKED = buildGameSqlAttrMap(true);
-
-    private static Map<String, SqlAttributeMapping> buildGameSqlAttrMap(boolean linkScoped) {
-        Map<String, SqlAttributeMapping> map = new HashMap<>();
-
-        map.put("request.resource.attr.game_visibility", new SqlAttributeMapping.ColumnMapping("g.visibility"));
-        map.put("request.resource.attr.game_origin", new SqlAttributeMapping.ColumnMapping("g.origin"));
-        SqlFragment linkAccess = new SqlFragment(linkScoped ? "TRUE" : "FALSE", Map.of());
-        map.put(
-                GameVisibilityAttributeMaps.LINK_ACCESS,
-                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> {
-                    GameVisibilityAttributeMaps.requireEqTrue(op, val);
-                    return linkAccess;
-                }));
-
-        map.put(
-                "request.resource.attr.game_owner_id",
-                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
-                        "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id"
-                                + " AND gm.role = 'OWNER' AND gm.user_id = :" + prefix + ")",
-                        Map.of(prefix, SqlFragment.toLong(val)))));
-
-        map.put(
-                "request.resource.attr.game_editor_ids",
-                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
-                        "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id"
-                                + " AND gm.role = 'EDITOR' AND gm.user_id = :" + prefix + ")",
-                        Map.of(prefix, SqlFragment.toLong(val)))));
-
-        map.put(
-                "request.resource.attr.game_participant_ids",
-                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
-                        "(EXISTS (SELECT 1 FROM team_instance_members tim"
-                                + " JOIN team_instance ti ON ti.id = tim.team_instance_id"
-                                + " WHERE ti.game_id = g.id AND tim.user_id = :" + prefix + ")"
-                                + " OR EXISTS (SELECT 1 FROM individual_participant ip"
-                                + " WHERE ip.game_id = g.id AND ip.user_id = :" + prefix + "))",
-                        Map.of(prefix, SqlFragment.toLong(val)))));
-
-        map.put(
-                "request.resource.attr.game_pending_invitee_ids",
-                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
-                        "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id"
-                                + " AND gi.status = 'PENDING' AND gi.invitee_id = :" + prefix + ")",
-                        Map.of(prefix, SqlFragment.toLong(val)))));
-
-        map.put(
-                "request.resource.attr.game_accepted_invitee_ids",
-                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
-                        "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id"
-                                + " AND gi.status = 'ACCEPTED' AND gi.invitee_id = :" + prefix + ")",
-                        Map.of(prefix, SqlFragment.toLong(val)))));
-
-        map.put("request.resource.attr.game_group_id", new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> {
-            List<Long> groupIds = GameVisibilityAttributeMaps.toLongIds(val);
-            return groupIds.isEmpty()
-                    ? new SqlFragment("FALSE", Map.of())
-                    : new SqlFragment("g.group_id IN (:" + prefix + ")", Map.of(prefix, groupIds));
-        }));
-
-        map.put(
-                "request.resource.attr.game_league_id",
-                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> {
-                    List<Long> leagueIds = GameVisibilityAttributeMaps.toLongIds(val);
-                    return leagueIds.isEmpty()
-                            ? new SqlFragment("FALSE", Map.of())
-                            : new SqlFragment("g.league_id IN (:" + prefix + ")", Map.of(prefix, leagueIds));
-                }));
-
-        return Map.copyOf(map);
-    }
-
     private final EntityManager entityManager;
     private final GameRepository gameRepository;
     private final PermissionService permissionService;
@@ -182,6 +105,7 @@ class GameServiceImpl implements GameService {
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
+    private final GameAccessSql gameAccessSql;
     private final GameWriteGate gameWriteGate;
     private final UserPreferencesService userPreferencesService;
     private final GameEventPublisher gameEventPublisher;
@@ -205,6 +129,7 @@ class GameServiceImpl implements GameService {
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
+            GameAccessSql gameAccessSql,
             GameWriteGate gameWriteGate,
             UserPreferencesService userPreferencesService,
             GameEventPublisher gameEventPublisher,
@@ -225,6 +150,7 @@ class GameServiceImpl implements GameService {
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.gameAccessSql = gameAccessSql;
         this.gameWriteGate = gameWriteGate;
         this.userPreferencesService = userPreferencesService;
         this.gameEventPublisher = gameEventPublisher;
@@ -390,21 +316,19 @@ class GameServiceImpl implements GameService {
             return KeysetWindows.empty();
         }
 
-        Map<String, SqlAttributeMapping> sqlAttrMap =
-                isLinkScoped(request, principal) ? GAME_SQL_ATTR_MAP_LINKED : GAME_SQL_ATTR_MAP;
         if (principal != null) {
             request.setViewerUserId(principal.id());
         }
 
-        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
-        PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
-        SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, sqlAttrMap);
+        SqlQueryPlanResult cerbosResult = isLinkScoped(request, principal)
+                ? gameAccessSql.readableWithEveryLinkBy(principal)
+                : gameAccessSql.readableBy(principal);
 
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
 
         Optional<GameQueryBuilder.Result> queryResultOpt =
-                GameQueryBuilder.build(request, cerbosResult, blockedUserIds);
+                GameQueryBuilder.build(request, cerbosResult, nearby(request, principal), blockedUserIds);
         if (queryResultOpt.isEmpty()) {
             return KeysetWindows.empty();
         }
@@ -429,6 +353,16 @@ class GameServiceImpl implements GameService {
                         .execute());
     }
 
+    private SqlFragment nearby(QueryGameRequest request, PlaygroundPrincipal principal) {
+        if (request.getNearLocation() == null) {
+            return null;
+        }
+        return NearbyGames.isNear(
+                request.getNearLocation(),
+                gameAccessSql.wholePlaceReadableBy(principal).condition(),
+                Instant.now());
+    }
+
     private KeysetConfig<GameSearchResult> buildKeysetConfig(
             List<GameSortInputGraphQLDto> sortInputs, QueryGameRequest request) {
         KeysetConfig.Builder<GameSearchResult> builder = KeysetConfig.builder(GameSearchResult.class);
@@ -440,7 +374,7 @@ class GameServiceImpl implements GameService {
 
                 if (field == GameSortFieldInputGraphQLDto.DISTANCE) {
                     var colBuilder = builder.column("distance", Double.class)
-                            .sqlColumn(NearbyGames.DISTANCE)
+                            .sqlColumn(NearbyGames.distance())
                             .extractor(GameSearchResult::distance);
                     (direction == Sort.Direction.DESC ? colBuilder.descending() : colBuilder.ascending()).done();
                 } else if (field == GameSortFieldInputGraphQLDto.START_DATE) {

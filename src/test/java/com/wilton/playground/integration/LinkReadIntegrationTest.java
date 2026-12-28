@@ -6,6 +6,7 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameQuestion;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -368,13 +369,14 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private String plannedAtTheCourt(Account owner) {
-        return createdGameId(owner, """
+        return createdGameId(
+                owner, """
                 requestId: "%s",
                 sport: { tennis: { format: SINGLES } },
-                localStart: "2026-04-01T18:00", timeZone: "UTC",
+                localStart: "%sT18:00", timeZone: "UTC",
                 visibility: PUBLIC,
                 place: %s
-                """.formatted(UUID.randomUUID(), placeAtTheCourt("2 Planned Pl")));
+                """.formatted(UUID.randomUUID(), LocalDate.now().plusDays(3), placeAtTheCourt("2 Planned Pl")));
     }
 
     private String plannedGameWith(Account player) {

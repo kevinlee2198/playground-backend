@@ -2,6 +2,8 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.service.GamePlaces;
 import graphql.schema.DataFetchingEnvironment;
@@ -31,13 +33,14 @@ class GamePlaceController {
         this.conversionService = conversionService;
         batchLoaderRegistry
                 .<GameGraphQLDto, Place>forName(GAME_PLACES_LOADER)
-                .registerMappedBatchLoader(
-                        (games, environment) -> Mono.fromCallable(() -> placesByGame(gamePlaces, games)));
+                .registerMappedBatchLoader((games, environment) -> Mono.fromCallable(
+                        () -> placesByGame(gamePlaces, games, SecurityUtil.principalIn(environment.getContext()))));
     }
 
-    private static Map<GameGraphQLDto, Place> placesByGame(GamePlaces gamePlaces, Set<GameGraphQLDto> games) {
+    private static Map<GameGraphQLDto, Place> placesByGame(
+            GamePlaces gamePlaces, Set<GameGraphQLDto> games, PlaygroundPrincipal viewer) {
         Map<Long, Place> placesById =
-                gamePlaces.placesOf(games.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet()));
+                gamePlaces.placesOf(games.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet()), viewer);
         Map<GameGraphQLDto, Place> placesByGame = new HashMap<>();
         games.forEach(game -> placesByGame.put(game, placesById.get(game.getId())));
         return placesByGame;

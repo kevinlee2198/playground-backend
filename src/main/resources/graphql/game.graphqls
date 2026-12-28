@@ -377,8 +377,12 @@ type Game implements Node {
   sportType: SportType!
   gameStatus: GameStatus!
   metadata: GameMetadata!
+  """
+  Where the game is played. Once the game is over, and at the latest a day after its planned end, people who are not in
+  it get only the city, the state and the country, and null when the place has no address.
+  """
   place: Place
-  """Where at the place, such as "Court 3". Null together with the place."""
+  """Where at the place, such as "Court 3". Null together with the place, and for whom the place is only a city."""
   court: String
   """
   Whether this game is open for anyone with a user account to join, or invite-only.
@@ -550,7 +554,8 @@ input GameFilterInput {
   """
   Filter games by proximity to a geographic point.
   Only games with coordinates within the specified radius are returned.
-  Games without coordinates are excluded when this filter is active.
+  Games without coordinates are excluded when this filter is active, and so are games whose coordinates you may not see
+  (see Game.place).
   """
   nearLocation: NearLocationInput
 }

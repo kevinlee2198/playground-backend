@@ -164,7 +164,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
             + " and g.visibility = com.wilton.playground.common.shared.GameVisibility.PUBLIC")
     List<GameShareTokenRow> findPublicShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
 
-    @Query("select g.id as id, g.place as place from Game g where g.id in :ids")
+    @Query("select g.id as id, g.gameStatus as gameStatus, g.startDate as startDate, g.endDate as endDate,"
+            + " g.place as place from Game g where g.id in :ids")
     List<GamePlaceRow> findPlaceRowsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Modifying

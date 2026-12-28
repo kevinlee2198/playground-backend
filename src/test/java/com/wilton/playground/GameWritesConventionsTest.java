@@ -1,25 +1,20 @@
 package com.wilton.playground;
 
+import static com.wilton.playground.MainClasses.constantTextsOf;
+import static com.wilton.playground.MainClasses.nameOf;
+import static com.wilton.playground.MainClasses.topLevelNameOf;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaConstructor;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.Table;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.lang.classfile.ClassFile;
-import java.lang.classfile.constantpool.Utf8Entry;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
@@ -27,7 +22,6 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Lock;
@@ -38,10 +32,6 @@ import org.springframework.data.repository.core.support.AbstractRepositoryMetada
 
 @Tag("conventions")
 class GameWritesConventionsTest {
-
-    private static final JavaClasses MAIN = new ClassFileImporter()
-            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-            .importPackages("com.wilton.playground");
 
     private static final String CORE = "com.wilton.playground.core.";
 
@@ -178,7 +168,7 @@ class GameWritesConventionsTest {
                                 .getDomainType()
                                 .getName()
                                 .startsWith(CORE))
-                        .map(GameWritesConventionsTest::nameOf))
+                        .map(MainClasses::nameOf))
                 .as("These repositories load and write entities of the core past its own repositories. Delete them and"
                         + " ask a service in com.wilton.playground.core.service, and add a method there if none"
                         + " answers the question")
@@ -245,8 +235,7 @@ class GameWritesConventionsTest {
 
     private static Set<String> callsOutsideTheCore(Predicate<JavaCodeUnitAccess<?>> refused) {
         return outsideTheCore()
-                .<JavaCodeUnitAccess<?>>flatMap(type -> Stream.concat(
-                        type.getCodeUnitCallsFromSelf().stream(), type.getCodeUnitReferencesFromSelf().stream()))
+                .flatMap(MainClasses::callsAndReferencesFrom)
                 .filter(refused)
                 .map(call -> nameOf(call.getOriginOwner()) + "."
                         + call.getOrigin().getName() + " calls " + nameOf(call.getTargetOwner()) + "." + call.getName())
@@ -274,28 +263,12 @@ class GameWritesConventionsTest {
                 .collect(Collectors.toSet());
     }
 
-    private static Stream<String> constantTextsOf(JavaClass type) {
-        try (InputStream classFile =
-                type.getSource().orElseThrow().getUri().toURL().openStream()) {
-            return StreamSupport.stream(
-                            ClassFile.of()
-                                    .parse(classFile.readAllBytes())
-                                    .constantPool()
-                                    .spliterator(),
-                            false)
-                    .filter(Utf8Entry.class::isInstance)
-                    .map(entry -> ((Utf8Entry) entry).stringValue());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
     private static Set<String> usersOfTheRepositories() {
         return outsideTheCore()
                 .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
                 .filter(use -> isInside(use.getTargetClass().getBaseComponentType(), REPOSITORIES))
                 .map(Dependency::getOriginClass)
-                .map(GameWritesConventionsTest::topLevelNameOf)
+                .map(MainClasses::topLevelNameOf)
                 .collect(Collectors.toSet());
     }
 
@@ -327,22 +300,14 @@ class GameWritesConventionsTest {
     }
 
     private static Stream<JavaClass> insideTheCore() {
-        return MAIN.stream().filter(type -> type.getName().startsWith(CORE));
+        return MainClasses.ALL.stream().filter(type -> type.getName().startsWith(CORE));
     }
 
     private static Stream<JavaClass> outsideTheCore() {
-        return MAIN.stream().filter(type -> !type.getName().startsWith(CORE));
+        return MainClasses.ALL.stream().filter(type -> !type.getName().startsWith(CORE));
     }
 
     private static boolean isInside(JavaClass type, String packageName) {
         return type.getName().startsWith(packageName + ".");
-    }
-
-    private static String topLevelNameOf(JavaClass type) {
-        return nameOf(type).split("\\$")[0];
-    }
-
-    private static String nameOf(JavaClass type) {
-        return type.getName().substring(type.getPackageName().length() + 1);
     }
 }

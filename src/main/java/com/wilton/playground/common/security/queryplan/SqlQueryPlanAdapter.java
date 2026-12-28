@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 public final class SqlQueryPlanAdapter {
 
@@ -24,15 +25,22 @@ public final class SqlQueryPlanAdapter {
             "ge", ">=",
             "in", "IN");
 
+    /**
+     * Turns a plan into a condition for one statement.
+     *
+     * @param namePrefix what the names of the values begin with; two plans in one statement need two prefixes, or the
+     *     values of one replace those of the other
+     */
     public static SqlQueryPlanResult toSql(
-            PlanResourcesResult planResult, Map<String, SqlAttributeMapping> attributeMap) {
-        return toSql(planResult, attributeMap, Map.of());
+            PlanResourcesResult planResult, Map<String, SqlAttributeMapping> attributeMap, String namePrefix) {
+        return toSql(planResult, attributeMap, Map.of(), namePrefix);
     }
 
     public static SqlQueryPlanResult toSql(
             PlanResourcesResult planResult,
             Map<String, SqlAttributeMapping> attributeMap,
-            Map<String, String> operatorOverrides) {
+            Map<String, String> operatorOverrides,
+            String namePrefix) {
         if (planResult.isAlwaysAllowed()) {
             return new SqlQueryPlanResult.AlwaysAllowed();
         }
@@ -44,13 +52,14 @@ public final class SqlQueryPlanAdapter {
                 .getCondition()
                 .orElseThrow(() -> new IllegalStateException("Conditional plan result has no condition"));
 
-        return buildConditional(condition, attributeMap, operatorOverrides);
+        return buildConditional(condition, attributeMap, operatorOverrides, namePrefix);
     }
 
     static SqlQueryPlanResult toSql(
             Engine.PlanResourcesFilter filter,
             Map<String, SqlAttributeMapping> attributeMap,
-            Map<String, String> operatorOverrides) {
+            Map<String, String> operatorOverrides,
+            String namePrefix) {
         Engine.PlanResourcesFilter.Kind kind = filter.getKind();
 
         if (kind == Engine.PlanResourcesFilter.Kind.KIND_ALWAYS_ALLOWED) {
@@ -60,22 +69,25 @@ public final class SqlQueryPlanAdapter {
             return new SqlQueryPlanResult.AlwaysDenied();
         }
 
-        return buildConditional(filter.getCondition(), attributeMap, operatorOverrides);
+        return buildConditional(filter.getCondition(), attributeMap, operatorOverrides, namePrefix);
     }
 
-    static SqlQueryPlanResult toSql(Engine.PlanResourcesFilter filter, Map<String, SqlAttributeMapping> attributeMap) {
-        return toSql(filter, attributeMap, Map.of());
+    static SqlQueryPlanResult toSql(
+            Engine.PlanResourcesFilter filter, Map<String, SqlAttributeMapping> attributeMap, String namePrefix) {
+        return toSql(filter, attributeMap, Map.of(), namePrefix);
     }
 
     private static SqlQueryPlanResult.Conditional buildConditional(
             Engine.PlanResourcesFilter.Expression.Operand condition,
             Map<String, SqlAttributeMapping> attributeMap,
-            Map<String, String> operatorOverrides) {
+            Map<String, String> operatorOverrides,
+            String namePrefix) {
         Map<String, String> operators = new HashMap<>(DEFAULT_OPERATORS);
         operators.putAll(operatorOverrides);
 
         AtomicInteger paramCounter = new AtomicInteger(0);
-        SqlFragment fragment = traverseOperand(condition, attributeMap, operators, paramCounter);
+        Supplier<String> names = () -> namePrefix + "_p" + paramCounter.getAndIncrement();
+        SqlFragment fragment = traverseOperand(condition, attributeMap, operators, names);
 
         return new SqlQueryPlanResult.Conditional(fragment.sql(), fragment.parameters());
     }
@@ -84,9 +96,9 @@ public final class SqlQueryPlanAdapter {
             Engine.PlanResourcesFilter.Expression.Operand operand,
             Map<String, SqlAttributeMapping> attributeMap,
             Map<String, String> operators,
-            AtomicInteger paramCounter) {
+            Supplier<String> names) {
         return switch (operand.getNodeCase()) {
-            case EXPRESSION -> traverseExpression(operand.getExpression(), attributeMap, operators, paramCounter);
+            case EXPRESSION -> traverseExpression(operand.getExpression(), attributeMap, operators, names);
             case VARIABLE -> {
                 String variableName = operand.getVariable();
                 SqlAttributeMapping mapping = attributeMap.get(variableName);
@@ -108,14 +120,14 @@ public final class SqlQueryPlanAdapter {
             Engine.PlanResourcesFilter.Expression expression,
             Map<String, SqlAttributeMapping> attributeMap,
             Map<String, String> operators,
-            AtomicInteger paramCounter) {
+            Supplier<String> names) {
         String operator = expression.getOperator();
         List<Engine.PlanResourcesFilter.Expression.Operand> operands = expression.getOperandsList();
 
         return switch (operator) {
             case "and", "or" -> {
                 List<SqlFragment> fragments = operands.stream()
-                        .map(o -> traverseOperand(o, attributeMap, operators, paramCounter))
+                        .map(o -> traverseOperand(o, attributeMap, operators, names))
                         .toList();
                 yield joinFragments(fragments, "and".equals(operator) ? " AND " : " OR ");
             }
@@ -124,10 +136,10 @@ public final class SqlQueryPlanAdapter {
                     throw new IllegalArgumentException(
                             "'not' operator expects exactly 1 operand, got " + operands.size());
                 }
-                SqlFragment inner = traverseOperand(operands.get(0), attributeMap, operators, paramCounter);
+                SqlFragment inner = traverseOperand(operands.get(0), attributeMap, operators, names);
                 yield new SqlFragment("NOT (" + inner.sql() + ")", inner.parameters());
             }
-            default -> applyLeafOperator(operator, operands, attributeMap, operators, paramCounter);
+            default -> applyLeafOperator(operator, operands, attributeMap, operators, names);
         };
     }
 
@@ -147,7 +159,7 @@ public final class SqlQueryPlanAdapter {
             List<Engine.PlanResourcesFilter.Expression.Operand> operands,
             Map<String, SqlAttributeMapping> attributeMap,
             Map<String, String> operators,
-            AtomicInteger paramCounter) {
+            Supplier<String> names) {
         Engine.PlanResourcesFilter.Expression.Operand variableOperand = null;
         Engine.PlanResourcesFilter.Expression.Operand valueOperand = null;
 
@@ -175,7 +187,7 @@ public final class SqlQueryPlanAdapter {
             throw new IllegalArgumentException("Unknown attribute: " + variableName);
         }
 
-        String paramPrefix = "cerbos_p" + paramCounter.getAndIncrement();
+        String paramPrefix = names.get();
 
         return switch (mapping) {
             case ColumnMapping cm -> {

@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -35,13 +36,13 @@ final class GameQueryBuilder {
     }
 
     public static Optional<Result> build(
-            QueryGameRequest request, SqlQueryPlanResult cerbosResult, Set<Long> blockedUserIds) {
+            QueryGameRequest request, SqlQueryPlanResult cerbosResult, SqlFragment nearby, Set<Long> blockedUserIds) {
 
         if (cerbosResult instanceof SqlQueryPlanResult.AlwaysDenied) {
             return Optional.empty();
         }
 
-        boolean hasNearLocation = request.getNearLocation() != null;
+        boolean hasNearLocation = nearby != null;
         boolean hasBlockedUsers = !CollectionUtils.isEmpty(blockedUserIds);
 
         Map<String, Object> parameters = new HashMap<>();
@@ -112,8 +113,8 @@ final class GameQueryBuilder {
         }
 
         if (hasNearLocation) {
-            whereClauses.add(NearbyGames.IS_NEAR);
-            parameters.putAll(NearbyGames.parameters(request.getNearLocation()));
+            whereClauses.add(nearby.sql());
+            parameters.putAll(nearby.parameters());
         }
 
         if (cerbosResult instanceof SqlQueryPlanResult.Conditional conditional) {
@@ -145,7 +146,7 @@ final class GameQueryBuilder {
                 SELECT g.id, %s AS playedAt,
                        %s AS distance
                 FROM game g
-                """.formatted(PLAYED_AT, hasNearLocation ? NearbyGames.DISTANCE : "CAST(NULL AS double precision)");
+                """.formatted(PLAYED_AT, hasNearLocation ? NearbyGames.distance() : "CAST(NULL AS double precision)");
 
         String sql;
         if (whereClauses.isEmpty()) {
