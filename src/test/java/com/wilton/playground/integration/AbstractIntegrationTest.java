@@ -55,6 +55,7 @@ public abstract class AbstractIntegrationTest {
 
     protected static final String API_BASE_URL = "https://api.playground.test";
     protected static final String WEB_ORIGIN = "https://playground.test";
+    protected static final String CLIENT_ID = "playground";
 
     private static final String TOKEN_PREFIX = "test-token-";
     private static final String POLICIES_PATH =
@@ -83,6 +84,7 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.quartz.auto-startup", () -> "false");
         registry.add("playground.api-base-url", () -> API_BASE_URL);
         registry.add("playground.cors.allowed-origins", () -> WEB_ORIGIN);
+        registry.add("playground.security.client-id", () -> CLIENT_ID);
         registry.add("playground.ical.feed-hmac-keys.v1", () -> "integration-test-ical-feed-hmac-key-0123456789");
         registry.add(
                 "playground.hidden-user.handle-hmac-key", () -> "integration-test-hidden-user-handle-key-0123456789");
@@ -292,6 +294,20 @@ public abstract class AbstractIntegrationTest {
         return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
     }
 
+    protected HttpGraphQlTester authenticatedTesterWithRoles(String userId, Map<String, List<String>> rolesByClient) {
+        String token = TOKEN_PREFIX + userId;
+        Map<String, Object> resourceAccess = new HashMap<>();
+        rolesByClient.forEach((clientId, roles) -> resourceAccess.put(clientId, Map.of("roles", roles)));
+        when(jwtDecoder.decode(token))
+                .thenReturn(Jwt.withTokenValue(token)
+                        .headers(headers -> headers.put("alg", "none"))
+                        .claims(claims -> claims.putAll(buildTestJwt(userId, userId, Duration.ofSeconds(3600))
+                                .getClaims()))
+                        .claim("resource_access", resourceAccess)
+                        .build());
+        return graphQlTester.mutate().header("Authorization", "Bearer " + token).build();
+    }
+
     protected HttpGraphQlTester authenticatedTesterWithoutRoles(String userId) {
         String token = TOKEN_PREFIX + userId;
         when(jwtDecoder.decode(token))
@@ -430,7 +446,7 @@ public abstract class AbstractIntegrationTest {
                 .claim("email_verified", emailVerified)
                 .claim("given_name", firstName)
                 .claim("family_name", lastName)
-                .claim("resource_access", Map.of("playground", Map.of("roles", List.of("user"))))
+                .claim("resource_access", Map.of(CLIENT_ID, Map.of("roles", List.of("user"))))
                 .issuedAt(now)
                 .expiresAt(now.plus(validity))
                 .build();

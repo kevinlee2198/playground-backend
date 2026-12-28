@@ -3,6 +3,7 @@ package com.wilton.playground.configuration.security;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.configuration.properties.PlaygroundSecurityProperties;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Set;
@@ -20,12 +21,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
     private final PlaygroundUserService playgroundUserService;
+    private final String clientId;
 
     public static final String USER_AUTHORITY = "USER";
 
     @Autowired
-    public PlaygroundPrincipalJwtAuthenticationConverter(PlaygroundUserService playgroundUserService) {
+    public PlaygroundPrincipalJwtAuthenticationConverter(
+            PlaygroundUserService playgroundUserService, PlaygroundSecurityProperties securityProperties) {
         this.playgroundUserService = playgroundUserService;
+        this.clientId = securityProperties.clientId();
     }
 
     @Override
@@ -35,7 +39,7 @@ public class PlaygroundPrincipalJwtAuthenticationConverter implements Converter<
                 .map(user -> playgroundUserService.syncWithToken(user, source))
                 .orElseGet(() -> playgroundUserService.createUserIfMissing(source));
 
-        Set<GrantedAuthority> authorities = SecurityUtil.getPrincipalRoles(source).stream()
+        Set<GrantedAuthority> authorities = SecurityUtil.getPrincipalRoles(source, clientId).stream()
                 .map(role -> new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + role.toUpperCase()))
                 .collect(Collectors.toSet());
 

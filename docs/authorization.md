@@ -58,6 +58,9 @@ This document describes every authorization rule enforced by the backend. Use it
 | `anonymous` | Unauthenticated user. Limited read-only access.       |
 | `user`      | Any authenticated user.                               |
 | `system`    | Internal system operations. Not available to clients. |
+| `staff`     | The people who run the app. No policy names it yet.   |
+
+`staff` is the only role read from the sign-in token, and only as a role of this app's own Keycloak client, which the setting `playground.security.client-id` names. Every signed-in person is a `user`, whatever the token says.
 
 ### Derived Roles (Contextual)
 
