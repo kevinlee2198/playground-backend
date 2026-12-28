@@ -11,7 +11,6 @@ import static com.wilton.playground.core.service.GameWriteKind.START;
 import static com.wilton.playground.core.service.GameWriteKind.STATS;
 import static com.wilton.playground.core.service.GameWriteKind.UNFINALIZE;
 
-import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
@@ -171,13 +170,6 @@ public class GameWriteGate {
             GameParent parent = parentsByGameId.get(game.getId());
             if (!new GameParent(game.getLeagueId(), game.getGroupId()).equals(parent)) {
                 throw new GameParentLockMismatchException(game.getId());
-            }
-        }
-
-        /** Call after the permission check (not found → permission → read-only → state). */
-        public void requireWritable(Long gameId, GameWriteKind kind) {
-            if (readOnlyGameIds.contains(gameId) && REFUSED_WHEN_PARENT_ARCHIVED.contains(kind)) {
-                throw new GameReadOnlyException();
             }
         }
     }

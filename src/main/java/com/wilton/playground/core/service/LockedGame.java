@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service;
 
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 
@@ -29,6 +30,9 @@ public final class LockedGame {
 
     /** Call after the permission check (not found → permission → read-only → state). */
     public void requireWritable(GameWriteKind kind) {
-        parentLock.requireWritable(game.getId(), kind);
+        if (parentLock.readOnlyGameIds().contains(game.getId())
+                && GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED.contains(kind)) {
+            throw new GameReadOnlyException();
+        }
     }
 }

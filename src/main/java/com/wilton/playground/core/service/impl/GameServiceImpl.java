@@ -243,13 +243,15 @@ class GameServiceImpl implements GameService {
 
     private Optional<Game> findReadable(Long id, PlaygroundPrincipal principal, String token) {
         Optional<Game> game = gameRepository.findById(id);
-        game.ifPresent(value -> {
-            if (!isReadable(value, principal, ShareTokens.matches(value.getShareToken(), token))) {
-                throw new AccessDeniedException(
-                        "User cannot " + PlaygroundResourceAction.READ + " on " + GAME_RESOURCE_NAME);
-            }
-        });
+        game.ifPresent(value -> requireReadable(value, principal, ShareTokens.matches(value.getShareToken(), token)));
         return game;
+    }
+
+    private void requireReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
+        if (!isReadable(game, principal, linkAccess)) {
+            throw new AccessDeniedException(
+                    "User cannot " + PlaygroundResourceAction.READ + " on " + GAME_RESOURCE_NAME);
+        }
     }
 
     @Override
@@ -512,7 +514,8 @@ class GameServiceImpl implements GameService {
         LockedGame locked = gameWriteGate
                 .lockForWrite(request.getId())
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", request.getId()));
-        Game game = getGameStrict(request.getId(), principal);
+        Game game = locked.game();
+        requireReadable(game, principal, false);
         gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), Action.UPDATE)), locked, principal);
         if (game.isRecorded()) {
             requireRecordedGameEditable(game, request);
@@ -631,7 +634,7 @@ class GameServiceImpl implements GameService {
         individualParticipantRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameInvitationRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameMediaRepository.findWithLockByGame_IdOrderByIdAsc(id);
-        getGameStrict(id, principal);
+        requireReadable(locked.game(), principal, false);
         gameActions.require(Set.of(GameQuestion.ofGame(id, Action.DELETE)), locked, principal);
         gameRepository.deleteById(id);
         return id;

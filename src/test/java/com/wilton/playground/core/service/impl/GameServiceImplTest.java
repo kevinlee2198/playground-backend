@@ -689,7 +689,6 @@ class GameServiceImplTest {
         void updateGame_locksBeforeReadCheck_thenRequiresUpdateOfTheLockedGame() {
             LockedGame locked = locked(createGame(1L, 1L));
             doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(1L);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L, 1L)));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -1233,7 +1232,6 @@ class GameServiceImplTest {
         void deleteGame_locksBeforeReadCheck_thenRequiresDeleteOfTheLockedGame() {
             LockedGame locked = locked(createGame(1L, 1L));
             doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(1L);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L, 1L)));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
 
@@ -1253,7 +1251,6 @@ class GameServiceImplTest {
             order.verify(individualParticipantRepository).findWithLockByGame_IdOrderByIdAsc(1L);
             order.verify(gameInvitationRepository).findWithLockByGame_IdOrderByIdAsc(1L);
             order.verify(gameMediaRepository).findWithLockByGame_IdOrderByIdAsc(1L);
-            order.verify(gameRepository).findById(1L);
             order.verify(permissionService).hasPermission(any(), any(PermissionActionsOnResource.class));
             verifyRequired(order, Action.DELETE, locked);
             order.verify(gameRepository).deleteById(1L);

@@ -198,7 +198,7 @@ class UserRosterCommandsImplTest {
         });
         when(gameWriteGate.lockForWrite(anyLong()))
                 .thenAnswer(invocation -> Optional.ofNullable(games.get(invocation.<Long>getArgument(0)))
-                        .map(row -> locked(lockedGame(row))));
+                        .map(row -> locked(gameOf(row))));
         when(teamInstanceRepository.findRosterRowsByIdIn(anyCollection())).thenAnswer(invocation -> {
             Collection<Long> ids = invocation.getArgument(0);
             return rosterRows.stream()
@@ -1150,8 +1150,8 @@ class UserRosterCommandsImplTest {
         @Test
         void recordedBranch_readsIsRecordedFromTheLockedGame() {
             stubEveryPermission(true);
-            Game recordedSinceTheRead = lockedGame(
-                    new AuthRow(GAME_ID, GameStatus.COMPLETE, GameVisibility.PUBLIC, null, null, RECORDED_AT));
+            Game recordedSinceTheRead =
+                    gameOf(new AuthRow(GAME_ID, GameStatus.COMPLETE, GameVisibility.PUBLIC, null, null, RECORDED_AT));
             when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(recordedSinceTheRead)));
             when(recordedGamePlayers.selfRemoved(GAME_ID, Set.of(60L))).thenReturn(Set.of(60L));
 
@@ -1226,7 +1226,7 @@ class UserRosterCommandsImplTest {
         return argThat(locked -> locked != null && gameId.equals(locked.game().getId()));
     }
 
-    private static Game lockedGame(GameAuthRow row) {
+    private static Game gameOf(GameAuthRow row) {
         Game game = new Game();
         game.setId(row.getId());
         game.setGameStatus(row.getGameStatus());

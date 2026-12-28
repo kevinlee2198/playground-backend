@@ -149,13 +149,13 @@ class ScheduledGameCreator {
         return team;
     }
 
-    private void createTeamInstanceFor(LockedGame game, LeagueTeam team, PlaygroundPrincipal principal) {
+    private void createTeamInstanceFor(LockedGame locked, LeagueTeam team, PlaygroundPrincipal principal) {
         Set<Long> userIds = rosterUsers.realUserIdsForTeam(team.getId());
         CreateTeamInstanceRequest tiRequest = new CreateTeamInstanceRequest();
         tiRequest.setName(team.getName());
         tiRequest.setUserIds(userIds);
         tiRequest.setSourceTeamId(team.getId());
         tiRequest.setColor(team.getColor());
-        gameParticipantService.createTeamInstance(game, tiRequest, principal);
+        gameParticipantService.createTeamInstance(locked, tiRequest, principal);
     }
 }

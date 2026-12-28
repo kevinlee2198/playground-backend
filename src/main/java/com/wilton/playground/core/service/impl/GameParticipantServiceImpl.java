@@ -207,9 +207,9 @@ class GameParticipantServiceImpl implements GameParticipantService {
         LockedTeam locked = findLockedTeam(teamInstanceId, gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
         TeamInstance teamInstance = locked.team();
-        Game game = locked.game().game();
+        Game game = locked.lockedGame().game();
         assertCanManageGuests(GameAuthScope.of(game), gameOwnershipResolver.resolve(gameId), principal);
-        locked.game().requireWritable(GameWriteKind.ROSTER);
+        locked.lockedGame().requireWritable(GameWriteKind.ROSTER);
         if (game.isRecorded()) {
             requirePlaceForOneMore(teamInstance);
         }
@@ -328,8 +328,10 @@ class GameParticipantServiceImpl implements GameParticipantService {
         Optional<LockedGame> lockedGame = individualParticipantRepository.findGameIdsByIdIn(List.of(id)).stream()
                 .findFirst()
                 .flatMap(gameWriteGate::lockForWrite);
-        Optional<IndividualParticipant> participantOptional =
-                lockedGame.flatMap(_ -> individualParticipantRepository.findWithLockById(id));
+        if (lockedGame.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<IndividualParticipant> participantOptional = individualParticipantRepository.findWithLockById(id);
         if (participantOptional.isEmpty()) {
             return participantOptional;
         }
@@ -394,7 +396,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             return Optional.empty();
         }
         TeamInstance teamInstance = lockedTeam.get().team();
-        LockedGame locked = lockedTeam.get().game();
+        LockedGame locked = lockedTeam.get().lockedGame();
         Game game = locked.game();
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
@@ -451,8 +453,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
         if (teamInstanceRepository.existsByIdAndRoster_Id(teamInstanceId, userId)) {
             return locked.team();
         }
-        Long gameId = locked.game().game().getId();
-        requireMayAdd(userId, GameQuestion.ofTeam(gameId, teamInstanceId, Action.JOIN), locked.game(), principal);
+        Long gameId = locked.lockedGame().game().getId();
+        requireMayAdd(userId, GameQuestion.ofTeam(gameId, teamInstanceId, Action.JOIN), locked.lockedGame(), principal);
         validateUserExists(userId);
 
         teamInstanceRepository.addUserToTeamInstance(teamInstanceId, userId);
@@ -536,7 +538,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
     }
 
-    private record LockedTeam(TeamInstance team, LockedGame game) {}
+    private record LockedTeam(TeamInstance team, LockedGame lockedGame) {}
 
     private LockedTeam lockTeam(Long teamInstanceId) {
         return teamInstanceRepository
@@ -548,18 +550,18 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private Optional<LockedTeam> findLockedTeam(Long teamInstanceId, Long gameId) {
         return gameWriteGate
                 .lockForWrite(gameId)
-                .flatMap(game -> teamInstanceRepository
+                .flatMap(lockedGame -> teamInstanceRepository
                         .findWithLockById(teamInstanceId)
-                        .map(team -> new LockedTeam(team, game)));
+                        .map(team -> new LockedTeam(team, lockedGame)));
     }
 
     private TeamInstance lockTeamForRemoval(
             Long teamInstanceId, Collection<Long> targetUserIds, PlaygroundPrincipal principal) {
         LockedTeam locked = lockTeam(teamInstanceId);
         TeamInstance teamInstance = locked.team();
-        Game game = locked.game().game();
+        Game game = locked.lockedGame().game();
         if (Set.of(principal.id()).equals(Set.copyOf(targetUserIds))) {
-            requireMayLeave(locked.game(), principal);
+            requireMayLeave(locked.lockedGame(), principal);
             return teamInstance;
         }
 
@@ -575,7 +577,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 RosterResources.teamInstancePerTarget(
                         teamInstanceId, GameAuthScope.of(game), ownership, invitees, rosterUserIds, targetUserIds),
                 removalDenied());
-        locked.game().requireWritable(GameWriteKind.ROSTER);
+        locked.lockedGame().requireWritable(GameWriteKind.ROSTER);
         return teamInstance;
     }
 

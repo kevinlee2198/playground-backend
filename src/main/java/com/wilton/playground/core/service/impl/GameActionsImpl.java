@@ -111,9 +111,8 @@ class GameActionsImpl implements GameActions {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void require(
-            Set<GameQuestion> anyOf, Game lockedGame, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        requireOneOf(anyOf, lockedGame, parentLock.readOnlyGameIds(), principal);
+    public void require(Set<GameQuestion> anyOf, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
+        requireOneOf(anyOf, game, parentLock.readOnlyGameIds(), principal);
     }
 
     @Override

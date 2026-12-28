@@ -217,17 +217,17 @@ class GameWriteGateTest {
                     .isInstanceOf(GameParentLockMismatchException.class);
             assertThatCode(() -> lock.requireCovers(groupGame(1L, 5L))).doesNotThrowAnyException();
         }
+    }
 
-        @Test
-        void parentLock_requireWritable_readOnlyAndRefusedKind_throwsGameReadOnly_writablePasses() {
-            GameParentLock lock = new GameParentLock(
-                    Map.of(1L, new GameParent(10L, null), 2L, new GameParent(11L, null)), Set.of(1L));
+    @Test
+    void lockedGame_requireWritable_readOnlyAndRefusedKind_throwsGameReadOnly_writablePasses() {
+        LockedGame readOnly = GameParentLocks.lockedReadOnly(leagueGame(1L, 10L));
+        LockedGame writable = GameParentLocks.locked(leagueGame(1L, 10L));
 
-            assertThatThrownBy(() -> lock.requireWritable(1L, GameWriteKind.START))
-                    .isInstanceOf(GameReadOnlyException.class)
-                    .hasMessage("This game is read-only: its league or group is archived");
-            assertThatCode(() -> lock.requireWritable(2L, GameWriteKind.START)).doesNotThrowAnyException();
-        }
+        assertThatThrownBy(() -> readOnly.requireWritable(GameWriteKind.START))
+                .isInstanceOf(GameReadOnlyException.class)
+                .hasMessage("This game is read-only: its league or group is archived");
+        assertThatCode(() -> writable.requireWritable(GameWriteKind.START)).doesNotThrowAnyException();
     }
 
     @Nested
