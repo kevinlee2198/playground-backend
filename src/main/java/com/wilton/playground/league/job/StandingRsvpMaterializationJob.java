@@ -31,7 +31,10 @@ public class StandingRsvpMaterializationJob implements Job {
                 standingRsvpService.sweepForSeries(seriesId);
                 swept++;
             } catch (RuntimeException e) {
-                log.warn("Standing-RSVP sweep of series {} failed; retrying next run", seriesId, e);
+                log.warn(
+                        "Standing-RSVP sweep of series {} failed with {}; retrying next run",
+                        seriesId,
+                        e.getClass().getName());
             }
         }
         log.info("Swept standing RSVPs for {} series", swept);

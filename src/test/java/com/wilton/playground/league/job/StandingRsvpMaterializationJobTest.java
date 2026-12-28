@@ -1,5 +1,6 @@
 package com.wilton.playground.league.job;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -10,9 +11,12 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.quartz.JobExecutionContext;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 class StandingRsvpMaterializationJobTest {
 
@@ -34,10 +38,11 @@ class StandingRsvpMaterializationJobTest {
     }
 
     @Nested
+    @ExtendWith(OutputCaptureExtension.class)
     class Execute {
 
         @Test
-        void sweepsEveryActiveSeries_continuingPastAFailure() {
+        void sweepsEveryActiveSeries_continuingPastAFailure_whichIsLoggedByItsClassOnly(CapturedOutput output) {
             when(gameSeriesService.findActiveSeriesIds()).thenReturn(List.of(1L, 2L, 3L));
             doThrow(new IllegalStateException("lock timeout"))
                     .when(standingRsvpService)
@@ -48,6 +53,10 @@ class StandingRsvpMaterializationJobTest {
             verify(standingRsvpService).sweepForSeries(1L);
             verify(standingRsvpService).sweepForSeries(2L);
             verify(standingRsvpService).sweepForSeries(3L);
+            assertThat(output.getAll())
+                    .contains("sweep of series 2 failed")
+                    .contains(IllegalStateException.class.getName())
+                    .doesNotContain("lock timeout");
         }
     }
 }
