@@ -241,6 +241,17 @@ class StandingRsvpServiceImplTest {
         }
 
         @Test
+        void aSeriesWithAZoneOfItsOwn_countsTheWindowFromTheDayThere() {
+            series.setTimeZone("Pacific/Kiritimati");
+
+            service.upsertStandingRsvp(standing(RsvpStatus.YES, null), caller());
+
+            assertThat(savedRows())
+                    .extracting(OccurrenceRsvp::getLocalOccurrenceDate)
+                    .containsExactly(MAY_11, MAY_18, LocalDate.of(2026, 5, 25));
+        }
+
+        @Test
         void skippedAndMaterializedDates_areNotDerived() {
             series.setSkipDates(new LocalDate[] {MAY_11});
             Game game = new Game();

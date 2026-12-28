@@ -772,6 +772,16 @@ class OccurrenceRsvpServiceImplTest {
         }
 
         @Test
+        void untombstone_onAnOccurrenceNotYetStartedInTheZoneOfTheSeries_drainsTheWaitlist() {
+            series.setTimeZone("Pacific/Honolulu");
+            OccurrenceRsvp queued = waitlisted(THIRD_ID, null);
+
+            service.untombstoneOccurrence(series, STARTED);
+
+            assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
+        }
+
+        @Test
         void capRaise_skipsAStartedOccurrence() {
             series.setMaxParticipants(5);
             OccurrenceRsvp startedQueue = row(THIRD_ID, RsvpStatus.WAITLIST, RsvpSource.EXPLICIT, null, T0);
