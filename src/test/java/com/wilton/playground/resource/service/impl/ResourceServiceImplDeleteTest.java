@@ -1,10 +1,8 @@
 package com.wilton.playground.resource.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -30,13 +28,11 @@ import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,13 +42,11 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import software.amazon.awssdk.core.exception.SdkClientException;
 
 class ResourceServiceImplDeleteTest {
 
@@ -87,6 +81,9 @@ class ResourceServiceImplDeleteTest {
     @Mock
     private UploadVerifier uploadVerifier;
 
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
     private ResourceMetadata row;
@@ -94,7 +91,6 @@ class ResourceServiceImplDeleteTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        TransactionSynchronizationManager.initSynchronization();
         service = new ResourceServiceImpl(
                 resourceMetadataRepository,
                 advisoryLock,
@@ -103,7 +99,8 @@ class ResourceServiceImplDeleteTest {
                 permissionService,
                 uploadTargetGuards,
                 uploadRateLimiter,
-                uploadVerifier);
+                uploadVerifier,
+                applicationEventPublisher);
         principal = TestConstants.principal(OWNER);
 
         row = new ResourceMetadata();
@@ -133,29 +130,20 @@ class ResourceServiceImplDeleteTest {
 
     private void assertNothingDeleted() {
         verify(resourceMetadataRepository, never()).delete(any(ResourceMetadata.class));
-        verify(s3StorageClient, never()).deleteObject(any());
-        assertThat(synchronizations()).isEmpty();
+        verifyNoInteractions(s3StorageClient, applicationEventPublisher);
     }
 
-    @AfterEach
-    void tearDown() {
-        TransactionSynchronizationManager.clearSynchronization();
-    }
-
-    private List<TransactionSynchronization> synchronizations() {
-        return new ArrayList<>(TransactionSynchronizationManager.getSynchronizations());
+    private void assertRowDeletedNow_objectLeftToTheListener() {
+        verify(resourceMetadataRepository).delete(row);
+        verify(applicationEventPublisher).publishEvent(new StoredFileRemovedEvent(KEY));
+        verifyNoInteractions(s3StorageClient);
     }
 
     @Test
     void deleteResource_deletesRowNow_objectOnlyAfterCommit() {
         service.deleteResource(RESOURCE_ID, principal);
 
-        verify(resourceMetadataRepository).delete(row);
-        verify(s3StorageClient, never()).deleteObject(any());
-
-        synchronizations().forEach(TransactionSynchronization::afterCommit);
-
-        verify(s3StorageClient).deleteObject(KEY);
+        assertRowDeletedNow_objectLeftToTheListener();
     }
 
     @ParameterizedTest
@@ -250,40 +238,7 @@ class ResourceServiceImplDeleteTest {
 
         service.deleteForOwningModule(RESOURCE_ID);
 
-        verify(resourceMetadataRepository).delete(row);
-        synchronizations().forEach(TransactionSynchronization::afterCommit);
-        verify(s3StorageClient).deleteObject(KEY);
-    }
-
-    @Test
-    void rollback_neverDeletesObject() {
-        service.deleteResource(RESOURCE_ID, principal);
-
-        synchronizations().forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
-
-        verify(s3StorageClient, never()).deleteObject(any());
-    }
-
-    @Test
-    void afterCommitObjectDeleteFailure_isLoggedNotThrown() {
-        doThrow(SdkClientException.create("down")).when(s3StorageClient).deleteObject(KEY);
-        service.deleteResource(RESOURCE_ID, principal);
-
-        Logger logger = (Logger) LoggerFactory.getLogger(ResourceServiceImpl.class);
-        ListAppender<ILoggingEvent> appender = new ListAppender<>();
-        appender.start();
-        logger.addAppender(appender);
-        try {
-            assertThatCode(() -> synchronizations().forEach(TransactionSynchronization::afterCommit))
-                    .doesNotThrowAnyException();
-        } finally {
-            logger.detachAppender(appender);
-        }
-
-        assertThat(appender.list).hasSize(1);
-        ILoggingEvent event = appender.list.getFirst();
-        assertThat(event.getLevel()).isEqualTo(Level.WARN);
-        assertThat(event.getFormattedMessage()).isEqualTo("orphaned_object reason=SdkClientException");
+        assertRowDeletedNow_objectLeftToTheListener();
     }
 
     @Test
@@ -291,12 +246,7 @@ class ResourceServiceImplDeleteTest {
         service.deleteForOwningModule(RESOURCE_ID);
 
         verifyNoInteractions(permissionService);
-        verify(resourceMetadataRepository).delete(row);
-        verify(s3StorageClient, never()).deleteObject(any());
-
-        synchronizations().forEach(TransactionSynchronization::afterCommit);
-
-        verify(s3StorageClient).deleteObject(KEY);
+        assertRowDeletedNow_objectLeftToTheListener();
     }
 
     @Test
@@ -304,7 +254,7 @@ class ResourceServiceImplDeleteTest {
         when(resourceMetadataRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertResourceNotFound(() -> service.deleteForOwningModule(99L));
-        verify(s3StorageClient, never()).deleteObject(any());
+        assertNothingDeleted();
     }
 
     @Test

@@ -44,6 +44,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 
 class ResourceServiceImplRequestUploadTest {
 
@@ -79,6 +80,9 @@ class ResourceServiceImplRequestUploadTest {
     @Mock
     private UploadVerifier uploadVerifier;
 
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
     private RequestUploadRequest request;
@@ -94,7 +98,8 @@ class ResourceServiceImplRequestUploadTest {
                 permissionService,
                 uploadTargetGuards,
                 uploadRateLimiter,
-                uploadVerifier);
+                uploadVerifier,
+                applicationEventPublisher);
         principal = TestConstants.principal(1L);
         request = new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.png", MIME, 1024L);
         when(uploadTargetGuards.forPurpose(UploadPurpose.GAME_MEDIA)).thenReturn(guard);
