@@ -374,7 +374,7 @@ Game media items (images, videos, link previews) are attached to games. The `Gam
 
 For image/video **uploads**, the two-phase upload flow in [Resources](#resources-file-uploads) applies. The `gameMedia` upload context restricts `requestUpload` to game owners, editors, and participants. A `GameMedia` record is created when `confirmGameMediaUpload` is called for the uploaded resource.
 
-**Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out media uploaded by blocked users. Anonymous users see all media.
+**Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out media uploaded by blocked users. Anonymous users see all media. `addGameMediaLink` follows the same rule: a link that is already in the game is a success, and `gameMedia` is null when the caller and the person who added it are in a block.
 
 ---
 

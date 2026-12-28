@@ -18,6 +18,7 @@ import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -138,10 +139,14 @@ class GameMediaController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object addGameMediaLink(
-            @Argument AddGameMediaLinkInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument AddGameMediaLinkInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         var resolution = gameMediaService.resolveUrl(input.url(), input.gameId(), principal);
         GameMedia gameMedia = gameMediaService.addGameMediaLink(resolution, input.gameId(), principal);
-        return new AddGameMediaLinkResponseGraphQLDto(conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
+        GameMediaGraphQLDto dto = conversionService.convert(gameMedia, GameMediaGraphQLDto.class);
+        return new AddGameMediaLinkResponseGraphQLDto(
+                HiddenUsers.hides(dto.getUserId(), blockedUserContext) ? null : dto);
     }
 
     @PreAuthorize("isAuthenticated()")
