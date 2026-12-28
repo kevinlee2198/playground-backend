@@ -23,7 +23,7 @@ public final class FailureLog {
      * @param reference the id the caller was given for this request
      */
     public static void write(Logger log, Level level, String place, String reference, Throwable failure) {
-        log.atLevel(level).log("Failure at {}, reference {}{}", place, reference, readableTraceOf(failure));
+        log.atLevel(level).log("Failure at {}, reference {}{}", place, reference, traceOf(failure));
     }
 
     /** The schema's own name of the field, such as {@code Mutation.updateGame}, not the caller's alias. */
@@ -32,15 +32,19 @@ public final class FailureLog {
                 + env.getField().getName();
     }
 
-    private static String readableTraceOf(Throwable failure) {
+    /**
+     * The class names, codes and stack frames of {@code failure} and its causes, never their messages. Starts on a new
+     * line, so it goes at the end of a log line. For work that has no request, such as a job.
+     */
+    public static String traceOf(Throwable failure) {
         try {
-            return traceOf(failure);
+            return fullTraceOf(failure);
         } catch (RuntimeException _) {
             return "\n" + failure.getClass().getName();
         }
     }
 
-    private static String traceOf(Throwable failure) {
+    private static String fullTraceOf(Throwable failure) {
         StringBuilder trace = new StringBuilder();
         Set<Throwable> written = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable current = failure; current != null && written.add(current); current = current.getCause()) {

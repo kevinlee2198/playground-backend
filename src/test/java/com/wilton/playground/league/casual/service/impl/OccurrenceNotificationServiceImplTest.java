@@ -175,7 +175,7 @@ class OccurrenceNotificationServiceImplTest {
 
         @Test
         @ExtendWith(OutputCaptureExtension.class)
-        void brokenSeries_isSkippedWithoutBlockingOthers_andLoggedByTheClassOfItsFailureOnly(CapturedOutput output) {
+        void brokenSeries_isSkippedWithoutBlockingOthers_andLoggedWithoutItsMessage(CapturedOutput output) {
             GameSeries broken = series(301L);
             broken.setRrule("FREQ=DAILY");
             when(gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE)).thenReturn(List.of(broken, series));
@@ -183,7 +183,7 @@ class OccurrenceNotificationServiceImplTest {
             assertThat(service.findDueReminders(REMINDER_NOW)).containsExactly(new Unmaterialized(SERIES_ID, DATE));
             assertThat(output.getAll())
                     .contains("series 301 ")
-                    .contains(RRuleInvalidException.class.getName())
+                    .contains(RRuleInvalidException.class.getName() + "\n\tat ")
                     .doesNotContain("FREQ=DAILY");
         }
     }

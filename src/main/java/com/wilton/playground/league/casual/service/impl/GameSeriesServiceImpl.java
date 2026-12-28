@@ -5,6 +5,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
@@ -178,9 +179,9 @@ class GameSeriesServiceImpl implements GameSeriesService {
                 result.addAll(virtualOccurrencesInWindow(series, from, to));
             } catch (RRuleInvalidException e) {
                 log.warn(
-                        "Series {} failed with {}; omitted from the window",
+                        "Series {} has an invalid rule; omitted from the window{}",
                         series.getId(),
-                        e.getClass().getName());
+                        FailureLog.traceOf(e));
             }
         }
         return result;

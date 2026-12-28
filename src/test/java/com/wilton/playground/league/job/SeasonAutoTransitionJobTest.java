@@ -42,7 +42,7 @@ class SeasonAutoTransitionJobTest {
     class Execute {
 
         @Test
-        void completesEveryDueSeason_continuingPastAFailure_whichIsLoggedByItsClassOnly(CapturedOutput output) {
+        void completesEveryDueSeason_continuingPastAFailure_whichIsLoggedWithoutItsMessage(CapturedOutput output) {
             when(seasonService.findSeasonIdsDueForCompletion(NOW)).thenReturn(List.of(1L, 2L, 3L));
             when(seasonService.autoCompleteSeason(2L, NOW)).thenThrow(new IllegalStateException("Rec Center"));
 
@@ -52,7 +52,8 @@ class SeasonAutoTransitionJobTest {
             verify(seasonService).autoCompleteSeason(2L, NOW);
             verify(seasonService).autoCompleteSeason(3L, NOW);
             assertThat(output.getAll())
-                    .contains("season 2 failed with " + IllegalStateException.class.getName())
+                    .contains(
+                            "season 2 failed; retrying next run\n" + IllegalStateException.class.getName() + "\n\tat ")
                     .doesNotContain("Rec Center");
         }
     }

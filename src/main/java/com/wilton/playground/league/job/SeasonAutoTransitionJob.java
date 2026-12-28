@@ -1,5 +1,6 @@
 package com.wilton.playground.league.job;
 
+import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.league.competition.service.SeasonService;
 import java.time.Clock;
 import java.time.Instant;
@@ -37,10 +38,7 @@ public class SeasonAutoTransitionJob implements Job {
                     completed++;
                 }
             } catch (RuntimeException e) {
-                log.warn(
-                        "Auto-completing season {} failed with {}; retrying next run",
-                        seasonId,
-                        e.getClass().getName());
+                log.warn("Auto-completing season {} failed; retrying next run{}", seasonId, FailureLog.traceOf(e));
             }
         }
         if (completed > 0) {

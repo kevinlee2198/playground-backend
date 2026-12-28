@@ -46,7 +46,7 @@ class GameSeriesUpcomingNotificationJobTest {
     class Execute {
 
         @Test
-        void sendsEveryDueUnitWithTheSameInstant_continuingPastAFailure_whichIsLoggedByItsClassOnly(
+        void sendsEveryDueUnitWithTheSameInstant_continuingPastAFailure_whichIsLoggedWithoutItsMessage(
                 CapturedOutput output) {
             OccurrenceNotificationUnit first = new Unmaterialized(300L, LocalDate.of(2026, 5, 5));
             OccurrenceNotificationUnit failing = new Materialized(900L);
@@ -61,7 +61,8 @@ class GameSeriesUpcomingNotificationJobTest {
             verify(occurrenceNotificationService).sendUpcoming(failing, NOW);
             verify(occurrenceNotificationService).sendUpcoming(last, NOW);
             assertThat(output.getAll())
-                    .contains(failing + " failed with " + IllegalStateException.class.getName())
+                    .contains(failing + " failed; retrying next run\n" + IllegalStateException.class.getName()
+                            + "\n\tat ")
                     .doesNotContain("Rec Center");
         }
     }

@@ -925,7 +925,7 @@ class GameSeriesServiceImplTest {
 
         @Test
         @ExtendWith(OutputCaptureExtension.class)
-        void seriesThatFailsToExpand_isOmitted_andLoggedByTheClassOfItsFailureOnly(CapturedOutput output) {
+        void seriesThatFailsToExpand_isOmitted_andLoggedWithoutItsMessage(CapturedOutput output) {
             GameSeries broken = series();
             broken.setId(301L);
             broken.setRrule("FREQ=BOGUS");
@@ -938,7 +938,7 @@ class GameSeriesServiceImplTest {
             assertThat(result).extracting(o -> o.series().getId()).containsExactly(SERIES_ID);
             assertThat(output.getAll())
                     .contains("Series 301 ")
-                    .contains(RRuleInvalidException.class.getName())
+                    .contains(RRuleInvalidException.class.getName() + "\n\tat ")
                     .doesNotContain("FREQ=BOGUS");
         }
 

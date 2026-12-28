@@ -1,5 +1,6 @@
 package com.wilton.playground.league.job;
 
+import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.league.casual.service.OccurrenceNotificationService;
 import com.wilton.playground.league.casual.service.dto.OccurrenceNotificationUnit;
 import java.time.Clock;
@@ -38,10 +39,7 @@ public class GameSeriesUpcomingNotificationJob implements Job {
                     sent++;
                 }
             } catch (RuntimeException e) {
-                log.warn(
-                        "Upcoming notification for {} failed with {}; retrying next run",
-                        unit,
-                        e.getClass().getName());
+                log.warn("Upcoming notification for {} failed; retrying next run{}", unit, FailureLog.traceOf(e));
             }
         }
         if (sent > 0) {

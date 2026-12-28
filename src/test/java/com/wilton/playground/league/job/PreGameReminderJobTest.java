@@ -51,7 +51,7 @@ class PreGameReminderJobTest {
     class Execute {
 
         @Test
-        void remindsGroupOccurrencesAndLeagueGames_continuingPastFailures_whichAreLoggedByTheirClassOnly(
+        void remindsGroupOccurrencesAndLeagueGames_continuingPastFailures_whichAreLoggedWithoutTheirMessages(
                 CapturedOutput output) {
             OccurrenceNotificationUnit failing = new Unmaterialized(300L, LocalDate.of(2026, 5, 5));
             OccurrenceNotificationUnit materialized = new Materialized(900L);
@@ -67,8 +67,10 @@ class PreGameReminderJobTest {
             verify(leagueGameReminderService).remind(200L, NOW);
             verify(leagueGameReminderService).remind(201L, NOW);
             assertThat(output.getAll())
-                    .contains(failing + " failed with " + IllegalStateException.class.getName())
-                    .contains("league game 200 failed with " + IllegalArgumentException.class.getName())
+                    .contains(failing + " failed; retrying next run\n" + IllegalStateException.class.getName()
+                            + "\n\tat ")
+                    .contains("league game 200 failed; retrying next run\n" + IllegalArgumentException.class.getName()
+                            + "\n\tat ")
                     .doesNotContain("Rec Center");
         }
     }

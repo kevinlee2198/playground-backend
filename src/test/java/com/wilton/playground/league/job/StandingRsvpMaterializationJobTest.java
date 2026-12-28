@@ -42,7 +42,7 @@ class StandingRsvpMaterializationJobTest {
     class Execute {
 
         @Test
-        void sweepsEveryActiveSeries_continuingPastAFailure_whichIsLoggedByItsClassOnly(CapturedOutput output) {
+        void sweepsEveryActiveSeries_continuingPastAFailure_whichIsLoggedWithoutItsMessage(CapturedOutput output) {
             when(gameSeriesService.findActiveSeriesIds()).thenReturn(List.of(1L, 2L, 3L));
             doThrow(new IllegalStateException("lock timeout"))
                     .when(standingRsvpService)
@@ -54,8 +54,8 @@ class StandingRsvpMaterializationJobTest {
             verify(standingRsvpService).sweepForSeries(2L);
             verify(standingRsvpService).sweepForSeries(3L);
             assertThat(output.getAll())
-                    .contains("sweep of series 2 failed")
-                    .contains(IllegalStateException.class.getName())
+                    .contains("sweep of series 2 failed; retrying next run\n" + IllegalStateException.class.getName()
+                            + "\n\tat ")
                     .doesNotContain("lock timeout");
         }
     }
