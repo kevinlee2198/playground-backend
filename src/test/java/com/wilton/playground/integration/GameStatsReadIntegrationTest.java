@@ -97,6 +97,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private static final String GAME_PAGE = "... on GameChangedEvent { game " + GAME_FIELDS + " }";
     private static final int STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME = 27;
     private static final int POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME = 3;
+    private static final int STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME = 27;
     private static final String MARKER = GameEventFeed.GAME_CHANGED;
     private static final String SECRET = "987654321987";
     private static final int VIEWERS = 12;
@@ -160,6 +161,18 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         assertThat(cost.statements()).as("%s", cost).isEqualTo(STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME * viewers);
         assertThat(cost.policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME * viewers);
+    }
+
+    @Test
+    void aChangeOfAnEndedGame_costsOneMorePolicyCall_forWhoMaySeeItsPlace() {
+        addAwayTeamGuestPlaceAndScore();
+        assertThat(mutationTypename(owner, "endGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("EndGameResponse");
+
+        Cost cost = costOfListening(signedInViewers(1), GAME_PAGE, this::sendMarker, MARKER);
+
+        assertThat(cost.statements()).as("%s", cost).isEqualTo(STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME);
+        assertThat(cost.policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME + 1);
     }
 
     @Test
