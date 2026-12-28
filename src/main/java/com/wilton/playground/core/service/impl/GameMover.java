@@ -43,11 +43,7 @@ class GameMover {
             callIfNotOmitted(
                     newPlace,
                     place -> changePlace(
-                            game,
-                            place,
-                            placeTimeZones
-                                    .zoneOf(place == null ? null : place.geo())
-                                    .orElse(game.getTimeZone())));
+                            game, place, placeTimeZones.zoneOf(place).orElse(game.getTimeZone())));
             callIfNotOmitted(newCourt, court -> game.setPlace(Place.atCourt(game.getPlace(), court)));
             callIfNotOmittedRejectNull(
                     newLocalStart,

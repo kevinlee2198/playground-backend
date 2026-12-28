@@ -476,7 +476,7 @@ class GameServiceImpl implements GameService {
         }
 
         Place place = request.getPlace();
-        String timeZone = placeTimeZones.zoneOf(place == null ? null : place.geo(), request.getTimeZone());
+        String timeZone = placeTimeZones.zoneOf(place, request.getTimeZone());
         Instant startDate = TimeZones.momentOf(request.getLocalStart(), timeZone);
 
         Game gameToSave = new Game();

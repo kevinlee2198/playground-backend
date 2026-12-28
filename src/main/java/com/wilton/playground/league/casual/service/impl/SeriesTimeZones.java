@@ -22,8 +22,7 @@ class SeriesTimeZones {
 
     void setPlace(GameSeries series, Place place) {
         series.setPlace(place);
-        series.setTimeZone(
-                placeTimeZones.zoneOf(place == null ? null : place.geo()).orElse(null));
+        series.setTimeZone(placeTimeZones.zoneOf(place).orElse(null));
     }
 
     String zoneOf(GameSeries series) {
