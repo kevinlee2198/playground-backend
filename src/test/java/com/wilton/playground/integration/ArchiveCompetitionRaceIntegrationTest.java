@@ -336,9 +336,9 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveInFlight_joinTeam_waitsOnTheLeagueWithoutHoldingTheTeamInstance() throws Exception {
+    void archiveInFlight_addToTeam_waitsOnTheLeagueWithoutHoldingTheTeamInstance() throws Exception {
         Competition competition = competition();
-        Caller joiner = provisioned("acr-joiner");
+        Caller added = provisioned("acr-added");
         List<Long> rosterBefore = roster(competition.homeTeamInstanceId());
 
         String answer = waiterBehindThenProbe(
@@ -348,9 +348,9 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
                 LEAGUE_SHARE_LOCK,
                 () -> typename(
-                        joiner,
+                        admin,
                         "addUserToTeamInstance(input: { teamInstanceId: \"%d\", userId: \"%d\" })"
-                                .formatted(competition.homeTeamInstanceId(), joiner.id())),
+                                .formatted(competition.homeTeamInstanceId(), added.id())),
                 () -> assertTeamInstanceRowFree(transactionManager, jdbcTemplate, competition.homeTeamInstanceId()));
 
         assertThat(answer).isEqualTo("RefusedError");
@@ -835,21 +835,21 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void joinTeamInFlight_archiveWaitsOnTheLeague_thenArchives() throws Exception {
+    void addToTeamInFlight_archiveWaitsOnTheLeague_thenArchives() throws Exception {
         Competition competition = competition();
-        Caller joiner = provisioned("acr-joiner");
+        Caller added = provisioned("acr-added");
 
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
                 "addUserToTeamInstance " + competition.homeTeamInstanceId(),
                 () -> gameParticipantService.addUserToTeamInstance(
-                        competition.homeTeamInstanceId(), joiner.id(), principal(joiner)),
+                        competition.homeTeamInstanceId(), added.id(), principal(admin)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
 
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(roster(competition.homeTeamInstanceId())).contains(joiner.id());
+        assertThat(roster(competition.homeTeamInstanceId())).contains(added.id());
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 

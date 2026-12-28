@@ -272,15 +272,15 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 | Delete (remove)      | Game owner, editor or admin | Any status                                  | `removeGameParticipant` |
 | Delete (self-remove) | The participant themselves  | Game is not finalized                       | `removeGameParticipant` |
 
-**Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team has room, you play on no other team of the game, and no block stands between you and one of its organizers. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are.
+**Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team has room, you play on no other team of the game, and no block stands between you and one of its organizers. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
 
 ### Players on a Team
 
 | Operation              | Who Can Do It               | Condition                                   | GraphQL                                                     |
 | ---------------------- | --------------------------- | ------------------------------------------- | ----------------------------------------------------------- |
 | Add player             | Game owner, editor or admin | Game is not cancelled or forfeited          | `addUserToTeamInstance`                                     |
-| Add player (self-join) | Any authenticated user      | Game visibility is `PUBLIC`                 | `addUserToTeamInstance`                                     |
-| Add player (self-join) | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE` | `addUserToTeamInstance`                                     |
+| Add player (self-join) | Any authenticated user      | Game visibility is `PUBLIC`; not a league game | `addUserToTeamInstance`                                  |
+| Add player (self-join) | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE`; not a league game | `addUserToTeamInstance`                  |
 | Remove player          | Game owner, editor or admin | Any status                                  | `removeUserFromTeamInstance`, `removeUsersFromTeamInstance` |
 | Remove player (self)   | The player themselves       | Game is not finalized                       | `removeUserFromTeamInstance`                                |
 

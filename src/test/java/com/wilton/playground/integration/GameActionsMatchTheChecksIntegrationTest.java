@@ -9,13 +9,13 @@ import static com.wilton.playground.common.shared.GameStatus.SCHEDULED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Answer.ALLOWED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Answer.REFUSED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.BLOCKED_BY_AN_EDITOR;
-import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.BLOCKED_BY_A_LEAGUE_ADMIN;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.BLOCKED_THE_OWNER;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.EDITOR;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.EDITOR_BLOCKED_BY_AN_EDITOR;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.GROUP_ADMIN;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.INVITED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.LEAGUE_ADMIN;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.LEAGUE_MEMBER;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.ON_THE_OTHER_TEAM;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.OWNER;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.PLAYER;
@@ -143,13 +143,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         EDITOR,
         PLAYER,
         LEAGUE_ADMIN,
+        LEAGUE_MEMBER,
         GROUP_ADMIN,
         STRANGER,
         INVITED,
         ON_THE_OTHER_TEAM,
         BLOCKED_THE_OWNER,
         BLOCKED_BY_AN_EDITOR,
-        BLOCKED_BY_A_LEAGUE_ADMIN,
         EDITOR_BLOCKED_BY_AN_EDITOR
     }
 
@@ -331,12 +331,14 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(JOIN_TEAM, JOINING, STRANGER, FULL_TEAM, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, ON_THE_OTHER_TEAM, PICKUP, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, STRANGER, PICKUP, CANCELLED, REFUSED),
-                row(JOIN_TEAM, JOINING, STRANGER, LEAGUE, FORFEITED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, LEAGUE, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, LEAGUE_MEMBER, LEAGUE, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
                 row(JOIN_TEAM, JOINING, STRANGER, PICKUP, FINALIZED, REFUSED),
-                row(JOIN_TEAM, JOINING, STRANGER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, LEAGUE_ADMIN, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, BLOCKED_THE_OWNER, PICKUP, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, BLOCKED_BY_AN_EDITOR, PICKUP, SCHEDULED, REFUSED),
-                row(JOIN_TEAM, JOINING, BLOCKED_BY_A_LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
                 row(JOIN_TEAM, JOINING, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED));
     }
@@ -539,6 +541,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 leagues.addMember(leagueId, admin.tester(), admin.id());
                 leagues.promoteToAdmin(leagueId, admin.id());
                 people.put(LEAGUE_ADMIN, admin);
+                Account member = account("match-league-member");
+                leagues.addMember(leagueId, member.tester(), member.id());
+                people.put(LEAGUE_MEMBER, member);
                 String seasonId = leagues.createSeason(leagueId);
                 String gameId = leagues.scheduleGame(
                         leagueId,
@@ -636,12 +641,11 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             }
             case BLOCKED_THE_OWNER -> block(arrived, owner);
             case BLOCKED_BY_AN_EDITOR -> block(people.get(EDITOR), arrived);
-            case BLOCKED_BY_A_LEAGUE_ADMIN -> block(people.get(LEAGUE_ADMIN), arrived);
             case EDITOR_BLOCKED_BY_AN_EDITOR -> {
                 change(owner, ADD_EDITOR.formatted(gameId, arrived.id()));
                 block(people.get(EDITOR), arrived);
             }
-            case OWNER, EDITOR, LEAGUE_ADMIN, GROUP_ADMIN ->
+            case OWNER, EDITOR, LEAGUE_ADMIN, LEAGUE_MEMBER, GROUP_ADMIN ->
                 throw new IllegalStateException(person + " belongs to the place");
         }
         return arrived;

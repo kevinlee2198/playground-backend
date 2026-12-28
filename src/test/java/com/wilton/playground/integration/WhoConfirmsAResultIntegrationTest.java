@@ -85,7 +85,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void reportedByASubstituteOfTheGame_thatTeamsCaptainIsRefused() {
-        joinTeamOfTheGame(member, redsTi);
+        addToTeamOfTheGame(member, redsTi);
         report(member);
 
         assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
@@ -169,8 +169,8 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("RefreshTeamInstanceResponse");
     }
 
-    private void joinTeamOfTheGame(HttpGraphQlTester person, String teamInstanceId) {
-        person.document("""
+    private void addToTeamOfTheGame(HttpGraphQlTester person, String teamInstanceId) {
+        owner.document("""
                         mutation { addUserToTeamInstance(input: { teamInstanceId: "%s", userId: "%d" }) {
                           __typename
                         } }
