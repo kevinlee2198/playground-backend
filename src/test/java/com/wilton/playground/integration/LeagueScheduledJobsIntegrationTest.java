@@ -85,8 +85,9 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
     private Scheduler scheduler;
 
     @Test
-    void allLeagueTriggersAreRegistered() throws SchedulerException {
+    void theTriggersAreRegistered() throws SchedulerException {
         for (String trigger : List.of(
+                "afterCommitRetryTrigger",
                 "seasonAutoTransitionTrigger",
                 "invitationExpirySweepTrigger",
                 "standingRsvpMaterializationTrigger",
