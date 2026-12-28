@@ -16,6 +16,10 @@ record ParticipationRule(ParticipationType type, Integer maxTeamSize) {
         return new ParticipationRule(metadata.getParticipationType(), metadata.getMaxTeamSize());
     }
 
+    boolean isSingles() {
+        return type == ParticipationType.INDIVIDUAL;
+    }
+
     boolean allowsTeamOf(long players) {
         return maxTeamSize == null || players <= maxTeamSize;
     }

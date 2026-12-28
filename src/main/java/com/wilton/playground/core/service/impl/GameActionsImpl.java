@@ -9,7 +9,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -168,9 +167,7 @@ class GameActionsImpl implements GameActions {
                 rule,
                 playersByTeam,
                 individualParticipantRepository.findUserIdsByGameId(game.getId()),
-                rule.type() == ParticipationType.INDIVIDUAL
-                        ? individualParticipantRepository.countByGame_Id(game.getId())
-                        : 0,
+                rule.isSingles() ? individualParticipantRepository.countByGame_Id(game.getId()) : 0,
                 viewerId);
     }
 

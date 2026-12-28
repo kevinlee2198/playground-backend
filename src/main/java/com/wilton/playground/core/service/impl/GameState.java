@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.core.domain.ParticipationType;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +16,7 @@ record GameState(
         Long viewerId) {
 
     boolean isSingles() {
-        return rule.type() == ParticipationType.INDIVIDUAL;
+        return rule.isSingles();
     }
 
     boolean viewerPlays() {
