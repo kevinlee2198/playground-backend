@@ -177,7 +177,10 @@ class GameSeriesServiceImpl implements GameSeriesService {
             try {
                 result.addAll(virtualOccurrencesInWindow(series, from, to));
             } catch (RRuleInvalidException e) {
-                log.warn("Series {} has an invalid rule; omitted from the window", series.getId(), e);
+                log.warn(
+                        "Series {} failed with {}; omitted from the window",
+                        series.getId(),
+                        e.getClass().getName());
             }
         }
         return result;

@@ -38,7 +38,10 @@ public class GameSeriesUpcomingNotificationJob implements Job {
                     sent++;
                 }
             } catch (RuntimeException e) {
-                log.warn("Upcoming notification for {} failed; retrying next run", unit, e);
+                log.warn(
+                        "Upcoming notification for {} failed with {}; retrying next run",
+                        unit,
+                        e.getClass().getName());
             }
         }
         if (sent > 0) {

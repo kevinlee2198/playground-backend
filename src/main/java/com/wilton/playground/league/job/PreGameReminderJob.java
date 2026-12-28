@@ -46,7 +46,10 @@ public class PreGameReminderJob implements Job {
                     sent++;
                 }
             } catch (RuntimeException e) {
-                log.warn("Pre-game reminder for {} failed; retrying next run", unit, e);
+                log.warn(
+                        "Pre-game reminder for {} failed with {}; retrying next run",
+                        unit,
+                        e.getClass().getName());
             }
         }
         for (Long gameId : leagueGameReminderService.findDueGameIds(now)) {
@@ -55,7 +58,10 @@ public class PreGameReminderJob implements Job {
                     sent++;
                 }
             } catch (RuntimeException e) {
-                log.warn("Pre-game reminder for league game {} failed; retrying next run", gameId, e);
+                log.warn(
+                        "Pre-game reminder for league game {} failed with {}; retrying next run",
+                        gameId,
+                        e.getClass().getName());
             }
         }
         if (sent > 0) {

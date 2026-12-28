@@ -1,5 +1,6 @@
 package com.wilton.playground.league.job;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,9 +17,12 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.quartz.JobExecutionContext;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 class PreGameReminderJobTest {
 
@@ -43,22 +47,29 @@ class PreGameReminderJobTest {
     }
 
     @Nested
+    @ExtendWith(OutputCaptureExtension.class)
     class Execute {
 
         @Test
-        void remindsGroupOccurrencesAndLeagueGames_continuingPastFailures() {
+        void remindsGroupOccurrencesAndLeagueGames_continuingPastFailures_whichAreLoggedByTheirClassOnly(
+                CapturedOutput output) {
             OccurrenceNotificationUnit failing = new Unmaterialized(300L, LocalDate.of(2026, 5, 5));
             OccurrenceNotificationUnit materialized = new Materialized(900L);
             when(occurrenceNotificationService.findDueReminders(NOW)).thenReturn(List.of(failing, materialized));
-            when(occurrenceNotificationService.sendReminder(failing, NOW)).thenThrow(new IllegalStateException());
+            when(occurrenceNotificationService.sendReminder(failing, NOW))
+                    .thenThrow(new IllegalStateException("Rec Center"));
             when(leagueGameReminderService.findDueGameIds(NOW)).thenReturn(List.of(200L, 201L));
-            when(leagueGameReminderService.remind(200L, NOW)).thenThrow(new IllegalStateException());
+            when(leagueGameReminderService.remind(200L, NOW)).thenThrow(new IllegalArgumentException("Rec Center"));
 
             job.execute(jobExecutionContext);
 
             verify(occurrenceNotificationService).sendReminder(materialized, NOW);
             verify(leagueGameReminderService).remind(200L, NOW);
             verify(leagueGameReminderService).remind(201L, NOW);
+            assertThat(output.getAll())
+                    .contains(failing + " failed with " + IllegalStateException.class.getName())
+                    .contains("league game 200 failed with " + IllegalArgumentException.class.getName())
+                    .doesNotContain("Rec Center");
         }
     }
 }

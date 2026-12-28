@@ -37,7 +37,10 @@ public class SeasonAutoTransitionJob implements Job {
                     completed++;
                 }
             } catch (RuntimeException e) {
-                log.warn("Auto-completing season {} failed; retrying next run", seasonId, e);
+                log.warn(
+                        "Auto-completing season {} failed with {}; retrying next run",
+                        seasonId,
+                        e.getClass().getName());
             }
         }
         if (completed > 0) {

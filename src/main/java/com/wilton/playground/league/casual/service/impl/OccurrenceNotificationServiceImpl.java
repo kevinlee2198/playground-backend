@@ -121,7 +121,10 @@ class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService
                     units.add(new Unmaterialized(series.getId(), date));
                 }
             } catch (RuntimeException e) {
-                log.warn("Skipping series {} this run: {}", series.getId(), e.getMessage());
+                log.warn(
+                        "Finding due dates of series {} failed with {}; retrying next run",
+                        series.getId(),
+                        e.getClass().getName());
             }
         }
         for (Game game :

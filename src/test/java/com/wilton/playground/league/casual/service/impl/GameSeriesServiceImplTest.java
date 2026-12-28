@@ -54,6 +54,7 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
+import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -73,10 +74,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.ArgumentValue;
@@ -905,7 +909,8 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void seriesThatFailsToExpand_isOmitted() {
+        @ExtendWith(OutputCaptureExtension.class)
+        void seriesThatFailsToExpand_isOmitted_andLoggedByTheClassOfItsFailureOnly(CapturedOutput output) {
             GameSeries broken = series();
             broken.setId(301L);
             broken.setRrule("FREQ=BOGUS");
@@ -931,6 +936,10 @@ class GameSeriesServiceImplTest {
             assertThat(result)
                     .extracting(GameSeriesOccurrence::localOccurrenceDate)
                     .containsExactly(LocalDate.of(2026, 4, 21));
+            assertThat(output.getAll())
+                    .contains("Series 301 ")
+                    .contains(RRuleInvalidException.class.getName())
+                    .doesNotContain("FREQ=BOGUS");
         }
 
         @Test
