@@ -55,7 +55,8 @@ public class GameWriteGate {
     /**
      * Share-locks the league or group of the game, then locks the game for writing. Empty for a game that is gone. Ask
      * for permission after it, because a role can depend on what the lock protects. Load no game before it in the
-     * transaction: Hibernate would keep the values of the first load, not those of the locked row.
+     * transaction, unless the transaction inserted or locked it itself: Hibernate would keep the values of the first
+     * load, not those of the locked row.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LockedGame> lockForWrite(Long gameId) {
