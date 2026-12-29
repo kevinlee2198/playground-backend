@@ -17,7 +17,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -48,6 +47,7 @@ import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.repository.GameAuthRow;
+import com.wilton.playground.core.repository.GamePlayerRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
@@ -67,7 +67,6 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.Person;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.PersonService;
 import java.lang.reflect.Method;
@@ -76,7 +75,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -112,6 +110,12 @@ class GameParticipantServiceImplTest {
 
     @Mock
     private GameSideRepository gameSideRepository;
+
+    @Mock
+    private GamePlayerRepository gamePlayerRepository;
+
+    @Mock
+    private GamePlayerAdder gamePlayerAdder;
 
     @Mock
     private GameRepository gameRepository;
@@ -167,6 +171,8 @@ class GameParticipantServiceImplTest {
         when(gameRepository.findAuthRowsByIdIn(anyCollection())).thenAnswer(inv -> authRows(inv.getArgument(0)));
         service = new GameParticipantServiceImpl(
                 gameSideRepository,
+                gamePlayerRepository,
+                gamePlayerAdder,
                 gameRepository,
                 playgroundUserRepository,
                 permissionService,
@@ -195,7 +201,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void saysForEachUser_whetherTheyAreOnASide() {
-            when(gameSideRepository.findUserIdsInGame(1L, Set.of(10L, 11L))).thenReturn(Set.of(10L));
+            when(gamePlayerRepository.findUserIdsInGame(1L, Set.of(10L, 11L))).thenReturn(Set.of(10L));
 
             assertThat(service.areUsersInGame(Set.of(10L, 11L), 1L, TestConstants.principal(1L)))
                     .isEqualTo(Map.of(10L, true, 11L, false));
@@ -221,9 +227,7 @@ class GameParticipantServiceImplTest {
         @Test
         void createsParticipant() {
             Game game = singlesGame();
-            PlaygroundUser player = createUser(10L);
             when(playgroundUserRepository.existsById(10L)).thenReturn(true);
-            when(playgroundUserRepository.getReferenceById(10L)).thenReturn(player);
             when(gameSideRepository.nextSideNumber(1L)).thenReturn(2);
             when(gameSideRepository.save(any(GameSide.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -231,8 +235,8 @@ class GameParticipantServiceImplTest {
 
             assertThat(result.getGame()).isSameAs(game);
             assertThat(result.getSideNumber()).isEqualTo(2);
-            assertThat(result.getRoster()).containsExactly(player);
             assertThat(result.getName()).isNull();
+            verify(gamePlayerAdder).addAccounts(result, Set.of(10L));
             verify(gameEventPublisher).pushGameChanged(1L);
         }
 
@@ -310,10 +314,7 @@ class GameParticipantServiceImplTest {
             verify(gameSideRepository, never()).save(any());
             verify(gameSideRepository, never()).delete(any());
             verify(gameSideRepository, never()).deleteById(any());
-            verify(gameSideRepository, never()).addUserToTeamInstance(any(), any());
-            verify(gameSideRepository, never()).removeUserFromTeamInstance(any(), any());
-            verify(gameSideRepository, never()).removeUsersFromTeamInstance(any(), any());
-            verifyNoInteractions(personService, gameEventPublisher);
+            verifyNoInteractions(gamePlayerAdder, gamePlayerRepository, personService, gameEventPublisher);
         }
     }
 
@@ -323,7 +324,6 @@ class GameParticipantServiceImplTest {
         private GameSide lockedTeam() {
             Game game = createGame(1L, 1L);
             GameSide ti = createTeamInstance(10L, game);
-            ti.setGuests(new HashSet<>());
             when(gameSideRepository.findWithLockById(10L)).thenReturn(Optional.of(ti));
             when(gameSideRepository.findById(10L)).thenReturn(Optional.of(ti));
             stubOwnershipResolve(1L, 1L);
@@ -341,13 +341,12 @@ class GameParticipantServiceImplTest {
             GameSide ti = lockedTeam();
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
+            Person dave = Person.guest("Dave", 1L);
+            when(personService.addGuest("Dave", 1L)).thenReturn(dave);
+
             service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(1L));
 
-            assertEquals(1, ti.getGuests().size());
-            Person guest = ti.getGuests().iterator().next();
-            assertEquals("Dave", guest.getName());
-            assertEquals(1L, guest.getAddedByUserId());
-            verify(gameSideRepository).save(ti);
+            verify(gamePlayerAdder).add(ti, List.of(dave));
         }
 
         @Test
@@ -408,7 +407,7 @@ class GameParticipantServiceImplTest {
         void recordedGame_takesGuestsUntilAccountsAndGuestsFillTheTeam() {
             GameSide ti = lockedTeam();
             ti.getGame().setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
-            ti.setRoster(new HashSet<>(Set.of(createUser(20L))));
+            when(gamePlayerRepository.countBySide_Id(10L)).thenReturn(1L, 2L);
             when(gameMetadataService.getGameMetadata(ti.getGame())).thenReturn(tennis(TennisFormat.DOUBLES));
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
@@ -416,7 +415,7 @@ class GameParticipantServiceImplTest {
             assertThrows(
                     FullException.class, () -> service.addGuestToTeamInstance(10L, "Bo", TestConstants.principal(1L)));
 
-            assertThat(ti.getGuests()).extracting(Person::getName).containsExactly("Ann");
+            verify(gamePlayerAdder).add(any(), any());
             verify(personService).addGuest(any(), any());
         }
 
@@ -441,7 +440,7 @@ class GameParticipantServiceImplTest {
 
             assertReadOnly(() -> service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(1L)));
             verify(personService, never()).addGuest(any(), any());
-            verify(gameSideRepository, never()).save(any());
+            verifyNoInteractions(gamePlayerAdder);
         }
 
         @Test
@@ -532,9 +531,9 @@ class GameParticipantServiceImplTest {
 
         @Test
         void aGuestsPlace_asksToRemoveSomebodyWithoutAnAccount() {
-            GameSide side = stubSinglesSide(100L, createGame(1L, 1L), null);
-            side.getGuests().add(Person.guest("Dave", 1L));
-            when(gameSideRepository.existsByIdAndGuestsIsNotEmpty(100L)).thenReturn(true);
+            stubSinglesSide(100L, createGame(1L, 1L), null);
+            when(gameSideRepository.findRosterRowsByIdIn(List.of(100L)))
+                    .thenReturn(List.of(new RosterRow(100L, 1L, 7L, null)));
 
             List<PermissionActionsOnResource> asked = askedToEmptyThePlace();
 
@@ -740,16 +739,17 @@ class GameParticipantServiceImplTest {
 
             service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L));
 
-            InOrder order = inOrder(gameWriteGate, gameSideRepository, gameActions);
+            InOrder order =
+                    inOrder(gameWriteGate, gameSideRepository, gamePlayerRepository, gameActions, gamePlayerAdder);
             order.verify(gameWriteGate).lockForWrite(1L);
             order.verify(gameSideRepository).findWithLockById(10L);
-            order.verify(gameSideRepository).existsByIdAndRoster_Id(10L, 20L);
+            order.verify(gamePlayerRepository).existsBySide_IdAndPerson_UserId(10L, 20L);
             order.verify(gameActions)
                     .require(
                             eq(Set.of(GameQuestion.ofTeam(1L, 10L, Action.JOIN), ADDING)),
                             lockOf(game),
                             eq(TestConstants.principal(20L)));
-            order.verify(gameSideRepository).addUserToTeamInstance(10L, 20L);
+            order.verify(gamePlayerAdder).addAccounts(any(GameSide.class), eq(Set.of(20L)));
         }
 
         @Test
@@ -771,21 +771,19 @@ class GameParticipantServiceImplTest {
 
             assertReadOnly(() -> service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L)));
             verify(playgroundUserRepository, never()).existsById(any());
-            verify(gameSideRepository, never()).addUserToTeamInstance(any(), any());
-            verifyNoInteractions(gameEventPublisher);
+            verifyNoInteractions(gamePlayerAdder, gameEventPublisher);
         }
 
         @Test
         void alreadyOnTheTeam_works_withoutAQuestion_aWrite_orAnEvent() {
             Game game = createGame(1L, 1L);
             stubLockedTeamInstance(game);
-            when(gameSideRepository.existsByIdAndRoster_Id(10L, 20L)).thenReturn(true);
+            when(gamePlayerRepository.existsBySide_IdAndPerson_UserId(10L, 20L)).thenReturn(true);
 
             GameSide result = service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L));
 
             assertThat(result.getId()).isEqualTo(10L);
-            verify(gameSideRepository, never()).addUserToTeamInstance(any(), any());
-            verifyNoInteractions(gameActions, gameEventPublisher);
+            verifyNoInteractions(gamePlayerAdder, gameActions, gameEventPublisher);
         }
     }
 
@@ -811,13 +809,13 @@ class GameParticipantServiceImplTest {
             service.removeUserFromTeamInstance(10L, 20L, player);
             service.removeUsersFromTeamInstance(10L, Set.of(20L), player);
 
-            InOrder order = inOrder(gameSideRepository, gameActions);
+            InOrder order = inOrder(gameSideRepository, gamePlayerRepository, gameActions);
             order.verify(gameSideRepository).findWithLockById(10L);
             order.verify(gameActions).require(eq(LEAVING), lockOf(game), eq(player));
-            order.verify(gameSideRepository).removeUserFromTeamInstance(10L, 20L);
+            order.verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(20L));
             order.verify(gameSideRepository).findWithLockById(10L);
             order.verify(gameActions).require(eq(LEAVING), lockOf(game), eq(player));
-            order.verify(gameSideRepository).removeUsersFromTeamInstance(10L, Set.of(20L));
+            order.verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(20L));
         }
 
         @Test
@@ -860,7 +858,7 @@ class GameParticipantServiceImplTest {
             GameSide result = service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(1L));
 
             assertNotNull(result);
-            verify(gameSideRepository).removeUserFromTeamInstance(10L, 20L);
+            verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(20L));
         }
 
         @Test
@@ -880,7 +878,7 @@ class GameParticipantServiceImplTest {
         void authorizationCheck_carriesTheRemovedUserAsTarget() {
             Game game = createGame(1L, 1L);
             stubLockedTeamInstance(game);
-            when(gameSideRepository.findWithLockById(10L)).thenReturn(Optional.of(teamWithRoster(game, 5L, 20L)));
+            stubRoster(game, 5L, 20L);
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
             when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
@@ -904,7 +902,7 @@ class GameParticipantServiceImplTest {
             assertThrows(
                     AccessDeniedException.class,
                     () -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(5L)));
-            verify(gameSideRepository, never()).removeUserFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
 
         @Test
@@ -913,7 +911,7 @@ class GameParticipantServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
 
             assertReadOnly(() -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(1L)));
-            verify(gameSideRepository, never()).removeUserFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
 
         @Test
@@ -924,7 +922,7 @@ class GameParticipantServiceImplTest {
             assertThrows(
                     AccessDeniedException.class,
                     () -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(3L)));
-            verify(gameSideRepository, never()).removeUserFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
     }
 
@@ -935,7 +933,6 @@ class GameParticipantServiceImplTest {
         private static final Long GAME_ID = 1L;
         private static final Long OWNER_ID = 1L;
         private static final Long HIDDEN_ID = 20L;
-        private static final Long STALE_ID = 30L;
         private static final PlaygroundPrincipal OWNER = TestConstants.principal(OWNER_ID);
 
         @Test
@@ -949,28 +946,27 @@ class GameParticipantServiceImplTest {
                     .hasMessage("User cannot REMOVE_USER on game_side");
             verifyNoInteractions(hiddenUsers);
             verify(gameWriteGate, never()).lockForWrite(anyLong());
-            verify(gameSideRepository, never()).removeUserFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
 
         @Test
         void matchesAgainstTheLockedRoster_inOrder() {
             Game game = createGame(GAME_ID, OWNER_ID);
             stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
-            when(gameSideRepository.findWithLockById(10L))
-                    .thenReturn(Optional.of(teamWithRoster(game, OWNER_ID, STALE_ID)));
             when(hiddenUsers.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
                     .thenReturn(Optional.of(HIDDEN_ID));
 
             service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER);
 
-            InOrder order = inOrder(permissionService, gameWriteGate, gameSideRepository, hiddenUsers);
+            InOrder order =
+                    inOrder(permissionService, gameWriteGate, gameSideRepository, hiddenUsers, gamePlayerRepository);
             order.verify(permissionService)
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(gameSideRepository).findWithLockById(10L);
-            order.verify(gameSideRepository).findRosterRowsByIdIn(List.of(10L));
+            order.verify(gameSideRepository, times(2)).findRosterRowsByIdIn(List.of(10L));
             order.verify(hiddenUsers).accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER);
-            order.verify(gameSideRepository).removeUserFromTeamInstance(10L, HIDDEN_ID);
+            order.verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(HIDDEN_ID));
         }
 
         @Test
@@ -983,7 +979,7 @@ class GameParticipantServiceImplTest {
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessage("user not found")
                     .hasNoCause();
-            verify(gameSideRepository, never()).removeUserFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
             verifyNoInteractions(gameEventPublisher);
         }
 
@@ -994,16 +990,17 @@ class GameParticipantServiceImplTest {
             game.setOrigin(GameOrigin.LOGGED);
             game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
             stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
-            when(recordedGamePlayers.accountsOn(GAME_ID)).thenReturn(Set.of(OWNER_ID, HIDDEN_ID), Set.of(OWNER_ID));
+            when(gamePlayerRepository.findUserIdsByGameId(GAME_ID))
+                    .thenReturn(Set.of(OWNER_ID, HIDDEN_ID), Set.of(OWNER_ID));
             when(hiddenUsers.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
                     .thenReturn(Optional.of(HIDDEN_ID));
 
             GameSide result = service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER);
 
             assertThat(result.getId()).isEqualTo(10L);
-            InOrder order = inOrder(recordedGamePlayers, gameSideRepository);
-            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
-            order.verify(gameSideRepository).removeUserFromTeamInstance(10L, HIDDEN_ID);
+            InOrder order = inOrder(recordedGamePlayers, gamePlayerRepository);
+            order.verify(gamePlayerRepository).findUserIdsByGameId(GAME_ID);
+            order.verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(HIDDEN_ID));
             order.verify(recordedGamePlayers).left(game, Set.of(HIDDEN_ID), OWNER_ID);
             verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
@@ -1041,11 +1038,7 @@ class GameParticipantServiceImplTest {
 
         private void stubFreshRoster(Game game, Long... rosterUserIds) {
             stubLockedTeamInstance(game);
-            List<SideRosterRow> rows = new ArrayList<>();
-            for (Long userId : rosterUserIds) {
-                rows.add(new RosterRow(10L, game.getId(), userId));
-            }
-            when(gameSideRepository.findRosterRowsByIdIn(List.of(10L))).thenReturn(rows);
+            stubRoster(game, rosterUserIds);
             stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
         }
     }
@@ -1071,7 +1064,7 @@ class GameParticipantServiceImplTest {
         void removeUsersFromTeamInstance_emptyInput_unreadableGame_isRefused_readsNoRoster() {
             Game privateGame = createGame(1L, 2L);
             privateGame.setVisibility(GameVisibility.PRIVATE);
-            GameSide ti = spy(createTeamInstance(10L, privateGame));
+            GameSide ti = createTeamInstance(10L, privateGame);
             PlaygroundPrincipal principal = TestConstants.principal(3L);
             when(gameSideRepository.findById(10L)).thenReturn(Optional.of(ti));
             when(gameService.isReadable(ti.getGame(), principal)).thenReturn(false);
@@ -1081,8 +1074,8 @@ class GameParticipantServiceImplTest {
                     .hasMessage("User cannot " + PlaygroundResourceAction.REMOVE_USER + " on game_side");
             verifyNoInteractions(gameWriteGate, permissionService, gameEventPublisher);
             verify(gameSideRepository, never()).findWithLockById(any());
-            verify(ti, never()).getRoster();
-            verify(ti, never()).getGuests();
+            verify(gameSideRepository, never()).findRosterRowsByIdIn(any());
+            verifyNoInteractions(gamePlayerRepository);
         }
 
         @Test
@@ -1092,7 +1085,7 @@ class GameParticipantServiceImplTest {
 
             assertReadOnly(
                     () -> service.removeUsersFromTeamInstance(10L, Set.of(20L, 21L), TestConstants.principal(1L)));
-            verify(gameSideRepository, never()).removeUsersFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
 
         @Test
@@ -1103,16 +1096,14 @@ class GameParticipantServiceImplTest {
             assertThrows(
                     AccessDeniedException.class,
                     () -> service.removeUsersFromTeamInstance(10L, Set.of(20L, 21L), TestConstants.principal(3L)));
-            verify(gameSideRepository, never()).removeUsersFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
 
         @Test
         void checksOneResourcePerTarget_beforeAndAfterTheLock() {
             Game game = createGame(1L, 1L);
             stubLockedTeamInstance(game);
-            when(gameSideRepository.findRosterRowsByIdIn(List.of(10L)))
-                    .thenReturn(List.of(new RosterRow(10L, 1L, 20L), new RosterRow(10L, 1L, 21L)));
-            when(gameSideRepository.findWithLockById(10L)).thenReturn(Optional.of(teamWithRoster(game, 20L, 21L)));
+            stubRoster(game, 20L, 21L);
             List<PermissionActionsOnResource> checks =
                     stubBatchPermissionCapturing(PlaygroundResourceAction.REMOVE_USER, Set.of());
 
@@ -1132,7 +1123,7 @@ class GameParticipantServiceImplTest {
             });
             verify(permissionService, never())
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            verify(gameSideRepository).removeUsersFromTeamInstance(10L, Set.of(20L, 21L));
+            verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(20L, 21L));
             verify(gameEventPublisher).pushGameChanged(1L);
         }
 
@@ -1140,7 +1131,7 @@ class GameParticipantServiceImplTest {
         void oneTargetDenied_removesNothing() {
             Game game = createGame(1L, 1L);
             stubLockedTeamInstance(game);
-            when(gameSideRepository.findWithLockById(10L)).thenReturn(Optional.of(teamWithRoster(game, 20L, 21L)));
+            stubRoster(game, 20L, 21L);
             List<PermissionActionsOnResource> checks =
                     stubBatchPermissionCapturing(PlaygroundResourceAction.REMOVE_USER, Set.of("21"));
             Set<Long> targets = new LinkedHashSet<>(List.of(20L, 21L));
@@ -1151,7 +1142,7 @@ class GameParticipantServiceImplTest {
             assertThat(checks)
                     .extracting(check -> stringAttribute(check.getResource(), "target_user_id"))
                     .containsExactly("20", "21");
-            verify(gameSideRepository, never()).removeUsersFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
     }
 
@@ -1193,8 +1184,7 @@ class GameParticipantServiceImplTest {
         void removeUserFromTeamInstance_checksTheScalarRowsBeforeAnyLock_thenAgainAfter() {
             Game game = createGame(1L, 1L);
             stubLockedTeamInstance(game);
-            when(gameSideRepository.findRosterRowsByIdIn(List.of(10L)))
-                    .thenReturn(List.of(new RosterRow(10L, 1L, 5L), new RosterRow(10L, 1L, 20L)));
+            stubRoster(game, 5L, 20L);
             ArgumentCaptor<PermissionActionsOnResource> captor =
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
             when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
@@ -1227,7 +1217,7 @@ class GameParticipantServiceImplTest {
                     .hasMessage("User cannot REMOVE_USER on game_side");
             verify(gameWriteGate, never()).lockForWrite(anyLong());
             verify(gameSideRepository, never()).findWithLockById(any());
-            verify(gameSideRepository, never()).removeUserFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
 
         @Test
@@ -1244,7 +1234,7 @@ class GameParticipantServiceImplTest {
             assertThat(checks).hasSize(2);
             verify(gameWriteGate, never()).lockForWrite(anyLong());
             verify(gameSideRepository, never()).findWithLockById(any());
-            verify(gameSideRepository, never()).removeUsersFromTeamInstance(any(), any());
+            verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
 
         @Test
@@ -1396,11 +1386,11 @@ class GameParticipantServiceImplTest {
 
             service.removeUserFromTeamInstance(10L, PLAYER_ID, TestConstants.principal(PLAYER_ID));
 
-            InOrder order = inOrder(recordedGamePlayers, gameSideRepository);
-            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
-            order.verify(gameSideRepository).removeUserFromTeamInstance(10L, PLAYER_ID);
+            InOrder order = inOrder(recordedGamePlayers, gamePlayerRepository, gameSideRepository);
+            order.verify(gamePlayerRepository).findUserIdsByGameId(GAME_ID);
+            order.verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(PLAYER_ID));
             order.verify(gameSideRepository).flush();
-            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(gamePlayerRepository).findUserIdsByGameId(GAME_ID);
             order.verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID), PLAYER_ID);
         }
 
@@ -1422,7 +1412,7 @@ class GameParticipantServiceImplTest {
 
             service.removeUserFromTeamInstance(10L, PLAYER_ID, TestConstants.principal(OWNER_ID));
 
-            verify(recordedGamePlayers, times(2)).accountsOn(GAME_ID);
+            verify(gamePlayerRepository, times(2)).findUserIdsByGameId(GAME_ID);
             verify(recordedGamePlayers, never()).left(any(), any(), any());
         }
 
@@ -1432,26 +1422,26 @@ class GameParticipantServiceImplTest {
 
             service.removeUserFromTeamInstance(10L, PLAYER_ID, TestConstants.principal(PLAYER_ID));
 
-            verify(gameSideRepository).removeUserFromTeamInstance(10L, PLAYER_ID);
+            verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(PLAYER_ID));
+            verify(gamePlayerRepository, never()).findUserIdsByGameId(any());
             verifyNoInteractions(recordedGamePlayers);
         }
 
         @Test
         void deleteTeamInstance_wholeRosterLeaves() {
             Game game = recordedGame(GAME_ID);
-            when(gameSideRepository.findWithLockById(10L))
-                    .thenReturn(Optional.of(teamWithRoster(game, OTHER_ID, PLAYER_ID)));
+            when(gameSideRepository.findWithLockById(10L)).thenReturn(Optional.of(createTeamInstance(10L, game)));
             stubOwnershipResolve(GAME_ID, OWNER_ID);
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
             stubAccountsOn(Set.of(OTHER_ID, PLAYER_ID), Set.of());
 
             service.deleteTeamInstance(10L, TestConstants.principal(OWNER_ID));
 
-            InOrder order = inOrder(recordedGamePlayers, gameSideRepository);
-            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            InOrder order = inOrder(recordedGamePlayers, gamePlayerRepository, gameSideRepository);
+            order.verify(gamePlayerRepository).findUserIdsByGameId(GAME_ID);
             order.verify(gameSideRepository).deleteById(10L);
             order.verify(gameSideRepository).flush();
-            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(gamePlayerRepository).findUserIdsByGameId(GAME_ID);
             order.verify(recordedGamePlayers).left(game, Set.of(OTHER_ID, PLAYER_ID), OWNER_ID);
         }
 
@@ -1465,13 +1455,13 @@ class GameParticipantServiceImplTest {
 
             assertThat(result).containsSame(side);
             assertThat(side.getId()).isEqualTo(100L);
-            assertThat(side.getRoster()).isEmpty();
+            verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(100L, Set.of(PLAYER_ID));
             verify(gameSideRepository, never()).delete(any());
             verify(gameEventPublisher).pushGameChanged(GAME_ID);
-            InOrder order = inOrder(recordedGamePlayers, gameSideRepository);
-            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            InOrder order = inOrder(recordedGamePlayers, gamePlayerRepository, gameSideRepository);
+            order.verify(gamePlayerRepository).findUserIdsByGameId(GAME_ID);
             order.verify(gameSideRepository).flush();
-            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(gamePlayerRepository).findUserIdsByGameId(GAME_ID);
             order.verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID), PLAYER_ID);
         }
 
@@ -1509,11 +1499,11 @@ class GameParticipantServiceImplTest {
 
             service.removeUsersFromTeamInstance(10L, Set.of(OWNER_ID, PLAYER_ID), TestConstants.principal(OWNER_ID));
 
-            InOrder order = inOrder(recordedGamePlayers, gameSideRepository);
-            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
-            order.verify(gameSideRepository).removeUsersFromTeamInstance(10L, Set.of(OWNER_ID, PLAYER_ID));
+            InOrder order = inOrder(recordedGamePlayers, gamePlayerRepository, gameSideRepository);
+            order.verify(gamePlayerRepository).findUserIdsByGameId(GAME_ID);
+            order.verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(OWNER_ID, PLAYER_ID));
             order.verify(gameSideRepository).flush();
-            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(gamePlayerRepository).findUserIdsByGameId(GAME_ID);
             order.verify(recordedGamePlayers).left(game, Set.of(OWNER_ID, PLAYER_ID), OWNER_ID);
         }
 
@@ -1524,7 +1514,7 @@ class GameParticipantServiceImplTest {
             service.deleteIndividualParticipant(100L, TestConstants.principal(PLAYER_ID));
 
             verify(gameSideRepository).delete(side);
-            verifyNoInteractions(recordedGamePlayers);
+            verifyNoInteractions(gamePlayerRepository, recordedGamePlayers);
         }
 
         @Test
@@ -1535,9 +1525,9 @@ class GameParticipantServiceImplTest {
 
             service.removeUserFromTeamInstance(10L, PLAYER_ID, TestConstants.principal(PLAYER_ID));
 
-            InOrder order = inOrder(gameWriteGate, recordedGamePlayers);
+            InOrder order = inOrder(gameWriteGate, gamePlayerRepository, recordedGamePlayers);
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
-            order.verify(recordedGamePlayers, times(2)).accountsOn(GAME_ID);
+            order.verify(gamePlayerRepository, times(2)).findUserIdsByGameId(GAME_ID);
             order.verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID), PLAYER_ID);
         }
 
@@ -1551,12 +1541,12 @@ class GameParticipantServiceImplTest {
         }
 
         private void stubAccountsOn(Set<Long> before, Set<Long> after) {
-            when(recordedGamePlayers.accountsOn(GAME_ID)).thenReturn(before, after);
+            when(gamePlayerRepository.findUserIdsByGameId(GAME_ID)).thenReturn(before, after);
         }
 
         private void stubTeamForRemoval(Game game, Long... rosterUserIds) {
             stubLockedTeamInstance(game);
-            when(gameSideRepository.findWithLockById(10L)).thenReturn(Optional.of(teamWithRoster(game, rosterUserIds)));
+            stubRoster(game, rosterUserIds);
             stubOwnershipResolve(game.getId(), OWNER_ID);
             stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
         }
@@ -1595,27 +1585,20 @@ class GameParticipantServiceImplTest {
         return game;
     }
 
-    private PlaygroundUser createUser(Long id) {
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(id);
-        return user;
-    }
-
     private GameSide createTeamInstance(Long id, Game game) {
         GameSide ti = new GameSide();
         ti.setId(id);
         ti.setGame(game);
         ti.setName("Team " + id);
-        ti.setRoster(new HashSet<>());
         return ti;
     }
 
-    private GameSide teamWithRoster(Game game, Long... userIds) {
-        GameSide ti = createTeamInstance(10L, game);
+    private void stubRoster(Game game, Long... userIds) {
+        List<SideRosterRow> rows = new ArrayList<>();
         for (Long userId : userIds) {
-            ti.getRoster().add(createUser(userId));
+            rows.add(new RosterRow(10L, game.getId(), userId));
         }
-        return ti;
+        when(gameSideRepository.findRosterRowsByIdIn(List.of(10L))).thenReturn(rows);
     }
 
     private GameSide stubSinglesSide(Long id, Game game, Long userId) {
@@ -1623,9 +1606,6 @@ class GameParticipantServiceImplTest {
         GameSide side = new GameSide();
         side.setId(id);
         side.setGame(game);
-        if (userId != null) {
-            side.getRoster().add(createUser(userId));
-        }
         when(gameSideRepository.findGameIdById(id)).thenReturn(Optional.of(game.getId()));
         when(gameSideRepository.findRosterRowsByIdIn(List.of(id)))
                 .thenReturn(List.of(new RosterRow(id, game.getId(), userId)));
@@ -1710,7 +1690,13 @@ class GameParticipantServiceImplTest {
                 .toList();
     }
 
-    private record RosterRow(Long getSideId, Long getGameId, Long getUserId) implements SideRosterRow {}
+    private record RosterRow(Long getSideId, Long getGameId, Long getPlayerId, Long getUserId)
+            implements SideRosterRow {
+
+        RosterRow(Long sideId, Long gameId, Long userId) {
+            this(sideId, gameId, userId, userId);
+        }
+    }
 
     private record AuthRow(
             Long getId,

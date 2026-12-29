@@ -397,13 +397,14 @@ class GameRepositoryTest extends AbstractDataJpaTest {
         private static final Long OTHER_USER_ID = 12L;
 
         @BeforeEach
-        void insertOtherUser() {
+        void insertOtherUser_andThePersonOfEach() {
             entityManager
                     .createNativeQuery(
                             "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
                                     + "VALUES (:id, 'game-repo-member-sub', 'gamerepomember', 'Other', 'User', 'en')")
                     .setParameter("id", OTHER_USER_ID)
                     .executeUpdate();
+            jdbc.update("INSERT INTO person (user_id) VALUES (?), (?)", USER_ID, OTHER_USER_ID);
         }
 
         @Test
@@ -454,8 +455,9 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                             + " WHERE game_id = :gameId)) RETURNING id")
                     .setParameter("gameId", gameId));
             entityManager
-                    .createNativeQuery("INSERT INTO team_instance_members (team_instance_id, user_id)"
-                            + " VALUES (:sideId, :userId)")
+                    .createNativeQuery("INSERT INTO game_player (game_id, side_id, person_id)"
+                            + " SELECT :gameId, :sideId, id FROM person WHERE user_id = :userId")
+                    .setParameter("gameId", gameId)
                     .setParameter("sideId", sideId)
                     .setParameter("userId", userId)
                     .executeUpdate();

@@ -66,16 +66,19 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Lock order: community (the row that every league, group and parent lock named here takes: share, or at once
      * the stronger lock of an edit or an archive) → game_series (group side) → season (whoever changes it) →
-     * game (ascending id when several) → game_member → game_result → game_side (ascending id) → the members and
-     * guests of the sides → score rows ({@code points_score}, {@code sets_score}, {@code tennis_score} and their
+     * game (ascending id when several) → game_member → game_result → game_side (ascending id) → person
+     * ({@code FOR KEY SHARE} of whoever is added; {@code FOR SHARE}, ascending id, of a guest who is used again, so that
+     * nobody is given that guest's account between the comparison by account and the commit) → game_player
+     * (ascending id) → score rows ({@code points_score}, {@code sets_score}, {@code tennis_score} and their
      * sets) → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation → game_media →
      * membership of the league or group → chat_room (that of a league or group at commit) →
      * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
      * A score save locks the game's sides (ascending id) before loading them.
-     * A delete of a side locks its {@code game_side} row; the rows of its members and guests go after it.
+     * {@code logGame} locks the guests before it inserts its game, which nobody else can lock before it commits.
+     * A delete of a side locks its {@code game_side} row; its {@code game_player} rows go after it.
      * {@code deleteGame} locks these rows right after the game, before its cascade loads them: game_side →
-     * game_invitation → game_media, each in ascending id order. The rows of the sides' members and
-     * guests and of {@code game_member} go after them, with the cascade. Accepting, declining and cancelling a game
+     * game_invitation → game_media, each in ascending id order. The rows of {@code game_player} and of
+     * {@code game_member} go after them, with the cascade. Accepting, declining and cancelling a game
      * invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item locks
      * its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
      * {@code resource_metadata} row in between.
@@ -158,9 +161,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     @Query(
             value = "SELECT gm.game_id FROM game_member gm WHERE gm.game_id IN (:ids) AND gm.user_id = :userId"
-                    + " UNION SELECT gs.game_id FROM game_side gs"
-                    + " JOIN team_instance_members tim ON tim.team_instance_id = gs.id"
-                    + " WHERE gs.game_id IN (:ids) AND tim.user_id = :userId",
+                    + " UNION SELECT gp.game_id FROM game_player gp JOIN person p ON p.id = gp.person_id"
+                    + " WHERE gp.game_id IN (:ids) AND p.user_id = :userId",
             nativeQuery = true)
     List<Long> findMemberGameIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
 

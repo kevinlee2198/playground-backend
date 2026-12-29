@@ -12,6 +12,8 @@ import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PersonSource;
 import com.wilton.playground.user.repository.PersonRepository;
 import com.wilton.playground.user.service.PersonService;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,28 @@ class PersonServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new PersonServiceImpl(personRepository);
+    }
+
+    @Nested
+    class GetOwnPersons {
+
+        @Test
+        void oneForEachId_inTheirOrder_alsoForAnIdGivenTwice() {
+            List<Long> ids = List.of(2L, 1L, 2L);
+            Person first = Person.ofAccount(1L);
+            Person second = Person.ofAccount(2L);
+            when(personRepository.findByUserIdInAndSourceIsNull(ids)).thenReturn(List.of(first, second));
+
+            assertThat(service.getOwnPersons(ids)).containsExactly(second, first, second);
+        }
+
+        @Test
+        void anAccountWithoutOne_isAFaultOfOurs() {
+            when(personRepository.findByUserIdInAndSourceIsNull(Set.of(1L, 2L)))
+                    .thenReturn(List.of(Person.ofAccount(1L)));
+
+            assertThatThrownBy(() -> service.getOwnPersons(Set.of(1L, 2L))).isInstanceOf(IllegalStateException.class);
+        }
     }
 
     @Nested

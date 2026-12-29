@@ -17,6 +17,7 @@ CREATE SEQUENCE follow_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE user_block_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE follow_request_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_side_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_media_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_stats_seq START WITH 1 INCREMENT BY 50;
@@ -479,29 +480,29 @@ CREATE TABLE game_side
 CREATE UNIQUE INDEX game_side_request_uidx ON game_side (game_id, request_id)
     WHERE request_id IS NOT NULL;
 
-CREATE TABLE team_instance_members (
-    team_instance_id BIGINT      NOT NULL,
-    user_id          BIGINT      NOT NULL,
-    added_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT team_instance_members_pkey PRIMARY KEY (team_instance_id, user_id),
-    CONSTRAINT fk_team_instance_members_side
-        FOREIGN KEY (team_instance_id) REFERENCES game_side (id) ON DELETE CASCADE,
-    CONSTRAINT fk_team_instance_members_user
-        FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
-);
-CREATE INDEX team_instance_members_user_id_idx ON team_instance_members (user_id);
+CREATE TABLE game_player
+(
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('game_player_seq'),
+    game_id            BIGINT NOT NULL,
+    side_id            BIGINT NOT NULL,
+    person_id          BIGINT NOT NULL,
+    request_id         UUID,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
 
-CREATE TABLE team_instance_guests (
-    team_instance_id BIGINT      NOT NULL,
-    guest_id         BIGINT      NOT NULL,
-    added_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT team_instance_guests_pkey PRIMARY KEY (team_instance_id, guest_id),
-    CONSTRAINT fk_team_instance_guests_side
-        FOREIGN KEY (team_instance_id) REFERENCES game_side (id) ON DELETE CASCADE,
-    CONSTRAINT fk_team_instance_guests_guest
-        FOREIGN KEY (guest_id) REFERENCES person (id)
+    CONSTRAINT game_player_game_person_uq UNIQUE (game_id, person_id),
+    CONSTRAINT fk_game_player_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_player_side
+        FOREIGN KEY (side_id, game_id) REFERENCES game_side (id, game_id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_player_person FOREIGN KEY (person_id) REFERENCES person (id)
 );
-CREATE INDEX team_instance_guests_guest_id_idx ON team_instance_guests (guest_id);
+
+CREATE INDEX game_player_person_game_idx ON game_player (person_id, game_id);
+CREATE INDEX game_player_side_idx ON game_player (side_id);
+CREATE UNIQUE INDEX game_player_request_uidx ON game_player (game_id, request_id)
+    WHERE request_id IS NOT NULL;
 
 CREATE TABLE game_tag
 (

@@ -1,8 +1,6 @@
 package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.user.domain.Person;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -10,14 +8,10 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -52,20 +46,6 @@ public class GameSide extends AbstractAuditingEntity<Long> {
 
     @Column(name = "request_id", updatable = false)
     private UUID requestId;
-
-    @ManyToMany
-    @JoinTable(
-            name = "team_instance_members",
-            joinColumns = @JoinColumn(name = "team_instance_id"),
-            inverseJoinColumns = @JoinColumn(name = "user_id"))
-    private Set<PlaygroundUser> roster = new HashSet<>();
-
-    @ManyToMany
-    @JoinTable(
-            name = "team_instance_guests",
-            joinColumns = @JoinColumn(name = "team_instance_id"),
-            inverseJoinColumns = @JoinColumn(name = "guest_id"))
-    private Set<Person> guests = new HashSet<>();
 
     public Long getId() {
         return id;
@@ -129,21 +109,5 @@ public class GameSide extends AbstractAuditingEntity<Long> {
 
     public void setRequestId(UUID requestId) {
         this.requestId = requestId;
-    }
-
-    public Set<PlaygroundUser> getRoster() {
-        return roster;
-    }
-
-    public void setRoster(Set<PlaygroundUser> roster) {
-        this.roster = roster;
-    }
-
-    public Set<Person> getGuests() {
-        return guests;
-    }
-
-    public void setGuests(Set<Person> guests) {
-        this.guests = guests;
     }
 }

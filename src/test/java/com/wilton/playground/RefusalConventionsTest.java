@@ -106,6 +106,9 @@ class RefusalConventionsTest {
                     "ChatRoomServiceImpl.lockCommunityChatRoom creates IllegalArgumentException",
                     "only the chat of a league or a group follows its members"),
             entry(
+                    "PersonServiceImpl.getOwnPersons creates IllegalStateException",
+                    "an account gets a person of its own when it is created"),
+            entry(
                     "ResourceServiceImpl.generateDownloadUrl creates IllegalStateException",
                     "the type of a stored file was checked before it was saved"),
             entry(

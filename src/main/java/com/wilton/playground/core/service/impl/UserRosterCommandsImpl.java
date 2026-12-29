@@ -13,9 +13,9 @@ import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAuthRow;
+import com.wilton.playground.core.repository.GamePlayerRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.repository.SideGuestCount;
 import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
@@ -55,6 +55,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private final GameRepository gameRepository;
     private final GameWriteGate gameWriteGate;
     private final GameSideRepository gameSideRepository;
+    private final GamePlayerRepository gamePlayerRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
@@ -71,6 +72,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             GameRepository gameRepository,
             GameWriteGate gameWriteGate,
             GameSideRepository gameSideRepository,
+            GamePlayerRepository gamePlayerRepository,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
@@ -84,6 +86,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         this.gameRepository = gameRepository;
         this.gameWriteGate = gameWriteGate;
         this.gameSideRepository = gameSideRepository;
+        this.gamePlayerRepository = gamePlayerRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
@@ -125,7 +128,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         if (!ruleOf(locked.game()).isSingles()) {
             throw new InvalidRequestException();
         }
-        Optional<GameSide> there = gameSideRepository.findByGame_IdAndRoster_Id(gameId, userId);
+        Optional<GameSide> there = gameSideRepository.findSideOfUser(gameId, userId);
         if (there.isPresent()) {
             return there.get();
         }
@@ -174,10 +177,10 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             return write.get();
         }
         Long gameId = game.getId();
-        Set<Long> before = recordedGamePlayers.accountsOn(gameId);
+        Set<Long> before = gamePlayerRepository.findUserIdsByGameId(gameId);
         T written = write.get();
         gameSideRepository.flush();
-        Set<Long> joined = new HashSet<>(recordedGamePlayers.accountsOn(gameId));
+        Set<Long> joined = new HashSet<>(gamePlayerRepository.findUserIdsByGameId(gameId));
         joined.removeAll(before);
         if (joined.contains(principal.id())) {
             recordedGamePlayers.rejoined(gameId, principal.id());
@@ -198,9 +201,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private boolean playsIn(Game game, Long userId) {
-        return !gameSideRepository
-                .findUserIdsInGame(game.getId(), Set.of(userId))
-                .isEmpty();
+        return gameSideRepository.findSideOfUser(game.getId(), userId).isPresent();
     }
 
     private ParticipationRule ruleOf(Game game) {
@@ -246,27 +247,25 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private void refuseSecondTeamOrTooMany(TeamAdd add) {
         Game game = add.game();
         Set<Long> newcomers = add.newcomers();
-        List<SideRosterRow> otherSides = gameSideRepository.findRosterRowsByGameId(game.getId()).stream()
-                .filter(row -> !row.getSideId().equals(add.teamInstanceId()))
-                .toList();
-        if (!Collections.disjoint(newcomers, userIdsIn(otherSides))) {
+        List<SideRosterRow> players = gameSideRepository.findRosterRowsByGameId(game.getId());
+        if (!Collections.disjoint(newcomers, userIdsIn(players))) {
             throw new DuplicateException();
         }
 
         ParticipationRule rule = ruleOf(game);
         if (rule.maxTeamSize() != null && !newcomers.isEmpty()) {
-            long guests = game.isRecorded() ? guestCount(game.getId(), add.teamInstanceId()) : 0;
+            long guests = game.isRecorded() ? guestCount(players, add.teamInstanceId()) : 0;
             if (!rule.allowsTeamOf(add.roster().size() + newcomers.size() + guests)) {
                 throw add.isNewTeam() ? new SizeException() : new FullException();
             }
         }
     }
 
-    private long guestCount(Long gameId, Long teamInstanceId) {
-        return gameSideRepository.findGuestCountsByGameId(gameId).stream()
-                .filter(count -> count.getSideId().equals(teamInstanceId))
-                .mapToLong(SideGuestCount::getGuestCount)
-                .sum();
+    private static long guestCount(List<SideRosterRow> players, Long teamInstanceId) {
+        return players.stream()
+                .filter(player -> player.getSideId().equals(teamInstanceId))
+                .filter(player -> player.getPlayerId() != null && player.getUserId() == null)
+                .count();
     }
 
     private void refuseSelfRemoved(Long gameId, Set<Long> newcomers, PlaygroundPrincipal principal) {

@@ -43,14 +43,15 @@ public interface GameCommands {
     void moveWithSeries(Long seriesId, Place before, Place after, String timeZone, Long actorId);
 
     /**
-     * Gives a side this name, this color and exactly these members. Whoever is not in {@code userIds} is taken off,
-     * whoever is new is added; the place of a member who stays and the side's guests are not touched. Tells the open
-     * pages of the game after commit if anything changed.
+     * Gives a side this name, this color and these members. Whoever is not in {@code userIds} is taken off, whoever is
+     * new to the game is added; somebody who plays for the other side stays there. The place of a member who stays and
+     * the side's guests without an account are not touched. Tells the open pages of the game after commit if anything
+     * changed.
      *
      * <p>Precondition: the side is one of the locked game, and the caller has not loaded it in this transaction. The
      * caller has refused an archived league or group.
      *
-     * @param userIds the accounts on the side afterwards; empty for none
+     * @param userIds the accounts that belong on the side; empty for none
      */
     GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds);
 }

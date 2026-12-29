@@ -46,17 +46,17 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
     private static final String FEED_QUERY = """
             SELECT g.id, %2$s AS playedAt
             FROM game g
-            WHERE g.id IN (SELECT gs.game_id FROM game_side gs
-                           JOIN team_instance_members tim ON tim.team_instance_id = gs.id
-                           WHERE tim.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
+            WHERE g.id IN (SELECT gp.game_id FROM game_player gp
+                           JOIN person p ON p.id = gp.person_id
+                           WHERE p.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
             """.formatted(FOLLOWED_WITH_HISTORY_SHOWN, GameQueryBuilder.PLAYED_AT);
 
     private static final String VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK =
             """
             AND (
-              g.id IN (SELECT gs.game_id FROM game_side gs
-                       JOIN team_instance_members tim ON tim.team_instance_id = gs.id
-                       WHERE tim.user_id = :userId)
+              g.id IN (SELECT gp.game_id FROM game_player gp
+                       JOIN person p ON p.id = gp.person_id
+                       WHERE p.user_id = :userId)
               OR (%s
                   AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds)))
             )
@@ -78,15 +78,12 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
     private static final String VIEWER_FOLLOWING_USERS_QUERY = """
             SELECT user_id, game_id
             FROM (
-                SELECT p.user_id, p.game_id,
-                       ROW_NUMBER() OVER (PARTITION BY p.game_id ORDER BY p.user_id) AS rn
-                FROM (
-                    SELECT DISTINCT tim.user_id, gs.game_id
-                    FROM game_side gs
-                    JOIN team_instance_members tim ON tim.team_instance_id = gs.id
-                    WHERE gs.game_id IN (:gameIds)
-                ) p
-                WHERE p.user_id IN (%s)
+                SELECT p.user_id, gp.game_id,
+                       ROW_NUMBER() OVER (PARTITION BY gp.game_id ORDER BY p.user_id) AS rn
+                FROM game_player gp
+                JOIN person p ON p.id = gp.person_id
+                WHERE gp.game_id IN (:gameIds)
+                  AND p.user_id IN (%s)
             ) sub
             WHERE rn <= 10
             ORDER BY game_id, rn

@@ -255,17 +255,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void guestOnASide_isNotDeleted() {
-        long guestId = insertGuest();
-        jdbc.update(
-                "INSERT INTO team_instance_guests (team_instance_id, guest_id) VALUES (?, ?)",
-                insertSide(insertLoggedGame()),
-                guestId);
-
-        assertViolates(() -> deletePerson(guestId), "fk_team_instance_guests_guest");
-    }
-
-    @Test
     void tag_selfTagged_violates_game_tag_not_self() {
         long gameId = insertLoggedGame();
         long taggedId = insertUser(74L, "tagged");
@@ -418,17 +407,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     private void insertTag(long gameId, long userId, long taggedById) {
         jdbc.update(
                 "INSERT INTO game_tag (game_id, user_id, tagged_by_id) VALUES (?, ?, ?)", gameId, userId, taggedById);
-    }
-
-    private long insertGuest() {
-        return jdbc.queryForObject(
-                "INSERT INTO person (name, added_by_user_id, source) VALUES ('Dave', ?, 'ORGANIZER') RETURNING id",
-                Long.class,
-                recorderId);
-    }
-
-    private int deletePerson(long personId) {
-        return jdbc.update("DELETE FROM person WHERE id = ?", personId);
     }
 
     private static String insertSql(String table, Map<String, Object> cols) {

@@ -181,8 +181,7 @@ class GameWritesConventionsTest {
                 .as("No text outside the core writes a game today, so the texts inside it show that the search works")
                 .anyMatch(text -> text.startsWith("GameRepository has the text \"UPDATE game SET"))
                 .anyMatch(text -> text.startsWith("GameRepository has the text \"INSERT INTO game_revision"))
-                .anyMatch(
-                        text -> text.startsWith("GameSideRepository has the text \"DELETE FROM team_instance_members"))
+                .anyMatch(text -> text.startsWith("GamePlayerRepository has the text \"delete from GamePlayer"))
                 .anyMatch(text -> text.startsWith("GameTagRepository has the text \"delete from GameTag"));
     }
 

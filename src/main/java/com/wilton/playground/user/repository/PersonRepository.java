@@ -2,14 +2,17 @@ package com.wilton.playground.user.repository;
 
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PersonSource;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
-    Optional<Person> findByUserIdAndSourceIsNull(Long userId);
+    List<Person> findByUserIdInAndSourceIsNull(Collection<Long> userIds);
 
-    List<Person> findByIdInAndAddedByUserIdAndSource(Collection<Long> ids, Long addedByUserId, PersonSource source);
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    List<Person> findWithShareLockByIdInAndAddedByUserIdAndSourceOrderByIdAsc(
+            Collection<Long> ids, Long addedByUserId, PersonSource source);
 }

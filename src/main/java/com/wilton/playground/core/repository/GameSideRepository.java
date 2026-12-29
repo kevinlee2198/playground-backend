@@ -11,10 +11,8 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,22 +21,8 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
 
     Optional<GameSide> findByGame_IdAndRequestId(Long gameId, UUID requestId);
 
-    Optional<GameSide> findByGame_IdAndRoster_Id(Long gameId, Long userId);
-
-    @EntityGraph(attributePaths = "roster")
-    Window<GameSide> findAllByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
-
-    @EntityGraph(attributePaths = "guests")
-    List<GameSide> findWithGuestsByIdIn(Set<Long> ids);
-
-    @Query("""
-                        SELECT DISTINCT u.id
-                        FROM GameSide s
-                        JOIN s.roster u
-                        WHERE s.game.id = :gameId
-                          AND u.id IN :userIds
-                    """)
-    Set<Long> findUserIdsInGame(@Param("gameId") Long gameId, @Param("userIds") Set<Long> userIds);
+    @Query("select p.side from GamePlayer p where p.game.id = :gameId and p.person.userId = :userId")
+    Optional<GameSide> findSideOfUser(@Param("gameId") Long gameId, @Param("userId") Long userId);
 
     @Query("select s.game.id from GameSide s where s.id = :id")
     Optional<Long> findGameIdById(@Param("id") Long id);
@@ -50,58 +34,26 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     @Query("select s.leagueTeamId from GameSide s where s.game.id = :gameId and s.leagueTeamId is not null")
     List<Long> findLeagueTeamIdsByGameId(@Param("gameId") Long gameId);
 
-    @Query("select s.id as sideId, s.game.id as gameId, u.id as userId"
-            + " from GameSide s left join s.roster u where s.id in :ids")
+    @Query("select p.side.leagueTeamId from GamePlayer p"
+            + " where p.game.id = :gameId and p.person.userId = :userId and p.side.leagueTeamId is not null")
+    Set<Long> findLeagueTeamIdsByGameIdAndUserId(@Param("gameId") Long gameId, @Param("userId") Long userId);
+
+    @Query("select s.id as sideId, s.game.id as gameId, p.id as playerId, person.userId as userId"
+            + " from GameSide s left join GamePlayer p on p.side = s left join p.person person where s.id in :ids")
     List<SideRosterRow> findRosterRowsByIdIn(@Param("ids") Collection<Long> ids);
 
-    @Query("select s.id as sideId, s.game.id as gameId, u.id as userId"
-            + " from GameSide s left join s.roster u where s.game.id = :gameId")
+    @Query("select s.id as sideId, s.game.id as gameId, p.id as playerId, person.userId as userId"
+            + " from GameSide s left join GamePlayer p on p.side = s left join p.person person"
+            + " where s.game.id = :gameId")
     List<SideRosterRow> findRosterRowsByGameId(@Param("gameId") Long gameId);
 
-    @Query("select s.id as sideId, count(g) as guestCount"
-            + " from GameSide s join s.guests g where s.game.id = :gameId group by s.id")
-    List<SideGuestCount> findGuestCountsByGameId(@Param("gameId") Long gameId);
-
-    /**
-     * Locks the side without fetching its members, so that their first read comes after the lock. Members fetched by
-     * the locking statement itself can be older than a change the lock waited for.
-     */
+    /** Locks the side. Read its players afterwards: read before, they can be older than a change the lock waited for. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameSide> findWithLockById(Long id);
 
-    /** Locks all sides of a game like {@link #findWithLockById}, in ascending id order. Read their members afterwards. */
+    /** Locks all sides of a game like {@link #findWithLockById}, in ascending id order. Read their players afterwards. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameSide> findWithLockByGame_IdOrderByIdAsc(Long gameId);
-
-    boolean existsByIdAndRoster_Id(Long id, Long userId);
-
-    boolean existsByIdAndGuestsIsNotEmpty(Long id);
-
-    @Modifying
-    @Query(
-            value =
-                    "INSERT INTO team_instance_members (team_instance_id, user_id) SELECT :teamId, :userId ON CONFLICT DO NOTHING",
-            nativeQuery = true)
-    void addUserToTeamInstance(@Param("teamId") Long teamId, @Param("userId") Long userId);
-
-    @Modifying
-    @Query(
-            value = "DELETE FROM team_instance_members WHERE team_instance_id = :teamId AND user_id = :userId",
-            nativeQuery = true)
-    int removeUserFromTeamInstance(@Param("teamId") Long teamId, @Param("userId") Long userId);
-
-    @Modifying
-    @Query(
-            value = "DELETE FROM team_instance_members WHERE team_instance_id = :teamId AND user_id IN :userIds",
-            nativeQuery = true)
-    int removeUsersFromTeamInstance(@Param("teamId") Long teamId, @Param("userIds") Set<Long> userIds);
-
-    @Query("""
-            SELECT u.id FROM GameSide s
-            JOIN s.roster u
-            WHERE s.game.id = :gameId
-            """)
-    Set<Long> findUserIdsByGameId(@Param("gameId") Long gameId);
 
     long countByGame_Id(Long gameId);
 
@@ -114,12 +66,7 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     @Query("select coalesce(max(s.sideNumber), 0) + 1 from GameSide s where s.game.id = :gameId")
     int nextSideNumber(@Param("gameId") Long gameId);
 
-    @Query("""
-            SELECT DISTINCT s.game.id FROM GameSide s
-            JOIN s.roster u
-            WHERE s.game.id IN :gameIds
-              AND u.id = :userId
-            """)
+    @Query("select p.game.id from GamePlayer p where p.game.id in :gameIds and p.person.userId = :userId")
     Set<Long> findGameIdsWhereUserIsRosterMember(
             @Param("gameIds") Collection<Long> gameIds, @Param("userId") Long userId);
 }

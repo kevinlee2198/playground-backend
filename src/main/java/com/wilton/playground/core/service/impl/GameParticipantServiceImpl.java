@@ -15,10 +15,13 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GamePlayer;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
+import com.wilton.playground.core.repository.GamePlayerRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.repository.SideAccountRow;
 import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
@@ -39,7 +42,6 @@ import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.PersonService;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -64,6 +66,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private static final String TEAM_INSTANCE_RESOURCE_NAME = "team-instance";
 
     private final GameSideRepository gameSideRepository;
+    private final GamePlayerRepository gamePlayerRepository;
+    private final GamePlayerAdder gamePlayerAdder;
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
@@ -82,6 +86,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Autowired
     GameParticipantServiceImpl(
             GameSideRepository gameSideRepository,
+            GamePlayerRepository gamePlayerRepository,
+            GamePlayerAdder gamePlayerAdder,
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
@@ -97,6 +103,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
             HiddenUsers hiddenUsers,
             GameActions gameActions) {
         this.gameSideRepository = gameSideRepository;
+        this.gamePlayerRepository = gamePlayerRepository;
+        this.gamePlayerAdder = gamePlayerAdder;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
@@ -124,7 +132,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal) {
-        Set<Long> presentUserIds = gameSideRepository.findUserIdsInGame(gameId, userIds);
+        Set<Long> presentUserIds = gamePlayerRepository.findUserIdsInGame(gameId, userIds);
         return userIds.stream().collect(Collectors.toMap(Function.identity(), presentUserIds::contains));
     }
 
@@ -135,9 +143,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         validateUserExists(userId);
         requireMayAdd(userId, GameQuestion.ofGame(game.getId(), Action.JOIN), locked, principal);
 
-        GameSide side = newSide(game);
-        side.getRoster().add(playgroundUserRepository.getReferenceById(userId));
-        return saveNewSide(side);
+        return saveNewSide(newSide(game), Set.of(userId));
     }
 
     private GameSide newSide(Game game) {
@@ -147,8 +153,9 @@ class GameParticipantServiceImpl implements GameParticipantService {
         return side;
     }
 
-    private GameSide saveNewSide(GameSide side) {
+    private GameSide saveNewSide(GameSide side, Set<Long> userIds) {
         GameSide saved = gameSideRepository.save(side);
+        gamePlayerAdder.addAccounts(saved, userIds);
         gameEventPublisher.pushGameChanged(side.getGame().getId());
         return saved;
     }
@@ -169,8 +176,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             requirePlaceForOneMore(teamInstance);
         }
 
-        teamInstance.getGuests().add(personService.addGuest(displayName, principal.id()));
-        gameSideRepository.save(teamInstance);
+        gamePlayerAdder.add(teamInstance, List.of(personService.addGuest(displayName, principal.id())));
 
         gameEventPublisher.pushGameChanged(game.getId());
         return getSideStrict(teamInstanceId);
@@ -179,12 +185,14 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, List<Person>> getGuestsBySideId(Set<Long> sideIds) {
-        return gameSideRepository.findWithGuestsByIdIn(sideIds).stream()
-                .collect(Collectors.toMap(GameSide::getId, side -> new ArrayList<>(side.getGuests())));
+        return gamePlayerRepository.findBySide_IdInAndPerson_UserIdIsNullOrderByIdAsc(sideIds).stream()
+                .collect(Collectors.groupingBy(
+                        player -> player.getSide().getId(),
+                        Collectors.mapping(GamePlayer::getPerson, Collectors.toList())));
     }
 
     private void requirePlaceForOneMore(GameSide team) {
-        int players = team.getRoster().size() + team.getGuests().size();
+        long players = gamePlayerRepository.countBySide_Id(team.getId());
         if (!ruleOf(team.getGame()).allowsTeamOf(players + 1)) {
             throw new FullException();
         }
@@ -213,17 +221,13 @@ class GameParticipantServiceImpl implements GameParticipantService {
         Game game = locked.game();
         gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), Action.ADD_TEAM)), locked, principal);
 
-        Set<Long> rosterUserIds = Objects.requireNonNullElse(request.getUserIds(), Collections.emptySet());
         GameSide teamInstance = newSide(game);
         teamInstance.setName(request.getName());
         teamInstance.setDescription(request.getDescription());
-        teamInstance.setRoster(rosterUserIds.stream()
-                .map(playgroundUserRepository::getReferenceById)
-                .collect(Collectors.toSet()));
         teamInstance.setLeagueTeamId(request.getLeagueTeamId());
         teamInstance.setColor(request.getColor());
         teamInstance.setRequestId(request.getRequestId());
-        return saveNewSide(teamInstance);
+        return saveNewSide(teamInstance, Objects.requireNonNullElse(request.getUserIds(), Collections.emptySet()));
     }
 
     @Override
@@ -242,8 +246,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
         LockedGame locked = lockedSide.get().lockedGame();
         Game game = locked.game();
         GameSide side = lockedSide.get().side();
-        Long userId =
-                side.getRoster().stream().map(PlaygroundUser::getId).findFirst().orElse(null);
+        List<SideRosterRow> rows = gameSideRepository.findRosterRowsByIdIn(List.of(id));
+        Long userId = userIdsIn(rows).stream().findFirst().orElse(null);
 
         if (principal.id().equals(userId)) {
             requireMayLeave(locked, principal);
@@ -255,14 +259,14 @@ class GameParticipantServiceImpl implements GameParticipantService {
                     gamePermissionPrincipals.build(principal),
                     RosterResources.GAME_SIDE,
                     side,
-                    removalOf(userId == null && side.getGuests().isEmpty()),
+                    removalFrom(rows),
                     RosterResources.singlesPlace(GameAuthScope.of(game), ownership, invitees, userId));
             locked.requireWritable(GameWriteKind.ROSTER);
         }
         Set<Long> before = accountsBefore(game);
 
         if (game.isRecorded() && principal.id().equals(userId)) {
-            side.getRoster().clear();
+            gamePlayerRepository.deleteBySideIdAndUserIdIn(id, Set.of(userId));
         } else {
             gameSideRepository.delete(side);
         }
@@ -318,23 +322,23 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, List<PlaygroundUser>> getRosterBySideId(Set<Long> sideIds, PlaygroundPrincipal principal) {
-        var s = Scrollable.ofSize(sideIds.size());
-        return gameSideRepository.findAllByIdIn(sideIds, s.position(), s.limit(), s.sort()).stream()
-                .collect(Collectors.toMap(GameSide::getId, side -> new ArrayList<>(side.getRoster())));
+        return gamePlayerRepository.findAccountsBySideIdIn(sideIds).stream()
+                .collect(Collectors.groupingBy(
+                        SideAccountRow::getSideId, Collectors.mapping(SideAccountRow::getUser, Collectors.toList())));
     }
 
     @Override
     @Transactional
     public GameSide addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         LockedSide locked = lockTeam(teamInstanceId);
-        if (gameSideRepository.existsByIdAndRoster_Id(teamInstanceId, userId)) {
+        if (gamePlayerRepository.existsBySide_IdAndPerson_UserId(teamInstanceId, userId)) {
             return locked.side();
         }
         Long gameId = locked.lockedGame().game().getId();
         requireMayAdd(userId, GameQuestion.ofTeam(gameId, teamInstanceId, Action.JOIN), locked.lockedGame(), principal);
         validateUserExists(userId);
 
-        gameSideRepository.addUserToTeamInstance(teamInstanceId, userId);
+        gamePlayerAdder.addAccounts(locked.side(), Set.of(userId));
 
         gameEventPublisher.pushGameChanged(gameId);
         return getSideStrict(teamInstanceId);
@@ -343,9 +347,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public GameSide removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
-        authorizeRemovalUnlocked(teamInstanceId, List.of(userId), principal);
-        GameSide teamInstance = lockTeamForRemoval(teamInstanceId, List.of(userId), principal);
-        return removeLocked(teamInstance, userId, principal);
+        return removeUsersFromTeamInstance(teamInstanceId, Set.of(userId), principal);
     }
 
     @Override
@@ -358,7 +360,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         Long userId = hiddenUsers
                 .accountFor(hiddenUserId, teamInstance.getGame().getId(), savedUserIds, principal)
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", hiddenUserId));
-        return removeLocked(teamInstance, userId, principal);
+        return removeLocked(teamInstance, Set.of(userId), principal);
     }
 
     private static List<Long> userIdsIn(List<SideRosterRow> rows) {
@@ -368,12 +370,12 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .toList();
     }
 
-    private GameSide removeLocked(GameSide locked, Long userId, PlaygroundPrincipal principal) {
+    private GameSide removeLocked(GameSide locked, Set<Long> userIds, PlaygroundPrincipal principal) {
         Long teamInstanceId = locked.getId();
         Game game = locked.getGame();
         Set<Long> before = accountsBefore(game);
 
-        gameSideRepository.removeUserFromTeamInstance(teamInstanceId, userId);
+        gamePlayerRepository.deleteBySideIdAndUserIdIn(teamInstanceId, userIds);
         recordLeaves(game, before, principal);
 
         gameEventPublisher.pushGameChanged(game.getId());
@@ -396,14 +398,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         authorizeRemovalUnlocked(teamInstanceId, userIds, principal);
         GameSide teamInstance = lockTeamForRemoval(teamInstanceId, userIds, principal);
-        Game game = teamInstance.getGame();
-        Set<Long> before = accountsBefore(game);
-
-        gameSideRepository.removeUsersFromTeamInstance(teamInstanceId, userIds);
-        recordLeaves(game, before, principal);
-
-        gameEventPublisher.pushGameChanged(game.getId());
-        return getSideStrict(teamInstanceId);
+        return removeLocked(teamInstance, userIds, principal);
     }
 
     @Override
@@ -452,8 +447,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
         var invitees = gameInviteeResolver.resolve(game.getId());
-        List<Long> rosterUserIds =
-                teamInstance.getRoster().stream().map(PlaygroundUser::getId).toList();
+        List<Long> rosterUserIds = userIdsIn(gameSideRepository.findRosterRowsByIdIn(List.of(teamInstanceId)));
         authorizeSide(
                 PlaygroundResourceAction.REMOVE_USER,
                 RosterResources.sidePerTarget(
@@ -477,7 +471,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private Set<Long> accountsBefore(Game game) {
-        return game.isRecorded() ? recordedGamePlayers.accountsOn(game.getId()) : Set.of();
+        return game.isRecorded() ? gamePlayerRepository.findUserIdsByGameId(game.getId()) : Set.of();
     }
 
     private void recordLeaves(Game game, Set<Long> before, PlaygroundPrincipal principal) {
@@ -486,7 +480,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
         gameSideRepository.flush();
         Set<Long> left = new HashSet<>(before);
-        left.removeAll(recordedGamePlayers.accountsOn(game.getId()));
+        left.removeAll(gamePlayerRepository.findUserIdsByGameId(game.getId()));
         if (!left.isEmpty()) {
             recordedGamePlayers.left(game, left, principal.id());
         }
@@ -517,14 +511,15 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .findFirst()
                 .flatMap(row -> unlockedGameAccess(row.getGameId()))
                 .map(game -> new PlaceRemoval(
-                        removalOf(userId == null && !gameSideRepository.existsByIdAndGuestsIsNotEmpty(id)),
+                        removalFrom(rows),
                         new RosterCheck(
                                 id,
                                 RosterResources.singlesPlace(
                                         game.scope(), game.ownership(), game.invitees(), userId))));
     }
 
-    private static PlaygroundResourceAction removalOf(boolean emptySide) {
+    private static PlaygroundResourceAction removalFrom(List<SideRosterRow> rows) {
+        boolean emptySide = rows.stream().allMatch(row -> row.getPlayerId() == null);
         return emptySide ? PlaygroundResourceAction.DELETE : PlaygroundResourceAction.REMOVE_USER;
     }
 

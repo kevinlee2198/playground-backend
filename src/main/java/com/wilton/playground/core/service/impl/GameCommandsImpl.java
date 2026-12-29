@@ -5,14 +5,14 @@ import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.repository.GamePlayerRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
-import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -35,7 +35,8 @@ class GameCommandsImpl implements GameCommands {
 
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
-    private final PlaygroundUserRepository playgroundUserRepository;
+    private final GamePlayerRepository gamePlayerRepository;
+    private final GamePlayerAdder gamePlayerAdder;
     private final GameEventPublisher gameEventPublisher;
     private final GameWriteGate gameWriteGate;
     private final GameMover gameMover;
@@ -45,14 +46,16 @@ class GameCommandsImpl implements GameCommands {
     GameCommandsImpl(
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
-            PlaygroundUserRepository playgroundUserRepository,
+            GamePlayerRepository gamePlayerRepository,
+            GamePlayerAdder gamePlayerAdder,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover) {
         this(
                 gameRepository,
                 gameSideRepository,
-                playgroundUserRepository,
+                gamePlayerRepository,
+                gamePlayerAdder,
                 gameEventPublisher,
                 gameWriteGate,
                 gameMover,
@@ -62,14 +65,16 @@ class GameCommandsImpl implements GameCommands {
     GameCommandsImpl(
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
-            PlaygroundUserRepository playgroundUserRepository,
+            GamePlayerRepository gamePlayerRepository,
+            GamePlayerAdder gamePlayerAdder,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover,
             Clock clock) {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
-        this.playgroundUserRepository = playgroundUserRepository;
+        this.gamePlayerRepository = gamePlayerRepository;
+        this.gamePlayerAdder = gamePlayerAdder;
         this.gameEventPublisher = gameEventPublisher;
         this.gameWriteGate = gameWriteGate;
         this.gameMover = gameMover;
@@ -123,21 +128,29 @@ class GameCommandsImpl implements GameCommands {
     @Transactional(propagation = Propagation.MANDATORY)
     public GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds) {
         GameSide side = gameSideRepository.findWithLockById(sideId).orElseThrow();
-        Set<PlaygroundUser> roster = side.getRoster();
+        Long gameId = locked.game().getId();
         Set<Long> joining = new HashSet<>(userIds);
-        roster.forEach(member -> joining.remove(member.getId()));
-
-        boolean someoneLeft = roster.removeIf(member -> !userIds.contains(member.getId()));
-        boolean differs = someoneLeft
+        Set<Long> leaving = new HashSet<>();
+        for (SideRosterRow player : gameSideRepository.findRosterRowsByGameId(gameId)) {
+            Long userId = player.getUserId();
+            joining.remove(userId);
+            if (userId != null && player.getSideId().equals(sideId) && !userIds.contains(userId)) {
+                leaving.add(userId);
+            }
+        }
+        boolean differs = !leaving.isEmpty()
                 || !joining.isEmpty()
                 || !Objects.equals(side.getName(), name)
                 || !Objects.equals(side.getColor(), color);
-        joining.forEach(userId -> roster.add(playgroundUserRepository.getReferenceById(userId)));
         side.setName(name);
         side.setColor(color);
+        if (!leaving.isEmpty()) {
+            gamePlayerRepository.deleteBySideIdAndUserIdIn(sideId, leaving);
+        }
+        gamePlayerAdder.addAccounts(side, joining);
 
         if (differs) {
-            gameEventPublisher.pushGameChanged(locked.game().getId());
+            gameEventPublisher.pushGameChanged(gameId);
         }
         return side;
     }

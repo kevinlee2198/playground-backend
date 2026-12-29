@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -134,6 +136,9 @@ class GameRecordingServiceImplTest {
     private GameSideRepository gameSideRepository;
 
     @Mock
+    private GamePlayerAdder gamePlayerAdder;
+
+    @Mock
     private PersonService personService;
 
     @Mock
@@ -160,6 +165,7 @@ class GameRecordingServiceImplTest {
                 gameMetadataService,
                 gameScoreService,
                 gameSideRepository,
+                gamePlayerAdder,
                 personService,
                 followService,
                 recordedGamePlayers,
@@ -176,11 +182,10 @@ class GameRecordingServiceImplTest {
         when(playgroundUserRepository.getReferenceById(CALLER_ID)).thenReturn(callerReference);
         when(gameMetadataService.createGameMetadata(any(Game.class), any(GameMetadataRequest.class)))
                 .thenAnswer(inv -> metadataEntityFor(inv.getArgument(1)));
-        when(playgroundUserRepository.getReferenceById(OtherAccounts.FRIEND_ID)).thenAnswer(inv -> {
-            PlaygroundUser friend = new PlaygroundUser();
-            friend.setId(inv.getArgument(0));
-            return friend;
-        });
+        when(personService.getOwnPersons(any()))
+                .thenAnswer(inv -> inv.<Collection<Long>>getArgument(0).stream()
+                        .map(Person::ofAccount)
+                        .toList());
         when(gameSideRepository.save(any(GameSide.class))).thenAnswer(inv -> {
             GameSide side = inv.getArgument(0);
             side.setId(nextId.incrementAndGet());
@@ -306,10 +311,9 @@ class GameRecordingServiceImplTest {
 
             List<GameSide> teams = savedSides();
             assertThat(teams).hasSize(2);
-            assertThat(teams.get(0).getRoster()).containsExactly(callerReference);
             assertThat(teams.get(1).getName()).isEqualTo("Rivals");
-            assertThat(teams.get(1).getRoster()).isEmpty();
-            assertThat(teams.get(1).getGuests()).isEmpty();
+            assertThat(playersOf(teams.get(0))).extracting(Person::getUserId).containsExactly(CALLER_ID);
+            assertThat(playersOf(teams.get(1))).isEmpty();
         }
 
         @Test
@@ -321,7 +325,7 @@ class GameRecordingServiceImplTest {
 
             service.logGame(request(FIVE_ON_FIVE, side(null, me()), side(null, guests)), caller);
 
-            assertThat(savedSides().get(1).getGuests()).hasSize(50);
+            assertThat(playersOf(savedSides().get(1))).hasSize(50);
             verify(personService, times(50)).addGuest(any(), eq(CALLER_ID));
         }
 
@@ -333,10 +337,11 @@ class GameRecordingServiceImplTest {
             verify(gameMemberRepository).save(member.capture());
             assertThat(member.getValue().getUser()).isSameAs(callerReference);
             assertThat(member.getValue().getRole()).isEqualTo(GameRole.OWNER);
-            assertThat(savedSides()).allSatisfy(side -> {
-                assertThat(side.getRoster()).isEmpty();
-                assertThat(side.getGuests()).hasSize(1);
-            });
+            assertThat(savedSides())
+                    .allSatisfy(side -> assertThat(playersOf(side))
+                            .singleElement()
+                            .extracting(Person::getUserId)
+                            .isNull());
         }
 
         @Test
@@ -468,35 +473,26 @@ class GameRecordingServiceImplTest {
             service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller);
 
             assertThat(savedSides())
-                    .extracting(side -> side.getRoster().iterator().next().getId())
+                    .flatExtracting(GameRecordingServiceImplTest.this::playersOf)
+                    .extracting(Person::getUserId)
                     .containsExactly(CALLER_ID, FRIEND_ID);
             verify(playgroundUserRepository).findIdsByIdIn(Set.of(FRIEND_ID));
             verify(followService).blockedAmong(Set.of(FRIEND_ID), Set.of(CALLER_ID));
-            InOrder order = inOrder(gameSideRepository, recordedGamePlayers);
-            order.verify(gameSideRepository, times(2)).save(any(GameSide.class));
+            InOrder order = inOrder(gamePlayerAdder, recordedGamePlayers);
+            order.verify(gamePlayerAdder, times(2)).add(any(), any());
             order.verify(recordedGamePlayers).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
             verifyNoMoreInteractions(recordedGamePlayers);
         }
 
         @Test
-        void sameAccountTwice_duplicate_beforeAnyLookup() {
-            assertRefused(
-                    request(
-                            DOUBLES,
-                            side(null, me(), account(FRIEND_ID)),
-                            side(null, account(FRIEND_ID), guest("Ann"))),
-                    DuplicateException.class);
+        void aPlayerWhoCannotHaveAPlace_isRefused_andNobodyIsToldOfTheGame() {
+            doThrow(new DuplicateException()).when(gamePlayerAdder).add(any(), any());
 
-            verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
-            verifyNoMoreInteractions(gameRepository);
-            verifyNoInteractions(playgroundUserRepository, followService, recordedGamePlayers, gameMemberRepository);
-        }
+            assertThatThrownBy(() ->
+                            service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller))
+                    .isInstanceOf(DuplicateException.class);
 
-        @Test
-        void callerTwice_stillDuplicate() {
-            assertRefused(
-                    request(FIVE_ON_FIVE, side(null, guest("Ann"), me()), side(null, guest("Bo"), me())),
-                    DuplicateException.class);
+            verifyNoInteractions(recordedGamePlayers);
         }
 
         @Test
@@ -578,57 +574,26 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void sameGuestTwice_duplicate_beforeAnyLookup() {
-            assertRefused(
-                    request(DOUBLES, side(null, me(), ownGuest(3L)), side(null, ownGuest(3L), guest("Ann"))),
-                    DuplicateException.class);
+        void aGuestWhoHasAnAccount_isCheckedAndTold_likeTheAccount() {
+            Person claimed = mock(Person.class);
+            when(claimed.getId()).thenReturn(3L);
+            when(claimed.getUserId()).thenReturn(FRIEND_ID);
+            stubOwnGuests(claimed);
 
-            verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
-            verifyNoMoreInteractions(gameRepository);
-            verifyNoInteractions(
-                    personService, playgroundUserRepository, followService, recordedGamePlayers, gameMemberRepository);
+            service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(3L))), caller);
+
+            verify(followService).blockedAmong(Set.of(FRIEND_ID), Set.of(CALLER_ID));
+            verify(recordedGamePlayers).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
         }
 
         @Test
-        void sameGuestTwiceInOneSide_duplicate() {
-            assertRefused(
-                    request(DOUBLES, side(null, me()), side(null, ownGuest(3L), ownGuest(3L))),
-                    DuplicateException.class);
-
-            verifyNoInteractions(personService);
-        }
-
-        @Test
-        void accountAndGuestWithTheSameNumber_notADuplicate() {
-            stubOwnGuests(ownedGuest(CALLER_ID));
-
-            service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(CALLER_ID))), caller);
-
-            List<GameSide> sides = savedSides();
-            assertThat(sides.get(0).getRoster()).containsExactly(callerReference);
-            assertThat(sides.get(1).getGuests()).extracting(Person::getId).containsExactly(CALLER_ID);
-        }
-
-        @Test
-        void ownGuest_team_loadedInstanceAttached_noNewGuestSaved() {
+        void ownGuest_loadedInstanceAttached_noNewGuestSaved() {
             Person loaded = ownedGuest(3L);
             stubOwnGuests(loaded);
 
             service.logGame(request(FIVE_ON_FIVE, side(null, me()), side(null, ownGuest(3L))), caller);
 
-            assertThat(savedSides().get(1).getGuests()).singleElement().isSameAs(loaded);
-            verify(personService, never()).addGuest(any(), any());
-        }
-
-        @Test
-        void ownGuest_singles_isTheOnlyOneOnTheSide() {
-            stubOwnGuests(ownedGuest(3L));
-
-            service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(3L))), caller);
-
-            GameSide side = savedSides().get(1);
-            assertThat(side.getGuests()).extracting(Person::getId).containsExactly(3L);
-            assertThat(side.getRoster()).isEmpty();
+            assertThat(playersOf(savedSides().get(1))).singleElement().isSameAs(loaded);
             verify(personService, never()).addGuest(any(), any());
         }
 
@@ -655,7 +620,7 @@ class GameRecordingServiceImplTest {
             InOrder order = inOrder(gameRepository, personService, playgroundUserRepository, followService);
             order.verify(gameRepository)
                     .countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any());
-            order.verify(personService).getOwnGuests(any(), any());
+            order.verify(personService).lockOwnGuests(any(), any());
             order.verify(playgroundUserRepository).findIdsByIdIn(any());
             order.verify(followService).blockedAmong(any(), any());
             order.verify(gameRepository).saveAndFlush(any(Game.class));
@@ -668,7 +633,7 @@ class GameRecordingServiceImplTest {
             service.logGame(request(DOUBLES, side(null, me(), ownGuest(3L)), side(null, ownGuest(5L))), caller);
 
             ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.captor();
-            verify(personService).getOwnGuests(ids.capture(), eq(CALLER_ID));
+            verify(personService).lockOwnGuests(ids.capture(), eq(CALLER_ID));
             assertThat(ids.getValue()).containsExactlyInAnyOrder(3L, 5L);
         }
 
@@ -676,7 +641,7 @@ class GameRecordingServiceImplTest {
         void noGuestIds_noGuestQuery() {
             service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
 
-            verify(personService, never()).getOwnGuests(any(), any());
+            verify(personService, never()).lockOwnGuests(any(), any());
         }
 
         @Test
@@ -706,7 +671,7 @@ class GameRecordingServiceImplTest {
         }
 
         private void stubOwnGuests(Person... guests) {
-            when(personService.getOwnGuests(any(), eq(CALLER_ID))).thenReturn(List.of(guests));
+            when(personService.lockOwnGuests(any(), eq(CALLER_ID))).thenReturn(List.of(guests));
         }
 
         private static Person ownedGuest(Long id) {
@@ -735,9 +700,7 @@ class GameRecordingServiceImplTest {
 
             service.logGame(request(SINGLES, side(null, me()), side(null, guest("  Dave 　"))), caller);
 
-            List<GameSide> sides = savedSides();
-            assertThat(sides.get(0).getRoster()).containsExactly(callerReference);
-            assertThat(sides.get(1).getGuests()).containsExactly(dave);
+            assertThat(playersOf(savedSides().get(1))).containsExactly(dave);
         }
 
         @Test
@@ -899,6 +862,12 @@ class GameRecordingServiceImplTest {
         ArgumentCaptor<GameSide> sides = ArgumentCaptor.forClass(GameSide.class);
         verify(gameSideRepository, times(2)).save(sides.capture());
         return sides.getAllValues();
+    }
+
+    private Collection<Person> playersOf(GameSide side) {
+        ArgumentCaptor<Collection<Person>> players = ArgumentCaptor.captor();
+        verify(gamePlayerAdder).add(same(side), players.capture());
+        return players.getValue();
     }
 
     private static LogGameRequest request(
