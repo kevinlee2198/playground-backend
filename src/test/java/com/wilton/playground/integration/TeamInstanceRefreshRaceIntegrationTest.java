@@ -55,7 +55,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
         rosterTheMemberOnTheLeagueTeam();
         Side home = scheduledHomeSide();
 
-        refreshBehind(home, () -> gameSideRepository.addUserToTeamInstance(home.teamInstanceId(), outsiderId));
+        refreshBehind(home, () -> rosters.putOnTeam(outsiderId, home.teamInstanceId()));
 
         assertThat(rosterOf(home)).containsExactly(rosteredId);
     }
@@ -64,7 +64,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
     void aMemberAddedToAnEmptyTeamWhileTheRefreshWaits_isTakenOffAgain() throws Exception {
         Side home = scheduledHomeSide();
 
-        refreshBehind(home, () -> gameSideRepository.addUserToTeamInstance(home.teamInstanceId(), outsiderId));
+        refreshBehind(home, () -> rosters.putOnTeam(outsiderId, home.teamInstanceId()));
 
         assertThat(rosterOf(home)).isEmpty();
     }
@@ -74,7 +74,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
         rosterTheMemberOnTheLeagueTeam();
         Side home = scheduledHomeSide();
 
-        refreshBehind(home, () -> gameSideRepository.removeUserFromTeamInstance(home.teamInstanceId(), rosteredId));
+        refreshBehind(home, () -> rosters.takeOffTeam(rosteredId, home.teamInstanceId()));
 
         assertThat(rosterOf(home)).containsExactly(rosteredId);
     }
