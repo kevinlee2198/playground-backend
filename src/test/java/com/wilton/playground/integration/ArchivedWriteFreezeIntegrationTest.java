@@ -98,7 +98,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         String archivedAnswer = createScheduledGame(stranger, archivedLeagueId);
         String activeAnswer = createScheduledGame(stranger, activeLeagueId);
 
-        assertThat(activeAnswer).isEqualTo("InsufficientLeagueRoleError");
+        assertThat(activeAnswer).isEqualTo("LeagueNotFoundError");
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
 
@@ -112,7 +112,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Object archivedAnswer = createScheduledGames(stranger, archivedLeagueId);
         Object activeAnswer = createScheduledGames(stranger, activeLeagueId);
 
-        assertThat(activeAnswer.toString()).contains("InsufficientLeagueRoleError");
+        assertThat(activeAnswer.toString()).contains("LeagueNotFoundError");
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
 
