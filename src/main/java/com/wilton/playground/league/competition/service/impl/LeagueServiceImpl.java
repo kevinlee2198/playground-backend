@@ -211,8 +211,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional
     public League updateLeague(UpdateLeagueRequest request, PlaygroundPrincipal principal) {
-        League league = lockedLeague(request.leagueId());
-        requireReadable(league, principal);
+        League league = lockedReadableLeague(request.leagueId(), principal);
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.UPDATE);
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
@@ -239,8 +238,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional
     public ArchivedLeague archiveLeague(Long leagueId, PlaygroundPrincipal principal) {
-        League league = lockedLeague(leagueId);
-        requireReadable(league, principal);
+        League league = lockedReadableLeague(leagueId, principal);
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.ARCHIVE);
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
@@ -269,9 +267,10 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         seasonRepository.saveAll(activeSeasons);
     }
 
-    private League lockedLeague(Long leagueId) {
+    private League lockedReadableLeague(Long leagueId, PlaygroundPrincipal principal) {
         League league = requireById(leagueId);
         entityManager.refresh(league, LockModeType.PESSIMISTIC_WRITE);
+        requireReadable(league, principal);
         return league;
     }
 
