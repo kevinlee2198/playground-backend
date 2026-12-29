@@ -1,5 +1,7 @@
 package com.wilton.playground.league.casual.controller;
 
+import static com.wilton.playground.common.util.ArgumentValueUtil.convertIfPresent;
+
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.api.geo.dto.PlaceGraphQLDto;
 import com.wilton.playground.common.controller.dto.error.RefusedError;
@@ -15,6 +17,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.MapPlaces;
 import com.wilton.playground.core.service.Venues;
 import com.wilton.playground.league.casual.controller.dto.AddGameSeriesSkipDateResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.CreateGameSeriesInputGraphQLDto;
@@ -69,6 +72,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
@@ -87,6 +91,7 @@ class GameSeriesController {
     private final GameSeriesService gameSeriesService;
     private final GroupService groupService;
     private final Venues venues;
+    private final MapPlaces mapPlaces;
     private final ConversionService conversionService;
     private final GameMetadataResponseFactory gameMetadataResponseFactory;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
@@ -97,6 +102,7 @@ class GameSeriesController {
             GameSeriesService gameSeriesService,
             GroupService groupService,
             Venues venues,
+            MapPlaces mapPlaces,
             ConversionService conversionService,
             GameMetadataResponseFactory gameMetadataResponseFactory,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
@@ -104,6 +110,7 @@ class GameSeriesController {
         this.gameSeriesService = gameSeriesService;
         this.groupService = groupService;
         this.venues = venues;
+        this.mapPlaces = mapPlaces;
         this.conversionService = conversionService;
         this.gameMetadataResponseFactory = gameMetadataResponseFactory;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
@@ -116,8 +123,10 @@ class GameSeriesController {
             @Argument @Valid CreateGameSeriesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
+            CreateGameSeriesRequest request = conversionService.convert(input, CreateGameSeriesRequest.class);
             GameSeries series = gameSeriesService.createGameSeries(
-                    conversionService.convert(input, CreateGameSeriesRequest.class), principal);
+                    request.withPlace(mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id())),
+                    principal);
             return new CreateGameSeriesResponseGraphQLDto(toDto(series));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), input.groupId());
@@ -138,8 +147,11 @@ class GameSeriesController {
             @Argument @Valid UpdateGameSeriesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            GameSeries series = gameSeriesService.updateGameSeries(
-                    conversionService.convert(input, UpdateGameSeriesRequest.class), principal);
+            UpdateGameSeriesRequest request = conversionService.convert(input, UpdateGameSeriesRequest.class);
+            ArgumentValue<Place> placeAtItsVenue = convertIfPresent(
+                    request.place(),
+                    place -> mapPlaces.placeOf(input.place().value().mapPlaceId(), place, principal.id()));
+            GameSeries series = gameSeriesService.updateGameSeries(request.withPlace(placeAtItsVenue), principal);
             return new UpdateGameSeriesResponseGraphQLDto(toDto(series));
         } catch (GameSeriesNotFoundException e) {
             return new GameSeriesNotFoundError(e.getMessage(), e.getSeriesId());

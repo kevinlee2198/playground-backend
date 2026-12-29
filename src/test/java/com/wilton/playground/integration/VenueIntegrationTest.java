@@ -5,13 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,36 +20,17 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 @ExtendWith(OutputCaptureExtension.class)
-class VenueIntegrationTest extends AbstractGameRecordingIntegrationTest {
+class VenueIntegrationTest extends AbstractVenueIntegrationTest {
 
     private static final double LATITUDE = 34.05;
     private static final double LONGITUDE = -118.24;
-    private static final String LOS_ANGELES = "America/Los_Angeles";
     private static final String NEW_YORK = "America/New_York";
     private static final String NO_VENUE = "place: { venueId: 9999999 }";
 
-    private static final String POINT_AND_ADDRESS =
-            "name address { street city state postalCode country } coordinates { latitude longitude }";
-    private static final String PLACE =
-            "court place { " + POINT_AND_ADDRESS + " venue { id " + POINT_AND_ADDRESS + " } }";
-
-    private enum Way {
-        CREATE,
-        LOG,
-        UPDATE,
-        SCHEDULE,
-        CREATE_SERIES,
-        UPDATE_SERIES
-    }
-
-    private Account owner;
-    private Account stranger;
     private String beachHall;
 
     @BeforeEach
-    void signIn() {
-        owner = account("venue-owner");
-        stranger = account("venue-stranger");
+    void openTheBeachHall() {
         beachHall = venue("Beach Hall", LATITUDE, LONGITUDE);
     }
 
@@ -276,61 +253,6 @@ class VenueIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(read(owner.tester(), movedByHand)).containsEntry("timeZone", NEW_YORK);
     }
 
-    private String call(Way way) {
-        return switch (way) {
-            case CREATE -> createCall(GameVisibility.PUBLIC);
-            case LOG ->
-                "logGame(input: "
-                        + input(
-                                TENNIS_SINGLES,
-                                yesterdayInChicago(),
-                                side(owner, me(), null),
-                                side(owner, guest("Dave"), null),
-                                "%s")
-                        + ")";
-            case UPDATE -> "updateGame(input: { id: " + created("description: \"To move\"") + ", %s })";
-            case SCHEDULE -> "createScheduledGame(input: " + scheduledGame() + ")";
-            case CREATE_SERIES -> seriesCall(group());
-            case UPDATE_SERIES -> "updateGameSeries(input: { seriesId: " + series(group(), "court: null") + ", %s })";
-        };
-    }
-
-    private static String createCall(GameVisibility visibility) {
-        return "createGame(input: { requestId: \"" + UUID.randomUUID() + "\", localStart: \"" + tomorrow()
-                + "T18:00\", timeZone: \"UTC\", sport: " + TENNIS_SINGLES + ", visibility: " + visibility + ", %s })";
-    }
-
-    private String scheduledGame() {
-        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
-        String leagueId = leagues.createLeague(leagues.createOrganization("Venue Org"), "Venue League", "PUBLIC");
-        String seasonId = leagues.createSeason(leagueId);
-        return "{ leagueId: %s, seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"2030-01-08T19:00\", "
-                        .formatted(
-                                leagueId,
-                                seasonId,
-                                leagues.createTeam(seasonId, "Home"),
-                                leagues.createTeam(seasonId, "Away"))
-                + "%s }";
-    }
-
-    private String group() {
-        return new GroupTestFixtures(owner.tester()).createGroup("Evening Singles");
-    }
-
-    private static String seriesCall(String groupId) {
-        return "createGameSeries(input: { groupId: " + groupId
-                + ", recurrence: { byDay: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY] }, dtstart: \""
-                + LocalDateTime.of(tomorrow(), LocalTime.of(19, 0))
-                + "\", durationMinutes: 90, gameDefaults: " + TENNIS_SINGLES + ", %s })";
-    }
-
-    private String series(String groupId, String place) {
-        Map<String, Object> answer = mutation(
-                owner, seriesCall(groupId).formatted(place), "... on CreateGameSeriesResponse { series { id } }");
-        assertThat(answer).containsEntry("__typename", "CreateGameSeriesResponse");
-        return (String) map(answer.get("series")).get("id");
-    }
-
     private String gameOn(String seriesId, LocalDate date) {
         Map<String, Object> answer = mutation(
                 owner,
@@ -350,17 +272,6 @@ class VenueIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .get();
     }
 
-    private String created(String details) {
-        return created(details, GameVisibility.PUBLIC);
-    }
-
-    private String created(String details, GameVisibility visibility) {
-        Map<String, Object> answer =
-                mutation(owner, createCall(visibility).formatted(details), "... on CreateGameResponse { game { id } }");
-        assertThat(answer).containsEntry("__typename", "CreateGameResponse");
-        return (String) map(answer.get("game")).get("id");
-    }
-
     private void gameAtANewVenue(boolean ended) {
         String gameId = created(at(venue("A hall", LATITUDE, LONGITUDE)));
         if (ended) {
@@ -371,10 +282,6 @@ class VenueIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private void end(String gameId) {
         change(owner, "startGame(input: { id: %s })".formatted(gameId));
         change(owner, "endGame(input: { id: %s })".formatted(gameId));
-    }
-
-    private static void change(Account caller, String call) {
-        assertThat(mutationTypename(caller, call)).endsWith("Response");
     }
 
     private long statementsOfAListOf(int games) {
@@ -438,14 +345,6 @@ class VenueIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 """.formatted(LATITUDE, LONGITUDE, page, selection);
     }
 
-    private static Map<String, Object> read(HttpGraphQlTester reader, String gameId) {
-        return reader.document("query { game(id: %s) { timeZone localStart %s } }".formatted(gameId, PLACE))
-                .execute()
-                .path("game")
-                .entity(MAP)
-                .get();
-    }
-
     private static String at(String venueId) {
         return "place: { venueId: " + venueId + " }";
     }
@@ -470,9 +369,5 @@ class VenueIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Map<String, Object> place = new HashMap<>(shown);
         place.put("venue", venue);
         return place;
-    }
-
-    private static LocalDate tomorrow() {
-        return LocalDate.now(ZoneId.of(LOS_ANGELES)).plusDays(1);
     }
 }

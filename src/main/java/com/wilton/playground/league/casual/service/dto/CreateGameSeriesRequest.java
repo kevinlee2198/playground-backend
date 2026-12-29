@@ -13,4 +13,10 @@ public record CreateGameSeriesRequest(
         Integer durationMinutes,
         Place place,
         GameMetadataRequest gameDefaults,
-        Integer maxParticipants) {}
+        Integer maxParticipants) {
+
+    public CreateGameSeriesRequest withPlace(Place newPlace) {
+        return new CreateGameSeriesRequest(
+                groupId, name, recurrence, dtstart, durationMinutes, newPlace, gameDefaults, maxParticipants);
+    }
+}

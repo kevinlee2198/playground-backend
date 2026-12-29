@@ -10,6 +10,7 @@ import com.wilton.playground.core.controller.dto.LogGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameRecordingService;
+import com.wilton.playground.core.service.MapPlaces;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -38,6 +39,7 @@ class GameRecordingController {
     private static final String RECORD_REQUEST_INDEX = "game_record_request_uidx";
 
     private final GameRecordingService gameRecordingService;
+    private final MapPlaces mapPlaces;
     private final ConversionService conversionService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
     private final PlaygroundUserService playgroundUserService;
@@ -45,10 +47,12 @@ class GameRecordingController {
     @Autowired
     GameRecordingController(
             GameRecordingService gameRecordingService,
+            MapPlaces mapPlaces,
             ConversionService conversionService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             PlaygroundUserService playgroundUserService) {
         this.gameRecordingService = gameRecordingService;
+        this.mapPlaces = mapPlaces;
         this.conversionService = conversionService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.playgroundUserService = playgroundUserService;
@@ -58,7 +62,9 @@ class GameRecordingController {
     @MutationMapping
     public Object logGame(
             @Argument @Valid LogGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        LogGameRequest request = conversionService.convert(input, LogGameRequest.class);
+        LogGameRequest converted = conversionService.convert(input, LogGameRequest.class);
+        LogGameRequest request =
+                converted.withPlace(mapPlaces.placeOf(input.mapPlaceId(), converted.place(), principal.id()));
         try {
             return response(gameRecordingService.logGame(request, principal));
         } catch (DataIntegrityViolationException e) {

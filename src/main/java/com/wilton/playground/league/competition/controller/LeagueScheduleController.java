@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.RefusedError;
+import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -15,6 +16,7 @@ import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransiti
 import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.service.MapPlaces;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameRowOutcomeGraphQLDto;
@@ -45,6 +47,8 @@ import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.controller.dto.error.BatchCapExceededError;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
@@ -64,11 +68,14 @@ class LeagueScheduleController {
     private static final String UNEXPECTED_ROW_FAILURE_MESSAGE = "This game could not be scheduled. Try again.";
 
     private final LeagueScheduleService scheduleService;
+    private final MapPlaces mapPlaces;
     private final ConversionService conversionService;
 
     @Autowired
-    LeagueScheduleController(LeagueScheduleService scheduleService, ConversionService conversionService) {
+    LeagueScheduleController(
+            LeagueScheduleService scheduleService, MapPlaces mapPlaces, ConversionService conversionService) {
         this.scheduleService = scheduleService;
+        this.mapPlaces = mapPlaces;
         this.conversionService = conversionService;
     }
 
@@ -78,8 +85,10 @@ class LeagueScheduleController {
             @Argument @Valid CreateScheduledGameInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
+            CreateScheduledGameRequest request = conversionService.convert(input, CreateScheduledGameRequest.class);
             Game game = scheduleService.createScheduledGame(
-                    conversionService.convert(input, CreateScheduledGameRequest.class), principal);
+                    request.withPlace(mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id())),
+                    principal);
             return new CreateScheduledGameResponseGraphQLDto(toGameDto(game));
         } catch (LeagueNotFoundException
                 | LeagueArchivedException
@@ -100,10 +109,8 @@ class LeagueScheduleController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         List<CreateScheduledGameInputGraphQLDto> rows = input.games();
         try {
-            List<CreateScheduledGameRequest> requests = rows.stream()
-                    .map(row -> conversionService.convert(row, CreateScheduledGameRequest.class))
-                    .toList();
-            CreateScheduledGamesServiceResult serviceResult = scheduleService.createScheduledGames(requests, principal);
+            CreateScheduledGamesServiceResult serviceResult =
+                    scheduleService.createScheduledGames(toRequests(rows, principal), principal);
 
             List<CreateScheduledGameRowOutcomeGraphQLDto> rowOutcomes = serviceResult.results().stream()
                     .map(item -> toRowOutcome(item, rows))
@@ -112,6 +119,25 @@ class LeagueScheduleController {
         } catch (BatchCapExceededException e) {
             return new BatchCapExceededError(e.getMessage(), e.getSubmittedCount(), e.getMaxCount());
         }
+    }
+
+    private List<CreateScheduledGameRequest> toRequests(
+            List<CreateScheduledGameInputGraphQLDto> rows, PlaygroundPrincipal principal) {
+        boolean tooMany = rows.size() > LeagueScheduleService.MAX_SCHEDULED_GAMES_BATCH;
+        List<String> mapPlaceIds = tooMany
+                ? List.of()
+                : rows.stream()
+                        .map(CreateScheduledGameInputGraphQLDto::mapPlaceId)
+                        .filter(Objects::nonNull)
+                        .toList();
+        Map<String, Long> venueIds = mapPlaces.venuesOf(mapPlaceIds, principal.id());
+        return rows.stream()
+                .map(row -> {
+                    CreateScheduledGameRequest request =
+                            conversionService.convert(row, CreateScheduledGameRequest.class);
+                    return request.withPlace(Place.movedToVenue(request.place(), venueIds.get(row.mapPlaceId())));
+                })
+                .toList();
     }
 
     private CreateScheduledGameRowOutcomeGraphQLDto toRowOutcome(

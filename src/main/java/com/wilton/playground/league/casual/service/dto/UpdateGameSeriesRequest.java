@@ -16,4 +16,19 @@ public record UpdateGameSeriesRequest(
         ArgumentValue<Place> place,
         ArgumentValue<String> court,
         GameMetadataRequest gameDefaults,
-        Integer maxParticipants) {}
+        Integer maxParticipants) {
+
+    public UpdateGameSeriesRequest withPlace(ArgumentValue<Place> newPlace) {
+        return new UpdateGameSeriesRequest(
+                seriesId,
+                expectedVersion,
+                name,
+                recurrence,
+                dtstart,
+                durationMinutes,
+                newPlace,
+                court,
+                gameDefaults,
+                maxParticipants);
+    }
+}

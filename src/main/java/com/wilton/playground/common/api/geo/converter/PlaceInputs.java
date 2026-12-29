@@ -3,20 +3,19 @@ package com.wilton.playground.common.api.geo.converter;
 import com.wilton.playground.common.api.HasPlaceInput;
 import com.wilton.playground.common.api.geo.dto.AddressInputGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
+import com.wilton.playground.common.api.geo.dto.OwnPlaceInputGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Place;
-import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.GeometryFactory;
+import com.wilton.playground.common.domain.geo.Points;
 import org.locationtech.jts.geom.Point;
-import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.util.StringUtils;
 
-/** Every text is kept without the spaces around it, and a blank one as null. */
+/**
+ * Every text is kept without the spaces around it, and a blank one as null. A place picked on the map becomes the place
+ * sent with it; whether it has a venue is not known here.
+ */
 public final class PlaceInputs {
-
-    private static final int SRID = 4326;
-    private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory(new PrecisionModel(), SRID);
 
     private PlaceInputs() {}
 
@@ -28,11 +27,11 @@ public final class PlaceInputs {
         if (source.venueId() != null) {
             return Place.atVenue(source.venueId());
         }
-        return new Place(
-                textOrNull(source.own().name()),
-                toAddress(source.own().address()),
-                toPoint(source.own().coordinates()),
-                null);
+        return toPlace(source.map() == null ? source.own() : source.map().place());
+    }
+
+    private static Place toPlace(OwnPlaceInputGraphQLDto source) {
+        return new Place(textOrNull(source.name()), toAddress(source.address()), toPoint(source.coordinates()), null);
     }
 
     public static String toCourt(String court) {
@@ -51,9 +50,7 @@ public final class PlaceInputs {
     }
 
     private static Point toPoint(CoordinatesInputGraphQLDto source) {
-        return source == null || source.longitude() == null || source.latitude() == null
-                ? null
-                : GEOMETRY_FACTORY.createPoint(new Coordinate(source.longitude(), source.latitude()));
+        return source == null ? null : Points.at(source.latitude(), source.longitude());
     }
 
     private static String textOrNull(String text) {

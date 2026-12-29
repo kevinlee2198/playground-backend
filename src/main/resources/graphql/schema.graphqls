@@ -93,7 +93,20 @@ type Coordinates {
 input PlaceInput @oneOf {
   """A venue that does not exist is refused with a RefusedError."""
   venueId: ID
+  map: MapPlaceInput
   own: OwnPlaceInput
+}
+
+"""
+A place picked on the map. While it saves, the server finds the venue of this place or makes one. When there is none,
+because the place is not one where people play together or because the map did not answer, the place that was sent is
+kept as a place of its own. That is not an error: Place.venue in the answer is then null.
+"""
+input MapPlaceInput {
+  """The id of the place in the map's search. Not blank, and at most 2500 characters."""
+  mapPlaceId: ID!
+  """The place as the search showed it. A venue takes nothing from it: its name, address and point come from the map."""
+  place: OwnPlaceInput!
 }
 
 """
