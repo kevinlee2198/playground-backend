@@ -518,7 +518,7 @@ class GameResultSchemaContributorTest {
             tiDto.setId(id);
             tiDto.setName("Team " + id);
             when(conversionService.convert(ti, TeamInstanceGraphQLDto.class)).thenReturn(tiDto);
-            when(gameSideRepository.findAllById(Set.of(id))).thenReturn(List.of(ti));
+            when(gameSideRepository.findByIdIn(Set.of(id))).thenReturn(List.of(ti));
             return tiDto;
         }
 
@@ -569,7 +569,7 @@ class GameResultSchemaContributorTest {
             scoredTi.setId(OTHER_TI_ID);
             TeamInstanceGraphQLDto forfeitDto = new TeamInstanceGraphQLDto();
             TeamInstanceGraphQLDto scoredDto = new TeamInstanceGraphQLDto();
-            when(gameSideRepository.findAllById(Set.of(TI_ID, OTHER_TI_ID))).thenReturn(List.of(forfeitTi, scoredTi));
+            when(gameSideRepository.findByIdIn(Set.of(TI_ID, OTHER_TI_ID))).thenReturn(List.of(forfeitTi, scoredTi));
             when(conversionService.convert(forfeitTi, TeamInstanceGraphQLDto.class))
                     .thenReturn(forfeitDto);
             when(conversionService.convert(scoredTi, TeamInstanceGraphQLDto.class))
@@ -579,7 +579,7 @@ class GameResultSchemaContributorTest {
                     contributor.winnerTeamInstance(List.of(forfeit, scored, tied));
 
             assertThat(result).containsEntry(forfeit, forfeitDto).containsEntry(scored, scoredDto);
-            verify(gameSideRepository).findAllById(any());
+            verify(gameSideRepository).findByIdIn(any());
         }
 
         @Test

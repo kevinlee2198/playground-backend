@@ -204,24 +204,17 @@ class GameResultSchemaContributor {
 
     @BatchMapping(typeName = "GameResult", field = "winnerTeamInstance")
     public Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> winnerTeamInstance(List<GameResultGraphQLDto> sources) {
-        return winners(
-                sources,
-                gameSideRepository::findAllById,
-                side -> conversionService.convert(side, TeamInstanceGraphQLDto.class));
+        return winners(sources, side -> conversionService.convert(side, TeamInstanceGraphQLDto.class));
     }
 
     @BatchMapping(typeName = "GameResult", field = "winnerSide")
     public Map<GameResultGraphQLDto, GameSideGraphQLDto> winnerSide(List<GameResultGraphQLDto> sources) {
         return winners(
-                sources,
-                gameSideRepository::findByIdIn,
-                side -> GameSideGraphQLDto.of(side, side.getGame().getSportType()));
+                sources, side -> GameSideGraphQLDto.of(side, side.getGame().getSportType()));
     }
 
     private <T> Map<GameResultGraphQLDto, T> winners(
-            List<GameResultGraphQLDto> sources,
-            Function<Set<Long>, List<GameSide>> sidesByIds,
-            Function<GameSide, T> asShown) {
+            List<GameResultGraphQLDto> sources, Function<GameSide, T> asShown) {
         Set<Long> scoredGameIds = new HashSet<>();
         for (GameResultGraphQLDto source : sources) {
             if (source.forfeitWinnerTeamInstanceId() == null) {
@@ -246,7 +239,7 @@ class GameResultSchemaContributor {
 
         Map<Long, T> byId = new HashMap<>();
         if (!winnerIds.isEmpty()) {
-            for (GameSide side : sidesByIds.apply(winnerIds)) {
+            for (GameSide side : gameSideRepository.findByIdIn(winnerIds)) {
                 byId.put(side.getId(), asShown.apply(side));
             }
         }
