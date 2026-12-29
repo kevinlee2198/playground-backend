@@ -5,25 +5,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaCall;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
+import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.user.controller.dto.HiddenUserGraphQLDto;
 import com.wilton.playground.user.service.PersonDisplay;
-import graphql.language.FieldDefinition;
-import graphql.language.ImplementingTypeDefinition;
-import graphql.language.ObjectTypeDefinition;
-import graphql.language.TypeName;
-import graphql.language.UnionTypeDefinition;
+import graphql.schema.GraphQLFieldDefinition;
+import graphql.schema.GraphQLInterfaceType;
+import graphql.schema.GraphQLNamedType;
+import graphql.schema.GraphQLObjectType;
+import graphql.schema.GraphQLSchema;
+import graphql.schema.GraphQLTypeUtil;
+import graphql.schema.GraphQLUnionType;
 import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
-import graphql.schema.idl.TypeInfo;
+import graphql.schema.idl.UnExecutableSchemaGenerator;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
-import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,29 +45,12 @@ import org.springframework.graphql.data.method.annotation.SchemaMapping;
 @Tag("conventions")
 class PlayersOfAGameConventionsTest {
 
-    private static final Path SCHEMA = Path.of("src/main/resources/graphql");
+    private static final Path SCHEMA_FILES = Path.of("src/main/resources/graphql");
 
     private static final Set<String> A_PERSON = Set.of("User", "GuestParticipant", "HiddenUser");
 
     private static final Set<String> NOT_INSIDE_A_GAME =
             Set.of("User", "League", "Season", "Group", "GameSeries", "GameSeriesOccurrence");
-
-    private static final Set<String> GIVE_A_PLAYER = Set.of(
-            "TeamInstance.roster",
-            "TeamInstance.guests",
-            "IndividualParticipant.participant",
-            "Game.selfRemovedUsers",
-            "BaseballBattingStats.user",
-            "BaseballFieldingStats.user",
-            "BaseballPitchingStats.user",
-            "BasketballStats.user",
-            "FootballDefensiveStats.user",
-            "FootballOffensiveStats.user",
-            "FootballSpecialTeamsStats.user",
-            "PickleballStats.user",
-            "SoccerStats.user",
-            "TennisStats.user",
-            "VolleyballStats.user");
 
     private static final Map<String, String> GIVE_SOMEBODY_ELSE = Map.ofEntries(
             entry("ViewerFollowingUsers.nodes", "whom the viewer follows; nobody follows across a block"),
@@ -88,49 +73,46 @@ class PlayersOfAGameConventionsTest {
             "LeagueNotificationController", "leaves out what somebody wrote, not who it is",
             "StatisticSaver", "refuses a save, shows nobody");
 
-    private static final TypeDefinitionRegistry TYPES = types();
+    private static final GraphQLSchema SCHEMA = schema();
 
     @Test
-    void everyPersonInsideAGame_isAPlayerFromPersonDisplay_orListedAsSomebodyElse() {
-        Set<String> expected = new TreeSet<>(GIVE_A_PLAYER);
-        expected.addAll(GIVE_SOMEBODY_ELSE.keySet());
-
-        assertThat(personFieldsInsideAGame())
-                .as("Fields inside a Game that give a person. If it is a player, let the resolver ask"
-                        + " com.wilton.playground.user.service.PersonDisplay and add the field to GIVE_A_PLAYER;"
-                        + " otherwise add it with the reason to GIVE_SOMEBODY_ELSE")
-                .containsExactlyInAnyOrderElementsOf(expected);
-    }
-
-    @Test
-    void everyFieldThatGivesAPlayer_asksPersonDisplay() {
+    void everyPersonInsideAGame_comesFromPersonDisplay_orIsListedAsSomebodyElse() {
+        Set<String> personFields = personFieldsInsideAGame();
         Map<String, JavaMethod> resolvers = resolvers();
 
-        assertThat(GIVE_A_PLAYER)
+        assertThat(A_PERSON)
+                .as("Types that stand for a person")
+                .allSatisfy(name -> assertThat(SCHEMA.getObjectType(name)).isNotNull());
+        assertThat(personFields)
+                .as("GIVE_SOMEBODY_ELSE names only fields inside a Game that give a person")
+                .containsAll(GIVE_SOMEBODY_ELSE.keySet());
+        assertThat(personFields)
+                .filteredOn(field -> !GIVE_SOMEBODY_ELSE.containsKey(field))
                 .filteredOn(field -> !resolvers.containsKey(field) || !asksPersonDisplay(resolvers.get(field)))
-                .as("These give a player of a game without asking com.wilton.playground.user.service.PersonDisplay"
-                        + " how the viewer is shown them")
+                .as("Fields inside a Game that give a person without asking"
+                        + " com.wilton.playground.user.service.PersonDisplay how the viewer is shown them. If it is a"
+                        + " player, let the resolver ask; otherwise add it with the reason to GIVE_SOMEBODY_ELSE")
                 .isEmpty();
     }
 
     @Test
     void nobodyElseDecidesByABlockHowAPersonIsShown() {
-        assertThat(callersOf(call -> call.getTargetOwner().isAssignableTo(BlockedUserContext.class)
-                        && call.getName().equals("isBlocked")))
+        assertThat(usersOf(access -> access.getTargetOwner().isAssignableTo(BlockedUserContext.class)
+                        && access.getName().equals("isBlocked")))
                 .as("Ask com.wilton.playground.user.service.PersonDisplay how a person is shown. Add a class here only"
                         + " if it asks about a block for another reason")
                 .containsExactlyInAnyOrderElementsOf(ASK_ABOUT_A_BLOCK_THEMSELVES.keySet());
-        assertThat(callersOf(call -> call.getTargetOwner().isEquivalentTo(HiddenUserGraphQLDto.class)
-                        && call.getName().equals("<init>")))
+        assertThat(usersOf(access -> access.getTargetOwner().isEquivalentTo(HiddenUserGraphQLDto.class)
+                        && access.getName().equals("<init>")))
                 .as("HiddenUsers makes a HiddenUser from the answer of PersonDisplay")
                 .containsExactly("HiddenUsers");
     }
 
-    private static Set<String> callersOf(Predicate<JavaCall<?>> matches) {
+    private static Set<String> usersOf(Predicate<JavaCodeUnitAccess<?>> matches) {
         return MainClasses.ALL.stream()
-                .flatMap(type -> type.getCodeUnitCallsFromSelf().stream())
+                .flatMap(MainClasses::callsAndReferencesFrom)
                 .filter(matches)
-                .map(call -> MainClasses.topLevelNameOf(call.getOriginOwner()))
+                .map(access -> MainClasses.topLevelNameOf(access.getOriginOwner()))
                 .collect(Collectors.toSet());
     }
 
@@ -170,58 +152,43 @@ class PlayersOfAGameConventionsTest {
 
     private static Set<String> personFieldsInsideAGame() {
         Set<String> found = new TreeSet<>();
-        Deque<String> open = new ArrayDeque<>(List.of("Game"));
-        Set<String> seen = new HashSet<>(open);
+        Deque<GraphQLObjectType> open = new ArrayDeque<>(List.of(SCHEMA.getObjectType("Game")));
+        Set<GraphQLObjectType> seen = new HashSet<>(open);
         while (!open.isEmpty()) {
-            String type = open.pop();
-            for (FieldDefinition field : fieldsOf(type)) {
-                Set<String> given =
-                        concreteTypesOf(TypeInfo.typeInfo(field.getType()).getName());
-                if (given.stream().anyMatch(A_PERSON::contains)) {
-                    found.add(type + "." + field.getName());
+            GraphQLObjectType type = open.pop();
+            for (GraphQLFieldDefinition field : type.getFieldDefinitions()) {
+                for (GraphQLObjectType given : objectTypesGivenBy(field)) {
+                    if (A_PERSON.contains(given.getName())) {
+                        found.add(type.getName() + "." + field.getName());
+                    }
+                    if (!NOT_INSIDE_A_GAME.contains(given.getName()) && seen.add(given)) {
+                        open.push(given);
+                    }
                 }
-                given.stream()
-                        .filter(name -> !NOT_INSIDE_A_GAME.contains(name))
-                        .filter(seen::add)
-                        .forEach(open::push);
             }
         }
         return found;
     }
 
-    private static Set<String> concreteTypesOf(String name) {
-        if (TYPES.getTypeOrNull(name) instanceof UnionTypeDefinition union) {
-            return union.getMemberTypes().stream()
-                    .map(member -> ((TypeName) member).getName())
-                    .collect(Collectors.toSet());
-        }
-        return TYPES.getTypes(ObjectTypeDefinition.class).stream()
-                .filter(type -> type.getName().equals(name)
-                        || type.getImplements().stream()
-                                .anyMatch(
-                                        parent -> ((TypeName) parent).getName().equals(name)))
-                .map(ObjectTypeDefinition::getName)
-                .collect(Collectors.toSet());
+    private static List<GraphQLObjectType> objectTypesGivenBy(GraphQLFieldDefinition field) {
+        GraphQLNamedType type = GraphQLTypeUtil.unwrapAll(field.getType());
+        return switch (type) {
+            case GraphQLObjectType object -> List.of(object);
+            case GraphQLInterfaceType anInterface -> SCHEMA.getImplementations(anInterface);
+            case GraphQLUnionType union ->
+                union.getTypes().stream().map(GraphQLObjectType.class::cast).toList();
+            default -> List.of();
+        };
     }
 
-    private static List<FieldDefinition> fieldsOf(String type) {
-        return Stream.concat(
-                        TYPES.getTypes(ObjectTypeDefinition.class).stream(),
-                        TYPES.objectTypeExtensions().values().stream().flatMap(Collection::stream))
-                .filter(definition -> definition.getName().equals(type))
-                .map(ImplementingTypeDefinition::getFieldDefinitions)
-                .<FieldDefinition>flatMap(Collection::stream)
-                .toList();
-    }
-
-    private static TypeDefinitionRegistry types() {
-        TypeDefinitionRegistry all = new TypeDefinitionRegistry();
-        try (Stream<Path> files = Files.walk(SCHEMA)) {
+    private static GraphQLSchema schema() {
+        TypeDefinitionRegistry types = new TypeDefinitionRegistry();
+        try (Stream<Path> files = Files.walk(SCHEMA_FILES)) {
             files.filter(file -> file.toString().endsWith(".graphqls"))
-                    .forEach(file -> all.merge(new SchemaParser().parse(file.toFile())));
+                    .forEach(file -> types.merge(new SchemaParser().parse(file.toFile())));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return all;
+        return UnExecutableSchemaGenerator.makeUnExecutableSchema(types);
     }
 }
