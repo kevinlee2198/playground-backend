@@ -237,7 +237,7 @@ final class LeagueTestFixtures {
         return """
                 reportGameResult(input: {
                   gameId: "%s",
-                  totals: [{ teamInstanceId: "%s", total: %d }, { teamInstanceId: "%s", total: %d }]
+                  totals: [{ sideId: "%s", total: %d }, { sideId: "%s", total: %d }]
                 })""".formatted(gameId, homeTiId, home, awayTiId, away);
     }
 

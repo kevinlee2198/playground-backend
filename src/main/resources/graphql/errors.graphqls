@@ -60,8 +60,3 @@ type InvalidGameStatusTransitionError implements Error {
   message: String!
   currentStatus: GameStatus!
 }
-
-type TeamInstanceNotFoundError implements Error {
-  message: String!
-  teamInstanceId: ID!
-}

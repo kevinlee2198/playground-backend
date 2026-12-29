@@ -104,7 +104,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         rick.document("""
                         mutation { reportGameResult(input: {
                           gameId: "%s",
-                          totals: [{ teamInstanceId: "%s", total: 72 }, { teamInstanceId: "%s", total: 65 }]
+                          totals: [{ sideId: "%s", total: 72 }, { sideId: "%s", total: 65 }]
                         }) { __typename } }
                         """.formatted(
                                 gameId,

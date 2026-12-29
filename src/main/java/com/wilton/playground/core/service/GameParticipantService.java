@@ -55,6 +55,9 @@ public interface GameParticipantService {
     /** The sides of each game that has any, by side number. */
     Map<Long, List<GameSide>> getSidesByGameIds(Set<Long> gameIds);
 
+    /** Each with its game. */
+    List<GameSide> getSidesByIds(Set<Long> ids);
+
     /** The athletes of each side that has any, with their persons, in the order they were placed. */
     Map<Long, List<GameAthlete>> getAthletesBySideId(Set<Long> sideIds);
 

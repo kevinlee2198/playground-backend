@@ -162,7 +162,7 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
                 leagues.reportWithScore(owner.tester(), gameId, homeSide, 3, leagues.teamInstanceId(gameId, "Away"), 1);
                 change("confirmGameResult(input: { gameId: %s })".formatted(gameId));
             } else {
-                change("forfeitGame(input: { gameId: %s, winnerTeamInstanceId: %s })".formatted(gameId, homeSide));
+                change("forfeitGame(input: { gameId: %s, winnerSideId: %s })".formatted(gameId, homeSide));
             }
         }
 

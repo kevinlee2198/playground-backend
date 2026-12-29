@@ -155,14 +155,14 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private Map<String, Object> forfeit(HttpGraphQlTester tester, String gameId, String winnerTeamInstanceId) {
+    private Map<String, Object> forfeit(HttpGraphQlTester tester, String gameId, String winnerSideId) {
         return tester.document("""
-                        mutation { forfeitGame(input: { gameId: "%s", winnerTeamInstanceId: "%s" }) {
+                        mutation { forfeitGame(input: { gameId: "%s", winnerSideId: "%s" }) {
                           __typename
                           ... on Error { message }
                           ... on GameNotFoundError { gameId }
                         } }
-                        """.formatted(gameId, winnerTeamInstanceId))
+                        """.formatted(gameId, winnerSideId))
                 .execute()
                 .path("forfeitGame")
                 .entity(ERROR_SHAPE)

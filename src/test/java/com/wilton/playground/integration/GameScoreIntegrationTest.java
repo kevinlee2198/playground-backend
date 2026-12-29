@@ -130,10 +130,10 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         Map<String, Object> refreshed = mutation(
                 owner,
-                "refreshTeamInstanceFromTeam(input: { teamInstanceId: %d })".formatted(sides.first()),
-                "... on RefreshTeamInstanceResponse { teamInstance { score { __typename ... on PointsScore { points } } } }");
+                RosterMutations.refreshSide(sides.first()),
+                "... on RefreshSideResponse { side { score { __typename ... on PointsScore { points } } } }");
 
-        assertThat(map(refreshed.get("teamInstance"))).containsEntry("score", points(21));
+        assertThat(map(refreshed.get("side"))).containsEntry("score", points(21));
     }
 
     @Test
@@ -188,7 +188,7 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Refusal refusal = refusal(
                 body(
                         owner,
-                        "mutation { saveGameScore(input: { gameId: %s, sides: [{ participantId: %d, score: { points: 3 } }] }) { __typename } }"
+                        "mutation { saveGameScore(input: { gameId: %s, sides: [{ sideId: %d, score: { points: 3 } }] }) { __typename } }"
                                 .formatted(sides.gameId(), sides.first())),
                 "saveGameScore");
 

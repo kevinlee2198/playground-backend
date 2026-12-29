@@ -80,10 +80,10 @@ public class GameResultAudit extends AbstractAuditingEntity<Long> {
             snapshot.put("confirmedAt", row.getConfirmedAt().toString());
         }
         if (row.getForfeitWinnerSideId() != null) {
-            snapshot.put("forfeitWinnerTeamInstanceId", row.getForfeitWinnerSideId());
+            snapshot.put("forfeitWinnerSideId", row.getForfeitWinnerSideId());
         }
         if (winnerSideId != null) {
-            snapshot.put("winnerTeamInstanceId", winnerSideId);
+            snapshot.put("winnerSideId", winnerSideId);
         }
         return snapshot;
     }

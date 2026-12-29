@@ -7,13 +7,12 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
-import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
@@ -48,7 +47,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     private static final Long AWAY_TEAM_ID = 51L;
     private static final Long GAME_ID = 200L;
     private static final Long GAME_2_ID = 201L;
-    private static final Long TEAM_INSTANCE_ID = 300L;
+    private static final Long SIDE_ID = 300L;
 
     @MockitoBean
     private LeagueScheduleService scheduleService;
@@ -71,27 +70,16 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         return game;
     }
 
-    private TeamInstanceGraphQLDto buildTeamInstanceDto(Long id) {
-        TeamInstanceGraphQLDto dto = new TeamInstanceGraphQLDto();
-        dto.setId(id);
-        return dto;
-    }
-
-    private GameSide buildTeamInstance(Long id) {
-        GameSide ti = new GameSide();
-        ti.setId(id);
-        ti.setGame(buildGame(GAME_ID));
-        return ti;
+    private GameSide buildSide(Long id) {
+        GameSide side = new GameSide();
+        side.setId(id);
+        side.setGame(buildGame(GAME_ID));
+        return side;
     }
 
     private void stubGameConverter(Long gameId) {
         when(gameGraphQLDtoFactory.create(any(Game.class)))
                 .thenAnswer(a -> buildGameDto(((Game) a.getArgument(0)).getId()));
-    }
-
-    private void stubTeamInstanceConverter(Long tiId) {
-        when(conversionService.convert(any(GameSide.class), eq(TeamInstanceGraphQLDto.class)))
-                .thenAnswer(a -> buildTeamInstanceDto(((GameSide) a.getArgument(0)).getId()));
     }
 
     private void stubCreateRequestConverter() {
@@ -521,13 +509,13 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         stubGameConverter(GAME_ID);
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
+        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
                 .thenReturn(buildGame(GAME_ID));
 
         graphQlTester
                 .document("""
                         mutation {
-                          forfeitGame(input: { gameId: "200", winnerTeamInstanceId: "300" }) {
+                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
                             __typename
                             ... on ForfeitGameResponse { game { id } }
                           }
@@ -547,13 +535,13 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
+        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
                 .thenThrow(new GameNotFoundException());
 
         graphQlTester
                 .document("""
                         mutation {
-                          forfeitGame(input: { gameId: "200", winnerTeamInstanceId: "300" }) {
+                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
                             __typename
                             ... on GameNotFoundError { message gameId }
                           }
@@ -569,29 +557,25 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void forfeitGame_teamInstanceNotFound_returnsTeamInstanceNotFoundError() {
+    void forfeitGame_sideNotFound_isRefused() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new TeamInstanceNotFoundException(TEAM_INSTANCE_ID));
+        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new ResourceNotFoundException("game-side", "id", SIDE_ID));
 
         graphQlTester
                 .document("""
                         mutation {
-                          forfeitGame(input: { gameId: "200", winnerTeamInstanceId: "300" }) {
+                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
                             __typename
-                            ... on TeamInstanceNotFoundError { message teamInstanceId }
                           }
                         }
                         """)
                 .execute()
                 .path("forfeitGame.__typename")
                 .entity(String.class)
-                .isEqualTo("TeamInstanceNotFoundError")
-                .path("forfeitGame.teamInstanceId")
-                .entity(String.class)
-                .isEqualTo("300");
+                .isEqualTo("RefusedError");
     }
 
     @Test
@@ -599,13 +583,13 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
+        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
                 .thenThrow(new InvalidGameStatusTransitionException(GameStatus.FORFEITED));
 
         graphQlTester
                 .document("""
                         mutation {
-                          forfeitGame(input: { gameId: "200", winnerTeamInstanceId: "300" }) {
+                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
                             __typename
                             ... on InvalidGameStatusTransitionError { message currentStatus }
                           }
@@ -621,40 +605,17 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void forfeitGame_invalidScheduleInput_returnsInvalidGameStatusTransitionError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new InvalidScheduleInputException("TI not in game"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          forfeitGame(input: { gameId: "200", winnerTeamInstanceId: "300" }) {
-                            __typename
-                            ... on InvalidGameStatusTransitionError { message }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("forfeitGame.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidGameStatusTransitionError");
-    }
-
-    @Test
     void forfeitGame_leagueArchived_returnsLeagueArchivedError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(scheduleService.forfeitGame(eq(GAME_ID), eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
+        when(scheduleService.forfeitGame(eq(GAME_ID), eq(SIDE_ID), any(PlaygroundPrincipal.class)))
                 .thenThrow(new LeagueArchivedException(7L));
 
         graphQlTester
                 .document("""
                         mutation {
-                          forfeitGame(input: { gameId: "200", winnerTeamInstanceId: "300" }) {
+                          forfeitGame(input: { gameId: "200", winnerSideId: "300" }) {
                             __typename
                             ... on LeagueArchivedError { message leagueId }
                           }
@@ -673,109 +634,78 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void refreshTeamInstanceFromTeam_happyPath_returnsRefreshTeamInstanceResponse() {
+    void refreshSideFromTeam_happyPath_returnsRefreshSideResponse() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        stubTeamInstanceConverter(TEAM_INSTANCE_ID);
-        when(scheduleService.refreshTeamInstanceFromTeam(eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
-                .thenReturn(buildTeamInstance(TEAM_INSTANCE_ID));
+        when(scheduleService.refreshSideFromTeam(eq(SIDE_ID), any(PlaygroundPrincipal.class)))
+                .thenReturn(buildSide(SIDE_ID));
 
         graphQlTester
                 .document("""
                         mutation {
-                          refreshTeamInstanceFromTeam(input: { teamInstanceId: "300" }) {
+                          refreshSideFromTeam(input: { sideId: "300" }) {
                             __typename
-                            ... on RefreshTeamInstanceResponse { teamInstance { id } }
+                            ... on RefreshSideResponse { side { id } }
                           }
                         }
                         """)
                 .execute()
-                .path("refreshTeamInstanceFromTeam.__typename")
+                .path("refreshSideFromTeam.__typename")
                 .entity(String.class)
-                .isEqualTo("RefreshTeamInstanceResponse")
-                .path("refreshTeamInstanceFromTeam.teamInstance.id")
+                .isEqualTo("RefreshSideResponse")
+                .path("refreshSideFromTeam.side.id")
                 .entity(String.class)
                 .isEqualTo("300");
     }
 
     @Test
-    void refreshTeamInstanceFromTeam_tiNotFound_returnsTeamInstanceNotFoundError() {
+    void refreshSideFromTeam_sideNotFound_isRefused() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(scheduleService.refreshTeamInstanceFromTeam(eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new TeamInstanceNotFoundException(TEAM_INSTANCE_ID));
+        when(scheduleService.refreshSideFromTeam(eq(SIDE_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new ResourceNotFoundException("game-side", "id", SIDE_ID));
 
         graphQlTester
                 .document("""
                         mutation {
-                          refreshTeamInstanceFromTeam(input: { teamInstanceId: "300" }) {
+                          refreshSideFromTeam(input: { sideId: "300" }) {
                             __typename
-                            ... on TeamInstanceNotFoundError { message teamInstanceId }
                           }
                         }
                         """)
                 .execute()
-                .path("refreshTeamInstanceFromTeam.__typename")
+                .path("refreshSideFromTeam.__typename")
                 .entity(String.class)
-                .isEqualTo("TeamInstanceNotFoundError")
-                .path("refreshTeamInstanceFromTeam.teamInstanceId")
-                .entity(String.class)
-                .isEqualTo("300");
+                .isEqualTo("RefusedError");
     }
 
     @Test
-    void refreshTeamInstanceFromTeam_leagueTeamNotFound_returnsLeagueTeamNotFoundError() {
+    void refreshSideFromTeam_leagueArchived_returnsLeagueArchivedError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(scheduleService.refreshTeamInstanceFromTeam(eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new LeagueTeamNotFoundException(HOME_TEAM_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          refreshTeamInstanceFromTeam(input: { teamInstanceId: "300" }) {
-                            __typename
-                            ... on LeagueTeamNotFoundError { message teamId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("refreshTeamInstanceFromTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueTeamNotFoundError")
-                .path("refreshTeamInstanceFromTeam.teamId")
-                .entity(String.class)
-                .isEqualTo("50");
-    }
-
-    @Test
-    void refreshTeamInstanceFromTeam_leagueArchived_returnsLeagueArchivedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.refreshTeamInstanceFromTeam(eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
+        when(scheduleService.refreshSideFromTeam(eq(SIDE_ID), any(PlaygroundPrincipal.class)))
                 .thenThrow(new LeagueArchivedException(7L));
 
         graphQlTester
                 .document("""
                         mutation {
-                          refreshTeamInstanceFromTeam(input: { teamInstanceId: "300" }) {
+                          refreshSideFromTeam(input: { sideId: "300" }) {
                             __typename
                             ... on LeagueArchivedError { message leagueId }
                           }
                         }
                         """)
                 .execute()
-                .path("refreshTeamInstanceFromTeam.__typename")
+                .path("refreshSideFromTeam.__typename")
                 .entity(String.class)
                 .isEqualTo("LeagueArchivedError")
-                .path("refreshTeamInstanceFromTeam.leagueId")
+                .path("refreshSideFromTeam.leagueId")
                 .entity(String.class)
                 .isEqualTo("7")
-                .path("refreshTeamInstanceFromTeam.message")
+                .path("refreshSideFromTeam.message")
                 .entity(String.class)
                 .isEqualTo("League 7 is archived");
     }

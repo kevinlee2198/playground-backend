@@ -1050,7 +1050,7 @@ input SaveGameScoreInput {
 }
 
 input GameSideScoreInput {
-  participantId: ID!
+  sideId: ID!
   score: SideScoreInput!
 }
 

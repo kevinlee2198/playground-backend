@@ -291,7 +291,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     static String saveGameScore(Sides sides, String first, String second) {
-        return "saveGameScore(input: { gameId: %s, sides: [{ participantId: %d, score: %s }, { participantId: %d, score: %s }] })"
+        return "saveGameScore(input: { gameId: %s, sides: [{ sideId: %d, score: %s }, { sideId: %d, score: %s }] })"
                 .formatted(sides.gameId(), sides.first(), first, sides.second(), second);
     }
 

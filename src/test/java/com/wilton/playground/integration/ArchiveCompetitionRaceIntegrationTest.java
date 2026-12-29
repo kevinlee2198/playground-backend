@@ -168,7 +168,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 LEAGUE_SHARE_LOCK,
                 () -> typename(
                         admin,
-                        "forfeitGame(input: { gameId: \"%d\", winnerTeamInstanceId: \"%d\" })"
+                        "forfeitGame(input: { gameId: \"%d\", winnerSideId: \"%d\" })"
                                 .formatted(competition.gameId(), competition.homeTeamInstanceId())),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 

@@ -465,7 +465,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     @Test
-    void refreshTeamInstanceFromTeam_leagueAdminWithARosteredBlocker_responseHidesThem() {
+    void refreshSideFromTeam_leagueAdminWithARosteredBlocker_responseHidesThem() {
         LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
         String leagueId = leagues.createLeague(leagues.createOrganization("Blocked Org"), "Blocked League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
@@ -479,12 +479,20 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String homeId = leagues.teamInstanceId(gameId, "Home");
         block(member, owner);
 
-        List<Map<String, Object>> roster = teamInstanceResponseRoster(
-                owner,
-                "refreshTeamInstanceFromTeam(input: { teamInstanceId: \"%s\" })".formatted(homeId),
-                "RefreshTeamInstanceResponse");
+        Map<String, Object> refreshed = map(mutationResponse(
+                        owner,
+                        RosterMutations.refreshSide(homeId),
+                        "RefreshSideResponse",
+                        "side { athletes { person { name user { id } } } }")
+                .get("side"));
 
-        assertVisibleThenHidden(roster, viewer, member);
+        List<Map<String, Object>> persons = listOf(refreshed.get("athletes")).stream()
+                .map(athlete -> map(athlete.get("person")))
+                .toList();
+        assertThat(persons).hasSize(2);
+        assertThat(map(persons.getFirst().get("user")))
+                .containsEntry("id", viewer.id().toString());
+        assertThat(persons.getLast()).containsEntry("name", null).containsEntry("user", null);
     }
 
     @Test

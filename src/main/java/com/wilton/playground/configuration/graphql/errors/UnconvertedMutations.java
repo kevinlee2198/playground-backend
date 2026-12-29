@@ -36,7 +36,7 @@ final class UnconvertedMutations {
             "promoteToGroupAdmin",
             "promoteToLeagueAdmin",
             "redeemInviteLink",
-            "refreshTeamInstanceFromTeam",
+            "refreshSideFromTeam",
             "removeGameSeriesSkipDate",
             "removeGroupMember",
             "removeGroupPlayer",

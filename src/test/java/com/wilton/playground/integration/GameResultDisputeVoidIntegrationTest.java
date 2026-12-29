@@ -71,7 +71,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRows(gameId)).as("game_result rows after dispute").isZero();
         assertThat(jdbcTemplate.queryForList(
                         "select action, actor_id, reason, snapshot ->> 'reportedById' as reported_by,"
-                                + " snapshot ->> 'winnerTeamInstanceId' as winner"
+                                + " snapshot ->> 'winnerSideId' as winner"
                                 + " from game_result_audit where game_id = ?",
                         Long.valueOf(gameId)))
                 .singleElement()
@@ -181,7 +181,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
     @Test
     void forfeitedGame_disputeReturnsGameNotReportable() {
         owner.document("""
-                        mutation { forfeitGame(input: { gameId: "%s", winnerTeamInstanceId: "%s" }) { __typename } }
+                        mutation { forfeitGame(input: { gameId: "%s", winnerSideId: "%s" }) { __typename } }
                         """.formatted(gameId, homeTi))
                 .execute()
                 .path("forfeitGame.__typename")
@@ -401,7 +401,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
     @Test
     void forfeited_void_getsGameNotReportable() {
         owner.document("""
-                        mutation { forfeitGame(input: { gameId: "%s", winnerTeamInstanceId: "%s" }) { __typename } }
+                        mutation { forfeitGame(input: { gameId: "%s", winnerSideId: "%s" }) { __typename } }
                         """.formatted(gameId, homeTi))
                 .execute()
                 .path("forfeitGame.__typename")

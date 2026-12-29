@@ -18,5 +18,5 @@ public interface LeagueScheduleService {
 
     Game forfeitGame(Long gameId, Long winnerSideId, PlaygroundPrincipal principal);
 
-    GameSide refreshTeamInstanceFromTeam(Long teamInstanceId, PlaygroundPrincipal principal);
+    GameSide refreshSideFromTeam(Long sideId, PlaygroundPrincipal principal);
 }

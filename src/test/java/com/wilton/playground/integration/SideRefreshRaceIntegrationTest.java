@@ -15,7 +15,7 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
-class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
+class SideRefreshRaceIntegrationTest extends AbstractIntegrationTest {
 
     private static final long WAITER_SECONDS = 15;
 
@@ -55,7 +55,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
         rosterTheMemberOnTheLeagueTeam();
         Side home = scheduledHomeSide();
 
-        refreshBehind(home, () -> rosters.putOnTeam(outsiderId, home.teamInstanceId()));
+        refreshBehind(home, () -> rosters.putOnTeam(outsiderId, home.id()));
 
         assertThat(rosterOf(home)).containsExactly(rosteredId);
     }
@@ -64,7 +64,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
     void aMemberAddedToAnEmptyTeamWhileTheRefreshWaits_isTakenOffAgain() throws Exception {
         Side home = scheduledHomeSide();
 
-        refreshBehind(home, () -> rosters.putOnTeam(outsiderId, home.teamInstanceId()));
+        refreshBehind(home, () -> rosters.putOnTeam(outsiderId, home.id()));
 
         assertThat(rosterOf(home)).isEmpty();
     }
@@ -74,7 +74,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
         rosterTheMemberOnTheLeagueTeam();
         Side home = scheduledHomeSide();
 
-        refreshBehind(home, () -> rosters.takeOffTeam(rosteredId, home.teamInstanceId()));
+        refreshBehind(home, () -> rosters.takeOffTeam(rosteredId, home.id()));
 
         assertThat(rosterOf(home)).containsExactly(rosteredId);
     }
@@ -83,7 +83,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
         long before = revisionOf(home);
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbc, "team instance", () -> {
-                    gameSideRepository.findWithLockById(home.teamInstanceId()).orElseThrow();
+                    gameSideRepository.findWithLockById(home.id()).orElseThrow();
                     rosterWrite.run();
                 })) {
             gate.hold();
@@ -91,7 +91,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
             gate.awaitWaiters(1);
             gate.release();
 
-            assertThat(refresh.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RefreshTeamInstanceResponse");
+            assertThat(refresh.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RefreshSideResponse");
         }
         assertThat(revisionOf(home)).isEqualTo(before + 1);
     }
@@ -108,16 +108,16 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
 
     private String refresh(Side side) {
         return admin.document("""
-                        mutation { refreshTeamInstanceFromTeam(input: { teamInstanceId: %d }) { __typename } }
-                        """.formatted(side.teamInstanceId()))
+                        mutation { refreshSideFromTeam(input: { sideId: %d }) { __typename } }
+                        """.formatted(side.id()))
                 .execute()
-                .path("refreshTeamInstanceFromTeam.__typename")
+                .path("refreshSideFromTeam.__typename")
                 .entity(String.class)
                 .get();
     }
 
     private List<Long> rosterOf(Side side) {
-        return rosters.membersOfTeam(side.teamInstanceId());
+        return rosters.membersOfTeam(side.id());
     }
 
     private long revisionOf(Side side) {
@@ -128,5 +128,5 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private record Side(String gameId, Long teamInstanceId) {}
+    private record Side(String gameId, Long id) {}
 }

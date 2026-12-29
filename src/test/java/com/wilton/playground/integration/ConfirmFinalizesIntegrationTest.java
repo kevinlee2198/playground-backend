@@ -232,11 +232,11 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                         owner,
                         seeded.gameId(),
                         "... on ConfirmGameResultResponse {"
-                                + " result { winnerTeamInstance { id } } game { gameStatus outcome } }")
+                                + " result { winnerSide { id } } game { gameStatus outcome } }")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse")
-                .path("confirmGameResult.result.winnerTeamInstance")
+                .path("confirmGameResult.result.winnerSide")
                 .valueIsNull()
                 .path("confirmGameResult.game.gameStatus")
                 .entity(String.class)

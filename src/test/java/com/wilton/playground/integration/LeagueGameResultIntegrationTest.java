@@ -32,7 +32,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     private EntityManagerFactory emf;
 
     @Test
-    void forfeit_winnerTeamInstance_isStoredForfeitWinner_andStandingsReflectWinner() {
+    void forfeit_winnerSide_isStoredForfeitWinner_andStandingsReflectWinner() {
         HttpGraphQlTester admin = authenticatedTester("forfeit-admin");
         provisionUser(admin);
 
@@ -46,11 +46,11 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
 
         admin.document("""
-                        mutation { forfeitGame(input: { gameId: "%d", winnerTeamInstanceId: "%d" }) {
+                        mutation { forfeitGame(input: { gameId: "%d", winnerSideId: "%d" }) {
                           __typename
                           ... on ForfeitGameResponse { game {
                             id gameStatus outcome
-                            result { id winnerTeamInstance { id } }
+                            result { id winnerSide { id } }
                           } }
                         } }
                         """.formatted(gameId, redsTeamInstanceId))
@@ -64,7 +64,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .path("forfeitGame.game.outcome")
                 .entity(String.class)
                 .isEqualTo("FORFEITED")
-                .path("forfeitGame.game.result.winnerTeamInstance.id")
+                .path("forfeitGame.game.result.winnerSide.id")
                 .entity(String.class)
                 .isEqualTo(String.valueOf(redsTeamInstanceId));
 
@@ -114,7 +114,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         rick.document("""
                         mutation { reportGameResult(input: {
                           gameId: "%d",
-                          totals: [{ teamInstanceId: "%d", total: 90 }, { teamInstanceId: "%d", total: 80 }]
+                          totals: [{ sideId: "%d", total: 90 }, { sideId: "%d", total: 80 }]
                         }) {
                           __typename
                           ... on ReportGameResultResponse { result { id reportedBy { id } confirmedAt } }
@@ -218,13 +218,13 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         assertThat(savePoints(owner, gameId, redsTi, 1, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
                 .containsExactly("Blues:1:0:0:1:1:0.5", "Reds:1:0:0:1:1:0.5", "Greens:3:0:0:0:0:null");
-        winnerTeamInstance(owner, gameId).path("game.result.winnerTeamInstance").valueIsNull();
+        winnerSide(owner, gameId).path("game.result.winnerSide").valueIsNull();
 
         assertThat(savePoints(owner, gameId, redsTi, 2, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
                 .containsExactly("Reds:1:1:0:0:1:1.0", "Blues:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
-        winnerTeamInstance(owner, gameId)
-                .path("game.result.winnerTeamInstance.id")
+        winnerSide(owner, gameId)
+                .path("game.result.winnerSide.id")
                 .entity(String.class)
                 .isEqualTo(redsTi);
     }
@@ -433,7 +433,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void confirmedResult_winnerTeamInstance_isDerivedFromScores() {
+    void confirmedResult_winnerSide_isDerivedFromScores() {
         HttpGraphQlTester admin = authenticatedTester("winner-derived-admin");
         provisionUser(admin);
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
@@ -451,14 +451,14 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         fixtures.reportWithScore(admin, gameId, homeTi, 3, awayTi, 1);
         confirm(admin, gameId);
 
-        winnerTeamInstance(admin, gameId)
-                .path("game.result.winnerTeamInstance.id")
+        winnerSide(admin, gameId)
+                .path("game.result.winnerSide.id")
                 .entity(String.class)
                 .isEqualTo(homeTi);
     }
 
     @Test
-    void gameEvents_winnerTeamInstance_followsOwnerScoreEditOnNextPush() throws InterruptedException {
+    void gameEvents_winnerSide_followsOwnerScoreEditOnNextPush() throws InterruptedException {
         String adminSub = "winner-push-admin";
         HttpGraphQlTester admin = authenticatedTester(adminSub);
         provisionUser(admin);
@@ -482,7 +482,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .document("""
                         subscription {
                           gameEvents(gameId: %s) {
-                            ... on GameChangedEvent { game { result { winnerTeamInstance { id } } } }
+                            ... on GameChangedEvent { game { result { winnerSide { id } } } }
                           }
                         }
                         """.formatted(gameId))
@@ -666,16 +666,16 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ConfirmGameResultResponse");
     }
 
-    private GraphQlTester.Response winnerTeamInstance(HttpGraphQlTester tester, String gameId) {
+    private GraphQlTester.Response winnerSide(HttpGraphQlTester tester, String gameId) {
         return tester.document("""
-                        query { game(id: "%s") { result { id winnerTeamInstance { id } } } }
+                        query { game(id: "%s") { result { id winnerSide { id } } } }
                         """.formatted(gameId)).execute();
     }
 
     private String pushedWinner(BlockingQueue<GraphQlTester.Response> pushes) throws InterruptedException {
         GraphQlTester.Response push = pushes.poll(PUSH_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
         assertThat(push).as("subscription push").isNotNull();
-        return push.path("gameEvents.game.result.winnerTeamInstance.id")
+        return push.path("gameEvents.game.result.winnerSide.id")
                 .entity(String.class)
                 .get();
     }

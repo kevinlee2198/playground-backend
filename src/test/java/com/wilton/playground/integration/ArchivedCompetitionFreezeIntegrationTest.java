@@ -211,7 +211,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void refreshTeamInstance_archived_admin_returnsLeagueArchivedError() {
+    void refreshSide_archived_admin_returnsLeagueArchivedError() {
         Competition competition = competition("UNLISTED");
         assertThat(answer(
                         admin,
@@ -224,9 +224,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertLeagueArchived(
                 answer(
                         admin,
-                        "refreshTeamInstanceFromTeam(input: { teamInstanceId: \"%d\" })"
-                                .formatted(competition.homeTeamInstanceId()),
-                        "refreshTeamInstanceFromTeam"),
+                        "refreshSideFromTeam(input: { sideId: \"%d\" })".formatted(competition.homeTeamInstanceId()),
+                        "refreshSideFromTeam"),
                 competition);
         assertThat(rosters.nameOfTeam(competition.homeTeamInstanceId())).isEqualTo("Home");
     }
@@ -674,7 +673,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static String forfeit(Competition competition) {
-        return "forfeitGame(input: { gameId: \"%d\", winnerTeamInstanceId: \"%d\" })"
+        return "forfeitGame(input: { gameId: \"%d\", winnerSideId: \"%d\" })"
                 .formatted(competition.gameId(), competition.homeTeamInstanceId());
     }
 

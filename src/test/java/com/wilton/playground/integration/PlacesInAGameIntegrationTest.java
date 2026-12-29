@@ -338,9 +338,8 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
 
         private void refresh(Long side) {
-            assertThat(mutationTypename(
-                            owner, "refreshTeamInstanceFromTeam(input: { teamInstanceId: %d })".formatted(side)))
-                    .isEqualTo("RefreshTeamInstanceResponse");
+            assertThat(mutationTypename(owner, RosterMutations.refreshSide(side)))
+                    .isEqualTo("RefreshSideResponse");
         }
     }
 

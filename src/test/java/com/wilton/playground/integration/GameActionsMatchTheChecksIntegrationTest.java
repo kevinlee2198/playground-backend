@@ -115,10 +115,10 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { soloTackles: 2 } }] })";
 
     private static final String SAVE_POINTS = "saveGameScore(input: { gameId: %1$s, sides: ["
-            + "{ participantId: %10$d, score: { points: 21 } }, { participantId: %11$d, score: { points: 15 } }] })";
+            + "{ sideId: %10$d, score: { points: 21 } }, { sideId: %11$d, score: { points: 15 } }] })";
     private static final String SAVE_SETS = "saveGameScore(input: { gameId: %1$s, sides: ["
-            + "{ participantId: %10$d, score: { tennisSets: [{ games: 6 }] } },"
-            + " { participantId: %11$d, score: { tennisSets: [{ games: 3 }] } }] })";
+            + "{ sideId: %10$d, score: { tennisSets: [{ games: 6 }] } },"
+            + " { sideId: %11$d, score: { tennisSets: [{ games: 3 }] } }] })";
 
     private static final String LINK = "https://example.com/clip";
     private static final String ADD_LINK = "addGameMediaLink(input: { gameId: %1$s, url: \"" + LINK + "\" })";
@@ -745,7 +745,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                     case FINALIZED -> List.of(START, END, FINALIZE);
                     case CANCELLED -> List.of("cancelGame(input: { gameId: %1$s })");
                     case FORFEITED ->
-                        List.of("forfeitGame(input: { gameId: %1$s, winnerTeamInstanceId: " + teamOf(gameId) + " })");
+                        List.of("forfeitGame(input: { gameId: %1$s, winnerSideId: " + teamOf(gameId) + " })");
                 };
         steps.forEach(step -> change(owner, step.formatted(gameId)));
         assertThat(statusOf(gameId)).isEqualTo(status.name());

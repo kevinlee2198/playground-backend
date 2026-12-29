@@ -107,7 +107,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         stubResultConverter(GAME_ID);
         when(gameResultService.report(GAME_ID, Map.of(300L, 90, 301L, 85), p)).thenReturn(buildGameResult(GAME_ID));
 
-        reportTotals("{ teamInstanceId: \"300\", total: 90 }, { teamInstanceId: \"301\", total: 85 }")
+        reportTotals("{ sideId: \"300\", total: 90 }, { sideId: \"301\", total: 85 }")
                 .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
@@ -121,7 +121,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         stubResultConverter(GAME_ID);
         when(gameResultService.report(GAME_ID, Map.of(300L, 85), p)).thenReturn(buildGameResult(GAME_ID));
 
-        reportTotals("{ teamInstanceId: \"300\", total: 90 }, { teamInstanceId: \"300\", total: 85 }")
+        reportTotals("{ sideId: \"300\", total: 90 }, { sideId: \"300\", total: 85 }")
                 .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
@@ -130,9 +130,8 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "{ teamInstanceId: \"300\", total: 90 }",
-                "{ teamInstanceId: \"300\", total: 90 }, { teamInstanceId: \"301\", total: 85 },"
-                        + " { teamInstanceId: \"302\", total: 80 }"
+                "{ sideId: \"300\", total: 90 }",
+                "{ sideId: \"300\", total: 90 }, { sideId: \"301\", total: 85 }," + " { sideId: \"302\", total: 80 }"
             })
     void reportGameResult_notTwoTotals_isTopLevelBadRequest(String totals) {
         PlaygroundPrincipal p = TestConstants.principal1();

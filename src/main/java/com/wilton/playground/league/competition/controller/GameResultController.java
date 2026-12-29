@@ -12,7 +12,7 @@ import com.wilton.playground.league.competition.controller.dto.DisputeGameResult
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ReportGameResultResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.TeamTotalInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.SideTotalInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.VoidGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.VoidGameResultResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.GameNotReportableError;
@@ -70,7 +70,7 @@ class GameResultController {
     public Object reportGameResult(
             @Argument @Valid ReportGameResultInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        GameResult result = gameResultService.report(input.gameId(), totalsByTeam(input.totals()), principal);
+        GameResult result = gameResultService.report(input.gameId(), totalsBySide(input.totals()), principal);
         return new ReportGameResultResponseGraphQLDto(toResultDto(result));
     }
 
@@ -149,13 +149,13 @@ class GameResultController {
         }
     }
 
-    private static Map<Long, Integer> totalsByTeam(List<TeamTotalInputGraphQLDto> totals) {
+    private static Map<Long, Integer> totalsBySide(List<SideTotalInputGraphQLDto> totals) {
         if (totals == null) {
             return null;
         }
-        Map<Long, Integer> byTeam = new HashMap<>();
-        totals.forEach(total -> byTeam.put(total.teamInstanceId(), total.total()));
-        return byTeam;
+        Map<Long, Integer> bySide = new HashMap<>();
+        totals.forEach(total -> bySide.put(total.sideId(), total.total()));
+        return bySide;
     }
 
     private GameResultGraphQLDto toResultDto(GameResult result) {
