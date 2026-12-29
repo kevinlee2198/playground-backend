@@ -99,6 +99,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     enum BlockTreatment {
         GAME_USER,
+        PERSON,
         NULL_WHEN_HIDDEN,
         LEFT_OUT_WHEN_HIDDEN,
         NOT_REACHABLE_IN_A_BLOCK,
@@ -125,7 +126,13 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     private static final Set<String> NAME_OR_AUTHORED_TEXT_FIELD_NAMES = Set.of(
             "displayName", "username", "firstName", "lastName", "biography", "note", "reason", "content", "caption");
 
+    private static final String ON_SIDES =
+            "GameSidesReadIntegrationTest.OfATeamGame#everyViewer_readsTheSides_withWhoIsShownToThem";
+
     static final Map<String, TextFieldRule> TEXT_FIELDS = Map.ofEntries(
+            text("Person.name", TextTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
+            shownText("GameSide.name"),
+            shownText("GameSide.description"),
             text("User.username", TextTreatment.ACCOUNT_OWN),
             text("User.displayName", TextTreatment.ACCOUNT_OWN),
             text("User.firstName", TextTreatment.ACCOUNT_OWN),
@@ -207,6 +214,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     private static final String ON_SHARED_GAMES = "BlockedUsersOnSharedGamesIntegrationTest#";
 
     static final Map<String, UserFieldRule> USER_FIELDS = Map.ofEntries(
+            pinned("GameAthlete.person", BlockTreatment.PERSON, ON_SIDES),
+            pinned("Person.user", BlockTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
             pinned(
                     "TeamInstance.roster",
                     BlockTreatment.GAME_USER,
@@ -453,7 +462,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         @Test
         void everyFieldThatCanReturnAUserIsClassified() {
             assertThat(fieldsThatCanReturnAUser())
-                    .as("A field that can return a User was added or removed. Classify it in USER_FIELDS. SHOWN is a"
+                    .as("A field that can return a User or a Person was added or removed. Classify it in USER_FIELDS."
+                            + " SHOWN is a"
                             + " backlog entry, not a decision that it is safe: let the resolver ask PersonDisplay"
                             + " unless the person cannot be in a block with the viewer there.")
                     .containsExactlyInAnyOrderElementsOf(USER_FIELDS.keySet());
@@ -471,6 +481,25 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             assertThat(offenders)
                     .as("GAME_USER fields must return a union of User and HiddenUser")
                     .isEmpty();
+        }
+
+        @Test
+        void fieldsReturningAPersonAreNeverNull_andNamedAsSuch() {
+            assertThat(fieldsTreatedAs(BlockTreatment.PERSON))
+                    .as("A field that returns a Person must be classified PERSON, and no other field")
+                    .containsExactlyInAnyOrderElementsOf(fieldsWhoseTypeMatches(BlockedUsers::isPerson))
+                    .allSatisfy(name -> assertThat(
+                                    GraphQLTypeUtil.simplePrint(fieldNamed(name).getType()))
+                            .as("%s: what is not shown is null inside the Person, not the Person", name)
+                            .isEqualTo("Person!"));
+        }
+
+        @Test
+        void person_hasExactlyANameAndAUser_bothNullable() {
+            assertThat(graphQlSource.schema().getObjectType("Person").getFieldDefinitions())
+                    .as("Nothing on a Person tells why a name is missing, and no id says who it is")
+                    .extracting(field -> field.getName() + ": " + GraphQLTypeUtil.simplePrint(field.getType()))
+                    .containsExactlyInAnyOrder("name: String", "user: User");
         }
 
         @Test
@@ -533,16 +562,13 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .filter(entry ->
                             !HIDING_TREATMENTS.contains(entry.getValue().treatment()))
                     .map(Map.Entry::getKey)
-                    .filter(name -> {
-                        String description = fieldNamed(name).getDescription();
-                        return description != null && description.contains("in a block");
-                    })
+                    .filter(this::saysThatSomeoneCanBeHidden)
                     .sorted()
                     .toList();
 
             assertThat(offenders)
-                    .as("A field whose description says \"in a block\" must be classified GAME_USER, NULL_WHEN_HIDDEN"
-                            + " or LEFT_OUT_WHEN_HIDDEN")
+                    .as("A field whose description says \"in a block\" or \"not shown to you\" must be classified"
+                            + " GAME_USER, NULL_WHEN_HIDDEN or LEFT_OUT_WHEN_HIDDEN")
                     .isEmpty();
         }
 
@@ -563,15 +589,18 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             List<String> offenders = USER_FIELDS.entrySet().stream()
                     .filter(entry -> HIDING_TREATMENTS.contains(entry.getValue().treatment()))
                     .map(Map.Entry::getKey)
-                    .filter(name -> {
-                        String description = fieldNamed(name).getDescription();
-                        return description == null || !description.contains("in a block");
-                    })
+                    .filter(name -> !saysThatSomeoneCanBeHidden(name))
                     .toList();
 
             assertThat(offenders)
-                    .as("A field that hides someone must say \"in a block\" in its description")
+                    .as("A field that hides someone must say \"in a block\" or \"not shown to you\" in its description")
                     .isEmpty();
+        }
+
+        private boolean saysThatSomeoneCanBeHidden(String field) {
+            String description = fieldNamed(field).getDescription();
+            return description != null
+                    && (description.contains("in a block") || description.contains("not shown to you"));
         }
 
         @Test
@@ -669,8 +698,13 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .map(GraphQLNamedType::getName)
                     .collect(Collectors.toSet());
             return fieldsWhoseTypeMatches(fieldType -> fieldType.getName().equals("User")
+                    || isPerson(fieldType)
                     || fieldType instanceof GraphQLUnionType union && hasMember(union, "User")
                     || fieldType instanceof GraphQLInterfaceType && userInterfaces.contains(fieldType.getName()));
+        }
+
+        private static boolean isPerson(GraphQLNamedType type) {
+            return type.getName().equals("Person");
         }
 
         private static Set<String> nonRootTypesOf(Set<String> qualifiedFields) {
