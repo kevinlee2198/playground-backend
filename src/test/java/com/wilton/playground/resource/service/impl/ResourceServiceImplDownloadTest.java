@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
@@ -68,6 +69,7 @@ class ResourceServiceImplDownloadTest {
                 uploadRateLimiter,
                 uploadVerifier,
                 applicationEventPublisher,
+                new PlaygroundConfigurationProperties(),
                 mock(PlatformTransactionManager.class));
         ResourceMetadata row = new ResourceMetadata();
         row.setId(RESOURCE_ID);

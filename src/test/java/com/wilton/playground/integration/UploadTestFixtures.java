@@ -303,25 +303,24 @@ final class UploadTestFixtures {
     }
 
     Map<String, Object> confirmedPicture(HttpGraphQlTester t, String resourceId) {
-        return confirmation(
+        return answer(
                 t,
                 "confirmUpload",
-                resourceId,
+                "resourceId: " + resourceId,
                 "ConfirmUploadResponse { resource { __typename id size mimeType downloadUrl createdDate } }");
     }
 
     Map<String, Object> confirmedGameMedia(HttpGraphQlTester t, String resourceId) {
-        return confirmation(
+        return answer(
                 t,
                 "confirmGameMediaUpload",
-                resourceId,
+                "resourceId: " + resourceId,
                 "ConfirmGameMediaUploadResponse { gameMedia { __typename id url } }");
     }
 
-    private static Map<String, Object> confirmation(
-            HttpGraphQlTester t, String field, String resourceId, String answer) {
-        return t.document("mutation { %s(input: { resourceId: %s }) { __typename ... on %s ... on Error { message } } }"
-                        .formatted(field, resourceId, answer))
+    static Map<String, Object> answer(HttpGraphQlTester t, String field, String inputLiteral, String success) {
+        return t.document("mutation { %s(input: { %s }) { __typename ... on %s ... on Error { message } } }"
+                        .formatted(field, inputLiteral, success))
                 .execute()
                 .errors()
                 .verify()

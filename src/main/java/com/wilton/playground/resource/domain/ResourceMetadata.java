@@ -63,6 +63,12 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
     @Column(name = "resource_status")
     private ResourceStatus resourceStatus;
 
+    @Column(name = "upload_id")
+    private String uploadId;
+
+    @Column(name = "part_size")
+    private Long partSize;
+
     public Long getId() {
         return id;
     }
@@ -104,11 +110,41 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
     }
 
     /**
-     * Where the uploader's browser puts the file, which may still say where a photo was taken. No download link may
-     * point here; {@link #getKey()} holds only what the server stored itself. A storage rule expires this prefix.
+     * Where the uploader's browser puts the file. A file sent at once waits apart from {@link #getKey()}, because it
+     * may still say where a photo was taken: no download link may point there, and a storage rule expires that prefix.
+     * A video sent in parts goes straight to its {@link #getKey()}.
      */
     public String incomingKey() {
-        return "incoming/" + key;
+        return isSentInParts() ? key : "incoming/" + key;
+    }
+
+    public boolean isSentInParts() {
+        return uploadId != null;
+    }
+
+    public void sendInParts(String uploadId, long partSize) {
+        this.uploadId = uploadId;
+        this.partSize = partSize;
+    }
+
+    public String getUploadId() {
+        return uploadId;
+    }
+
+    public Long getPartSize() {
+        return partSize;
+    }
+
+    public boolean hasPart(int partNumber) {
+        return partNumber >= 1 && startOfPart(partNumber) < size;
+    }
+
+    public long lengthOfPart(int partNumber) {
+        return Math.min(partSize, size - startOfPart(partNumber));
+    }
+
+    private long startOfPart(int partNumber) {
+        return (partNumber - 1) * partSize;
     }
 
     public long getSize() {

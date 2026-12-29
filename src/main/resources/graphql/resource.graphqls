@@ -119,6 +119,11 @@ input RequestUploadInput {
   mimeType: String!
   size: Long!
   context: UploadContextInput!
+  """
+  Send a video in parts, so that a lost connection loses only the part on its way and the upload can go on for days.
+  Videos only, up to 100 MiB. The answer is then RequestVideoUploadResponse.
+  """
+  inParts: Boolean! = false
 }
 
 """A header the client must send, with exactly this value, on the presigned PUT."""
@@ -147,6 +152,63 @@ type RequestUploadResponse {
   resourceId: ID!
 }
 
+"""The answer to requestUpload with inParts."""
+type RequestVideoUploadResponse {
+  videoUpload: VideoUpload!
+}
+
+"""
+The caller's own unfinished upload of a video in parts. It ends when it is confirmed (confirmGameMediaUpload, or
+sendChatMessage for a chat), when deleteResource removes it, or 7 days after it was requested.
+"""
+type VideoUpload {
+  """Confirms, signs or removes the upload."""
+  resourceId: ID!
+  """The file's name in storage."""
+  key: String!
+  """What storage calls this upload."""
+  uploadId: String!
+  """The size declared at requestUpload. A file of another size is not the one this upload was begun with."""
+  size: Long!
+  """The size of every part but the last, which is what remains. Parts are numbered from 1."""
+  partSize: Long!
+  """The parts storage has. The others are still to be sent."""
+  storedParts: [StoredPart!]!
+}
+
+"""A part that arrived in storage."""
+type StoredPart {
+  partNumber: Int!
+  size: Long!
+  """What storage answered when the part arrived. Completing names every part with it."""
+  eTag: String!
+}
+
+"""The request to storage that the caller wants to send for their own unfinished upload."""
+input SignVideoUploadInput @oneOf {
+  """Send one part: a PUT with exactly the bytes of that part as its body."""
+  part: SignVideoPartInput
+  """Put the parts together: a POST with S3's CompleteMultipartUpload document, which lists every part, as its body."""
+  completion: SignVideoCompletionInput
+}
+
+input SignVideoPartInput {
+  resourceId: ID!
+  partNumber: Int!
+}
+
+input SignVideoCompletionInput {
+  resourceId: ID!
+}
+
+type SignVideoUploadResponse {
+  """
+  Presigned URL, valid for one hour; sign again after that. It needs no headers. Storage answers 403 when the URL is too
+  old or a part has another length, and 404 when the upload is over.
+  """
+  url: String!
+}
+
 input ConfirmUploadInput {
   resourceId: ID!
 }
@@ -163,6 +225,12 @@ type DeleteResourceResponse implements DeleteResponse {
   id: ID!
 }
 
-union RequestUploadResult = RequestUploadResponse | RefusedError | InputError | RateLimitedError
+union RequestUploadResult =
+  | RequestUploadResponse
+  | RequestVideoUploadResponse
+  | RefusedError
+  | InputError
+  | RateLimitedError
+union SignVideoUploadResult = SignVideoUploadResponse | RefusedError | InputError
 union ConfirmUploadResult = ConfirmUploadResponse | RefusedError | InputError
 union DeleteResourceResult = DeleteResourceResponse | RefusedError
