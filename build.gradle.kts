@@ -61,7 +61,7 @@ dependencies {
 	runtimeOnly("org.springframework.modulith:spring-modulith-actuator")
 	runtimeOnly("org.springframework.modulith:spring-modulith-observability")
 	testImplementation("com.drewnoakes:metadata-extractor:2.22.0")
-	testImplementation("com.tngtech.archunit:archunit:1.4.1")
+	testImplementation("com.tngtech.archunit:archunit:1.5.1")
 	testImplementation("io.grpc:grpc-stub")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
