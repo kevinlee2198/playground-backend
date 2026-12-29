@@ -206,9 +206,9 @@ class GameRulesTest {
             ParticipationRule doubles = new ParticipationRule(ParticipationType.TEAM, 2);
             Set<Long> onePlayer = Set.of(OTHER_PLAYER_ID);
 
-            assertThat(teamCanBeJoined(scheduledGameWith(doubles, new SideAthletes(onePlayer, 0))))
-                    .isTrue();
             assertThat(teamCanBeJoined(scheduledGameWith(doubles, new SideAthletes(onePlayer, 1))))
+                    .isTrue();
+            assertThat(teamCanBeJoined(scheduledGameWith(doubles, new SideAthletes(onePlayer, 2))))
                     .isFalse();
         }
 
@@ -461,6 +461,9 @@ class GameRulesTest {
 
     private static Map<Long, SideAthletes> withoutGuests(Map<Long, Set<Long>> playersBySide) {
         return playersBySide.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, side -> new SideAthletes(side.getValue(), 0)));
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        side -> new SideAthletes(
+                                side.getValue(), side.getValue().size())));
     }
 }

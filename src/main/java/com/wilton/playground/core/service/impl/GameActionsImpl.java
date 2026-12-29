@@ -26,9 +26,9 @@ import com.wilton.playground.core.service.impl.GameState.SideAthletes;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -165,16 +165,13 @@ class GameActionsImpl implements GameActions {
     }
 
     private static SideAthletes athletesIn(List<SideRosterRow> rowsOfOneSide) {
-        Set<Long> userIds = new HashSet<>();
-        int guests = 0;
-        for (SideRosterRow row : rowsOfOneSide) {
-            if (row.getUserId() != null) {
-                userIds.add(row.getUserId());
-            } else if (row.getPlayerId() != null) {
-                guests++;
-            }
-        }
-        return new SideAthletes(userIds, guests);
+        Set<Long> userIds = rowsOfOneSide.stream()
+                .map(SideRosterRow::getUserId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        long count =
+                rowsOfOneSide.stream().filter(row -> row.getPlayerId() != null).count();
+        return new SideAthletes(userIds, count);
     }
 
     private static Set<GameQuestion> possibleNow(Set<GameQuestion> questions, Map<Long, GameState> states) {

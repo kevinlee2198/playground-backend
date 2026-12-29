@@ -13,12 +13,7 @@ record GameState(
         Map<Long, SideAthletes> athletesBySide,
         Long viewerId) {
 
-    record SideAthletes(Set<Long> userIds, int guests) {
-
-        private int count() {
-            return userIds.size() + guests;
-        }
-    }
+    record SideAthletes(Set<Long> userIds, long count) {}
 
     boolean isSingles() {
         return rule.isSingles();
