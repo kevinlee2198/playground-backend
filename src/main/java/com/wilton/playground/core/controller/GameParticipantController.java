@@ -19,7 +19,7 @@ import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateSideRequest;
+import com.wilton.playground.core.service.dto.AddSideRequest;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Person;
@@ -129,9 +129,9 @@ class GameParticipantController {
     @MutationMapping
     public Object addSide(
             @Argument @Valid AddSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        CreateSideRequest request = new CreateSideRequest(
+        AddSideRequest request = new AddSideRequest(
                 input.requestId(), input.gameId(), input.name(), input.description(), input.userIds(), null, null);
-        return new AddSideResponseGraphQLDto(GameSideGraphQLDto.of(userRosterCommands.createSide(request, principal)));
+        return new AddSideResponseGraphQLDto(GameSideGraphQLDto.of(userRosterCommands.addSide(request, principal)));
     }
 
     @PreAuthorize("isAuthenticated()")

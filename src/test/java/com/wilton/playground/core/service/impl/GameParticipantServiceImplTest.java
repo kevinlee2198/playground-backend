@@ -48,7 +48,7 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateSideRequest;
+import com.wilton.playground.core.service.dto.AddSideRequest;
 import com.wilton.playground.user.service.PersonService;
 import java.lang.reflect.Method;
 import java.time.Instant;
@@ -195,9 +195,9 @@ class GameParticipantServiceImplTest {
             when(gameSideRepository.nextSideNumber(GAME_ID)).thenReturn(2);
             when(gameSideRepository.save(any(GameSide.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-            GameSide saved = service.createSide(
+            GameSide saved = service.addSide(
                     locked(game),
-                    new CreateSideRequest(REQUEST_ID, GAME_ID, "Home", "Dark shirts", Set.of(5L), 40L, "#fff"),
+                    new AddSideRequest(REQUEST_ID, GAME_ID, "Home", "Dark shirts", Set.of(5L), 40L, "#fff"),
                     OWNER);
 
             assertThat(saved.getSideNumber()).isEqualTo(2);

@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-public record CreateSideRequest(
+public record AddSideRequest(
         UUID requestId,
         Long gameId,
         String name,
@@ -13,7 +13,7 @@ public record CreateSideRequest(
         Long leagueTeamId,
         String color) {
 
-    public CreateSideRequest {
+    public AddSideRequest {
         userIds = Objects.requireNonNullElse(userIds, Set.of());
     }
 }

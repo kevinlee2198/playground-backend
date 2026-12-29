@@ -17,7 +17,7 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateSideRequest;
+import com.wilton.playground.core.service.dto.AddSideRequest;
 import com.wilton.playground.core.service.impl.SidePermissions.GameAccess;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
@@ -68,7 +68,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
 
     @Override
     @Transactional
-    public GameSide createSide(CreateSideRequest request, PlaygroundPrincipal principal) {
+    public GameSide addSide(AddSideRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.gameId();
         sidePermissions.requireOrganizer(PlaygroundResourceAction.CREATE, gameAccess(gameId), principal);
         LockedGame locked = lockedGame(gameId);
@@ -80,7 +80,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         refuseMissingOrBlocked(userIds, principal);
         refuseSecondSideOrTooMany(locked.game(), userIds);
         refuseSelfRemoved(locked.game(), userIds, principal);
-        return joining(locked.game(), () -> gameParticipantService.createSide(locked, request, principal), principal);
+        return joining(locked.game(), () -> gameParticipantService.addSide(locked, request, principal), principal);
     }
 
     @Override

@@ -44,7 +44,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateSideRequest;
+import com.wilton.playground.core.service.dto.AddSideRequest;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
@@ -206,7 +206,7 @@ class UserRosterCommandsImplTest {
         @Test
         void theCaller_isNotLookedUp() {
             commands.addAthlete(athlete(CALLER_ID), principal);
-            commands.createSide(side(CALLER_ID), principal);
+            commands.addSide(side(CALLER_ID), principal);
 
             verifyNoInteractions(playgroundUserRepository, followService);
         }
@@ -216,8 +216,8 @@ class UserRosterCommandsImplTest {
             when(gameAthleteRepository.findUserIdsInGame(GAME_ID, Set.of(OTHER_ID)))
                     .thenReturn(Set.of(OTHER_ID));
 
-            assertRefused(() -> commands.createSide(side(OTHER_ID), principal), DuplicateException.class);
-            assertRefused(() -> commands.createSide(side(61L, 62L, 63L), principal), SizeException.class);
+            assertRefused(() -> commands.addSide(side(OTHER_ID), principal), DuplicateException.class);
+            assertRefused(() -> commands.addSide(side(61L, 62L, 63L), principal), SizeException.class);
         }
 
         @Test
@@ -228,7 +228,7 @@ class UserRosterCommandsImplTest {
             when(gameSideRepository.findSideOfAthleteAddedWith(GAME_ID, REQUEST_ID))
                     .thenReturn(Optional.of(first));
 
-            assertThat(commands.createSide(side(OTHER_ID), principal)).isSameAs(first);
+            assertThat(commands.addSide(side(OTHER_ID), principal)).isSameAs(first);
             assertThat(commands.addAthlete(athlete(OTHER_ID), principal)).isSameAs(first);
             verifyNoInteractions(gameParticipantService, playgroundUserRepository);
         }
@@ -265,12 +265,12 @@ class UserRosterCommandsImplTest {
         void whoJoined_isToldApartAfterTheWrite() {
             when(gameAthleteRepository.findUserIdsByGameId(GAME_ID))
                     .thenReturn(Set.of(50L), Set.of(50L, CALLER_ID, OTHER_ID));
-            CreateSideRequest request = side(CALLER_ID, OTHER_ID);
+            AddSideRequest request = side(CALLER_ID, OTHER_ID);
 
-            commands.createSide(request, principal);
+            commands.addSide(request, principal);
 
             InOrder order = inOrder(gameParticipantService, gameSideRepository, recordedGameAthletes);
-            order.verify(gameParticipantService).createSide(lockOf(game), eq(request), eq(principal));
+            order.verify(gameParticipantService).addSide(lockOf(game), eq(request), eq(principal));
             order.verify(gameSideRepository).flush();
             order.verify(recordedGameAthletes).rejoined(GAME_ID, CALLER_ID);
             order.verify(recordedGameAthletes).added(GAME_ID, Set.of(CALLER_ID, OTHER_ID), CALLER_ID);
@@ -292,7 +292,7 @@ class UserRosterCommandsImplTest {
     @Test
     void aPlannedGame_keepsNoRecordOfWhoJoined() {
         commands.addAthlete(athlete(CALLER_ID), principal);
-        commands.createSide(side(OTHER_ID), principal);
+        commands.addSide(side(OTHER_ID), principal);
 
         verifyNoInteractions(recordedGameAthletes);
     }
@@ -300,15 +300,15 @@ class UserRosterCommandsImplTest {
     private List<ThrowingCallable> bothWithTheOther() {
         return List.of(
                 () -> commands.addAthlete(athlete(OTHER_ID), principal),
-                () -> commands.createSide(side(OTHER_ID), principal));
+                () -> commands.addSide(side(OTHER_ID), principal));
     }
 
     private static AddAthleteRequest athlete(Long userId) {
         return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, null);
     }
 
-    private static CreateSideRequest side(Long... userIds) {
-        return new CreateSideRequest(REQUEST_ID, GAME_ID, "Home", null, Set.of(userIds), null, null);
+    private static AddSideRequest side(Long... userIds) {
+        return new AddSideRequest(REQUEST_ID, GAME_ID, "Home", null, Set.of(userIds), null, null);
     }
 
     private void permit(boolean allowed) {

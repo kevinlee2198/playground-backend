@@ -94,11 +94,11 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     void addSide_with100Users_isNotRefusedByValidation() {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);
-        when(userRosterCommands.createSide(any(), eq(principal))).thenThrow(new GameReadOnlyException());
+        when(userRosterCommands.addSide(any(), eq(principal))).thenThrow(new GameReadOnlyException());
 
         assertStoppedByTheService(addSide(100), "addSide");
         verify(userRosterCommands)
-                .createSide(argThat(request -> request.userIds().size() == 100), eq(principal));
+                .addSide(argThat(request -> request.userIds().size() == 100), eq(principal));
     }
 
     @Test

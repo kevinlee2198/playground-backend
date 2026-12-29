@@ -5,7 +5,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateSideRequest;
+import com.wilton.playground.core.service.dto.AddSideRequest;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +14,7 @@ import java.util.Set;
 public interface GameParticipantService {
     Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
 
-    GameSide createSide(LockedGame locked, CreateSideRequest request, PlaygroundPrincipal principal);
+    GameSide addSide(LockedGame locked, AddSideRequest request, PlaygroundPrincipal principal);
 
     GameSide addAthlete(LockedGame locked, AddAthleteRequest request, PlaygroundPrincipal principal);
 

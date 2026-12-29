@@ -3,7 +3,7 @@ package com.wilton.playground.core.service;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateSideRequest;
+import com.wilton.playground.core.service.dto.AddSideRequest;
 
 public interface UserRosterCommands {
     /**
@@ -13,5 +13,5 @@ public interface UserRosterCommands {
     GameSide addAthlete(AddAthleteRequest request, PlaygroundPrincipal principal);
 
     /** Gives the new side, or the one that the same request made before. */
-    GameSide createSide(CreateSideRequest request, PlaygroundPrincipal principal);
+    GameSide addSide(AddSideRequest request, PlaygroundPrincipal principal);
 }

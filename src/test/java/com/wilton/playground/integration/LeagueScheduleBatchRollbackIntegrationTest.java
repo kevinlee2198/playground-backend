@@ -120,7 +120,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(_ -> doThrow(new IllegalStateException("side insert failed"))
                         .when(gameParticipantService)
-                        .createSide(
+                        .addSide(
                                 any(),
                                 argThat(request -> Long.valueOf(brokenTeamId).equals(request.leagueTeamId())),
                                 any()));

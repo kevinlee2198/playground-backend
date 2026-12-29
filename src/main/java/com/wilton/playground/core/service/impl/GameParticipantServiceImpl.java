@@ -23,7 +23,7 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateSideRequest;
+import com.wilton.playground.core.service.dto.AddSideRequest;
 import com.wilton.playground.core.service.impl.SidePermissions.GameAccess;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
@@ -86,7 +86,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public GameSide createSide(LockedGame locked, CreateSideRequest request, PlaygroundPrincipal principal) {
+    public GameSide addSide(LockedGame locked, AddSideRequest request, PlaygroundPrincipal principal) {
         Game game = locked.game();
         gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), Action.ADD_TEAM)), locked, principal);
 
