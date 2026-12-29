@@ -168,6 +168,14 @@ class GameMediaServiceImpl implements GameMediaService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<GameMedia> findConfirmedMedia(Long resourceId, PlaygroundPrincipal principal) {
+        return gameMediaRepository
+                .findByResource_IdAndAddedBy_Id(resourceId, principal.id())
+                .filter(gameMedia -> gameService.isReadable(gameMedia.getGame(), principal));
+    }
+
+    @Override
     @Transactional
     public void deleteGameMedia(Long id, PlaygroundPrincipal principal) {
         GameMedia gameMedia = lockGameMediaOrThrow(id);

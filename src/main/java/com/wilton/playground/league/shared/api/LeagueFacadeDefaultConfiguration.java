@@ -8,18 +8,6 @@ import org.springframework.context.annotation.Configuration;
 class LeagueFacadeDefaultConfiguration {
 
     @Bean
-    @ConditionalOnMissingBean(LeagueMembershipFacade.class)
-    public LeagueMembershipFacade noopLeagueMembershipFacade() {
-        return new LeagueMembershipFacade() {};
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(GroupMembershipFacade.class)
-    public GroupMembershipFacade noopGroupMembershipFacade() {
-        return new GroupMembershipFacade() {};
-    }
-
-    @Bean
     @ConditionalOnMissingBean(LeaguePlayerFacade.class)
     public LeaguePlayerFacade noopLeaguePlayerFacade() {
         return new LeaguePlayerFacade() {};

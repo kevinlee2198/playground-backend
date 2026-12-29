@@ -1,6 +1,5 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_UPDATE;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE;
@@ -10,23 +9,22 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECOND
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
-import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.casual.service.GroupService;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
-import com.wilton.playground.league.competition.service.dto.AddOrganizationAdminRequest;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.InviteLinkService;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
@@ -59,7 +57,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     private OrganizationService organizationService;
 
     @Autowired
-    private LeagueMembershipService leagueMembershipService;
+    private MembershipService membershipService;
 
     @Autowired
     private InvitationService invitationService;
@@ -98,12 +96,12 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "archiveLeague " + leagueId,
                 () -> leagueService.archiveLeague(leagueId, principal(admin)),
-                LEAGUE_SHARE_LOCK,
+                LEAGUE_UPDATE,
                 () -> typename(joiner, "acceptInvitation(input: { invitationId: \"%d\" })".formatted(invitationId)));
 
         assertThat(answer).isEqualTo("InvitationOwnerArchivedError");
-        assertThat(userRows("league_membership", "league_id", leagueId, joiner)).isZero();
-        assertThat(userRows("league_player", "league_id", leagueId, joiner)).isZero();
+        assertThat(membershipRows.all(leagueId, joiner.id())).isZero();
+        assertThat(leaguePlayers(leagueId, joiner)).isZero();
         assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
     }
 
@@ -117,7 +115,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "archiveGroup " + groupId,
                 () -> groupService.archiveGroup(groupId, principal(admin)),
-                GROUP_SHARE_LOCK,
+                GROUP_UPDATE,
                 () -> typename(joiner, redeem(token)));
 
         assertThat(answer).isEqualTo("InvitationOwnerArchivedError");
@@ -128,7 +126,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                         Integer.class,
                         link.get("id")))
                 .isZero();
-        assertThat(userRows("group_membership", "group_id", groupId, joiner)).isZero();
+        assertThat(membershipRows.all(groupId, joiner.id())).isZero();
     }
 
     @Test
@@ -140,14 +138,14 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "archiveLeague " + leagueId,
                 () -> leagueService.archiveLeague(leagueId, principal(admin)),
-                LEAGUE_SHARE_LOCK,
+                LEAGUE_UPDATE,
                 () -> typename(
                         admin,
                         "addLeagueMember(input: { leagueId: \"%d\", recipient: { userId: \"%d\" } })"
                                 .formatted(leagueId, joiner.id())));
 
         assertThat(answer).isEqualTo("LeagueArchivedError");
-        assertThat(userRows("league_membership", "league_id", leagueId, joiner)).isZero();
+        assertThat(membershipRows.all(leagueId, joiner.id())).isZero();
     }
 
     @Test
@@ -216,15 +214,14 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "archiveOrganization " + orgId,
                 () -> organizationService.archiveOrganization(orgId, principal(admin)),
-                ORGANIZATION_SHARE_LOCK,
+                ORGANIZATION_UPDATE,
                 () -> typename(
                         admin,
                         "addOrganizationAdmin(input: { organizationId: \"%d\", recipient: { userId: \"%d\" } })"
                                 .formatted(orgId, joiner.id())));
 
         assertThat(answer).isEqualTo("OrganizationArchivedError");
-        assertThat(userRows("organization_admin", "organization_id", orgId, joiner))
-                .isZero();
+        assertThat(membershipRows.all(orgId, joiner.id())).isZero();
     }
 
     @Test
@@ -269,8 +266,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
         assertThat(isArchived(leagueId)).isTrue();
         assertThat(invitationStatus(accepted)).isEqualTo("ACCEPTED");
-        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
-                .isOne();
+        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
         assertThat(invitationStatus(pending)).isEqualTo("REVOKED");
         assertRevokedByArchive(link(token));
     }
@@ -290,7 +286,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answer).isEqualTo("ArchiveGroupResponse");
         assertThat(isArchived(groupId)).isTrue();
-        assertThat(activeRows("group_membership", "group_id", groupId, joiner)).isOne();
+        assertThat(membershipRows.active(groupId, joiner.id())).isOne();
         Map<String, Object> link = link(token);
         assertThat(link).containsEntry("uses_remaining", 4);
         assertRevokedByArchive(link);
@@ -333,14 +329,14 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 transactionManager,
                 jdbcTemplate,
                 "addMember " + leagueId,
-                () -> leagueMembershipService.addMember(leagueId, joiner.id(), LeagueRole.MEMBER, principal(admin)),
+                () -> membershipService.add(
+                        CommunityKind.LEAGUE, leagueId, joiner.id(), MembershipRole.MEMBER, principal(admin)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, archiveLeague(leagueId)));
 
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
         assertThat(isArchived(leagueId)).isTrue();
-        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
-                .isOne();
+        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
     }
 
     @Test
@@ -371,14 +367,13 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 transactionManager,
                 jdbcTemplate,
                 "addOrganizationAdmin " + orgId,
-                () -> organizationService.addOrganizationAdmin(
-                        new AddOrganizationAdminRequest(orgId, joiner.id(), null), principal(admin)),
+                () -> membershipService.add(
+                        CommunityKind.ORGANIZATION, orgId, joiner.id(), MembershipRole.ADMIN, principal(admin)),
                 ORGANIZATION_UPDATE,
                 () -> typename(admin, "archiveOrganization(organizationId: \"%d\")".formatted(orgId)));
 
         assertThat(answer).isEqualTo("ArchiveOrganizationResponse");
-        assertThat(userRows("organization_admin", "organization_id", orgId, joiner))
-                .isOne();
+        assertThat(membershipRows.all(orgId, joiner.id())).isOne();
         assertThat(isArchived(orgId)).isTrue();
     }
 
@@ -411,11 +406,12 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void joinArrivesWhileArchiveQueued_joinsWithoutWaiting_archiveThenRevokes() throws Exception {
+    void joinArrivesWhileArchiveQueued_waitsBehindIt_thenGetsOwnerArchived() throws Exception {
         Long leagueId = newLeague("Overtake");
         String token = leagues.createInviteLinkToken("leagueId", leagueId.toString());
 
         String archiveAnswer;
+        String secondJoinAnswer;
         try (ExecutorService pool = Executors.newFixedThreadPool(2);
                 GameRowLockGate gate = GameRowLockGate.holding(
                         transactionManager,
@@ -426,44 +422,36 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
             Future<String> archive = pool.submit(() -> typename(admin, archiveLeague(leagueId)));
             gate.awaitWaiterOn(LEAGUE_UPDATE);
 
-            String secondJoin = withoutWaiting(pool.submit(() -> typename(second, redeem(token))), "J2's redeem");
-
-            assertThat(secondJoin).isEqualTo("RedeemInviteLinkResponse");
-            assertThat(archive).isNotDone();
-            gate.awaitWaiterOn(LEAGUE_UPDATE);
+            Future<String> secondJoin = pool.submit(() -> typename(second, redeem(token)));
+            gate.awaitWaitersOn(LEAGUE_UPDATE, 2);
             gate.release();
             archiveAnswer = archive.get(WAITER_SECONDS, TimeUnit.SECONDS);
+            secondJoinAnswer = secondJoin.get(WAITER_SECONDS, TimeUnit.SECONDS);
         }
 
         assertThat(archiveAnswer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
-                .isOne();
-        assertThat(activeRows("league_membership", "league_id", leagueId, second))
-                .isOne();
+        assertThat(secondJoinAnswer).isEqualTo("InvitationOwnerArchivedError");
+        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
+        assertThat(membershipRows.all(leagueId, second.id())).isZero();
         assertRevokedByArchive(link(token));
     }
 
     @Test
-    void joinInFlight_secondJoinDoesNotWait() throws Exception {
+    void joinInFlight_secondJoinWaits_thenJoins() throws Exception {
         Long groupId = newGroup("Two Joins");
         String token = leagues.createInviteLinkToken("groupId", groupId.toString());
 
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = GameRowLockGate.holding(
-                        transactionManager,
-                        jdbcTemplate,
-                        "redeem A",
-                        () -> inviteLinkService.redeemInviteLink(token, principal(joiner)))) {
-            gate.hold();
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "redeem A",
+                () -> inviteLinkService.redeemInviteLink(token, principal(joiner)),
+                GROUP_UPDATE,
+                () -> typename(second, redeem(token)));
 
-            String secondJoin = withoutWaiting(pool.submit(() -> typename(second, redeem(token))), "B's redeem");
-
-            assertThat(secondJoin).isEqualTo("RedeemInviteLinkResponse");
-            gate.release();
-        }
-
-        assertThat(activeRows("group_membership", "group_id", groupId, joiner)).isOne();
-        assertThat(activeRows("group_membership", "group_id", groupId, second)).isOne();
+        assertThat(answer).isEqualTo("RedeemInviteLinkResponse");
+        assertThat(membershipRows.active(groupId, joiner.id())).isOne();
+        assertThat(membershipRows.active(groupId, second.id())).isOne();
     }
 
     @Test
@@ -484,7 +472,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 .containsExactlyInAnyOrder(1, 0);
 
         assertThat(typename(third, redeem(token))).isEqualTo("InviteLinkExhaustedError");
-        assertThat(userRows("league_membership", "league_id", leagueId, third)).isZero();
+        assertThat(membershipRows.all(leagueId, third.id())).isZero();
     }
 
     @Test
@@ -504,23 +492,17 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(answers)
                 .extracting(answer -> (Object) ((Map<?, ?>) answer.get("inviteLink")).get("usesRemaining"))
                 .containsExactly(2, 2);
-        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
-                .isOne();
+        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
     }
 
     private List<Map<String, Object>> redeemsQueuedOnLeague(Long leagueId, String token, Caller a, Caller b)
             throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate gate = GameRowLockGate.holding(
-                        transactionManager,
-                        jdbcTemplate,
-                        "league " + leagueId,
-                        () -> jdbcTemplate.queryForObject(
-                                "select id from community where id = ? for update", Long.class, leagueId))) {
+                GameRowLockGate gate = GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, leagueId)) {
             gate.hold();
             Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(a, token));
             Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(b, token));
-            gate.awaitWaitersOn(LEAGUE_SHARE_LOCK, 2);
+            gate.awaitWaitersOn(LEAGUE_UPDATE, 2);
             gate.release();
             return List.of(
                     firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
@@ -605,19 +587,11 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 ownerId);
     }
 
-    private int userRows(String table, String column, Long ownerId, Caller user) {
+    private int leaguePlayers(Long leagueId, Caller user) {
         return jdbcTemplate.queryForObject(
-                "select count(*) from " + table + " where " + column + " = ? and user_id = ?",
+                "select count(*) from league_player where league_id = ? and user_id = ?",
                 Integer.class,
-                ownerId,
-                user.id());
-    }
-
-    private int activeRows(String table, String column, Long ownerId, Caller user) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from " + table + " where " + column + " = ? and user_id = ? and departed_at is null",
-                Integer.class,
-                ownerId,
+                leagueId,
                 user.id());
     }
 

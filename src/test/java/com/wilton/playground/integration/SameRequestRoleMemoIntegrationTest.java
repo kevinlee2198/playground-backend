@@ -9,14 +9,16 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.service.MembershipService;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -38,6 +40,9 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
     private LeagueService leagueService;
 
     @Autowired
+    private MembershipService membershipService;
+
+    @Autowired
     private LeaguePermissionContext leaguePermissionContext;
 
     @Test
@@ -53,12 +58,12 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
     @Test
     void createOrganization_sameRequest_creatorIsOrgAdmin() {
         PlaygroundPrincipal p = provisionedPrincipal("memo-org-creator");
-        assertThat(leaguePermissionContext.orgAdminIds(p)).isEmpty();
+        assertThat(leaguePermissionContext.roles(p).organizationIds()).isEmpty();
 
         Organization created = organizationService.createOrganization(
                 new CreateOrganizationRequest(UUID.randomUUID(), "Memo Org", null), p);
 
-        assertThat(leaguePermissionContext.orgAdminIds(p)).contains(created.getId());
+        assertThat(leaguePermissionContext.roles(p).organizationIds()).contains(created.getId());
     }
 
     @Test
@@ -67,7 +72,7 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         provisionUser(admin);
         Long orgId = Long.parseLong(new LeagueTestFixtures(admin).createOrganization("Memo League Org"));
         PlaygroundPrincipal p = principal(getCurrentUserId(admin), "memo-league-creator");
-        assertThat(leaguePermissionContext.leagueRoles(p)).isEmpty();
+        assertThat(leaguePermissionContext.roles(p).leagueRoles()).isEmpty();
 
         League created = leagueService.createLeague(
                 new CreateLeagueRequest(
@@ -81,7 +86,7 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
                         new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4)),
                 p);
 
-        assertThat(leaguePermissionContext.leagueRoles(p)).containsEntry(created.getId(), LeagueRole.ADMIN);
+        assertThat(leaguePermissionContext.roles(p).leagueRoles()).containsEntry(created.getId(), MembershipRole.ADMIN);
     }
 
     @Test
@@ -95,11 +100,11 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         fixtures.addOrgAdmin(orgId.toString(), getCurrentUserId(second));
 
         PlaygroundPrincipal p = principal(getCurrentUserId(admin), "memo-org-admin");
-        assertThat(leaguePermissionContext.orgAdminIds(p)).contains(orgId);
+        assertThat(leaguePermissionContext.roles(p).organizationIds()).contains(orgId);
 
-        organizationService.removeOrganizationAdmin(orgId, p.id(), p);
+        membershipService.remove(CommunityKind.ORGANIZATION, orgId, p.id(), p);
 
-        assertThat(leaguePermissionContext.orgAdminIds(p)).doesNotContain(orgId);
+        assertThat(leaguePermissionContext.roles(p).organizationIds()).doesNotContain(orgId);
     }
 
     private PlaygroundPrincipal provisionedPrincipal(String sub) {

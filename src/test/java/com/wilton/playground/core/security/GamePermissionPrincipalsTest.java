@@ -3,7 +3,6 @@ package com.wilton.playground.core.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,9 +12,8 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.service.GameGroupAccessLookup;
-import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
-import com.wilton.playground.core.service.GameLeagueAccessLookup;
+import com.wilton.playground.core.service.GameCommunityAccessLookup;
+import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,59 +24,21 @@ import org.mockito.MockitoAnnotations;
 class GamePermissionPrincipalsTest {
 
     @Mock
-    private GameGroupAccessLookup groupAccessLookup;
-
-    @Mock
-    private GameLeagueAccessLookup leagueAccessLookup;
+    private GameCommunityAccessLookup communityAccessLookup;
 
     private GamePermissionPrincipals principals;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        principals = new GamePermissionPrincipals(groupAccessLookup, leagueAccessLookup);
-        when(groupAccessLookup.load(any())).thenReturn(new GroupAccess(Set.of(), Set.of()));
-        when(leagueAccessLookup.loadAdminLeagueIds(any())).thenReturn(Set.of());
+        principals = new GamePermissionPrincipals(communityAccessLookup);
     }
 
     @Test
-    void build_attachesLeagueAdminIdsAsStrings() {
-        when(leagueAccessLookup.loadAdminLeagueIds(7L)).thenReturn(Set.of(11L, 12L));
-
-        PermissionPrincipal result = principals.build(TestConstants.principal(7L));
-
-        assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.LEAGUE_ADMIN_IDS)))
-                .containsExactlyInAnyOrder("11", "12");
-    }
-
-    @Test
-    void build_memoisesLeagueAccessPerRequest() {
+    void build_addsWhatThePersonRunsAndBelongsToAsStringLists() {
         PlaygroundPrincipal principal = TestConstants.principal(7L);
-
-        principals.build(principal);
-        principals.build(principal);
-
-        verify(leagueAccessLookup, times(1)).loadAdminLeagueIds(7L);
-    }
-
-    @Test
-    void build_anonymous_skipsLeagueLookup() {
-        PermissionPrincipal result = principals.build(null);
-
-        verify(leagueAccessLookup, never()).loadAdminLeagueIds(any());
-        assertThat(result.getAttributes()).doesNotContainKey(GamePermissionPrincipals.LEAGUE_ADMIN_IDS);
-    }
-
-    private static List<String> stringList(PermissionAttribute attribute) {
-        return attribute.getAttributeValue().toValue().getListValue().getValuesList().stream()
-                .map(Value::getStringValue)
-                .toList();
-    }
-
-    @Test
-    void build_addsGroupMemberAndAdminIdsAsStringLists() {
-        PlaygroundPrincipal principal = TestConstants.principal(7L);
-        when(groupAccessLookup.load(7L)).thenReturn(new GroupAccess(Set.of(10L, 11L), Set.of(11L)));
+        when(communityAccessLookup.load(principal))
+                .thenReturn(new CommunityAccess(Set.of(10L, 11L), Set.of(11L), Set.of(12L, 13L)));
 
         PermissionPrincipal result = principals.build(principal);
 
@@ -90,26 +50,25 @@ class GamePermissionPrincipalsTest {
                 .containsExactlyInAnyOrder("10", "11");
         assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.GROUP_ADMIN_IDS)))
                 .containsExactly("11");
+        assertThat(stringList(result.getAttributes().get(GamePermissionPrincipals.LEAGUE_ADMIN_IDS)))
+                .containsExactlyInAnyOrder("12", "13");
     }
 
     @Test
-    void build_memoizesLookupOnThePrincipal() {
-        PlaygroundPrincipal principal = TestConstants.principal(7L);
-        when(groupAccessLookup.load(7L)).thenReturn(new GroupAccess(Set.of(10L), Set.of()));
-
-        principals.build(principal);
-        principals.build(principal);
-
-        verify(groupAccessLookup, times(1)).load(7L);
-    }
-
-    @Test
-    void build_anonymous_skipsGroupLookup() {
+    void build_anonymous_skipsTheLookup() {
         PermissionPrincipal result = principals.build(null);
 
-        verify(groupAccessLookup, never()).load(any());
+        verify(communityAccessLookup, never()).load(any());
         assertThat(result.getAttributes())
                 .doesNotContainKeys(
-                        GamePermissionPrincipals.GROUP_MEMBER_IDS, GamePermissionPrincipals.GROUP_ADMIN_IDS);
+                        GamePermissionPrincipals.GROUP_MEMBER_IDS,
+                        GamePermissionPrincipals.GROUP_ADMIN_IDS,
+                        GamePermissionPrincipals.LEAGUE_ADMIN_IDS);
+    }
+
+    private static List<String> stringList(PermissionAttribute attribute) {
+        return attribute.getAttributeValue().toValue().getListValue().getValuesList().stream()
+                .map(Value::getStringValue)
+                .toList();
     }
 }

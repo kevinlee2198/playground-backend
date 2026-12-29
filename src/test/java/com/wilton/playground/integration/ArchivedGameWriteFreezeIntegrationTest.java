@@ -480,7 +480,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(typename(member, "leaveGroup(groupId: \"%d\")".formatted(groupGame.groupId()), "leaveGroup"))
                 .isEqualTo("LeaveGroupResponse");
-        assertThat(departed(groupGame.groupId(), memberId)).isTrue();
+        assertThat(membershipRows.ended(groupGame.groupId(), memberId)).isOne();
     }
 
     @Test
@@ -494,7 +494,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                                 .formatted(groupGame.groupId(), memberId),
                         "removeGroupMember"))
                 .isEqualTo("RemoveGroupMemberResponse");
-        assertThat(departed(groupGame.groupId(), memberId)).isTrue();
+        assertThat(membershipRows.ended(groupGame.groupId(), memberId)).isOne();
     }
 
     private record Competition(
@@ -620,14 +620,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private static Long addTeam(HttpGraphQlTester caller, Long gameId, String name) {
         return Long.valueOf(RosterMutations.sideFrom(caller, RosterMutations.addSide(gameId, name)));
-    }
-
-    private boolean departed(Long groupId, Long userId) {
-        return jdbcTemplate.queryForObject(
-                "select departed_at is not null from group_membership where group_id = ? and user_id = ?",
-                Boolean.class,
-                groupId,
-                userId);
     }
 
     private void archiveGroup(Long groupId) {

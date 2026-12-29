@@ -529,7 +529,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                         homeCaptain, "leaveLeague(leagueId: \"%d\")".formatted(competition.leagueId()), "leaveLeague"))
                 .containsEntry("__typename", "LeaveLeagueResponse");
         assertThat(captainUserId(competition.homeTeamId())).isNull();
-        assertThat(departureReason(competition.leagueId(), homeCaptainId)).isEqualTo("LEFT");
+        assertThat(membershipRows.howItEnded(competition.leagueId(), homeCaptainId))
+                .isEqualTo("LEFT");
         assertThat(playerStatus(competition.leagueId(), homeCaptainId)).isEqualTo("ACTIVE");
     }
 
@@ -544,7 +545,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                                 .formatted(competition.leagueId(), awayCaptainId),
                         "removeLeagueMember"))
                 .containsEntry("__typename", "RemoveLeagueMemberResponse");
-        assertThat(departureReason(competition.leagueId(), awayCaptainId)).isEqualTo("REMOVED");
+        assertThat(membershipRows.howItEnded(competition.leagueId(), awayCaptainId))
+                .isEqualTo("REMOVED");
         assertThat(captainUserId(competition.awayTeamId())).isNull();
         assertThat(playerStatus(competition.leagueId(), awayCaptainId)).isEqualTo("ACTIVE");
     }
@@ -777,14 +779,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     private int groupPlayerRows(String groupId) {
         return jdbcTemplate.queryForObject(
                 "select count(*) from group_player where group_id = ?", Integer.class, Long.parseLong(groupId));
-    }
-
-    private String departureReason(Long leagueId, Long userId) {
-        return jdbcTemplate.queryForObject(
-                "select departure_reason from league_membership where league_id = ? and user_id = ?",
-                String.class,
-                leagueId,
-                userId);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

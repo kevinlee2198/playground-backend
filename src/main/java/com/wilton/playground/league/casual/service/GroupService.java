@@ -5,9 +5,9 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +28,7 @@ public interface GroupService {
 
     Group requireById(Long groupId);
 
-    Window<Group> findMyGroups(PlaygroundPrincipal principal, GroupRole role, Scrollable scrollable);
+    Window<Group> findMyGroups(PlaygroundPrincipal principal, MembershipRole role, Scrollable scrollable);
 
     List<Group> findAllByIds(Collection<Long> ids);
 

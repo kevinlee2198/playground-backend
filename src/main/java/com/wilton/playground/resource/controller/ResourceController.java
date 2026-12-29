@@ -95,10 +95,20 @@ class ResourceController {
     @MutationMapping
     public Object confirmUpload(
             @Argument ConfirmUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        CleanUpload upload = resourceService.cleanUpload(input.resourceId(), principal);
-        ResourceMetadata resourceMetadata = resourceService.confirmUpload(upload, principal);
+        ResourceMetadata resourceMetadata = resourceService
+                .findConfirmedUpload(input.resourceId(), principal)
+                .orElseGet(() -> confirm(input.resourceId(), principal));
         return new ConfirmUploadResponseGraphQLDto(
                 conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
+    }
+
+    private ResourceMetadata confirm(Long resourceId, PlaygroundPrincipal principal) {
+        try {
+            CleanUpload upload = resourceService.cleanUpload(resourceId, principal);
+            return resourceService.confirmUpload(upload, principal);
+        } catch (RuntimeException e) {
+            return resourceService.findConfirmedUpload(resourceId, principal).orElseThrow(() -> e);
+        }
     }
 
     @PreAuthorize("isAuthenticated()")

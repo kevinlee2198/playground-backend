@@ -14,7 +14,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
-import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
+import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.repository.BasketballStatsRepository;
@@ -41,7 +41,7 @@ class StatisticServiceImplTest {
                     basketball, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock()),
             mock(StatisticSaver.class),
             permissions,
-            new GamePermissionPrincipals(_ -> new GroupAccess(Set.of(), Set.of()), _ -> Set.of()));
+            new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of())));
 
     @Test
     void readsWhatThePlansAllow() {

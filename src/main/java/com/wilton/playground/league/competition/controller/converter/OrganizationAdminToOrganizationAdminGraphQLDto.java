@@ -1,21 +1,21 @@
 package com.wilton.playground.league.competition.controller.converter;
 
 import com.wilton.playground.league.competition.controller.dto.OrganizationAdminGraphQLDto;
-import com.wilton.playground.league.competition.domain.OrganizationAdmin;
+import com.wilton.playground.league.shared.domain.Membership;
 import org.springframework.core.convert.converter.Converter;
 
 public class OrganizationAdminToOrganizationAdminGraphQLDto
-        implements Converter<OrganizationAdmin, OrganizationAdminGraphQLDto> {
+        implements Converter<Membership, OrganizationAdminGraphQLDto> {
 
     @Override
-    public OrganizationAdminGraphQLDto convert(OrganizationAdmin source) {
+    public OrganizationAdminGraphQLDto convert(Membership source) {
         OrganizationAdminGraphQLDto dto = new OrganizationAdminGraphQLDto();
         dto.setId(source.getId());
-        dto.setOrganizationId(source.getOrganizationId());
+        dto.setOrganizationId(source.getCommunityId());
         dto.setUserId(source.getUserId());
         dto.setInvitedByUserId(source.getInvitedById());
-        dto.setAcceptedAt(source.getAcceptedAt());
-        dto.setDepartedAt(source.getDepartedAt());
+        dto.setAcceptedAt(source.getJoinedAt());
+        dto.setDepartedAt(source.getEndedAt());
         return dto;
     }
 }

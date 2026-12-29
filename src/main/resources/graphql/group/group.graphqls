@@ -349,7 +349,7 @@ extend type Mutation {
   """
   Create a Group. Atomic: Group row + its chat room + creator's
   `GroupMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all committed
-  together, or rolled back together. Emits `GroupMembershipChangedEvent`.
+  together, or rolled back together. Emits `MembershipChanged`.
   An empty name and an unknown timezone must be fixed.
   """
   createGroup(input: CreateGroupInput!): CreateGroupResult!

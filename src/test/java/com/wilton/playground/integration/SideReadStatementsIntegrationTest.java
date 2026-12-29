@@ -13,10 +13,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SideReadStatementsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final int MANY_GAMES = 6;
-    private static final int STATEMENTS_OF_A_SINGLES_PAGE = 18;
-    private static final int STATEMENTS_OF_A_TEAM_PAGE = 18;
-    private static final int STATEMENTS_OF_A_FEED_OF_ONE = 14;
-    private static final int STATEMENTS_OF_A_LIVE_EVENT = 14;
+    private static final int STATEMENTS_OF_A_SINGLES_PAGE = 16;
+    private static final int STATEMENTS_OF_A_TEAM_PAGE = 16;
+    private static final int STATEMENTS_OF_A_FEED_OF_ONE = 12;
+    private static final int STATEMENTS_OF_A_LIVE_EVENT = 12;
     private static final String SIDES = """
             sides {
               id name score { __typename }

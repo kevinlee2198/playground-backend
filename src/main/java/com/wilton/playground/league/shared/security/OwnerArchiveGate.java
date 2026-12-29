@@ -73,6 +73,15 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
     }
 
     /**
+     * As {@link #requireNotArchived}, for a transaction that goes on to change who belongs to the community: it takes
+     * {@link CommunityRepository#lock} first, because it cannot take that lock after the share lock.
+     */
+    public void requireNotArchivedToJoin(OwnerType ownerType, Long ownerId) {
+        communityRepository.lock(ownerId);
+        requireNotArchived(ownerType, ownerId);
+    }
+
+    /**
      * The league lock of a write that targets a game. Call it before the game is loaded and before any other lock, so
      * the lock order is league → game → game_result → game_side. Only a role check on scalar rows may come before
      * it, to refuse a caller without rights before the wait; it does not replace the one in step 3:

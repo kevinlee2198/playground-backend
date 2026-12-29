@@ -10,6 +10,7 @@ import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.data.domain.Window;
 
 public interface ResourceService {
@@ -22,8 +23,9 @@ public interface ResourceService {
      * was sent. The row stays REQUESTED: hand the result to the confirming call that promotes it.
      *
      * <p>The file is transferred here, so this must not run inside a transaction. Every caller confirms the same way:
-     * first this, then one transaction. Calling it again for the same upload gives the same result, without another
-     * transfer once the result is stored.
+     * look for what an earlier confirm of the same person made, then this, then one transaction, and if either fails
+     * look once more, because the same confirm sent twice may have finished meanwhile. Cleaning the same upload again
+     * gives the same result, without another transfer once the result is stored.
      *
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the row is missing, not REQUESTED,
      *         the caller is not the uploader, or may not upload to its target now
@@ -34,6 +36,8 @@ public interface ResourceService {
     CleanUpload cleanUpload(Long resourceId, PlaygroundPrincipal principal);
 
     ResourceMetadata confirmUpload(CleanUpload upload, PlaygroundPrincipal principal);
+
+    Optional<ResourceMetadata> findConfirmedUpload(Long resourceId, PlaygroundPrincipal principal);
 
     /**
      * Load and lock a pending (REQUESTED) upload and check that it belongs to the expected context.

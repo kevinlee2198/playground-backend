@@ -106,7 +106,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         String teamId = addTeam(publicGameFromSeries(seriesId), "Away");
         assertThat(mutationTypename(departed, "leaveGroup(groupId: %s)".formatted(groupId)))
                 .isEqualTo("LeaveGroupResponse");
-        assertThat(departedAdmins("group_membership", "group_id", groupId, departed))
+        assertThat(membershipRows.endedAsAdmin(Long.valueOf(groupId), departed.id()))
                 .as("the admin left and kept the ADMIN role")
                 .isOne();
         block(departed, joiner);
@@ -451,15 +451,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
 
     private static void assertRefused(Map<String, Object> body, String field) {
         assertThat(typename(body, field)).isEqualTo("RefusedError");
-    }
-
-    private long departedAdmins(String membershipTable, String parentColumn, String parentId, Account admin) {
-        return jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM %s WHERE %s = ? AND user_id = ? AND role = 'ADMIN' AND departed_at IS NOT NULL"
-                        .formatted(membershipTable, parentColumn),
-                Long.class,
-                Long.parseLong(parentId),
-                admin.id());
     }
 
     private long sidesOf(String gameId, Account player) {

@@ -38,8 +38,8 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -135,7 +135,7 @@ class GameParticipantServiceImplTest {
                         gameRepository,
                         gameOwnershipResolver,
                         gameInviteeResolver,
-                        new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                        new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of())),
                         permissionService),
                 gameMetadataService,
                 gameEventPublisher,

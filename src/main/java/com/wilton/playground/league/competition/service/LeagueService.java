@@ -4,11 +4,11 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -43,5 +43,5 @@ public interface LeagueService {
 
     Window<League> findByOrganization(Long organizationId, PlaygroundPrincipal principal, Scrollable scrollable);
 
-    Window<League> findMyLeagues(PlaygroundPrincipal principal, LeagueRole role, Scrollable scrollable);
+    Window<League> findMyLeagues(PlaygroundPrincipal principal, MembershipRole role, Scrollable scrollable);
 }

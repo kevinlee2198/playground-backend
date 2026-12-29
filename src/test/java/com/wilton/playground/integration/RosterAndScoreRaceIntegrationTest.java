@@ -136,17 +136,21 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(answer(admin, role.grant.formatted(ownerId, member.id()))).isEqualTo(role.granted);
         long before = gameRevision(admin.tester(), team.gameId().toString());
 
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = holdingTheGame(team.gameId())) {
-            gate.hold();
-            Future<String> refused = pool.submit(() -> answer(member, write.on(team.gameId(), team.id())));
-            gate.awaitWaiters(1);
-            assertThat(answer(admin, role.revoke.formatted(ownerId, member.id())))
-                    .isEqualTo(role.revoked);
-            gate.release();
+        Callable<String> revoke = () -> answer(admin, role.revoke.formatted(ownerId, member.id()));
+        Callable<String> refused = () -> answer(member, write.on(team.gameId(), team.id()));
 
-            assertThat(refused.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(REFUSED);
+        List<String> answers;
+        if (role == AdminRole.ORGANIZATION) {
+            try (GameRowLockGate gate = holdingTheGame(team.gameId())) {
+                answers = gate.runSecondWhileFirstWaits(refused, revoke).reversed();
+            }
+        } else {
+            try (GameRowLockGate gate = GameRowLockGate.holdingCommunity(transactionManager, jdbc, ownerId)) {
+                answers = gate.runInQueueOrder(revoke, refused);
+            }
         }
+
+        assertThat(answers).containsExactly(role.revoked, REFUSED);
         assertThat(gameRevision(admin.tester(), team.gameId().toString())).isEqualTo(before);
         assertThat(roster(team.id())).containsExactly(member.id());
         assertThat(rosters.guestNames()).isEmpty();

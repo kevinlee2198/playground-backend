@@ -56,13 +56,12 @@ class AfterCommitWorkConventionsTest {
                 "GameResultReportedEvent",
                 "GameResultVoidedEvent",
                 "GameScheduledEvent",
-                "GroupMembershipChangedEvent",
                 "InvitationAcceptedEvent",
                 "InvitationDeclinedEvent",
                 "InvitationSentEvent",
                 "InviteLinkRedeemedEvent",
                 "LeagueArchivedEvent",
-                "LeagueMembershipChangedEvent",
+                "MembershipChanged",
                 "SeasonStatusChangedEvent")) {
             reasons.put("LeagueNotificationFanoutListener(" + event + ")", oncePerCause);
         }

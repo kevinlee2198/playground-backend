@@ -22,11 +22,9 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
@@ -39,9 +37,8 @@ import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
-import com.wilton.playground.league.shared.api.GroupMembershipFacade;
-import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.InviteLink;
@@ -53,10 +50,12 @@ import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
@@ -101,10 +100,7 @@ class InvitationServiceImplTest {
     private LeagueRateLimiter rateLimiter;
 
     @Mock
-    private LeagueMembershipFacade leagueMembershipFacade;
-
-    @Mock
-    private GroupMembershipFacade groupMembershipFacade;
+    private MembershipService membershipService;
 
     @Mock
     private LeaguePlayerFacade leaguePlayerFacade;
@@ -128,10 +124,7 @@ class InvitationServiceImplTest {
     private GroupRepository groupRepository;
 
     @Mock
-    private LeagueMembershipRepository leagueMembershipRepository;
-
-    @Mock
-    private GroupMembershipRepository groupMembershipRepository;
+    private MembershipRepository membershipRepository;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
@@ -146,8 +139,7 @@ class InvitationServiceImplTest {
                 invitationRepository,
                 inviteLinkRepository,
                 rateLimiter,
-                leagueMembershipFacade,
-                groupMembershipFacade,
+                membershipService,
                 leaguePlayerFacade,
                 permissionContext,
                 ownerReadGate,
@@ -155,8 +147,7 @@ class InvitationServiceImplTest {
                 playgroundUserService,
                 leagueRepository,
                 groupRepository,
-                leagueMembershipRepository,
-                groupMembershipRepository,
+                membershipRepository,
                 eventPublisher);
 
         when(invitationRepository.save(any(Invitation.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -671,9 +662,8 @@ class InvitationServiceImplTest {
 
             assertThat(updated.getStatus()).isEqualTo(InvitationStatus.ACCEPTED);
             assertThat(updated.getAcceptedByUserId()).isEqualTo(42L);
-            verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(42L), any(), anyLong());
+            verify(membershipService).join(CommunityKind.LEAGUE, 10L, 42L, MembershipRole.MEMBER, 1L);
             verify(leaguePlayerFacade).createOrReactivate(eq(10L), eq(42L), any());
-            verify(groupMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
             verify(eventPublisher)
                     .publishEvent(sameEventAs(new InvitationAcceptedEvent(5L, OwnerType.LEAGUE, 10L, 1L, 42L)));
         }
@@ -687,8 +677,7 @@ class InvitationServiceImplTest {
 
             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID));
 
-            verify(groupMembershipFacade).createOrReactivate(eq(11L), eq(42L), any(), anyLong());
-            verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+            verify(membershipService).join(CommunityKind.GROUP, 11L, 42L, MembershipRole.MEMBER, 1L);
             verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
         }
 
@@ -756,8 +745,8 @@ class InvitationServiceImplTest {
                     .isInstanceOfSatisfying(
                             InvitationAlreadyRespondedException.class,
                             e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.REVOKED));
-            verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
-            verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+            verify(ownerArchiveGate).requireNotArchivedToJoin(OwnerType.LEAGUE, 10L);
+            verifyNoInteractions(membershipService);
             verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
             verify(invitationRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
@@ -766,15 +755,15 @@ class InvitationServiceImplTest {
         @Test
         void archived_recipient_sent_throwsLeagueArchived_beforeLifecycle() {
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(activeInvitation(5L)));
-            doThrow(new LeagueArchivedException(10L)).when(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            stubLeagueArchived();
 
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
                     .isInstanceOf(LeagueArchivedException.class);
             InOrder order = inOrder(permissionContext, ownerArchiveGate);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
-            verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+            order.verify(ownerArchiveGate).requireNotArchivedToJoin(OwnerType.LEAGUE, 10L);
+            verifyNoInteractions(membershipService);
             verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
             verify(invitationRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
@@ -786,7 +775,7 @@ class InvitationServiceImplTest {
             Invitation inv = activeInvitation(5L);
             inv.setStatus(InvitationStatus.REVOKED);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            doThrow(new LeagueArchivedException(10L)).when(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            stubLeagueArchived();
 
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
@@ -799,7 +788,7 @@ class InvitationServiceImplTest {
             Invitation inv = activeInvitation(5L);
             inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.HOURS));
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            doThrow(new LeagueArchivedException(10L)).when(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            stubLeagueArchived();
 
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
@@ -817,7 +806,7 @@ class InvitationServiceImplTest {
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
                     .isInstanceOf(InvitationExpiredException.class);
-            verifyNoInteractions(entityManager, ownerArchiveGate, leagueMembershipFacade, leaguePlayerFacade);
+            verifyNoInteractions(entityManager, ownerArchiveGate, membershipService, leaguePlayerFacade);
             verify(invitationRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
         }
@@ -827,7 +816,7 @@ class InvitationServiceImplTest {
             Invitation inv = activeInvitation(5L);
             inv.setStatus(InvitationStatus.DECLINED);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            doThrow(new LeagueArchivedException(10L)).when(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            stubLeagueArchived();
 
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
@@ -843,7 +832,7 @@ class InvitationServiceImplTest {
             doThrow(new AccessDeniedException("nope"))
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
-            doThrow(new LeagueArchivedException(10L)).when(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            stubLeagueArchived();
 
             assertThatThrownBy(() -> service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(7L)))
                     .isInstanceOf(InvitationRecipientMismatchException.class);
@@ -858,12 +847,18 @@ class InvitationServiceImplTest {
             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID));
 
             InOrder order = inOrder(
-                    permissionContext, ownerArchiveGate, entityManager, leagueMembershipFacade, invitationRepository);
+                    permissionContext, ownerArchiveGate, entityManager, membershipService, invitationRepository);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(ownerArchiveGate).requireNotArchivedToJoin(OwnerType.LEAGUE, 10L);
             order.verify(entityManager).refresh(inv, LockModeType.PESSIMISTIC_WRITE);
-            order.verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(INVITEE_ID), any(), anyLong());
+            order.verify(membershipService).join(any(), eq(10L), eq(INVITEE_ID), any(), any());
             order.verify(invitationRepository).save(inv);
+        }
+
+        private void stubLeagueArchived() {
+            doThrow(new LeagueArchivedException(10L))
+                    .when(ownerArchiveGate)
+                    .requireNotArchivedToJoin(OwnerType.LEAGUE, 10L);
         }
     }
 
@@ -981,8 +976,7 @@ class InvitationServiceImplTest {
             league.setName("Test League");
             league.setVisibility(LeagueVisibility.PUBLIC);
             when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
-            when(leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(10L))
-                    .thenReturn(3L);
+            when(membershipRepository.countByCommunityIdAndEndedAtIsNull(10L)).thenReturn(3L);
 
             var preview = service.resolveInvite("tok");
 
@@ -1214,8 +1208,7 @@ class InvitationServiceImplTest {
             league.setName("Test League");
             league.setVisibility(LeagueVisibility.PUBLIC);
             when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
-            when(leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(10L))
-                    .thenReturn(3L);
+            when(membershipRepository.countByCommunityIdAndEndedAtIsNull(10L)).thenReturn(3L);
 
             var preview = service.resolveInvite("lnk").orElseThrow();
 
@@ -1232,8 +1225,7 @@ class InvitationServiceImplTest {
             League league = new League();
             league.setVisibility(LeagueVisibility.UNLISTED);
             when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
-            when(leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(10L))
-                    .thenReturn(13L);
+            when(membershipRepository.countByCommunityIdAndEndedAtIsNull(10L)).thenReturn(13L);
 
             assertThat(service.resolveInvite("tok").orElseThrow().memberCount()).isEqualTo(10);
         }

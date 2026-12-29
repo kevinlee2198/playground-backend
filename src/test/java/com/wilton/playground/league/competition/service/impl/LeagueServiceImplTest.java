@@ -32,8 +32,6 @@ import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataReques
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueMembership;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
@@ -43,7 +41,6 @@ import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.repository.ArchivePreviewCountsRow;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
-import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
@@ -55,13 +52,16 @@ import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.Communities;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -99,7 +99,7 @@ class LeagueServiceImplTest {
     private OrganizationRepository organizationRepository;
 
     @Mock
-    private LeagueMembershipRepository membershipRepository;
+    private MembershipService membershipService;
 
     @Mock
     private InvitationRepository invitationRepository;
@@ -142,7 +142,7 @@ class LeagueServiceImplTest {
         service = new LeagueServiceImpl(
                 leagueRepository,
                 organizationRepository,
-                membershipRepository,
+                membershipService,
                 invitationRepository,
                 inviteLinkRepository,
                 permissionContext,
@@ -162,7 +162,6 @@ class LeagueServiceImplTest {
             }
             return league;
         });
-        when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
         when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(organization(null)));
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
@@ -208,11 +207,7 @@ class LeagueServiceImplTest {
             verify(chatRoomService).createCommunityChatRoom(99L, "League 99", CREATOR_ID);
             assertThat(result.isArchived()).isFalse();
 
-            ArgumentCaptor<LeagueMembership> membershipCaptor = ArgumentCaptor.forClass(LeagueMembership.class);
-            verify(membershipRepository).save(membershipCaptor.capture());
-            LeagueMembership persistedMembership = membershipCaptor.getValue();
-            assertThat(persistedMembership.getRole()).isEqualTo(LeagueRole.ADMIN);
-            assertThat(persistedMembership.getUserId()).isEqualTo(CREATOR_ID);
+            verify(membershipService).join(CommunityKind.LEAGUE, 99L, CREATOR_ID, MembershipRole.ADMIN, CREATOR_ID);
         }
 
         @Test
@@ -250,7 +245,7 @@ class LeagueServiceImplTest {
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
             order.verify(ownerArchiveGate).lockArchived(ORG_ID);
             verify(leagueRepository, never()).saveAndFlush(any());
-            verify(membershipRepository, never()).save(any());
+            verifyNoInteractions(membershipService);
             verifyNoInteractions(chatRoomService);
             verify(eventPublisher, never()).publishEvent(any());
         }
@@ -310,7 +305,7 @@ class LeagueServiceImplTest {
                     .isInstanceOf(RuntimeException.class)
                     .hasMessage("chat room boom");
 
-            verify(membershipRepository, never()).save(any());
+            verifyNoInteractions(membershipService);
             verify(eventPublisher, never()).publishEvent(any());
         }
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.CommunityRows;
+import com.wilton.playground.common.repository.MembershipRows;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -180,6 +181,7 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
                 .setParameter("sub", "lt-sub-" + id)
                 .setParameter("username", "lt-" + username)
                 .executeUpdate();
+        jdbc.update("INSERT INTO person (user_id) VALUES (?)", id);
     }
 
     private Long insertLeague() {
@@ -230,14 +232,7 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
         query.executeUpdate();
     }
 
-    private void insertMembership(Long leagueId, Long userId, Instant departedAt) {
-        NativeQuery<?> query = entityManager
-                .createNativeQuery("INSERT INTO league_membership (league_id, user_id, role, departed_at) "
-                        + "VALUES (:leagueId, :userId, 'MEMBER', :departedAt)")
-                .unwrap(NativeQuery.class);
-        query.setParameter("leagueId", leagueId);
-        query.setParameter("userId", userId);
-        query.setParameter("departedAt", departedAt, Instant.class);
-        query.executeUpdate();
+    private void insertMembership(Long leagueId, Long userId, Instant endedAt) {
+        new MembershipRows(jdbc).add(leagueId, userId, "MEMBER", Instant.parse("2026-01-01T00:00:00Z"), endedAt);
     }
 }

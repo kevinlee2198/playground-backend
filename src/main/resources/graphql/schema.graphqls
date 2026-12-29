@@ -783,8 +783,9 @@ type Mutation {
   requestUpload(input: RequestUploadInput!): RequestUploadResult!
   """
   Confirm that an upload is complete. Phase 2 of the upload flow.
-  Refused when the upload is gone, is not the caller's or was requested for game or chat media, or when requestUpload
-  would refuse the target now.
+  Confirming again answers with the same file, as long as it is the target's current one and the caller may see the
+  target. Otherwise refused when the upload is gone, is not the caller's or was requested for game or chat media, or
+  when requestUpload would refuse the target now.
   Verifies the stored bytes, removes from a photo what is not needed to show it (where, when and with what it was
   taken), then transitions the resource from REQUESTED to PERMANENT. Nobody can open the file before that. Bytes that
   are not an allowed format of the declared kind, and a photo that cannot be cleaned, are something to fix in the input:
@@ -800,7 +801,8 @@ type Mutation {
   """
   Confirm a game media upload. Creates the GameMedia record.
   Phase 2 of the upload flow for game media specifically.
-  Refused when the game is gone or is not IN_PROGRESS, COMPLETE or FINALIZED, the caller may not add media to it, or the
+  Confirming again answers with the same GameMedia, as long as it is there and the caller may see the game. Otherwise
+  refused when the game is gone or is not IN_PROGRESS, COMPLETE or FINALIZED, the caller may not add media to it, or the
   upload is gone, is not the caller's or was not requested for game media.
   The stored bytes are verified, and a photo is cleaned, as for confirmUpload.
   """

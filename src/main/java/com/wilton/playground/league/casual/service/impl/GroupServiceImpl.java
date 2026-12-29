@@ -13,13 +13,8 @@ import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
-import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
-import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent.MembershipAdded;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
@@ -27,7 +22,10 @@ import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
+import com.wilton.playground.league.security.CommunityRoles;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
@@ -35,6 +33,7 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.CommunityNames;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.Instant;
 import java.util.Collection;
@@ -43,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,7 +60,7 @@ class GroupServiceImpl implements GroupService {
     static final String GROUP_RESOURCE_KIND = ResourceKinds.GROUP;
 
     private final GroupRepository groupRepository;
-    private final GroupMembershipRepository membershipRepository;
+    private final MembershipService membershipService;
     private final GameSeriesRepository gameSeriesRepository;
     private final InvitationRepository invitationRepository;
     private final InviteLinkRepository inviteLinkRepository;
@@ -74,7 +74,7 @@ class GroupServiceImpl implements GroupService {
     @Autowired
     GroupServiceImpl(
             GroupRepository groupRepository,
-            GroupMembershipRepository membershipRepository,
+            MembershipService membershipService,
             GameSeriesRepository gameSeriesRepository,
             InvitationRepository invitationRepository,
             InviteLinkRepository inviteLinkRepository,
@@ -85,7 +85,7 @@ class GroupServiceImpl implements GroupService {
             GameCommands gameCommands,
             Communities communities) {
         this.groupRepository = groupRepository;
-        this.membershipRepository = membershipRepository;
+        this.membershipService = membershipService;
         this.gameSeriesRepository = gameSeriesRepository;
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
@@ -122,20 +122,8 @@ class GroupServiceImpl implements GroupService {
 
         chatRoomService.createCommunityChatRoom(saved.getId(), "Group " + saved.getId(), principal.id());
 
-        GroupMembership creatorMembership = new GroupMembership();
-        creatorMembership.setGroupId(saved.getId());
-        creatorMembership.setUserId(principal.id());
-        creatorMembership.setRole(GroupRole.ADMIN);
-        creatorMembership.setInvitedById(principal.id());
-        creatorMembership.setAcceptedAt(Instant.now());
-        membershipRepository.save(creatorMembership);
-
-        eventPublisher.publishEvent(new GroupMembershipChangedEvent(
-                saved.getId(),
-                List.of(new MembershipAdded(principal.id(), GroupRole.ADMIN)),
-                List.of(),
-                List.of(),
-                principal.id()));
+        membershipService.join(
+                CommunityKind.GROUP, saved.getId(), principal.id(), MembershipRole.ADMIN, principal.id());
         log.debug("Group {} created", saved.getId());
         principal.attributes().clear();
         return saved;
@@ -222,21 +210,15 @@ class GroupServiceImpl implements GroupService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Group> findMyGroups(PlaygroundPrincipal principal, GroupRole role, Scrollable scrollable) {
-        List<GroupMembership> memberships = role == null
-                ? membershipRepository.findByUserIdAndDepartedAtIsNull(principal.id())
-                : membershipRepository
-                        .findByUserIdAndRoleAndDepartedAtIsNull(
-                                principal.id(), role, ScrollPosition.keyset(), scrollable.limit(), scrollable.sort())
-                        .stream()
-                        .toList();
-        if (memberships.isEmpty()) {
+    public Window<Group> findMyGroups(PlaygroundPrincipal principal, MembershipRole role, Scrollable scrollable) {
+        CommunityRoles roles = permissionContext.roles(principal);
+        Set<Long> groupIds = role == null ? roles.groupRoles().keySet() : roles.groupIds(role);
+        if (groupIds.isEmpty()) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        List<Long> groupIds =
-                memberships.stream().map(GroupMembership::getGroupId).toList();
         List<Group> groups = groupRepository.findByIdIn(groupIds).stream()
                 .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
+                .limit(role == null ? groupIds.size() : scrollable.limit().max())
                 .toList();
         return Window.from(groups, _ -> ScrollPosition.keyset(), false);
     }

@@ -39,13 +39,11 @@ CREATE SEQUENCE tennis_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE soccer_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE resource_metadata_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE community_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE organization_admin_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE league_membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE season_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE league_team_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE league_team_roster_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE league_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE group_membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE group_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_series_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -1500,29 +1498,33 @@ CREATE TABLE community (
 CREATE UNIQUE INDEX community_request_uidx ON community(created_by_id, request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX community_active_league_idx ON community(id) WHERE kind = 'LEAGUE' AND archived_at IS NULL;
 
+CREATE TABLE membership (
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('membership_seq'),
+    community_id       BIGINT NOT NULL REFERENCES community(id) ON DELETE CASCADE,
+    person_id          BIGINT NOT NULL REFERENCES person(id),
+    role               TEXT NOT NULL,
+    invited_by_id      BIGINT REFERENCES playground_user(id),
+    joined_at          TIMESTAMPTZ NOT NULL,
+    ended_at           TIMESTAMPTZ,
+    end_reason         TEXT,
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    CONSTRAINT membership_role_known CHECK (role IN ('ADMIN', 'MEMBER')),
+    CONSTRAINT membership_end_reason_known CHECK (end_reason IN ('REMOVED')),
+    CONSTRAINT membership_reason_only_with_an_end CHECK (end_reason IS NULL OR ended_at IS NOT NULL)
+);
+CREATE UNIQUE INDEX membership_active_uidx ON membership(community_id, person_id) WHERE ended_at IS NULL;
+CREATE INDEX membership_active_person_idx ON membership(person_id) WHERE ended_at IS NULL;
+CREATE INDEX membership_ended_idx ON membership(community_id, id) WHERE ended_at IS NOT NULL;
+
 CREATE TABLE organization (
     id   BIGINT PRIMARY KEY,
     kind TEXT NOT NULL DEFAULT 'ORGANIZATION',
     CONSTRAINT organization_kind CHECK (kind = 'ORGANIZATION'),
     CONSTRAINT organization_is_a_community FOREIGN KEY (id, kind) REFERENCES community(id, kind) ON DELETE CASCADE
 );
-
-CREATE TABLE organization_admin (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('organization_admin_seq'),
-    organization_id    BIGINT NOT NULL REFERENCES organization(id) ON DELETE CASCADE,
-    user_id            BIGINT NOT NULL REFERENCES playground_user(id),
-    invited_by_id      BIGINT REFERENCES playground_user(id),
-    accepted_at        TIMESTAMPTZ,
-    departed_at        TIMESTAMPTZ,
-    departure_reason   TEXT,
-    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_by         BIGINT,
-    last_modified_by   BIGINT
-);
-CREATE UNIQUE INDEX organization_admin_active_uidx
-    ON organization_admin(organization_id, user_id) WHERE departed_at IS NULL;
-CREATE INDEX organization_admin_user_idx ON organization_admin(user_id);
 
 CREATE TABLE league (
     id                 BIGINT PRIMARY KEY,
@@ -1538,25 +1540,6 @@ CREATE TABLE league (
 );
 CREATE INDEX league_organization_idx ON league(organization_id, id);
 CREATE INDEX league_sport_idx ON league(sport_type);
-
-CREATE TABLE league_membership (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('league_membership_seq'),
-    league_id          BIGINT NOT NULL REFERENCES league(id) ON DELETE CASCADE,
-    user_id            BIGINT NOT NULL REFERENCES playground_user(id),
-    role               TEXT NOT NULL,
-    invited_by_id      BIGINT REFERENCES playground_user(id),
-    accepted_at        TIMESTAMPTZ,
-    departed_at        TIMESTAMPTZ,
-    departure_reason   TEXT,
-    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_by         BIGINT,
-    last_modified_by   BIGINT
-);
-CREATE UNIQUE INDEX league_membership_active_uidx
-    ON league_membership(league_id, user_id) WHERE departed_at IS NULL;
-CREATE INDEX league_membership_user_idx ON league_membership(user_id);
-CREATE INDEX league_membership_league_departed_idx ON league_membership(league_id, id) WHERE departed_at IS NOT NULL;
 
 CREATE TABLE season (
     id                       BIGINT PRIMARY KEY DEFAULT nextval('season_seq'),
@@ -1632,24 +1615,6 @@ CREATE TABLE casual_group (
     CONSTRAINT casual_group_kind CHECK (kind = 'GROUP'),
     CONSTRAINT casual_group_is_a_community FOREIGN KEY (id, kind) REFERENCES community(id, kind) ON DELETE CASCADE
 );
-
-CREATE TABLE group_membership (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('group_membership_seq'),
-    group_id           BIGINT NOT NULL REFERENCES casual_group(id) ON DELETE CASCADE,
-    user_id            BIGINT NOT NULL REFERENCES playground_user(id),
-    role               TEXT NOT NULL,
-    invited_by_id      BIGINT REFERENCES playground_user(id),
-    accepted_at        TIMESTAMPTZ,
-    departed_at        TIMESTAMPTZ,
-    departure_reason   TEXT,
-    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_by         BIGINT,
-    last_modified_by   BIGINT
-);
-CREATE UNIQUE INDEX group_membership_active_uidx
-    ON group_membership(group_id, user_id) WHERE departed_at IS NULL;
-CREATE INDEX group_membership_user_idx ON group_membership(user_id);
 
 CREATE TABLE group_player (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('group_player_seq'),

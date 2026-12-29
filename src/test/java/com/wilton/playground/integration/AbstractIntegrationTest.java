@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.repository.MembershipRows;
 import dev.cerbos.sdk.CerbosContainer;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.IOException;
@@ -50,7 +51,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureHttpGraphQlTester
-@Import({StatementCounter.class, RequestThreadResumption.class, RosterTestFixtures.class})
+@Import({StatementCounter.class, RequestThreadResumption.class, RosterTestFixtures.class, MembershipRows.class})
 public abstract class AbstractIntegrationTest {
 
     protected static final String API_BASE_URL = "https://api.playground.test";
@@ -109,6 +110,9 @@ public abstract class AbstractIntegrationTest {
     RosterTestFixtures rosters;
 
     @Autowired
+    MembershipRows membershipRows;
+
+    @Autowired
     private EntityManagerFactory entityManagerFactory;
 
     @LocalServerPort
@@ -144,11 +148,11 @@ public abstract class AbstractIntegrationTest {
                                 + " football_defensive_stats, football_game_metadata,"
                                 + " football_offensive_stats, football_special_teams_stats,"
                                 + " game, game_invitation, game_media,"
-                                + " game_member, group_membership, group_player,"
+                                + " game_member, group_player,"
                                 + " invitation, invite_link,"
-                                + " invite_link_redemption, league, league_membership,"
+                                + " invite_link_redemption, league,"
                                 + " league_player, league_team, league_team_roster,"
-                                + " notification, organization, organization_admin,"
+                                + " notification, organization,"
                                 + " pickleball_game_metadata, pickleball_stats, playground_user,"
                                 + " resource_metadata, soccer_game_metadata, soccer_stats,"
                                 + " tennis_game_metadata,"

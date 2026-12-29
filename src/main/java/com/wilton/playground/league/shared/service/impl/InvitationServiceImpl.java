@@ -6,14 +6,8 @@ import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
-import com.wilton.playground.league.competition.domain.LeagueMembership;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
@@ -22,12 +16,12 @@ import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
-import com.wilton.playground.league.shared.api.GroupMembershipFacade;
-import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.InviteTokenKind;
+import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
@@ -35,12 +29,14 @@ import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
+import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.InvitationService;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.InvitePreview;
@@ -90,8 +86,7 @@ class InvitationServiceImpl implements InvitationService {
     private final InvitationRepository invitationRepository;
     private final InviteLinkRepository inviteLinkRepository;
     private final LeagueRateLimiter rateLimiter;
-    private final LeagueMembershipFacade leagueMembershipFacade;
-    private final GroupMembershipFacade groupMembershipFacade;
+    private final MembershipService membershipService;
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final InvitationOwnerReadGate ownerReadGate;
@@ -99,8 +94,7 @@ class InvitationServiceImpl implements InvitationService {
     private final PlaygroundUserService playgroundUserService;
     private final LeagueRepository leagueRepository;
     private final GroupRepository groupRepository;
-    private final LeagueMembershipRepository leagueMembershipRepository;
-    private final GroupMembershipRepository groupMembershipRepository;
+    private final MembershipRepository membershipRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom secureRandom;
 
@@ -110,8 +104,7 @@ class InvitationServiceImpl implements InvitationService {
             InvitationRepository invitationRepository,
             InviteLinkRepository inviteLinkRepository,
             LeagueRateLimiter rateLimiter,
-            LeagueMembershipFacade leagueMembershipFacade,
-            GroupMembershipFacade groupMembershipFacade,
+            MembershipService membershipService,
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             InvitationOwnerReadGate ownerReadGate,
@@ -119,15 +112,13 @@ class InvitationServiceImpl implements InvitationService {
             PlaygroundUserService playgroundUserService,
             LeagueRepository leagueRepository,
             GroupRepository groupRepository,
-            LeagueMembershipRepository leagueMembershipRepository,
-            GroupMembershipRepository groupMembershipRepository,
+            MembershipRepository membershipRepository,
             ApplicationEventPublisher eventPublisher) {
         this.entityManager = entityManager;
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
         this.rateLimiter = rateLimiter;
-        this.leagueMembershipFacade = leagueMembershipFacade;
-        this.groupMembershipFacade = groupMembershipFacade;
+        this.membershipService = membershipService;
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.ownerReadGate = ownerReadGate;
@@ -135,8 +126,7 @@ class InvitationServiceImpl implements InvitationService {
         this.playgroundUserService = playgroundUserService;
         this.leagueRepository = leagueRepository;
         this.groupRepository = groupRepository;
-        this.leagueMembershipRepository = leagueMembershipRepository;
-        this.groupMembershipRepository = groupMembershipRepository;
+        this.membershipRepository = membershipRepository;
         this.eventPublisher = eventPublisher;
         this.secureRandom = new SecureRandom();
     }
@@ -288,27 +278,22 @@ class InvitationServiceImpl implements InvitationService {
                 PlaygroundResourceAction.ACCEPT);
         InvitationStatus status = invitation.getStatus();
         if ((status == InvitationStatus.SENT || status == InvitationStatus.REVOKED) && !isExpired(invitation)) {
-            ownerArchiveGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
+            ownerArchiveGate.requireNotArchivedToJoin(invitation.getOwnerType(), invitation.getOwnerId());
             lockForTransition(invitation);
         }
         requireSentAndUnexpired(invitation);
 
+        membershipService.join(
+                CommunityKind.of(invitation.getOwnerType()),
+                invitation.getOwnerId(),
+                principal.id(),
+                invitation.getRole(),
+                invitation.getInvitedById());
         if (invitation.getOwnerType() == OwnerType.LEAGUE) {
-            leagueMembershipFacade.createOrReactivate(
-                    invitation.getOwnerId(),
-                    principal.id(),
-                    toLeagueRole(invitation.getRole()),
-                    invitation.getInvitedById());
             leaguePlayerFacade.createOrReactivate(
                     invitation.getOwnerId(),
                     principal.id(),
                     JoiningPlayerDisplayName.of(playgroundUserService, principal));
-        } else {
-            groupMembershipFacade.createOrReactivate(
-                    invitation.getOwnerId(),
-                    principal.id(),
-                    toGroupRole(invitation.getRole()),
-                    invitation.getInvitedById());
         }
 
         Instant now = Instant.now();
@@ -436,13 +421,8 @@ class InvitationServiceImpl implements InvitationService {
                 if (revokedByArchive && !archived) {
                     return Optional.empty();
                 }
-                long count = leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(ownerId);
-                List<Long> adminUserIds = leagueMembershipRepository
-                        .findTop3ByLeagueIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(
-                                ownerId, LeagueRole.ADMIN)
-                        .stream()
-                        .map(LeagueMembership::getUserId)
-                        .toList();
+                long count = membershipRepository.countByCommunityIdAndEndedAtIsNull(ownerId);
+                List<Long> adminUserIds = firstAdminUserIds(ownerId);
                 int memberCount =
                         league.getVisibility() == LeagueVisibility.PUBLIC ? (int) count : coarsenMemberCount(count);
                 return Optional.of(new InvitePreview(
@@ -465,12 +445,8 @@ class InvitationServiceImpl implements InvitationService {
             if (revokedByArchive && !archived) {
                 return Optional.empty();
             }
-            long count = groupMembershipRepository.countByGroupIdAndDepartedAtIsNull(ownerId);
-            List<Long> adminUserIds = groupMembershipRepository
-                    .findTop3ByGroupIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(ownerId, GroupRole.ADMIN)
-                    .stream()
-                    .map(GroupMembership::getUserId)
-                    .toList();
+            long count = membershipRepository.countByCommunityIdAndEndedAtIsNull(ownerId);
+            List<Long> adminUserIds = firstAdminUserIds(ownerId);
             return Optional.of(new InvitePreview(
                     group.getName(),
                     ownerType,
@@ -485,6 +461,14 @@ class InvitationServiceImpl implements InvitationService {
                     usesRemaining,
                     archived));
         });
+    }
+
+    private List<Long> firstAdminUserIds(Long communityId) {
+        return membershipRepository
+                .findTop3ByCommunityIdAndRoleAndEndedAtIsNullOrderByJoinedAtAscIdAsc(communityId, MembershipRole.ADMIN)
+                .stream()
+                .map(Membership::getUserId)
+                .toList();
     }
 
     static int coarsenMemberCount(long count) {
@@ -568,14 +552,6 @@ class InvitationServiceImpl implements InvitationService {
         byte[] bytes = new byte[TOKEN_BYTES];
         secureRandom.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    private LeagueRole toLeagueRole(MembershipRole role) {
-        return role == MembershipRole.ADMIN ? LeagueRole.ADMIN : LeagueRole.MEMBER;
-    }
-
-    private GroupRole toGroupRole(MembershipRole role) {
-        return role == MembershipRole.ADMIN ? GroupRole.ADMIN : GroupRole.MEMBER;
     }
 
     private PermissionResource ownerResource(

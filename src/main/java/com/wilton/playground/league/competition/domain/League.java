@@ -3,6 +3,7 @@ package com.wilton.playground.league.competition.domain;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.shared.domain.Community;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationOwner;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import jakarta.persistence.Column;
@@ -45,6 +46,11 @@ public class League extends Community implements InvitationOwner {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults", columnDefinition = "jsonb")
     private GameMetadataRequest gameDefaults;
+
+    @Override
+    public CommunityKind getKind() {
+        return CommunityKind.LEAGUE;
+    }
 
     @Override
     public OwnerType getOwnerType() {

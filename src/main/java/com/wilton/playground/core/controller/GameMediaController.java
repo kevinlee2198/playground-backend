@@ -163,10 +163,20 @@ class GameMediaController {
     public Object confirmGameMediaUpload(
             @Argument ConfirmGameMediaUploadInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        CleanUpload upload = resourceService.cleanUpload(input.resourceId(), principal);
-        GameMedia gameMedia = gameMediaService.confirmUploadedMedia(upload, principal);
+        GameMedia gameMedia = gameMediaService
+                .findConfirmedMedia(input.resourceId(), principal)
+                .orElseGet(() -> confirmMedia(input.resourceId(), principal));
         return new ConfirmGameMediaUploadResponseGraphQLDto(
                 conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
+    }
+
+    private GameMedia confirmMedia(Long resourceId, PlaygroundPrincipal principal) {
+        try {
+            CleanUpload upload = resourceService.cleanUpload(resourceId, principal);
+            return gameMediaService.confirmUploadedMedia(upload, principal);
+        } catch (RuntimeException e) {
+            return gameMediaService.findConfirmedMedia(resourceId, principal).orElseThrow(() -> e);
+        }
     }
 
     private Map<GameMediaGraphQLDto, UserGraphQLDto> resolveAddedBy(

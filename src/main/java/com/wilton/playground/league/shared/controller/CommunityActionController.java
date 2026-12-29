@@ -5,9 +5,9 @@ import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.OrganizationGraphQLDto;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.service.CommunityActions;
 import com.wilton.playground.league.shared.service.CommunityQuestion;
-import com.wilton.playground.league.shared.service.CommunityQuestion.Kind;
 import graphql.schema.DataFetchingEnvironment;
 import java.util.concurrent.CompletableFuture;
 import org.dataloader.DataLoader;
@@ -23,7 +23,7 @@ class CommunityActionController {
 
     @Autowired
     CommunityActionController(CommunityActions communityActions, BatchLoaderRegistry batchLoaderRegistry) {
-        for (Kind kind : Kind.values()) {
+        for (CommunityKind kind : CommunityKind.values()) {
             batchLoaderRegistry
                     .<CommunityQuestion, Boolean>forName(loaderOf(kind))
                     .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(
@@ -34,19 +34,19 @@ class CommunityActionController {
     @SchemaMapping(typeName = "League", field = "can")
     public CompletableFuture<Boolean> leagueCan(
             LeagueGraphQLDto league, @Argument Action action, DataFetchingEnvironment environment) {
-        return answer(new CommunityQuestion(Kind.LEAGUE, league.getId(), action), environment);
+        return answer(new CommunityQuestion(CommunityKind.LEAGUE, league.getId(), action), environment);
     }
 
     @SchemaMapping(typeName = "Group", field = "can")
     public CompletableFuture<Boolean> groupCan(
             GroupGraphQLDto group, @Argument Action action, DataFetchingEnvironment environment) {
-        return answer(new CommunityQuestion(Kind.GROUP, group.getId(), action), environment);
+        return answer(new CommunityQuestion(CommunityKind.GROUP, group.getId(), action), environment);
     }
 
     @SchemaMapping(typeName = "Organization", field = "can")
     public CompletableFuture<Boolean> organizationCan(
             OrganizationGraphQLDto organization, @Argument Action action, DataFetchingEnvironment environment) {
-        return answer(new CommunityQuestion(Kind.ORGANIZATION, organization.getId(), action), environment);
+        return answer(new CommunityQuestion(CommunityKind.ORGANIZATION, organization.getId(), action), environment);
     }
 
     private static CompletableFuture<Boolean> answer(CommunityQuestion question, DataFetchingEnvironment environment) {
@@ -56,7 +56,7 @@ class CommunityActionController {
 
     // One loader for each type: with one for all, the questions of a deeper level can arrive while it is being
     // dispatched and are then answered in more than one batch.
-    private static String loaderOf(Kind kind) {
+    private static String loaderOf(CommunityKind kind) {
         return "communityActions" + kind;
     }
 }

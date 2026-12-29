@@ -16,11 +16,12 @@ import com.wilton.playground.league.competition.domain.GameOutcomes;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueGameRole;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.ArrayList;
@@ -157,11 +158,7 @@ class GameResultSchemaContributor {
         Set<Long> participantGameIds =
                 gameSideRepository.findGameIdsWhereUserIsRosterMember(ctx.leagueGameIds(), principal.id());
 
-        Set<Long> orgAdminIds = principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS,
-                () -> principalAttributes.loadOrgAdminIds(principal.id()));
-        Map<Long, LeagueRole> leagueRoles = principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> principalAttributes.loadLeagueRoles(principal.id()));
+        CommunityRoles roles = principalAttributes.communityRoles(principal);
         Set<Long> captainOfLeagueTeamIds = principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
                 () -> principalAttributes.loadCaptainOfLeagueTeamIds(principal.id()));
@@ -171,13 +168,14 @@ class GameResultSchemaContributor {
                 continue;
             }
             League league = leaguesById.get(game.getLeagueId());
-            boolean isOrgAdmin = league.getOrganizationId() != null && orgAdminIds.contains(league.getOrganizationId());
-            boolean isLeagueAdmin = LeagueRole.ADMIN == leagueRoles.get(league.getId());
+            boolean isOrgAdmin = league.getOrganizationId() != null
+                    && roles.organizationIds().contains(league.getOrganizationId());
+            boolean isLeagueAdmin = MembershipRole.ADMIN == roles.leagueRoles().get(league.getId());
             if (isOrgAdmin || isLeagueAdmin) {
                 out.put(game, LeagueGameRole.ADMIN);
                 continue;
             }
-            if (!leagueRoles.containsKey(league.getId())) {
+            if (!roles.leagueRoles().containsKey(league.getId())) {
                 continue;
             }
             List<Long> leagueTeamIds = leagueTeamIdsByGameId.getOrDefault(game.getId(), List.of());

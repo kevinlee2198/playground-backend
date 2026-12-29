@@ -42,7 +42,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         adminUserInternalId = getCurrentUserId(admin);
 
         organizationId = insertOrganization(adminUserInternalId, "org-under-test");
-        insertOrganizationAdmin(organizationId, adminUserInternalId);
+        membershipRows.add(organizationId, adminUserInternalId, "ADMIN");
         leagueId = insertLeague(organizationId, adminUserInternalId, "league-under-test");
     }
 
@@ -524,7 +524,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void revoke_byMemberOfPublicLeague_returnsInsufficientLeagueRole() {
             Long memberId = provisionAndGetId("r0-member-invitee");
-            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+            insertMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
             Long invitationId = insertInvitation(leagueId, memberId, null, "r0-tok-member", "SENT", inAWeek());
 
             authenticatedTester("r0-member-invitee")
@@ -577,7 +577,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void send_byMember_returnsInsufficientLeagueRole() {
             Long memberId = provisionAndGetId("r0-send-member");
-            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+            insertMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
 
             authenticatedTester("r0-send-member")
                     .document("""
@@ -788,7 +788,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void createInviteLink_byLeagueMember_returnsInsufficientLeagueRole() {
             Long memberId = provisionAndGetId("link-league-member");
-            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+            insertMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
 
             authenticatedTester("link-league-member")
                     .document(CREATE_LEAGUE_LINK.formatted(leagueId, ""))
@@ -805,7 +805,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         void createInviteLink_byGroupMember_returnsInsufficientGroupRole() {
             Long groupId = insertGroup("link-group");
             Long memberId = provisionAndGetId("link-group-member");
-            insertGroupMembership(groupId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+            insertMembership(groupId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
 
             authenticatedTester("link-group-member")
                     .document("""
@@ -866,7 +866,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         void revokeInviteLink_byLeagueMember_returnsNotFound() {
             Long linkId = insertLeagueInviteLink(leagueId, "link-tok-member");
             Long memberId = provisionAndGetId("link-revoke-member");
-            insertLeagueMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
+            insertMembership(leagueId, memberId, "MEMBER", "2026-01-01T00:00:00Z");
 
             authenticatedTester("link-revoke-member")
                     .document(REVOKE_LINK.formatted(linkId))
@@ -953,9 +953,9 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         void invitationToken_previewHasOwnerSportCountsInviterAndAdmins() {
             Long memberA = provisionAndGetId("pv-member-a");
             Long memberB = provisionAndGetId("pv-member-b");
-            insertLeagueMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
-            insertLeagueMembership(leagueId, memberA, "MEMBER", "2026-01-02T00:00:00Z");
-            insertLeagueMembership(leagueId, memberB, "MEMBER", "2026-01-03T00:00:00Z");
+            insertMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
+            insertMembership(leagueId, memberA, "MEMBER", "2026-01-02T00:00:00Z");
+            insertMembership(leagueId, memberB, "MEMBER", "2026-01-03T00:00:00Z");
             insertInvitation(null, "someone@example.com", "pv-token");
 
             authenticatedTester("pv-member-a")
@@ -984,9 +984,9 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void inviteLinkToken_groupPreview_coarsensMemberCount() {
             Long groupId = insertGroup("preview-group");
-            insertGroupMembership(groupId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
+            insertMembership(groupId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
             for (int i = 0; i < 6; i++) {
-                insertGroupMembership(
+                insertMembership(
                         groupId, provisionAndGetId("pv-grp-" + i), "MEMBER", "2026-02-0" + (i + 1) + "T00:00:00Z");
             }
             insertGroupInviteLink(groupId, "pv-link-token");
@@ -1010,7 +1010,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void resolveInvite_invitationToken_kindInvitation() {
-            insertLeagueMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
+            insertMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
             String token = "kind-invitee-token";
             insertInvitation(null, "kind-invitee@example.com", token);
 
@@ -1088,7 +1088,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void anonymousCaller_getsPreviewWithoutErrors() {
-            insertLeagueMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
+            insertMembership(leagueId, adminUserInternalId, "ADMIN", "2026-01-01T00:00:00Z");
             insertInvitation(null, "someone@example.com", "pv-anon-token");
 
             graphQlTester
@@ -1112,19 +1112,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         return new CommunityRows(jdbc).organization(creatorUserId, name);
     }
 
-    private void insertOrganizationAdmin(Long orgId, Long userId) {
-        runInSession(conn -> {
-            try (var stmt =
-                    conn.prepareStatement("INSERT INTO organization_admin (organization_id, user_id, accepted_at)"
-                            + " VALUES (?, ?, NOW())")) {
-                stmt.setLong(1, orgId);
-                stmt.setLong(2, userId);
-                stmt.executeUpdate();
-                return null;
-            }
-        });
-    }
-
     private Long insertLeague(Long orgId, Long creatorUserId, String name) {
         return insertLeague(orgId, creatorUserId, name, "PUBLIC");
     }
@@ -1133,27 +1120,8 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         return new CommunityRows(jdbc).league(orgId, creatorUserId, name, visibility);
     }
 
-    private void insertLeagueMembership(Long leagueId, Long userId, String role, String acceptedAt) {
-        insertMembership("league_membership", "league_id", leagueId, userId, role, acceptedAt);
-    }
-
-    private void insertGroupMembership(Long groupId, Long userId, String role, String acceptedAt) {
-        insertMembership("group_membership", "group_id", groupId, userId, role, acceptedAt);
-    }
-
-    private void insertMembership(
-            String table, String ownerColumn, Long ownerId, Long userId, String role, String acceptedAt) {
-        runInSession(conn -> {
-            try (var stmt = conn.prepareStatement("INSERT INTO " + table + " (" + ownerColumn
-                    + ", user_id, role, accepted_at) VALUES (?, ?, ?, ?)")) {
-                stmt.setLong(1, ownerId);
-                stmt.setLong(2, userId);
-                stmt.setString(3, role);
-                stmt.setObject(4, Instant.parse(acceptedAt).atOffset(ZoneOffset.UTC));
-                stmt.executeUpdate();
-                return null;
-            }
-        });
+    private void insertMembership(Long communityId, Long userId, String role, String joinedAt) {
+        membershipRows.add(communityId, userId, role, Instant.parse(joinedAt), null);
     }
 
     private Long insertGroup(String name) {

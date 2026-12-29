@@ -6,22 +6,18 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.shared.ChatRoomRole;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
-import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
-import com.wilton.playground.league.competition.domain.LeagueMembership;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
-import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
-import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.notification.service.ChatRoomService;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -34,12 +30,6 @@ class LeagueChatRoomSyncListenerTest {
     private static final Long USER_ID = 42L;
 
     @Mock
-    private LeagueMembershipRepository leagueMembershipRepository;
-
-    @Mock
-    private GroupMembershipRepository groupMembershipRepository;
-
-    @Mock
     private ChatRoomService chatRoomService;
 
     private LeagueChatRoomSyncListener listener;
@@ -47,161 +37,58 @@ class LeagueChatRoomSyncListenerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        listener =
-                new LeagueChatRoomSyncListener(leagueMembershipRepository, groupMembershipRepository, chatRoomService);
+        listener = new LeagueChatRoomSyncListener(chatRoomService);
     }
 
     @Nested
-    class League {
+    class Memberships {
 
-        @BeforeEach
-        void chatRoomExists() {
+        @ParameterizedTest
+        @EnumSource(MembershipRole.class)
+        void joined_syncsWithTheRole(MembershipRole role) {
             when(chatRoomService.findCommunityRoomId(LEAGUE_ID)).thenReturn(Optional.of(CHAT_ROOM_ID));
-        }
 
-        @Test
-        void added_activeMember_syncsAsMember() {
-            stubLeagueMembership(USER_ID, LeagueRole.MEMBER);
+            listener.on(changed(CommunityKind.LEAGUE, LEAGUE_ID, null, role));
 
-            listener.on(leagueEvent(List.of(added(USER_ID, LeagueRole.MEMBER)), List.of(), List.of()));
-
-            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.MEMBER);
+            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.valueOf(role.name()));
             verifyNothingElseChanges(LEAGUE_ID);
         }
 
         @Test
-        void added_activeAdmin_syncsAsAdmin() {
-            stubLeagueMembership(USER_ID, LeagueRole.ADMIN);
-
-            listener.on(leagueEvent(List.of(added(USER_ID, LeagueRole.ADMIN)), List.of(), List.of()));
-
-            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.ADMIN);
-        }
-
-        @Test
-        void added_butMembershipAlreadyDeparted_removesFromRoom() {
-            when(leagueMembershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, USER_ID))
-                    .thenReturn(Optional.empty());
-
-            listener.on(leagueEvent(List.of(added(USER_ID, LeagueRole.MEMBER)), List.of(), List.of()));
-
-            verify(chatRoomService).removeSyncedMember(CHAT_ROOM_ID, USER_ID);
-            verifyNothingElseChanges(LEAGUE_ID);
-        }
-
-        @Test
-        void removed_noActiveMembership_removesFromRoom() {
-            when(leagueMembershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, USER_ID))
-                    .thenReturn(Optional.empty());
-
-            listener.on(leagueEvent(List.of(), List.of(USER_ID), List.of()));
-
-            verify(chatRoomService).removeSyncedMember(CHAT_ROOM_ID, USER_ID);
-            verifyNothingElseChanges(LEAGUE_ID);
-        }
-
-        @Test
-        void removed_butReAddedSince_syncsCurrentMembership() {
-            stubLeagueMembership(USER_ID, LeagueRole.MEMBER);
-
-            listener.on(leagueEvent(List.of(), List.of(USER_ID), List.of()));
-
-            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.MEMBER);
-            verifyNothingElseChanges(LEAGUE_ID);
-        }
-
-        @Test
-        void roleChange_syncsRoleFromDatabaseNotEvent() {
-            stubLeagueMembership(USER_ID, LeagueRole.MEMBER);
-
-            listener.on(leagueEvent(
-                    List.of(),
-                    List.of(),
-                    List.of(new LeagueMembershipChangedEvent.RoleChange(USER_ID, LeagueRole.ADMIN))));
-
-            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.MEMBER);
-            verifyNothingElseChanges(LEAGUE_ID);
-        }
-
-        @Test
-        void sameUserInSeveralLists_syncedOnce() {
-            stubLeagueMembership(USER_ID, LeagueRole.ADMIN);
-
-            listener.on(leagueEvent(
-                    List.of(added(USER_ID, LeagueRole.MEMBER)),
-                    List.of(),
-                    List.of(new LeagueMembershipChangedEvent.RoleChange(USER_ID, LeagueRole.ADMIN))));
-
-            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.ADMIN);
-            verifyNothingElseChanges(LEAGUE_ID);
-        }
-
-        private void stubLeagueMembership(Long userId, LeagueRole role) {
-            LeagueMembership membership = new LeagueMembership();
-            membership.setUserId(userId);
-            membership.setRole(role);
-            when(leagueMembershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, userId))
-                    .thenReturn(Optional.of(membership));
-        }
-    }
-
-    @Test
-    void leagueWithoutChatRoom_doesNothing() {
-        when(chatRoomService.findCommunityRoomId(LEAGUE_ID)).thenReturn(Optional.empty());
-
-        listener.on(leagueEvent(List.of(added(USER_ID, LeagueRole.MEMBER)), List.of(), List.of()));
-
-        verifyNothingElseChanges(LEAGUE_ID);
-        verifyNoInteractions(leagueMembershipRepository);
-    }
-
-    @Nested
-    class Group {
-
-        @BeforeEach
-        void chatRoomExists() {
+        void roleChange_syncsTheNewRole() {
             when(chatRoomService.findCommunityRoomId(GROUP_ID)).thenReturn(Optional.of(CHAT_ROOM_ID));
-        }
 
-        @Test
-        void added_activeAdmin_syncsAsAdmin() {
-            GroupMembership membership = new GroupMembership();
-            membership.setUserId(USER_ID);
-            membership.setRole(GroupRole.ADMIN);
-            when(groupMembershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, USER_ID))
-                    .thenReturn(Optional.of(membership));
+            listener.on(changed(CommunityKind.GROUP, GROUP_ID, MembershipRole.ADMIN, MembershipRole.MEMBER));
 
-            listener.on(new GroupMembershipChangedEvent(
-                    GROUP_ID,
-                    List.of(new GroupMembershipChangedEvent.MembershipAdded(USER_ID, GroupRole.ADMIN)),
-                    List.of(),
-                    List.of(),
-                    ACTOR_ID));
-
-            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.ADMIN);
+            verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.MEMBER);
             verifyNothingElseChanges(GROUP_ID);
         }
 
         @Test
-        void removed_noActiveMembership_removesFromRoom() {
-            when(groupMembershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, USER_ID))
-                    .thenReturn(Optional.empty());
+        void ended_removesFromRoom() {
+            when(chatRoomService.findCommunityRoomId(GROUP_ID)).thenReturn(Optional.of(CHAT_ROOM_ID));
 
-            listener.on(new GroupMembershipChangedEvent(GROUP_ID, List.of(), List.of(USER_ID), List.of(), ACTOR_ID));
+            listener.on(changed(CommunityKind.GROUP, GROUP_ID, MembershipRole.MEMBER, null));
 
             verify(chatRoomService).removeSyncedMember(CHAT_ROOM_ID, USER_ID);
             verifyNothingElseChanges(GROUP_ID);
         }
-    }
 
-    @Test
-    void groupWithoutChatRoom_doesNothing() {
-        when(chatRoomService.findCommunityRoomId(GROUP_ID)).thenReturn(Optional.empty());
+        @Test
+        void withoutChatRoom_doesNothing() {
+            when(chatRoomService.findCommunityRoomId(LEAGUE_ID)).thenReturn(Optional.empty());
 
-        listener.on(new GroupMembershipChangedEvent(GROUP_ID, List.of(), List.of(USER_ID), List.of(), ACTOR_ID));
+            listener.on(changed(CommunityKind.LEAGUE, LEAGUE_ID, null, MembershipRole.MEMBER));
 
-        verifyNothingElseChanges(GROUP_ID);
-        verifyNoInteractions(groupMembershipRepository);
+            verifyNothingElseChanges(LEAGUE_ID);
+        }
+
+        @Test
+        void organization_hasNoRoomToLookFor() {
+            listener.on(changed(CommunityKind.ORGANIZATION, 12L, null, MembershipRole.ADMIN));
+
+            verifyNoInteractions(chatRoomService);
+        }
     }
 
     @Test
@@ -247,14 +134,8 @@ class LeagueChatRoomSyncListenerTest {
         verifyNoMoreInteractions(chatRoomService);
     }
 
-    private static LeagueMembershipChangedEvent leagueEvent(
-            List<LeagueMembershipChangedEvent.MembershipAdded> added,
-            List<Long> removed,
-            List<LeagueMembershipChangedEvent.RoleChange> roleChanges) {
-        return new LeagueMembershipChangedEvent(LEAGUE_ID, added, removed, roleChanges, ACTOR_ID);
-    }
-
-    private static LeagueMembershipChangedEvent.MembershipAdded added(Long userId, LeagueRole role) {
-        return new LeagueMembershipChangedEvent.MembershipAdded(userId, role);
+    private static MembershipChanged changed(
+            CommunityKind kind, Long communityId, MembershipRole roleBefore, MembershipRole roleNow) {
+        return new MembershipChanged(kind, communityId, USER_ID, roleBefore, roleNow, ACTOR_ID);
     }
 }

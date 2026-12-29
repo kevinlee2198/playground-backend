@@ -27,6 +27,7 @@ import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -72,6 +73,7 @@ class LogoUploadGuardTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        when(leaguePrincipalAttributes.communityRoles(any())).thenReturn(CommunityRoles.NONE);
         LeaguePermissionContext permissionContext =
                 new LeaguePermissionContext(permissionService, leaguePrincipalAttributes, leagueRepository);
         guard = new LogoUploadGuard(leagueRepository, groupRepository, organizationRepository, permissionContext);
