@@ -368,6 +368,14 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return rosters.membersOfTeam(Long.valueOf(teamId));
     }
 
+    String addUserCall(String teamId, Account account) {
+        return rosters.addToTeam(teamId, account.id());
+    }
+
+    String removeUserCall(Object sideId, Account account) {
+        return rosters.takeOff(sideId, account.id());
+    }
+
     String gameFromSeries(Account creator, String seriesId) {
         LocalDate occurrenceDate = jdbcTemplate.queryForObject(
                 "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));

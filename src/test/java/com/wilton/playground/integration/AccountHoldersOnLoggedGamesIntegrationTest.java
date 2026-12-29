@@ -621,14 +621,6 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertThat(mutationTypename(owner, RosterMutations.removeSide(sideId))).isEqualTo(RosterMutations.SIDE_REMOVED);
     }
 
-    private String addUserCall(String teamId, Account account) {
-        return rosters.addToTeam(teamId, account.id());
-    }
-
-    private String removeUserCall(Object sideId, Account account) {
-        return rosters.takeOff(sideId, account.id());
-    }
-
     private static String addIndividualCall(String gameId, Account account) {
         return RosterMutations.addToSingles(gameId, account.id());
     }

@@ -281,12 +281,4 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         return jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM " + table + " WHERE game_id = ?", Long.class, Long.parseLong(gameId));
     }
-
-    private String removeUserCall(Object sideId, Account account) {
-        return rosters.takeOff(sideId, account.id());
-    }
-
-    private String addUserCall(String teamId, Account account) {
-        return rosters.addToTeam(teamId, account.id());
-    }
 }

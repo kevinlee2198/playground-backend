@@ -342,10 +342,6 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                 && gameId.equals(game.get("id"));
     }
 
-    private String addUserCall(String teamId, Account account) {
-        return rosters.addToTeam(teamId, account.id());
-    }
-
     private static String selfJoinSinglesCall(String gameId, Account account) {
         return RosterMutations.addToSingles(gameId, account.id());
     }
