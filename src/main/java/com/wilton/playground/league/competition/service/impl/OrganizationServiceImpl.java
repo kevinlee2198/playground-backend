@@ -17,24 +17,25 @@ import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRe
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -52,6 +53,7 @@ class OrganizationServiceImpl implements OrganizationService {
     private final SlugGenerationService slugGenerationService;
     private final LeaguePermissionContext permissionContext;
     private final GameEventPublisher gameEventPublisher;
+    private final EntityManager entityManager;
 
     @Autowired
     OrganizationServiceImpl(
@@ -59,18 +61,25 @@ class OrganizationServiceImpl implements OrganizationService {
             OrganizationAdminRepository organizationAdminRepository,
             SlugGenerationService slugGenerationService,
             LeaguePermissionContext permissionContext,
-            GameEventPublisher gameEventPublisher) {
+            GameEventPublisher gameEventPublisher,
+            EntityManager entityManager) {
         this.organizationRepository = organizationRepository;
         this.organizationAdminRepository = organizationAdminRepository;
         this.slugGenerationService = slugGenerationService;
         this.permissionContext = permissionContext;
         this.gameEventPublisher = gameEventPublisher;
+        this.entityManager = entityManager;
     }
 
     @Override
     @Transactional
     public Organization createOrganization(CreateOrganizationRequest request, PlaygroundPrincipal principal) {
         permissionContext.assertAllowed(principal, resource(null, Map.of()), PlaygroundResourceAction.CREATE);
+
+        Optional<Organization> replayed = findCreatedOrganization(request, principal);
+        if (replayed.isPresent()) {
+            return replayed.get();
+        }
 
         String slug = slugGenerationService.generateSlug(
                 request.name(), OwnerType.LEAGUE, candidate -> !organizationRepository.existsBySlug(candidate));
@@ -80,7 +89,8 @@ class OrganizationServiceImpl implements OrganizationService {
         organization.setName(request.name());
         organization.setDescription(request.description());
         organization.setCreatedByUserId(principal.id());
-        Organization saved = organizationRepository.save(organization);
+        organization.setRequestId(request.requestId());
+        Organization saved = organizationRepository.saveAndFlush(organization);
 
         OrganizationAdmin admin = new OrganizationAdmin();
         admin.setOrganizationId(saved.getId());
@@ -95,17 +105,21 @@ class OrganizationServiceImpl implements OrganizationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<Organization> findCreatedOrganization(
+            CreateOrganizationRequest request, PlaygroundPrincipal principal) {
+        Objects.requireNonNull(request.requestId(), "requestId");
+        return organizationRepository.findByCreatedByUserIdAndRequestId(principal.id(), request.requestId());
+    }
+
+    @Override
     @Transactional
     public Organization updateOrganization(UpdateOrganizationRequest request, PlaygroundPrincipal principal) {
-        Organization organization = requireById(request.organizationId());
+        Organization organization = lockedOrganization(request.organizationId());
         permissionContext.assertAllowed(
                 principal, resource(organization.getId(), ownerAttrs(organization)), PlaygroundResourceAction.UPDATE);
         if (organization.getArchivedAt() != null) {
             throw new OrganizationArchivedException(organization.getId());
-        }
-
-        if (request.expectedVersion() != null && !request.expectedVersion().equals(organization.getVersion())) {
-            throw new StaleWriteException("Organization", organization.getId());
         }
 
         if (request.name() != null) {
@@ -115,17 +129,13 @@ class OrganizationServiceImpl implements OrganizationService {
             organization.setDescription(request.description());
         }
 
-        try {
-            return organizationRepository.save(organization);
-        } catch (ObjectOptimisticLockingFailureException e) {
-            throw new StaleWriteException("Organization", organization.getId());
-        }
+        return organizationRepository.save(organization);
     }
 
     @Override
     @Transactional
     public Organization archiveOrganization(Long organizationId, PlaygroundPrincipal principal) {
-        Organization organization = requireById(organizationId);
+        Organization organization = lockedOrganization(organizationId);
         permissionContext.assertAllowed(
                 principal, resource(organization.getId(), ownerAttrs(organization)), PlaygroundResourceAction.ARCHIVE);
 
@@ -271,6 +281,12 @@ class OrganizationServiceImpl implements OrganizationService {
     public Window<OrganizationAdmin> findActiveAdmins(Long organizationId, Scrollable scrollable) {
         return organizationAdminRepository.findByOrganizationIdAndDepartedAtIsNull(
                 organizationId, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    private Organization lockedOrganization(Long organizationId) {
+        Organization organization = requireById(organizationId);
+        entityManager.refresh(organization, LockModeType.PESSIMISTIC_WRITE);
+        return organization;
     }
 
     private OrganizationAdmin requireActiveAdmin(Long organizationId, Long userId) {

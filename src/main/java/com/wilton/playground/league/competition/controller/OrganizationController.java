@@ -20,11 +20,8 @@ import com.wilton.playground.league.competition.controller.dto.error.Insufficien
 import com.wilton.playground.league.competition.controller.dto.error.LastAdminError;
 import com.wilton.playground.league.competition.controller.dto.error.OrganizationArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.OrganizationNotFoundError;
-import com.wilton.playground.league.competition.controller.dto.error.SlugUnavailableError;
-import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
-import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.AddOrganizationAdminRequest;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
@@ -32,17 +29,14 @@ import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRe
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
-import com.wilton.playground.league.exception.SlugUnavailableException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import java.util.HashMap;
-import java.util.HashSet;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -62,18 +56,15 @@ import org.springframework.web.bind.annotation.RestController;
 class OrganizationController {
 
     private final OrganizationService organizationService;
-    private final OrganizationAdminRepository organizationAdminRepository;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
 
     @Autowired
     OrganizationController(
             OrganizationService organizationService,
-            OrganizationAdminRepository organizationAdminRepository,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService) {
         this.organizationService = organizationService;
-        this.organizationAdminRepository = organizationAdminRepository;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
     }
@@ -110,47 +101,35 @@ class OrganizationController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createOrganization(
-            @Argument CreateOrganizationInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid CreateOrganizationInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        CreateOrganizationRequest request = conversionService.convert(input, CreateOrganizationRequest.class);
+        Organization organization;
         try {
-            Organization organization = organizationService.createOrganization(
-                    conversionService.convert(input, CreateOrganizationRequest.class), principal);
-            return new CreateOrganizationResponseGraphQLDto(toDto(organization));
-        } catch (SlugUnavailableException e) {
-            return new SlugUnavailableError(e.getMessage(), e.getSlug());
+            organization = organizationService.createOrganization(request, principal);
+        } catch (DataIntegrityViolationException e) {
+            organization = organizationService
+                    .findCreatedOrganization(request, principal)
+                    .orElseThrow(() -> e);
         }
+        return new CreateOrganizationResponseGraphQLDto(toDto(organization));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateOrganization(
             @Argument UpdateOrganizationInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Organization organization = organizationService.updateOrganization(
-                    conversionService.convert(input, UpdateOrganizationRequest.class), principal);
-            return new UpdateOrganizationResponseGraphQLDto(toDto(organization));
-        } catch (OrganizationNotFoundException e) {
-            return new OrganizationNotFoundError(e.getMessage(), input.organizationId());
-        } catch (OrganizationArchivedException e) {
-            return new OrganizationArchivedError(e.getMessage(), input.organizationId());
-        } catch (AccessDeniedException e) {
-            return new InsufficientOrganizationRoleError(e.getMessage(), input.organizationId());
-        } catch (StaleWriteException e) {
-            return new StaleWriteError(e.getMessage(), "Organization", input.organizationId());
-        }
+        Organization organization = organizationService.updateOrganization(
+                conversionService.convert(input, UpdateOrganizationRequest.class), principal);
+        return new UpdateOrganizationResponseGraphQLDto(toDto(organization));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object archiveOrganization(
             @Argument Long organizationId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Organization organization = organizationService.archiveOrganization(organizationId, principal);
-            return new ArchiveOrganizationResponseGraphQLDto(toDto(organization));
-        } catch (OrganizationNotFoundException e) {
-            return new OrganizationNotFoundError(e.getMessage(), organizationId);
-        } catch (AccessDeniedException e) {
-            return new InsufficientOrganizationRoleError(e.getMessage(), organizationId);
-        }
+        Organization organization = organizationService.archiveOrganization(organizationId, principal);
+        return new ArchiveOrganizationResponseGraphQLDto(toDto(organization));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -218,34 +197,6 @@ class OrganizationController {
         return organizationService
                 .findActiveAdmins(source.getId(), new Scrollable(position, limit, sort))
                 .map(this::toAdminDto);
-    }
-
-    @BatchMapping(typeName = "Organization", field = "viewerIsAdmin")
-    public Map<OrganizationGraphQLDto, Boolean> viewerIsAdmin(
-            List<OrganizationGraphQLDto> sources,
-            @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
-                    PlaygroundPrincipal principal) {
-        Map<OrganizationGraphQLDto, Boolean> result = new HashMap<>();
-        if (principal == null) {
-            for (OrganizationGraphQLDto org : sources) {
-                result.put(org, false);
-            }
-            return result;
-        }
-        Set<Long> orgIds = new HashSet<>();
-        for (OrganizationGraphQLDto org : sources) {
-            orgIds.add(org.getId());
-        }
-        List<OrganizationAdmin> admins =
-                organizationAdminRepository.findByOrganizationIdInAndUserIdAndDepartedAtIsNull(orgIds, principal.id());
-        Set<Long> adminOrgIds = new HashSet<>();
-        for (OrganizationAdmin admin : admins) {
-            adminOrgIds.add(admin.getOrganizationId());
-        }
-        for (OrganizationGraphQLDto org : sources) {
-            result.put(org, adminOrgIds.contains(org.getId()));
-        }
-        return result;
     }
 
     @BatchMapping(typeName = "Organization", field = "createdBy")

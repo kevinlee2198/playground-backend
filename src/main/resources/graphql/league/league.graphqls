@@ -108,10 +108,10 @@ type League implements Owner & Node {
     before: String
   ): LeagueMembershipConnection!
   """
-  Viewer holds the league_admin role: an active ADMIN membership, or admin of the owning
-  Organization. viewerMembership may be null while viewerIsAdmin is true.
+  Whether the viewer may do this right now. UPDATE: edit and archive this League, for its admins and the admins of
+  its Organization. False once it is archived. Only UPDATE can be asked about a League.
   """
-  viewerIsAdmin: Boolean!
+  can(action: Action!): Boolean!
   """
   What archiveLeague would do if it ran now. Null unless the viewer may archive this League
   (a league admin or an admin of its Organization) and it is not archived. Advisory and read
@@ -203,7 +203,7 @@ type LeagueMembershipConnection implements Connection {
   pageInfo: PageInfo!
 }
 
-"""Filter for the `leagues` discovery query."""
+"""Filter for the `leagues` discovery query. A League is listed when it matches every field that is given."""
 input LeagueFilterInput {
   """Case-insensitive substring match on `League.name`."""
   nameContains: String
@@ -212,6 +212,11 @@ input LeagueFilterInput {
 }
 
 input CreateLeagueInput {
+  """
+  Made by the app when the form opens. Sending it again returns the League that was created the first time. Refused
+  when that League is in another Organization.
+  """
+  requestId: ID!
   organizationId: ID!
   name: String!
   sportSubtype: String
@@ -231,7 +236,6 @@ input UpdateLeagueInput {
   """
   visibility: LeagueVisibility
   timezone: String
-  expectedVersion: Long
 }
 
 """Target user for a league membership mutation."""
@@ -304,26 +308,11 @@ type InsufficientLeagueRoleError implements Error & AuthorizationError {
   leagueId: ID!
 }
 
-union CreateLeagueResult =
-    CreateLeagueResponse
-  | OrganizationNotFoundError
-  | OrganizationArchivedError
-  | SlugUnavailableError
-  | InvalidTimezoneError
-  | InsufficientOrganizationRoleError
+union CreateLeagueResult = CreateLeagueResponse | InputError | RefusedError
 
-union UpdateLeagueResult =
-    UpdateLeagueResponse
-  | LeagueNotFoundError
-  | LeagueArchivedError
-  | InvalidTimezoneError
-  | InsufficientLeagueRoleError
-  | StaleWriteError
+union UpdateLeagueResult = UpdateLeagueResponse | InputError | RefusedError
 
-union ArchiveLeagueResult =
-    ArchiveLeagueResponse
-  | LeagueNotFoundError
-  | InsufficientLeagueRoleError
+union ArchiveLeagueResult = ArchiveLeagueResponse | RefusedError
 
 union AddLeagueMemberResult =
     AddLeagueMemberResponse
@@ -395,15 +384,14 @@ extend type Mutation {
   `LeagueMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
   committed together, or rolled back together. Emits
   `LeagueMembershipChangedEvent`.
-  Returns OrganizationArchivedError when the Organization is archived (only
-  to a caller who may create leagues in it).
+  Admins of the Organization only. Refused once the Organization is archived.
+  A name without a letter or digit from A to Z or 0 to 9 and an unknown timezone must be fixed.
   """
   createLeague(input: CreateLeagueInput!): CreateLeagueResult!
   """
-  Edit the League's settings. Once the League is archived every call returns
-  LeagueArchivedError, an empty input included.
-  Callers who may not update the League get the same error they would get
-  for an active League.
+  Edit the League's settings. League admins only. A field that is left out or null stays as it is. When two people
+  edit different fields at once, both changes are kept; of the same field the last one is.
+  Refused once the League is archived, an empty input included.
   """
   updateLeague(input: UpdateLeagueInput!): UpdateLeagueResult!
   """
@@ -424,11 +412,9 @@ extend type Mutation {
   LeagueArchivedNotification, after commit.
   A second call on an archived League changes nothing and returns
   cancelledGameCount 0.
-  Afterwards nobody can be added:
-  addLeagueMember, sendInvitations, resendInvitation and createInviteLink
-  return LeagueArchivedError; acceptInvitation and redeemInviteLink return
-  InvitationOwnerArchivedError.
-  Afterwards league competition writes return LeagueArchivedError: result
+  Afterwards nobody can be added or invited, and no invitation or invite link
+  can be used.
+  Afterwards league competition writes are refused: result
   reports, confirmations, disputes and voids, scheduling, forfeits,
   team-instance refreshes, and every season, team and player write.
   Afterwards changes to its games are refused:

@@ -34,6 +34,7 @@ import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -238,12 +239,12 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 ORGANIZATION_SHARE_LOCK,
                 () -> typename(admin, """
                         createLeague(input: {
-                          organizationId: "%d", name: "Late League",
+                          requestId: "%s", organizationId: "%d", name: "Late League",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
                           visibility: UNLISTED, timezone: "America/New_York"
-                        })""".formatted(orgId)));
+                        })""".formatted(UUID.randomUUID(), orgId)));
 
-        assertThat(answer).isEqualTo("OrganizationArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from league where organization_id = ?", Integer.class, orgId))
                 .isZero();
@@ -387,6 +388,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     void createLeagueInFlight_archiveWaits_leagueIsCreated() throws Exception {
         Long orgId = Long.parseLong(leagues.createOrganization("League First Org"));
         CreateLeagueRequest request = new CreateLeagueRequest(
+                UUID.randomUUID(),
                 orgId,
                 "First League",
                 null,

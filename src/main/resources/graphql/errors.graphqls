@@ -56,10 +56,6 @@ type GameNotFoundError implements Error {
   gameId: ID!
 }
 
-type InvalidDateRangeError implements Error {
-  message: String!
-}
-
 type InvalidGameStatusTransitionError implements Error {
   message: String!
   currentStatus: GameStatus!

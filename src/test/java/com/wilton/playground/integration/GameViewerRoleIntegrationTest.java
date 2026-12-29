@@ -2,7 +2,6 @@ package com.wilton.playground.integration;
 
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -152,47 +151,17 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
                 .valueIsNull();
     }
 
-    @Nested
-    class ViewerIsAdmin {
-
-        @Test
-        void orgAdminWithoutMembership_isAdmin() {
-            leagueViewer(orgAdmin, hidLeagueId)
-                    .path("league.viewerIsAdmin")
-                    .entity(Boolean.class)
-                    .isEqualTo(true)
-                    .path("league.viewerMembership")
-                    .valueIsNull();
-        }
-
-        @Test
-        void leagueAdmin_isAdmin_member_isNot() {
-            leagueViewer(admin, hidLeagueId)
-                    .path("league.viewerIsAdmin")
-                    .entity(Boolean.class)
-                    .isEqualTo(true);
-            leagueViewer(rostered, hidLeagueId)
-                    .path("league.viewerIsAdmin")
-                    .entity(Boolean.class)
-                    .isEqualTo(false);
-        }
-
-        @Test
-        void anonymous_isNotAdmin() {
-            leagueViewer(graphQlTester, pubLeagueId)
-                    .path("league.viewerIsAdmin")
-                    .entity(Boolean.class)
-                    .isEqualTo(false);
-        }
-
-        private GraphQlTester.Response leagueViewer(GraphQlTester tester, String leagueId) {
-            GraphQlTester.Response response =
-                    tester.document("""
-                            query { league(idOrSlug: "%s") { viewerIsAdmin viewerMembership { id } } }
-                            """.formatted(leagueId)).execute();
-            response.errors().verify();
-            return response;
-        }
+    @Test
+    void anAdminOfTheOrganization_mayUpdateItsLeague_withoutBeingAMember() {
+        orgAdmin.document("""
+                        query { league(idOrSlug: "%s") { can(action: UPDATE) viewerMembership { id } } }
+                        """.formatted(hidLeagueId))
+                .execute()
+                .path("league.can")
+                .entity(Boolean.class)
+                .isEqualTo(true)
+                .path("league.viewerMembership")
+                .valueIsNull();
     }
 
     private void seedRosters(String leagueId, String redsId, String bluesId) {

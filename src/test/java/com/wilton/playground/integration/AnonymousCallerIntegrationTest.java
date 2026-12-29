@@ -115,13 +115,13 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                 {
                   open: league(idOrSlug: "%s") {
                     name
-                    viewerIsAdmin
+                    can(action: UPDATE)
                     viewerMembership { id }
                     archivePreview { activeSeasonCount }
                     chatRoom { id }
                     members(first: 5) { edges { cursor } }
                     calendarFeed { isPersonal }
-                    organization { viewerIsAdmin leagues(first: 5) { edges { node { name } } } }
+                    organization { can(action: UPDATE) leagues(first: 5) { edges { node { name } } } }
                   }
                   unlisted: league(idOrSlug: "%s") { name }
                 }
@@ -133,14 +133,14 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                 {
                   "open": {
                     "name": "Open League",
-                    "viewerIsAdmin": false,
+                    "can": false,
                     "viewerMembership": null,
                     "archivePreview": null,
                     "chatRoom": null,
                     "members": { "edges": [] },
                     "calendarFeed": { "isPersonal": false },
                     "organization": {
-                      "viewerIsAdmin": false,
+                      "can": false,
                       "leagues": { "edges": [{ "node": { "name": "Open League" } }] }
                     }
                   },

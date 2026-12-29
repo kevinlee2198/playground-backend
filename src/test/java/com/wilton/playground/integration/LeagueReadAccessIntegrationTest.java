@@ -26,16 +26,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
         orgAdmin = provisionedTester("read-org-admin");
         stranger = provisionedTester("read-stranger");
 
-        orgId = leagueAdmin
-                .document("""
-                        mutation { createOrganization(input: { name: "Metro" }) {
-                          ... on CreateOrganizationResponse { organization { id } }
-                        } }
-                        """)
-                .execute()
-                .path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
+        orgId = new LeagueTestFixtures(leagueAdmin).createOrganization("Metro");
         publicLeagueId = createLeague("Open", "PUBLIC");
         hiddenLeagueId = createLeague("Hidden", "UNLISTED");
 
@@ -92,16 +83,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void publicGameInAnUnlistedLeague_hidesItsLeagueAndSeasonFromNonMembers() {
-        String seasonId = leagueAdmin
-                .document("""
-                        mutation { createSeason(input: { leagueId: %s, name: "Spring" }) {
-                          ... on CreateSeasonResponse { season { id } }
-                        } }
-                        """.formatted(hiddenLeagueId))
-                .execute()
-                .path("createSeason.season.id")
-                .entity(String.class)
-                .get();
+        String seasonId = new LeagueTestFixtures(leagueAdmin).createSeason(hiddenLeagueId);
         String gameId = leagueAdmin
                 .document("""
                         mutation { createScheduledGame(input: {
@@ -145,18 +127,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createLeague(String name, String visibility) {
-        return leagueAdmin
-                .document("""
-                        mutation { createLeague(input: {
-                          organizationId: %s, name: "%s",
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
-                          visibility: %s, timezone: "America/New_York"
-                        }) { ... on CreateLeagueResponse { league { id } } } }
-                        """.formatted(orgId, name, visibility))
-                .execute()
-                .path("createLeague.league.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(leagueAdmin).createLeague(orgId, name, visibility);
     }
 
     private String createTeam(String seasonId, String name) {

@@ -112,17 +112,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void group_personalForMember() {
-        String groupId = admin.document("""
-                        mutation {
-                          createGroup(input: { name: "Feed Hoops", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id slug } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
+        String groupId = new GroupTestFixtures(admin).createGroup("Feed Hoops");
         Long memberId = getCurrentUserId(member);
         admin.document("""
                         mutation {

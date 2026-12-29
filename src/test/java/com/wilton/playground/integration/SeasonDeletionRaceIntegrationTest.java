@@ -52,13 +52,13 @@ class SeasonDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void aSeasonDeletedWhileTheDeleteWaits_isReportedAsNotFound() throws Exception {
+    void aSeasonDeletedWhileTheDeleteWaits_isRefused() throws Exception {
         String answer = deleteBehind(() -> {
             seasonRepository.deleteById(seasonId);
             seasonRepository.flush();
         });
 
-        assertThat(answer).isEqualTo("SeasonNotFoundError");
+        assertThat(answer).isEqualTo("RefusedError");
     }
 
     private String deleteBehind(Runnable seasonWrite) throws Exception {

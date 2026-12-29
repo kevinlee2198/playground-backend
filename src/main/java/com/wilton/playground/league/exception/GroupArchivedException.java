@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class GroupArchivedException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class GroupArchivedException extends RefusedException {
 
     private final Long groupId;
 

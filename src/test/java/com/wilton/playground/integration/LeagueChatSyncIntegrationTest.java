@@ -125,17 +125,7 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
     void groupMembership_addAndRemove_mirroredOntoChatRoom() {
         HttpGraphQlTester admin = authenticatedTester("group-sync-admin");
         provisionUser(admin);
-        Long groupId = Long.parseLong(admin.document("""
-                        mutation {
-                          createGroup(input: { name: "Sync Group", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get());
+        Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Sync Group"));
         Long chatRoomId = groupChatRoomId(groupId);
 
         HttpGraphQlTester member = authenticatedTester("group-sync-member");
@@ -168,28 +158,8 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long createLeague(HttpGraphQlTester admin, String name) {
-        String orgId = admin.document("""
-                        mutation { createOrganization(input: { name: "%s Org" }) {
-                          ... on CreateOrganizationResponse { organization { id } }
-                        } }
-                        """.formatted(name))
-                .execute()
-                .path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
-        return Long.parseLong(admin.document("""
-                        mutation { createLeague(input: {
-                          organizationId: %s, name: "%s",
-                          visibility: PUBLIC, timezone: "America/New_York",
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) {
-                          ... on CreateLeagueResponse { league { id } }
-                        } }
-                        """.formatted(orgId, name))
-                .execute()
-                .path("createLeague.league.id")
-                .entity(String.class)
-                .get());
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        return Long.parseLong(fixtures.createLeague(fixtures.createOrganization(name + " Org"), name, "PUBLIC"));
     }
 
     @Test
@@ -216,17 +186,7 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
     void archiveGroup_setsChatRoomReadOnlyAt() {
         HttpGraphQlTester admin = authenticatedTester("archive-group-admin");
         provisionUser(admin);
-        Long groupId = Long.parseLong(admin.document("""
-                        mutation {
-                          createGroup(input: { name: "Archived Group", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get());
+        Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Archived Group"));
         Long chatRoomId = groupChatRoomId(groupId);
         assertThat(readOnlyAt(chatRoomId)).isNull();
 

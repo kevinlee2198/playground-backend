@@ -15,7 +15,6 @@ public class SeasonToSeasonGraphQLDto implements Converter<Season, SeasonGraphQL
         dto.setStatus(source.getStatus());
         dto.setStartDate(source.getStartDate());
         dto.setEndDate(source.getEndDate());
-        dto.setVersion(source.getVersion());
         return dto;
     }
 }

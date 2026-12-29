@@ -132,8 +132,8 @@ class SportSettingsIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         "updateGame(input: { id: %s, metadata: { %%s } })".formatted(gameId),
                         values(inputOf("GameMetadataInput", sport), 1)),
                 new Entry(
-                        "createLeague(input: { organizationId: %s, name: \"Settings League\", gameDefaults: { %%s }, visibility: PUBLIC, timezone: \"UTC\" })"
-                                .formatted(organizationId),
+                        "createLeague(input: { requestId: \"%s\", organizationId: %s, name: \"Settings League\", gameDefaults: { %%s }, visibility: PUBLIC, timezone: \"UTC\" })"
+                                .formatted(UUID.randomUUID(), organizationId),
                         settings),
                 new Entry(
                         "createGameSeries(input: { groupId: %s, recurrence: {}, dtstart: \"%s\", durationMinutes: 90, gameDefaults: { %%s } })"

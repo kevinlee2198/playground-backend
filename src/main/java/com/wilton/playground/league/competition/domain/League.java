@@ -14,8 +14,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -77,9 +77,8 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
     @Column(name = "game_defaults", columnDefinition = "jsonb")
     private GameMetadataRequest gameDefaults;
 
-    @Version
-    @Column(name = "version")
-    private Long version;
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
 
     @Override
     public Long getId() {
@@ -191,11 +190,11 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
         this.gameDefaults = gameDefaults;
     }
 
-    public Long getVersion() {
-        return version;
+    public UUID getRequestId() {
+        return requestId;
     }
 
-    public void setVersion(Long version) {
-        this.version = version;
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 }

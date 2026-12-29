@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -589,10 +590,10 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
 
     private Long createSeasonStarting(Long leagueId, LocalDate startDate) {
         return Long.parseLong(admin.document("""
-                        mutation { createSeason(input: { leagueId: %d, name: "Autumn", startDate: "%s" }) {
-                          ... on CreateSeasonResponse { season { id } }
-                        } }
-                        """.formatted(leagueId, startDate))
+                        mutation { createSeason(input: {
+                          requestId: "%s", leagueId: %d, name: "Autumn", startDate: "%s"
+                        }) { ... on CreateSeasonResponse { season { id } } } }
+                        """.formatted(UUID.randomUUID(), leagueId, startDate))
                 .execute()
                 .path("createSeason.season.id")
                 .entity(String.class)

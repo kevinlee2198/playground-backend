@@ -1,0 +1,249 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mockingDetails;
+
+import com.wilton.playground.common.security.service.PermissionService;
+import java.util.Collections;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegrationTest {
+
+    private static final String CAN_UPDATE = "can(action: UPDATE)";
+
+    @MockitoSpyBean
+    private PermissionService permissionService;
+
+    private Account founder;
+    private Account member;
+    private Account stranger;
+    private LeagueTestFixtures leagues;
+    private GroupTestFixtures groups;
+
+    enum Kind {
+        LEAGUE(
+                "league",
+                "updateLeague(input: { leagueId: %s, name: \"Renamed\" })",
+                "archiveLeague(leagueId: %s)",
+                "myLeagues"),
+        GROUP(
+                "group",
+                "updateGroup(input: { groupId: %s, name: \"Renamed\" })",
+                "archiveGroup(groupId: %s)",
+                "myGroups"),
+        ORGANIZATION(
+                "organization",
+                "updateOrganization(input: { organizationId: %s, name: \"Renamed\" })",
+                "archiveOrganization(organizationId: %s)",
+                "myOrganizations");
+
+        private final String query;
+        private final String edit;
+        private final String close;
+        private final String list;
+
+        Kind(String query, String edit, String close, String list) {
+            this.query = query;
+            this.edit = edit;
+            this.close = close;
+            this.list = list;
+        }
+    }
+
+    enum Person {
+        FOUNDER,
+        ADMIN_OF_THE_ORGANIZATION,
+        MEMBER,
+        STRANGER
+    }
+
+    private record Cost(long statements, long policyRequests) {
+
+        Cost plus(long moreStatements, long morePolicyRequests) {
+            return new Cost(statements + moreStatements, policyRequests + morePolicyRequests);
+        }
+    }
+
+    @BeforeEach
+    void people() {
+        founder = account("com-founder");
+        member = account("com-member");
+        stranger = account("com-stranger");
+        leagues = new LeagueTestFixtures(founder.tester());
+        groups = new GroupTestFixtures(founder.tester());
+    }
+
+    @ParameterizedTest(name = "{1}, {0}: {2}")
+    @CsvSource({
+        "LEAGUE,       FOUNDER,                   true",
+        "LEAGUE,       ADMIN_OF_THE_ORGANIZATION, true",
+        "LEAGUE,       MEMBER,                    false",
+        "LEAGUE,       STRANGER,                  false",
+        "GROUP,        FOUNDER,                   true",
+        "GROUP,        MEMBER,                    false",
+        "ORGANIZATION, FOUNDER,                   true",
+        "ORGANIZATION, ADMIN_OF_THE_ORGANIZATION, true",
+        "ORGANIZATION, STRANGER,                  false"
+    })
+    void thePageIsTold_whatEditingAndClosingThenDo(Kind kind, Person person, boolean expected) {
+        String organization = leagues.createOrganization("Metro");
+        String id = created(kind, organization);
+        Account viewer = joined(person, kind, organization, id);
+
+        assertThat(told(viewer.tester(), kind, id)).isEqualTo(expected);
+        assertThat(succeeds(viewer, kind.edit.formatted(id))).as("editing").isEqualTo(expected);
+        assertThat(succeeds(viewer, kind.close.formatted(id))).as("closing").isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void anArchivedOne_offersNothing_andItsAdminCannotEditIt(Kind kind) {
+        String id = created(kind, leagues.createOrganization("Metro"));
+        assertThat(succeeds(founder, kind.close.formatted(id))).isTrue();
+
+        assertThat(told(founder.tester(), kind, id)).isFalse();
+        assertThat(succeeds(founder, kind.edit.formatted(id))).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = "GROUP", mode = EnumSource.Mode.EXCLUDE)
+    void aVisitor_mayChangeNothing(Kind kind) {
+        String id = created(kind, leagues.createOrganization("Metro"));
+
+        assertThat(told(graphQlTester, kind, id)).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void aList_costsOneReadAndOnePolicyRequestMore_howeverManyItHas(Kind kind) {
+        List<Long> extraStatements = List.of(1L, 3L).stream()
+                .map(size -> {
+                    Account owner = account("com-owner-of-" + size);
+                    LeagueTestFixtures own = new LeagueTestFixtures(owner.tester());
+                    for (int number = 0; number < size; number++) {
+                        String organization = own.createOrganization("Org " + size + number);
+                        switch (kind) {
+                            case LEAGUE -> own.createLeague(organization, "League " + number, "UNLISTED");
+                            case GROUP -> new GroupTestFixtures(owner.tester()).createGroup("Group " + size + number);
+                            case ORGANIZATION -> {}
+                        }
+                    }
+                    Cost plain = costOf(() -> listed(owner, kind, "id"));
+                    Cost withTheAction = costOf(() ->
+                            assertThat(listed(owner, kind, "id " + CAN_UPDATE)).hasSize(size.intValue()));
+                    assertThat(withTheAction.policyRequests() - plain.policyRequests())
+                            .as("policy requests for %d", size)
+                            .isOne();
+                    return withTheAction.statements() - plain.statements();
+                })
+                .toList();
+
+        assertThat(Collections.max(extraStatements))
+                .as("statements more for one and for three: %s", extraStatements)
+                .isEqualTo(Collections.min(extraStatements));
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void anActionOfAnotherThing_isAnError(Kind kind) {
+        String id = created(kind, leagues.createOrganization("Metro"));
+
+        founder.tester()
+                .document("query { %s(idOrSlug: \"%s\") { id can(action: SEND_MESSAGE) } }".formatted(kind.query, id))
+                .execute()
+                .errors()
+                .satisfy(errors -> assertThat(errors)
+                        .singleElement()
+                        .satisfies(error -> assertThat(error.getPath()).endsWith("can")));
+    }
+
+    @Test
+    void aLeagueItsOrganizationAndAGroup_inOneQuery_areEachAnswered() {
+        String organization = leagues.createOrganization("Metro");
+        String league = leagues.createLeague(organization, "Hoops", "PUBLIC");
+        leagues.addOrgAdmin(organization, stranger.id());
+        String group = groups.createGroup("Pickup");
+        groups.addGroupMember(group, stranger.id());
+
+        GraphQlTester.Response response = stranger.tester()
+                .document("query { league(idOrSlug: \"%s\") { %s organization { %s } } group(idOrSlug: \"%s\") { %s } }"
+                        .formatted(league, CAN_UPDATE, CAN_UPDATE, group, CAN_UPDATE))
+                .execute();
+
+        assertSoftly(softly -> {
+            softly.assertThat(yes(response, "league.can")).isTrue();
+            softly.assertThat(yes(response, "league.organization.can")).isTrue();
+            softly.assertThat(yes(response, "group.can")).isFalse();
+        });
+    }
+
+    private String created(Kind kind, String organization) {
+        return switch (kind) {
+            case LEAGUE -> leagues.createLeague(organization, "Hoops", "PUBLIC");
+            case GROUP -> groups.createGroup("Pickup");
+            case ORGANIZATION -> organization;
+        };
+    }
+
+    private Account joined(Person person, Kind kind, String organization, String id) {
+        return switch (person) {
+            case FOUNDER -> founder;
+            case STRANGER -> stranger;
+            case MEMBER -> {
+                if (kind == Kind.LEAGUE) {
+                    leagues.addMember(id, member.tester(), member.id());
+                } else {
+                    groups.addGroupMember(id, member.id());
+                }
+                yield member;
+            }
+            case ADMIN_OF_THE_ORGANIZATION -> {
+                Account orgAdmin = account("com-org-admin");
+                leagues.addOrgAdmin(organization, orgAdmin.id());
+                yield orgAdmin;
+            }
+        };
+    }
+
+    private static boolean told(GraphQlTester viewer, Kind kind, String id) {
+        return yes(
+                viewer.document("query { %s(idOrSlug: \"%s\") { %s } }".formatted(kind.query, id, CAN_UPDATE))
+                        .execute(),
+                kind.query + ".can");
+    }
+
+    private static boolean yes(GraphQlTester.Response response, String path) {
+        return response.path(path).entity(Boolean.class).get();
+    }
+
+    private static boolean succeeds(Account caller, String call) {
+        String answer = (String) mutation(caller, call, "").get("__typename");
+        assertThat(answer).matches("\\w+Response|" + REFUSED);
+        return !answer.equals(REFUSED);
+    }
+
+    private static List<Object> listed(Account owner, Kind kind, String selection) {
+        return owner.tester()
+                .document("query { %s(first: 10) { edges { node { %s } } } }".formatted(kind.list, selection))
+                .execute()
+                .path(kind.list + ".edges")
+                .entityList(Object.class)
+                .get();
+    }
+
+    private Cost costOf(Runnable call) {
+        clearInvocations(permissionService);
+        long statements = StatementCounter.preparedStatements(call).count();
+        return new Cost(
+                statements, mockingDetails(permissionService).getInvocations().size());
+    }
+}

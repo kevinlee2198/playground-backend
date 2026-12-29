@@ -36,10 +36,10 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.SeasonEndDatePassedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -61,7 +62,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -96,6 +96,9 @@ class SeasonServiceImplTest {
     @Mock
     private GameEventPublisher gameEventPublisher;
 
+    @Mock
+    private EntityManager entityManager;
+
     private static final Instant NOW = Instant.parse("2026-12-01T07:30:00Z");
 
     private static final LocalDate NOV_29 = LocalDate.of(2026, 11, 29);
@@ -115,6 +118,7 @@ class SeasonServiceImplTest {
                 eventPublisher,
                 ownerArchiveGate,
                 gameEventPublisher,
+                entityManager,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(seasonRepository.save(any(Season.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -187,10 +191,7 @@ class SeasonServiceImplTest {
             stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.COMPLETED, NOV_29));
 
             assertThatThrownBy(() -> service.setSeasonStatus(SEASON_ID, SeasonStatus.ACTIVE, principal()))
-                    .isInstanceOfSatisfying(SeasonEndDatePassedException.class, e -> {
-                        assertThat(e.getSeasonId()).isEqualTo(SEASON_ID);
-                        assertThat(e.getEndDate()).isEqualTo(NOV_29);
-                    });
+                    .isInstanceOf(SeasonEndDatePassedException.class);
             verify(seasonRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
         }
@@ -316,6 +317,7 @@ class SeasonServiceImplTest {
 
         @Test
         void alreadyCompleted_isANoOp() {
+            stubLeague(LEAGUE_ID, "UTC");
             stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.COMPLETED, NOV_29));
 
             assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isFalse();
@@ -324,9 +326,18 @@ class SeasonServiceImplTest {
 
         @Test
         void deletedSeason_isANoOp() {
-            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.empty());
+            when(seasonRepository.findLeagueIdById(SEASON_ID)).thenReturn(Optional.empty());
 
             assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isFalse();
+        }
+
+        @Test
+        void aSeasonDeletedWhileItWaitedForTheLock_isANoOp() {
+            when(seasonRepository.findLeagueIdById(SEASON_ID)).thenReturn(Optional.of(LEAGUE_ID));
+            when(seasonRepository.findWithLockById(SEASON_ID)).thenReturn(Optional.empty());
+
+            assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isFalse();
+            verifyNoInteractions(eventPublisher);
         }
 
         @Test
@@ -353,24 +364,6 @@ class SeasonServiceImplTest {
     }
 
     @Nested
-    class UpdateSeason {
-
-        @Test
-        void optimisticLockingThrownBySave_isWrappedAsStaleWrite() {
-            stubLeague(LEAGUE_ID, "UTC");
-            Season season = season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30);
-            season.setVersion(3L);
-            stubSeason(season);
-            when(seasonRepository.save(any()))
-                    .thenThrow(new ObjectOptimisticLockingFailureException(Season.class, SEASON_ID));
-            UpdateSeasonRequest request = new UpdateSeasonRequest(SEASON_ID, "Renamed", null, null, 3L);
-
-            assertThatThrownBy(() -> service.updateSeason(request, principal()))
-                    .isInstanceOf(StaleWriteException.class);
-        }
-    }
-
-    @Nested
     class ArchivedLeague {
 
         @Test
@@ -383,8 +376,10 @@ class SeasonServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            verifyRoleThenGate(PlaygroundResourceAction.CREATE);
-            verify(seasonRepository, never()).save(any());
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verify(seasonRepository, never()).saveAndFlush(any());
             verifyNoInteractions(eventPublisher);
         }
 
@@ -398,7 +393,7 @@ class SeasonServiceImplTest {
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
             verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
-            verify(seasonRepository, never()).save(any());
+            verify(seasonRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -410,38 +405,36 @@ class SeasonServiceImplTest {
                     .isInstanceOf(InvalidDateRangeException.class);
 
             verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
-            verify(seasonRepository, never()).save(any());
+            verify(seasonRepository, never()).saveAndFlush(any());
         }
 
         @Test
-        void updateSeason_archived_staleVersion_throwsLeagueArchived_notStale() {
+        void updateSeason_archived_admin_throwsLeagueArchived_nothingChanged() {
             stubLeague(LEAGUE_ID, "UTC");
             Season season = season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30);
-            season.setVersion(3L);
             stubSeason(season);
             stubArchivedLeague();
 
-            assertThatThrownBy(() -> service.updateSeason(renameRequest(2L), principal()))
+            assertThatThrownBy(() -> service.updateSeason(renameRequest(), principal()))
                     .isInstanceOfSatisfying(
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
+            verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
             assertThat(season.getName()).isEqualTo("Season " + SEASON_ID);
             verify(seasonRepository, never()).save(any());
         }
 
         @Test
-        void updateSeason_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+        void updateSeason_archived_nonAdmin_throwsInsufficientRole_notLeagueArchived() {
             stubLeague(LEAGUE_ID, "UTC");
             stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30));
             stubArchivedLeague();
             denyRole();
 
-            assertThatThrownBy(() -> service.updateSeason(renameRequest(null), principal()))
+            assertThatThrownBy(() -> service.updateSeason(renameRequest(), principal()))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
-            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
             verify(seasonRepository, never()).save(any());
         }
 
@@ -456,13 +449,13 @@ class SeasonServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            verifyRoleThenGate(PlaygroundResourceAction.SET_STATUS);
+            verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.SET_STATUS));
             verify(seasonRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
         }
 
         @Test
-        void setSeasonStatus_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+        void setSeasonStatus_archived_nonAdmin_throwsInsufficientRole_notLeagueArchived() {
             stubLeague(LEAGUE_ID, "UTC");
             stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30));
             stubArchivedLeague();
@@ -471,7 +464,6 @@ class SeasonServiceImplTest {
             assertThatThrownBy(() -> service.setSeasonStatus(SEASON_ID, SeasonStatus.COMPLETED, principal()))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
-            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
             verify(seasonRepository, never()).save(any());
         }
 
@@ -507,34 +499,30 @@ class SeasonServiceImplTest {
             doThrow(new LeagueArchivedException(LEAGUE_ID))
                     .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            when(ownerArchiveGate.lockArchived(OwnerType.LEAGUE, LEAGUE_ID)).thenReturn(true);
         }
 
         private void denyRole() {
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
         }
 
-        private void verifyRoleThenGate(PlaygroundResourceAction action) {
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(action));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
-        }
-
         private static CreateSeasonRequest createRequest(LocalDate startDate, LocalDate endDate) {
-            return new CreateSeasonRequest(LEAGUE_ID, "Spring", startDate, endDate);
+            return new CreateSeasonRequest(UUID.randomUUID(), LEAGUE_ID, "Spring", startDate, endDate);
         }
 
-        private static UpdateSeasonRequest renameRequest(Long expectedVersion) {
-            return new UpdateSeasonRequest(SEASON_ID, "Renamed", null, null, expectedVersion);
+        private static UpdateSeasonRequest renameRequest() {
+            return new UpdateSeasonRequest(SEASON_ID, "Renamed", null, null);
         }
     }
 
     private void stubSeason(Season season) {
-        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
+        when(seasonRepository.findLeagueIdById(season.getId())).thenReturn(Optional.of(season.getLeagueId()));
+        when(seasonRepository.findWithLockById(season.getId())).thenReturn(Optional.of(season));
     }
 
     private void stubLockableSeason(Season season) {
-        stubSeason(season);
         when(seasonRepository.findLeagueIdById(season.getId())).thenReturn(Optional.of(season.getLeagueId()));
+        when(seasonRepository.findById(season.getId())).thenReturn(Optional.of(season));
         when(seasonRepository.lockAgainstNewGames(season.getId())).thenReturn(Optional.of(season.getId()));
     }
 

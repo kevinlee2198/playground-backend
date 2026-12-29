@@ -401,8 +401,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "not-found: game_series.yaml read == act, SeriesAccess.lockAsMember -> GameSeriesNotFoundError";
 
     static final Map<String, String> SELF_SERVICE_MUTATIONS = Map.of(
-            "createGroup", "group.yaml create: roles: [user]",
-            "createOrganization", "organization.yaml create: roles: [user]",
             "leaveLeague", "identity rule userId == P.id; last-admin is a state error",
             "leaveGroup", "identity rule userId == P.id; last-admin is a state error",
             "leaveOrganization", "identity rule userId == P.id; last-admin is a state error",
@@ -1055,8 +1053,15 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     class RequestIds {
 
         @Test
-        void aMessageAndAGroupChat_areRefusedWithoutARequestId() {
-            assertThat(List.of("SendTextChatMessageInput", "SendMediaChatMessageInput", "CreateGroupChatInput"))
+        void whatIsCreated_isRefusedWithoutARequestId() {
+            assertThat(List.of(
+                            "SendTextChatMessageInput",
+                            "SendMediaChatMessageInput",
+                            "CreateGroupChatInput",
+                            "CreateLeagueInput",
+                            "CreateGroupInput",
+                            "CreateOrganizationInput",
+                            "CreateSeasonInput"))
                     .allSatisfy(name -> {
                         GraphQLInputObjectType input = graphQlSource.schema().getTypeAs(name);
                         assertThat(GraphQLTypeUtil.simplePrint(
@@ -1329,23 +1334,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     class ArchivedFreeze {
 
         @Test
-        void writeUnions_carryTheirAggregatesArchivedError() {
-            GraphQLSchema schema = graphQlSource.schema();
-            Map<String, String> archivedErrorByUnion = Map.of(
-                    "UpdateLeagueResult", "LeagueArchivedError",
-                    "UpdateGroupResult", "GroupArchivedError",
-                    "UpdateOrganizationResult", "OrganizationArchivedError",
-                    "CreateLeagueResult", "OrganizationArchivedError");
-
-            archivedErrorByUnion.forEach((unionName, errorName) -> {
-                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
-                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
-                        .as(unionName)
-                        .contains(errorName);
-            });
-        }
-
-        @Test
         void joinUnions_carryTheArchivedAnswer() {
             GraphQLSchema schema = graphQlSource.schema();
             Map<String, List<String>> archivedErrorsByUnion = Map.of(
@@ -1394,10 +1382,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "ForfeitGameResult",
                     "RefreshTeamInstanceResult",
                     "CreateScheduledGameResult",
-                    "CreateSeasonResult",
-                    "UpdateSeasonResult",
-                    "SetSeasonStatusResult",
-                    "DeleteSeasonResult",
                     "CreateLeagueTeamResult",
                     "UpdateLeagueTeamResult",
                     "SetLeagueTeamCaptainResult",

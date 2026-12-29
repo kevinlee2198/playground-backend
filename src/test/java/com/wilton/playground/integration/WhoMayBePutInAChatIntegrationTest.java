@@ -169,11 +169,7 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
     @ParameterizedTest
     @EnumSource(Relation.class)
     void theRoomOfAGroup_takesItsMembers_whoeverFollowsWhom(Relation relation) {
-        Map<String, Object> created = mutation(
-                chooser,
-                "createGroup(input: { name: \"Regulars\", timezone: \"America/New_York\" })",
-                "... on CreateGroupResponse { group { id } }");
-        Object groupId = ((Map<?, ?>) created.get("group")).get("id");
+        String groupId = new GroupTestFixtures(chooser.tester()).createGroup("Regulars");
         relate(relation);
 
         assertThat(typename(

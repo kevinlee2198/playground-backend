@@ -510,17 +510,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long mayaId = getCurrentUserId(maya);
         HttpGraphQlTester bob = provisionedTester("n-rsvp-bob");
         Long bobId = getCurrentUserId(bob);
-        String groupId = admin.document("""
-                        mutation {
-                          createGroup(input: { name: "Waitlist Group", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
+        String groupId = new GroupTestFixtures(admin).createGroup("Waitlist Group");
         for (Long userId : List.of(mayaId, bobId)) {
             admin.document("""
                             mutation {
@@ -742,43 +732,15 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createOrganization(HttpGraphQlTester admin, String name) {
-        return admin.document("""
-                        mutation { createOrganization(input: { name: "%s" }) {
-                          ... on CreateOrganizationResponse { organization { id } }
-                        } }
-                        """.formatted(name))
-                .execute()
-                .path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(admin).createOrganization(name);
     }
 
     private Long createLeague(HttpGraphQlTester admin, String orgId, String name, String visibility) {
-        return Long.parseLong(admin.document("""
-                        mutation { createLeague(input: {
-                          organizationId: %s, name: "%s",
-                          visibility: %s, timezone: "America/New_York",
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) {
-                          ... on CreateLeagueResponse { league { id } }
-                        } }
-                        """.formatted(orgId, name, visibility))
-                .execute()
-                .path("createLeague.league.id")
-                .entity(String.class)
-                .get());
+        return Long.parseLong(new LeagueTestFixtures(admin).createLeague(orgId, name, visibility));
     }
 
     private Long createSeason(HttpGraphQlTester admin, Long leagueId) {
-        return Long.parseLong(admin.document("""
-                        mutation { createSeason(input: { leagueId: %d, name: "2026" }) {
-                          ... on CreateSeasonResponse { season { id } }
-                        } }
-                        """.formatted(leagueId))
-                .execute()
-                .path("createSeason.season.id")
-                .entity(String.class)
-                .get());
+        return Long.parseLong(new LeagueTestFixtures(admin).createSeason(leagueId.toString(), "2026"));
     }
 
     private Long createLeagueTeam(HttpGraphQlTester admin, Long seasonId, String name) {

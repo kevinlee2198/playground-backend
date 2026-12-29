@@ -29,8 +29,11 @@ type Organization implements Node {
   leagues(first: Int, after: String, last: Int, before: String): LeagueConnection!
   """Active admin roster."""
   admins(first: Int, after: String, last: Int, before: String): OrganizationAdminConnection!
-  """Whether the viewer holds admin rights on this Organization."""
-  viewerIsAdmin: Boolean!
+  """
+  Whether the viewer may do this right now. UPDATE: edit and archive this Organization. False once it is archived.
+  Only UPDATE can be asked about an Organization.
+  """
+  can(action: Action!): Boolean!
 }
 
 """
@@ -81,6 +84,8 @@ input OrganizationFilterInput {
 }
 
 input CreateOrganizationInput {
+  """Made by the app when the form opens. Sending it again returns the Organization that was created the first time."""
+  requestId: ID!
   name: String!
   description: String
 }
@@ -89,8 +94,6 @@ input UpdateOrganizationInput {
   organizationId: ID!
   name: String
   description: String
-  """Optimistic concurrency token."""
-  expectedVersion: Long
 }
 
 """
@@ -166,21 +169,11 @@ type InsufficientOrganizationRoleError implements Error & AuthorizationError {
   organizationId: ID!
 }
 
-union CreateOrganizationResult =
-    CreateOrganizationResponse
-  | SlugUnavailableError
+union CreateOrganizationResult = CreateOrganizationResponse | InputError | RefusedError
 
-union UpdateOrganizationResult =
-    UpdateOrganizationResponse
-  | OrganizationNotFoundError
-  | OrganizationArchivedError
-  | InsufficientOrganizationRoleError
-  | StaleWriteError
+union UpdateOrganizationResult = UpdateOrganizationResponse | RefusedError
 
-union ArchiveOrganizationResult =
-    ArchiveOrganizationResponse
-  | OrganizationNotFoundError
-  | InsufficientOrganizationRoleError
+union ArchiveOrganizationResult = ArchiveOrganizationResponse | RefusedError
 
 union AddOrganizationAdminResult =
     AddOrganizationAdminResponse
@@ -231,21 +224,23 @@ extend type Query {
 }
 
 extend type Mutation {
+  """
+  Create an Organization with the caller as its first admin. Any signed-in person may.
+  A name without a letter or digit from A to Z or 0 to 9 must be fixed.
+  """
   createOrganization(input: CreateOrganizationInput!): CreateOrganizationResult!
   """
-  Edit the Organization's settings. Once the Organization is archived
-  (archivedAt set) every call returns OrganizationArchivedError, an empty
-  input included.
-  Callers who may not update the Organization get the same error they would
-  get for an active Organization.
+  Edit the Organization's settings. Its admins only. A field that is left out or null stays as it is. When two people
+  edit different fields at once, both changes are kept; of the same field the last one is.
+  Refused once the Organization is archived (archivedAt set), an empty input included.
   """
   updateOrganization(input: UpdateOrganizationInput!): UpdateOrganizationResult!
   """
   Soft-archive an Organization. Sets `archivedAt = now`. Leagues under this
   Organization are not implicitly archived — they continue to enforce their
-  own lifecycle. Archiving is permanent. updateOrganization then returns
-  OrganizationArchivedError, and createLeague refuses new Leagues under it.
-  addOrganizationAdmin then returns OrganizationArchivedError.
+  own lifecycle. Archiving is permanent. The Organization can then no longer
+  be edited, and no League and no admin can be added to it.
+  Archiving an archived Organization changes nothing.
   """
   archiveOrganization(organizationId: ID!): ArchiveOrganizationResult!
   """

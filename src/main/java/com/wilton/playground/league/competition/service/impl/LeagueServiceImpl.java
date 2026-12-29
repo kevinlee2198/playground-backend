@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -36,7 +37,6 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.api.LeagueChatRoomLookup;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
@@ -48,6 +48,8 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -55,6 +57,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -68,7 +71,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.data.jpa.repository.query.EscapeCharacter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -92,6 +95,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final GameResultRepository gameResultRepository;
     private final GameCommands gameCommands;
     private final SeasonRepository seasonRepository;
+    private final EntityManager entityManager;
 
     @Autowired
     LeagueServiceImpl(
@@ -106,7 +110,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             ApplicationEventPublisher eventPublisher,
             GameResultRepository gameResultRepository,
             GameCommands gameCommands,
-            SeasonRepository seasonRepository) {
+            SeasonRepository seasonRepository,
+            EntityManager entityManager) {
         this.leagueRepository = leagueRepository;
         this.organizationRepository = organizationRepository;
         this.membershipRepository = membershipRepository;
@@ -119,6 +124,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         this.gameResultRepository = gameResultRepository;
         this.gameCommands = gameCommands;
         this.seasonRepository = seasonRepository;
+        this.entityManager = entityManager;
     }
 
     @Override
@@ -127,7 +133,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         Organization organization = organizationRepository
                 .findById(request.organizationId())
                 .orElseThrow(() -> new OrganizationNotFoundException(request.organizationId()));
-        validateTimezone(request.timezone());
 
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put(
@@ -135,6 +140,12 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 PermissionAttribute.stringValue(request.organizationId().toString()));
         permissionContext.assertAllowed(principal, resource(null, attrs), PlaygroundResourceAction.CREATE);
 
+        Optional<League> replayed = findCreatedLeague(request, principal);
+        if (replayed.isPresent()) {
+            return replayed.get();
+        }
+
+        validateTimezone(request.timezone());
         if (organizationRepository.lockArchivedForShare(organization.getId()).orElse(false)) {
             throw new OrganizationArchivedException(organization.getId());
         }
@@ -156,7 +167,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         league.setTimezone(request.timezone());
         league.setGameDefaults(request.gameDefaults());
         league.setCreatedByUserId(principal.id());
-        League saved = leagueRepository.save(league);
+        league.setRequestId(request.requestId());
+        League saved = leagueRepository.saveAndFlush(league);
 
         LeagueChatRoom chatRoom = chatRoomService.createLeagueChatRoom(saved.getId(), principal.id());
         saved.setChatRoomId(chatRoom.getId());
@@ -182,20 +194,30 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<League> findCreatedLeague(CreateLeagueRequest request, PlaygroundPrincipal principal) {
+        Objects.requireNonNull(request.requestId(), "requestId");
+        Optional<League> created =
+                leagueRepository.findByCreatedByUserIdAndRequestId(principal.id(), request.requestId());
+        created.ifPresent(league -> {
+            requireReadable(league, principal);
+            if (!league.getOrganizationId().equals(request.organizationId())) {
+                throw new WrongStateException();
+            }
+        });
+        return created;
+    }
+
+    @Override
     @Transactional
     public League updateLeague(UpdateLeagueRequest request, PlaygroundPrincipal principal) {
-        League league = requireById(request.leagueId());
-        permissionContext.requireReadable(
-                principal, permissionContext.leagueResource(league), () -> new LeagueNotFoundException(league.getId()));
+        League league = lockedReadableLeague(request.leagueId(), principal);
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.UPDATE);
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
             throw new LeagueArchivedException(league.getId());
         }
 
-        if (request.expectedVersion() != null && !request.expectedVersion().equals(league.getVersion())) {
-            throw new StaleWriteException("League", league.getId());
-        }
         if (request.timezone() != null) {
             validateTimezone(request.timezone());
             league.setTimezone(request.timezone());
@@ -210,19 +232,13 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             league.setVisibility(request.visibility());
         }
 
-        try {
-            return leagueRepository.save(league);
-        } catch (ObjectOptimisticLockingFailureException e) {
-            throw new StaleWriteException("League", league.getId());
-        }
+        return leagueRepository.save(league);
     }
 
     @Override
     @Transactional
     public ArchivedLeague archiveLeague(Long leagueId, PlaygroundPrincipal principal) {
-        League league = requireById(leagueId);
-        permissionContext.requireReadable(
-                principal, permissionContext.leagueResource(league), () -> new LeagueNotFoundException(leagueId));
+        League league = lockedReadableLeague(leagueId, principal);
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.ARCHIVE);
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
@@ -242,11 +258,25 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     }
 
     private void completeActiveSeasons(Long leagueId) {
-        List<Season> activeSeasons = seasonRepository.findByLeagueIdAndStatus(leagueId, SeasonStatus.ACTIVE);
+        List<Season> activeSeasons =
+                seasonRepository.findWithLockByLeagueIdAndStatusOrderByIdAsc(leagueId, SeasonStatus.ACTIVE);
         for (Season season : activeSeasons) {
+            entityManager.refresh(season);
             season.setStatus(SeasonStatus.COMPLETED);
         }
         seasonRepository.saveAll(activeSeasons);
+    }
+
+    private League lockedReadableLeague(Long leagueId, PlaygroundPrincipal principal) {
+        League league = requireById(leagueId);
+        entityManager.refresh(league, LockModeType.PESSIMISTIC_WRITE);
+        requireReadable(league, principal);
+        return league;
+    }
+
+    private void requireReadable(League league, PlaygroundPrincipal principal) {
+        permissionContext.requireReadable(
+                principal, permissionContext.leagueResource(league), () -> new LeagueNotFoundException(league.getId()));
     }
 
     @Override
@@ -318,15 +348,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<Long> administrableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        if (principal == null) {
-            return Set.of();
-        }
-        return allowedLeagueIds(leagueIds, principal, PlaygroundResourceAction.UPDATE);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Map<Long, LeagueArchivePreview> archivePreviews(Set<Long> leagueIds, PlaygroundPrincipal principal) {
         if (principal == null) {
             return Map.of();
@@ -392,31 +413,23 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable) {
+    public Window<League> searchPublicLeagues(
+            String nameContains, SportType sportType, Long organizationId, Scrollable scrollable) {
+        Specification<League> spec = (root, query, cb) -> cb.and(
+                cb.equal(root.get("visibility"), LeagueVisibility.PUBLIC),
+                cb.equal(root.get("status"), LeagueStatus.ACTIVE));
         if (StringUtils.hasText(nameContains)) {
-            return leagueRepository.findByVisibilityAndStatusAndNameContainingIgnoreCase(
-                    LeagueVisibility.PUBLIC,
-                    LeagueStatus.ACTIVE,
-                    nameContains,
-                    scrollable.position(),
-                    scrollable.limit(),
-                    scrollable.sort());
+            String pattern = "%" + EscapeCharacter.DEFAULT.escape(nameContains.toLowerCase(Locale.ROOT)) + "%";
+            spec = spec.and((root, query, cb) ->
+                    cb.like(cb.lower(root.get("name")), pattern, EscapeCharacter.DEFAULT.getEscapeCharacter()));
         }
         if (sportType != null) {
-            return leagueRepository.findByVisibilityAndStatusAndSportType(
-                    LeagueVisibility.PUBLIC,
-                    LeagueStatus.ACTIVE,
-                    sportType,
-                    scrollable.position(),
-                    scrollable.limit(),
-                    scrollable.sort());
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("sportType"), sportType));
         }
-        return leagueRepository.findByVisibilityAndStatus(
-                LeagueVisibility.PUBLIC,
-                LeagueStatus.ACTIVE,
-                scrollable.position(),
-                scrollable.limit(),
-                scrollable.sort());
+        if (organizationId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("organizationId"), organizationId));
+        }
+        return scroll(spec, scrollable);
     }
 
     @Override
@@ -435,6 +448,10 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             }
             spec = spec.and(readable);
         }
+        return scroll(spec, scrollable);
+    }
+
+    private Window<League> scroll(Specification<League> spec, Scrollable scrollable) {
         return leagueRepository.findBy(
                 spec,
                 query -> query.sortBy(scrollable.sort())

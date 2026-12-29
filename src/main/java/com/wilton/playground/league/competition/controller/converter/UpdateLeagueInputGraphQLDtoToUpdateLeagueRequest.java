@@ -10,11 +10,6 @@ public class UpdateLeagueInputGraphQLDtoToUpdateLeagueRequest
     @Override
     public UpdateLeagueRequest convert(UpdateLeagueInputGraphQLDto source) {
         return new UpdateLeagueRequest(
-                source.leagueId(),
-                source.name(),
-                source.description(),
-                source.visibility(),
-                source.timezone(),
-                source.expectedVersion());
+                source.leagueId(), source.name(), source.description(), source.visibility(), source.timezone());
     }
 }

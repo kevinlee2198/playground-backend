@@ -7,8 +7,8 @@ import static org.mockito.Mockito.doThrow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.integration.errors.ProbeConfiguration;
 import com.wilton.playground.integration.errors.ProbeTransaction;
-import com.wilton.playground.league.competition.domain.Organization;
-import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import jakarta.persistence.EntityManager;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -45,7 +45,7 @@ class TemporaryFailureIntegrationTest extends AbstractErrorIntegrationTest {
     private GameRepository gameRepository;
 
     @Autowired
-    private OrganizationRepository organizationRepository;
+    private LeagueTeamRepository leagueTeamRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -128,19 +128,17 @@ class TemporaryFailureIntegrationTest extends AbstractErrorIntegrationTest {
     @ParameterizedTest
     @EnumSource
     void aLostOptimisticLock_whereTheCallerSentNoVersion_isUnavailable(Access access) {
-        Long organizationId = jdbc.queryForObject(
-                "insert into organization (slug, name, created_by_id) values ('probe', 'Probe', ?) returning id",
-                Long.class,
-                getCurrentUserId(owner));
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner);
+        String leagueId = leagues.createLeague(leagues.createOrganization("Probe Org"), "Probe League", "PUBLIC");
+        Long teamId = Long.valueOf(leagues.createTeam(leagues.createSeason(leagueId), "Probe"));
 
         assertUnavailable(() -> tx.executeWithoutResult(_ -> {
-            Organization organization =
-                    organizationRepository.findById(organizationId).orElseThrow();
+            LeagueTeam team = leagueTeamRepository.findById(teamId).orElseThrow();
             elsewhere.executeWithoutResult(
-                    _ -> jdbc.update("update organization set version = version + 1 where id = ?", organizationId));
-            organization.setName("Renamed");
+                    _ -> jdbc.update("update league_team set version = version + 1 where id = ?", teamId));
+            team.setName("Renamed");
             switch (access) {
-                case REPOSITORY -> organizationRepository.flush();
+                case REPOSITORY -> leagueTeamRepository.flush();
                 case ENTITY_MANAGER -> entityManager.flush();
             }
         }));

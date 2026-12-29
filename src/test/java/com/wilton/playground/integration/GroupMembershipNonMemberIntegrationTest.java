@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +13,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -98,49 +98,27 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"updateGroup", "archiveGroup"})
-    void stranger_writingTheGroup_getsTheMissingGroupAnswer_activeOrArchived(String mutation) {
-        Map<String, String> onActiveGroup = writeAnswer(stranger, mutation, groupId);
+    void whoeverMayNotWriteTheGroup_isRefused_theSameWay_activeArchivedOrMissing(String mutation) {
+        List<HttpGraphQlTester> callers = List.of(stranger, departedMember(), member);
+
+        List<String> answers = new ArrayList<>();
+        callers.forEach(caller -> answers.add(writeAnswer(caller, mutation, groupId)));
         archiveAsAdmin();
-        Map<String, String> onArchivedGroup = writeAnswer(stranger, mutation, groupId);
-        Map<String, String> onMissingGroup = writeAnswer(stranger, mutation, missingGroupId);
+        callers.forEach(caller -> answers.add(writeAnswer(caller, mutation, groupId)));
+        callers.forEach(caller -> answers.add(writeAnswer(caller, mutation, missingGroupId)));
 
-        assertThat(List.of(onActiveGroup, onArchivedGroup, onMissingGroup)).containsOnly(NOT_FOUND);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"updateGroup", "archiveGroup"})
-    void departedMember_writingTheGroup_getsTheMissingGroupAnswer_activeOrArchived(String mutation) {
-        HttpGraphQlTester former = departedMember();
-
-        Map<String, String> onActiveGroup = writeAnswer(former, mutation, groupId);
-        archiveAsAdmin();
-        Map<String, String> onArchivedGroup = writeAnswer(former, mutation, groupId);
-
-        assertThat(List.of(onActiveGroup, onArchivedGroup)).containsOnly(NOT_FOUND);
+        assertThat(answers).hasSize(9).containsOnly("RefusedError");
     }
 
     @Test
-    void strangerAndDepartedMember_updatingNothing_getTheMissingGroupAnswer() {
-        HttpGraphQlTester former = departedMember();
+    void whoeverMayNotWriteTheGroup_updatingNothing_isRefusedToo() {
+        String nothing = "input: { groupId: %s }";
 
         assertThat(List.of(
-                        emptyUpdateAnswer(stranger, groupId),
-                        emptyUpdateAnswer(former, groupId),
-                        emptyUpdateAnswer(stranger, missingGroupId)))
-                .containsOnly(NOT_FOUND);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"updateGroup", "archiveGroup"})
-    void plainMember_writingTheGroup_getsInsufficientGroupRole_activeOrArchived(String mutation) {
-        Map<String, String> onActiveGroup = writeAnswer(member, mutation, groupId);
-        archiveAsAdmin();
-        Map<String, String> onArchivedGroup = writeAnswer(member, mutation, groupId);
-
-        assertThat(List.of(onActiveGroup, onArchivedGroup))
-                .allSatisfy(answer -> assertThat(answer)
-                        .containsEntry("__typename", "InsufficientGroupRoleError")
-                        .containsEntry("deniedGroupId", "{groupId}"));
+                        answerTo(stranger, "updateGroup", nothing.formatted(groupId)),
+                        answerTo(departedMember(), "updateGroup", nothing.formatted(groupId)),
+                        answerTo(stranger, "updateGroup", nothing.formatted(missingGroupId))))
+                .containsOnly("RefusedError");
     }
 
     @Test
@@ -148,9 +126,8 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
         assertThat(answerTo(
                         admin,
                         "updateGroup",
-                        "input: { groupId: %s, name: \"Renamed\", description: \"Changed\" }".formatted(groupId),
-                        groupId))
-                .isEqualTo(Map.of("__typename", "UpdateGroupResponse"));
+                        "input: { groupId: %s, name: \"Renamed\", description: \"Changed\" }".formatted(groupId)))
+                .isEqualTo("UpdateGroupResponse");
 
         assertThat(groupRow()).containsEntry("name", "Renamed").containsEntry("description", "Changed");
     }
@@ -175,20 +152,14 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void archiveAsAdmin() {
-        assertThat(answerTo(admin, "archiveGroup", "groupId: " + groupId, groupId))
-                .isEqualTo(Map.of("__typename", "ArchiveGroupResponse"));
+        assertThat(answerTo(admin, "archiveGroup", "groupId: " + groupId)).isEqualTo("ArchiveGroupResponse");
     }
 
-    private Map<String, String> writeAnswer(HttpGraphQlTester caller, String mutation, String targetGroupId) {
+    private String writeAnswer(HttpGraphQlTester caller, String mutation, String targetGroupId) {
         String arguments = mutation.equals("updateGroup")
-                ? "input: { groupId: %s, name: \"Renamed\", description: \"Changed\", timezone: \"Not/AZone\","
-                        + " expectedVersion: 99 }"
+                ? "input: { groupId: %s, name: \"Renamed\", description: \"Changed\", timezone: \"Not/AZone\" }"
                 : "groupId: %s";
-        return answerTo(caller, mutation, arguments.formatted(targetGroupId), targetGroupId);
-    }
-
-    private Map<String, String> emptyUpdateAnswer(HttpGraphQlTester caller, String targetGroupId) {
-        return answerTo(caller, "updateGroup", "input: { groupId: %s }".formatted(targetGroupId), targetGroupId);
+        return answerTo(caller, mutation, arguments.formatted(targetGroupId));
     }
 
     private HttpGraphQlTester departedMember() {
@@ -200,23 +171,12 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
         return former;
     }
 
-    private Map<String, String> answerTo(
-            HttpGraphQlTester caller, String mutation, String arguments, String targetGroupId) {
-        GraphQlTester.Response response =
-                caller.document("""
-                        mutation { %s(%s) {
-                          __typename
-                          ... on Error { message }
-                          ... on GroupNotFoundError { groupId }
-                          ... on InsufficientGroupRoleError { deniedGroupId: groupId }
-                        } }
-                        """.formatted(mutation, arguments)).execute();
-        assertThat(response.returnResponse().toMap()).containsOnlyKeys("data");
-        return normalized(
-                response.path(mutation)
-                        .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
-                        .get(),
-                targetGroupId);
+    private static String answerTo(HttpGraphQlTester caller, String mutation, String arguments) {
+        return caller.document("mutation { %s(%s) { __typename } }".formatted(mutation, arguments))
+                .execute()
+                .path(mutation + ".__typename")
+                .entity(String.class)
+                .get();
     }
 
     private Long sendGroupInvitation(Long inviteeId) {
@@ -268,7 +228,8 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     private Map<String, Object> groupRow() {
         return jdbcTemplate.queryForMap(
-                "select name, description, status, version from casual_group where id = ?", Long.parseLong(groupId));
+                "select name, description, status, last_modified_date from casual_group where id = ?",
+                Long.parseLong(groupId));
     }
 
     private static String responseType(String mutation) {

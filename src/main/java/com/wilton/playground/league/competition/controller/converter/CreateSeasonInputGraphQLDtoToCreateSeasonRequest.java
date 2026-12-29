@@ -9,6 +9,7 @@ public class CreateSeasonInputGraphQLDtoToCreateSeasonRequest
 
     @Override
     public CreateSeasonRequest convert(CreateSeasonInputGraphQLDto source) {
-        return new CreateSeasonRequest(source.leagueId(), source.name(), source.startDate(), source.endDate());
+        return new CreateSeasonRequest(
+                source.requestId(), source.leagueId(), source.name(), source.startDate(), source.endDate());
     }
 }

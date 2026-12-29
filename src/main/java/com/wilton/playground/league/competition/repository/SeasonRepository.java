@@ -2,15 +2,18 @@ package com.wilton.playground.league.competition.repository;
 
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -26,12 +29,18 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
 
     /**
      * The season's league id, read without a lock and without loading the entity, so a caller can take the league lock
-     * and then {@link #lockAgainstNewGames} before it loads the season. Empty when there is no such season.
+     * and then the season's. Empty when there is no such season.
      */
     @Query("select s.leagueId from Season s where s.id = :id")
     Optional<Long> findLeagueIdById(@Param("id") Long id);
 
-    List<Season> findByLeagueIdAndStatus(Long leagueId, SeasonStatus status);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Season> findWithLockById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Season> findWithLockByLeagueIdAndStatusOrderByIdAsc(Long leagueId, SeasonStatus status);
+
+    Optional<Season> findByCreatedByAndRequestId(Long createdBy, UUID requestId);
 
     List<Season> findByLeagueId(Long leagueId);
 

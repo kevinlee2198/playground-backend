@@ -19,13 +19,6 @@ import com.wilton.playground.league.competition.controller.dto.SetSeasonStatusRe
 import com.wilton.playground.league.competition.controller.dto.StandingRowGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateSeasonInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateSeasonResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
-import com.wilton.playground.league.competition.controller.dto.error.InvalidDateRangeError;
-import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
-import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
-import com.wilton.playground.league.competition.controller.dto.error.SeasonEndDatePassedError;
-import com.wilton.playground.league.competition.controller.dto.error.SeasonNotFoundError;
-import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
@@ -35,13 +28,7 @@ import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.StandingsService;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
-import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
-import com.wilton.playground.league.exception.InvalidDateRangeException;
-import com.wilton.playground.league.exception.LeagueArchivedException;
-import com.wilton.playground.league.exception.LeagueNotFoundException;
-import com.wilton.playground.league.exception.SeasonEndDatePassedException;
-import com.wilton.playground.league.exception.SeasonNotFoundException;
-import com.wilton.playground.league.exception.StaleWriteException;
+import jakarta.validation.Valid;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,6 +37,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -93,74 +81,40 @@ class SeasonController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createSeason(
-            @Argument CreateSeasonInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid CreateSeasonInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        CreateSeasonRequest request = conversionService.convert(input, CreateSeasonRequest.class);
+        Season season;
         try {
-            Season season =
-                    seasonService.createSeason(conversionService.convert(input, CreateSeasonRequest.class), principal);
-            return new CreateSeasonResponseGraphQLDto(toSeasonDto(season));
-        } catch (LeagueNotFoundException e) {
-            return new LeagueNotFoundError(e.getMessage(), input.leagueId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InvalidDateRangeException e) {
-            return new InvalidDateRangeError(e.getMessage());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
+            season = seasonService.createSeason(request, principal);
+        } catch (DataIntegrityViolationException e) {
+            season = seasonService.findCreatedSeason(request, principal).orElseThrow(() -> e);
         }
+        return new CreateSeasonResponseGraphQLDto(toSeasonDto(season));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateSeason(
             @Argument UpdateSeasonInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Season season =
-                    seasonService.updateSeason(conversionService.convert(input, UpdateSeasonRequest.class), principal);
-            return new UpdateSeasonResponseGraphQLDto(toSeasonDto(season));
-        } catch (SeasonNotFoundException e) {
-            return new SeasonNotFoundError(e.getMessage(), input.seasonId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InvalidDateRangeException e) {
-            return new InvalidDateRangeError(e.getMessage());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        } catch (StaleWriteException e) {
-            return new StaleWriteError(e.getMessage(), "Season", input.seasonId());
-        }
+        Season season =
+                seasonService.updateSeason(conversionService.convert(input, UpdateSeasonRequest.class), principal);
+        return new UpdateSeasonResponseGraphQLDto(toSeasonDto(season));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object setSeasonStatus(
             @Argument SetSeasonStatusInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Season season = seasonService.setSeasonStatus(input.seasonId(), input.status(), principal);
-            return new SetSeasonStatusResponseGraphQLDto(toSeasonDto(season));
-        } catch (SeasonNotFoundException e) {
-            return new SeasonNotFoundError(e.getMessage(), input.seasonId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        } catch (SeasonEndDatePassedException e) {
-            return new SeasonEndDatePassedError(e.getMessage(), e.getSeasonId(), e.getEndDate());
-        }
+        Season season = seasonService.setSeasonStatus(input.seasonId(), input.status(), principal);
+        return new SetSeasonStatusResponseGraphQLDto(toSeasonDto(season));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object deleteSeason(@Argument Long seasonId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            seasonService.deleteSeason(seasonId, principal);
-            return new DeleteSeasonResponseGraphQLDto(seasonId);
-        } catch (SeasonNotFoundException e) {
-            return new SeasonNotFoundError(e.getMessage(), seasonId);
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
+        seasonService.deleteSeason(seasonId, principal);
+        return new DeleteSeasonResponseGraphQLDto(seasonId);
     }
 
     @SchemaMapping(typeName = "League", field = "seasons")

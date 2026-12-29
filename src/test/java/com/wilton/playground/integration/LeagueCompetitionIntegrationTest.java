@@ -170,43 +170,15 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createOrganization(HttpGraphQlTester tester, String name) {
-        return tester.document("""
-                        mutation { createOrganization(input: { name: "%s" }) {
-                          ... on CreateOrganizationResponse { organization { id } }
-                        } }
-                        """.formatted(name))
-                .execute()
-                .path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(tester).createOrganization(name);
     }
 
     private String createLeague(HttpGraphQlTester tester, Long organizationId, String name) {
-        return tester.document("""
-                        mutation { createLeague(input: {
-                          organizationId: %d, name: "%s",
-                          visibility: PUBLIC, timezone: "America/New_York",
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) {
-                          ... on CreateLeagueResponse { league { id } }
-                        } }
-                        """.formatted(organizationId, name))
-                .execute()
-                .path("createLeague.league.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(tester).createLeague(organizationId.toString(), name, "PUBLIC");
     }
 
     private String createSeason(HttpGraphQlTester tester, Long leagueId, String name) {
-        return tester.document("""
-                        mutation { createSeason(input: { leagueId: %d, name: "%s" }) {
-                          ... on CreateSeasonResponse { season { id } }
-                        } }
-                        """.formatted(leagueId, name))
-                .execute()
-                .path("createSeason.season.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(tester).createSeason(leagueId.toString(), name);
     }
 
     private String createLeagueTeam(HttpGraphQlTester tester, Long seasonId, String name) {

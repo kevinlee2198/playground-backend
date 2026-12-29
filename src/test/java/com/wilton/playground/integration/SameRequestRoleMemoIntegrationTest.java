@@ -19,6 +19,7 @@ import com.wilton.playground.league.competition.service.dto.CreateOrganizationRe
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +45,7 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         PlaygroundPrincipal p = provisionedPrincipal("memo-group-creator");
 
         Group created = groupService.createGroup(
-                new CreateGroupRequest("Memo Group", null, null, null, null, "America/New_York"), p);
+                new CreateGroupRequest(UUID.randomUUID(), "Memo Group", null, null, null, null, "America/New_York"), p);
 
         assertThat(groupService.findReadableByIds(Set.of(created.getId()), p)).containsKey(created.getId());
     }
@@ -54,8 +55,8 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         PlaygroundPrincipal p = provisionedPrincipal("memo-org-creator");
         assertThat(leaguePermissionContext.orgAdminIds(p)).isEmpty();
 
-        Organization created =
-                organizationService.createOrganization(new CreateOrganizationRequest("Memo Org", null), p);
+        Organization created = organizationService.createOrganization(
+                new CreateOrganizationRequest(UUID.randomUUID(), "Memo Org", null), p);
 
         assertThat(leaguePermissionContext.orgAdminIds(p)).contains(created.getId());
     }
@@ -70,6 +71,7 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
 
         League created = leagueService.createLeague(
                 new CreateLeagueRequest(
+                        UUID.randomUUID(),
                         orgId,
                         "Memo League",
                         null,

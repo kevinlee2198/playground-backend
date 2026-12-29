@@ -18,6 +18,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -41,28 +42,9 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         Long playerId = getCurrentUserId(player);
         HttpGraphQlTester stranger = provisionedTester("journey-stranger");
 
-        String orgId = rick.document("""
-                        mutation { createOrganization(input: { name: "Rick Rec" }) {
-                          ... on CreateOrganizationResponse { organization { id } }
-                        } }
-                        """)
-                .execute()
-                .path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
-        String leagueId = rick.document("""
-                        mutation { createLeague(input: {
-                          organizationId: %s, name: "Rick Hoops",
-                          visibility: UNLISTED, timezone: "America/New_York",
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) {
-                          ... on CreateLeagueResponse { league { id } }
-                        } }
-                        """.formatted(orgId))
-                .execute()
-                .path("createLeague.league.id")
-                .entity(String.class)
-                .get();
+        LeagueTestFixtures ricksFixtures = new LeagueTestFixtures(rick);
+        String orgId = ricksFixtures.createOrganization("Rick Rec");
+        String leagueId = ricksFixtures.createLeague(orgId, "Rick Hoops", "UNLISTED");
         String season1 = createSeason(rick, leagueId, "Spring");
         String reds1 = createTeam(rick, season1, "Reds");
         createTeam(rick, season1, "Blues");
@@ -206,11 +188,13 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
 
         var group = maya.document("""
                         mutation {
-                          createGroup(input: { name: "Maya Tennis", timezone: "America/New_York" }) {
+                          createGroup(input: {
+                            requestId: "%s", name: "Maya Tennis", timezone: "America/New_York"
+                          }) {
                             ... on CreateGroupResponse { group { id slug } }
                           }
                         }
-                        """).execute();
+                        """.formatted(UUID.randomUUID())).execute();
         String groupId = group.path("createGroup.group.id").entity(String.class).get();
         String groupSlug =
                 group.path("createGroup.group.slug").entity(String.class).get();
@@ -342,15 +326,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createSeason(HttpGraphQlTester tester, String leagueId, String name) {
-        return tester.document("""
-                        mutation { createSeason(input: { leagueId: %s, name: "%s" }) {
-                          ... on CreateSeasonResponse { season { id } }
-                        } }
-                        """.formatted(leagueId, name))
-                .execute()
-                .path("createSeason.season.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(tester).createSeason(leagueId, name);
     }
 
     private String createTeam(HttpGraphQlTester tester, String seasonId, String name) {

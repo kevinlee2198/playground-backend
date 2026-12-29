@@ -17,10 +17,8 @@ import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
-import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.exception.LeagueArchivedException;
-import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Map;
@@ -34,8 +32,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(LeagueController.class)
 class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
-
-    private static final Long ORG_ID = 42L;
 
     private static final String ARCHIVE_PREVIEW_QUERY = """
             query { league(idOrSlug: "7") { id archivePreview {
@@ -64,23 +60,17 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private GameMetadataResponseFactory gameMetadataResponseFactory;
 
-    private void stubCreateRequestConverter() {
-        when(conversionService.convert(any(), eq(CreateLeagueRequest.class)))
-                .thenAnswer(
-                        a -> new CreateLeagueRequest(ORG_ID, "My League", null, null, null, "America/New_York", null));
-    }
-
     @Test
     void createLeague_withoutGameDefaults_isValidationError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        stubCreateRequestConverter();
 
         graphQlTester
                 .document("""
                         mutation {
                           createLeague(input: {
+                            requestId: "7b0c1a52-3f0e-4a57-9d6e-2f1f4f6f0a11",
                             organizationId: "42", name: "My League",
                             timezone: "America/New_York"
                           }) {
@@ -107,6 +97,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .document("""
                         mutation {
                           createLeague(input: {
+                            requestId: "7b0c1a52-3f0e-4a57-9d6e-2f1f4f6f0a11",
                             organizationId: "42", name: "My League",
                             timezone: "America/New_York",
                             gameDefaults: { tennis: {} }
@@ -122,64 +113,6 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                         .satisfies(error -> assertThat(error.getMessage()).contains("format")));
 
         verifyNoInteractions(leagueService);
-    }
-
-    @Test
-    void createLeague_archivedOrg_returnsOrganizationArchivedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        stubCreateRequestConverter();
-        when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new OrganizationArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          createLeague(input: {
-                            organizationId: "5", name: "My League",
-                            timezone: "America/New_York",
-                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                          }) {
-                            __typename
-                            ... on OrganizationArchivedError { message organizationId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("OrganizationArchivedError")
-                .path("createLeague.organizationId")
-                .entity(String.class)
-                .isEqualTo("5")
-                .path("createLeague.message")
-                .entity(String.class)
-                .isEqualTo("Organization 7 is archived");
-    }
-
-    @Test
-    void viewerIsAdmin_derivedFromAdministrableLeagueIds_notFromMembership() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        LeagueGraphQLDto dto = new LeagueGraphQLDto();
-        dto.setId(7L);
-        when(leagueService.resolveByIdOrSlug(eq("7"), any(PlaygroundPrincipal.class)))
-                .thenReturn(Optional.of(new League()));
-        when(conversionService.convert(any(League.class), eq(LeagueGraphQLDto.class)))
-                .thenReturn(dto);
-        when(leagueService.administrableLeagueIds(eq(Set.of(7L)), any(PlaygroundPrincipal.class)))
-                .thenReturn(Set.of(7L));
-
-        graphQlTester
-                .document("""
-                        query { league(idOrSlug: "7") { id viewerIsAdmin } }
-                        """)
-                .execute()
-                .path("league.viewerIsAdmin")
-                .entity(Boolean.class)
-                .isEqualTo(true);
     }
 
     @Test
@@ -323,33 +256,5 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("archiveLeague.cancelledGameCount")
                 .entity(Integer.class)
                 .isEqualTo(2);
-    }
-
-    @Test
-    void updateLeague_archived_returnsLeagueArchivedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(leagueService.updateLeague(any(), any())).thenThrow(new LeagueArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          updateLeague(input: { leagueId: "10", name: "Renamed" }) {
-                            __typename
-                            ... on LeagueArchivedError { message leagueId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("updateLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("updateLeague.leagueId")
-                .entity(String.class)
-                .isEqualTo("10")
-                .path("updateLeague.message")
-                .entity(String.class)
-                .isEqualTo("League 7 is archived");
     }
 }

@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.repository;
 
 import com.wilton.playground.league.competition.domain.Organization;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -18,6 +19,8 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
 
     boolean existsBySlug(String slug);
 
+    Optional<Organization> findByCreatedByUserIdAndRequestId(Long createdByUserId, UUID requestId);
+
     Window<Organization> findByArchivedAtIsNull(ScrollPosition position, Limit limit, Sort sort);
 
     Window<Organization> findByArchivedAtIsNullAndNameContainingIgnoreCase(
@@ -26,8 +29,8 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
     /**
      * Share-locks the organization row until the caller's transaction ends and returns whether it
      * is archived, read from the locked row (empty when there is no such organization). Native and
-     * scalar so no managed, versioned entity is lock-upgraded. The share lock conflicts with the
-     * archive's UPDATE but not with other adds, so an archive and an add cannot both pass.
+     * scalar so the answer never comes from an entity loaded before the lock. The share lock conflicts
+     * with the row lock an archive takes but not with other adds, so an archive and an add cannot both pass.
      * {@code MANDATORY}: a call outside a transaction would release the lock immediately.
      */
     @Transactional(propagation = Propagation.MANDATORY)

@@ -10,6 +10,7 @@ public class CreateGroupInputGraphQLDtoToCreateGroupRequest
     @Override
     public CreateGroupRequest convert(CreateGroupInputGraphQLDto source) {
         return new CreateGroupRequest(
+                source.requestId(),
                 source.name(),
                 source.sportType(),
                 source.sportSubtype(),

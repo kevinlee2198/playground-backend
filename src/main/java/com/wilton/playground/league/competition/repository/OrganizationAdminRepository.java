@@ -1,7 +1,6 @@
 package com.wilton.playground.league.competition.repository;
 
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -28,9 +27,6 @@ public interface OrganizationAdminRepository extends JpaRepository<OrganizationA
 
     Window<OrganizationAdmin> findByOrganizationIdAndDepartedAtIsNull(
             Long organizationId, ScrollPosition position, Limit limit, Sort sort);
-
-    List<OrganizationAdmin> findByOrganizationIdInAndUserIdAndDepartedAtIsNull(
-            Collection<Long> organizationIds, Long userId);
 
     Window<OrganizationAdmin> findByUserIdAndDepartedAtIsNull(
             Long userId, ScrollPosition position, Limit limit, Sort sort);

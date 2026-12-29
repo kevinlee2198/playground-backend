@@ -1524,8 +1524,9 @@ CREATE TABLE organization (
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    version            BIGINT NOT NULL DEFAULT 0
+    request_id         UUID
 );
+CREATE UNIQUE INDEX organization_request_uidx ON organization(created_by_id, request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX organization_slug_idx ON organization(slug);
 CREATE INDEX organization_active_idx ON organization(id) WHERE archived_at IS NULL;
 
@@ -1564,8 +1565,9 @@ CREATE TABLE league (
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    version            BIGINT NOT NULL DEFAULT 0
+    request_id         UUID
 );
+CREATE UNIQUE INDEX league_request_uidx ON league(created_by_id, request_id) WHERE request_id IS NOT NULL;
 CREATE UNIQUE INDEX league_slug_in_org_uidx ON league(organization_id, slug);
 CREATE INDEX league_sport_idx ON league(sport_type);
 CREATE INDEX league_status_idx ON league(status) WHERE status = 'ACTIVE';
@@ -1600,9 +1602,10 @@ CREATE TABLE season (
     last_modified_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by               BIGINT,
     last_modified_by         BIGINT,
-    version                  BIGINT NOT NULL DEFAULT 0,
+    request_id               UUID,
     CONSTRAINT season_dates_order CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)
 );
+CREATE UNIQUE INDEX season_request_uidx ON season(created_by, request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX season_league_idx ON season(league_id);
 CREATE INDEX season_end_date_idx ON season(end_date) WHERE status = 'ACTIVE';
 
@@ -1668,8 +1671,9 @@ CREATE TABLE casual_group (
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    version            BIGINT NOT NULL DEFAULT 0
+    request_id         UUID
 );
+CREATE UNIQUE INDEX casual_group_request_uidx ON casual_group(created_by_id, request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX casual_group_slug_idx ON casual_group(slug);
 
 CREATE TABLE group_membership (

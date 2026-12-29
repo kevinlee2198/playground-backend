@@ -1,4 +1,3 @@
 package com.wilton.playground.league.competition.controller.dto;
 
-public record UpdateOrganizationInputGraphQLDto(
-        Long organizationId, String name, String description, Long expectedVersion) {}
+public record UpdateOrganizationInputGraphQLDto(Long organizationId, String name, String description) {}

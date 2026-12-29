@@ -16,6 +16,8 @@ public interface OrganizationService {
 
     Organization createOrganization(CreateOrganizationRequest request, PlaygroundPrincipal principal);
 
+    Optional<Organization> findCreatedOrganization(CreateOrganizationRequest request, PlaygroundPrincipal principal);
+
     Organization updateOrganization(UpdateOrganizationRequest request, PlaygroundPrincipal principal);
 
     Organization archiveOrganization(Long organizationId, PlaygroundPrincipal principal);

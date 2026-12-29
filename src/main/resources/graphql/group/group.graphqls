@@ -92,8 +92,11 @@ type Group implements Owner & Node {
     last: Int
     before: String
   ): GroupPlayerConnection!
-  """Whether the viewer holds an active ADMIN membership on this Group."""
-  viewerIsAdmin: Boolean!
+  """
+  Whether the viewer may do this right now. UPDATE: edit and archive this Group. False once it is archived. Only
+  UPDATE can be asked about a Group.
+  """
+  can(action: Action!): Boolean!
   """The viewer's active membership on this Group, or null if none."""
   viewerMembership: GroupMembership
 }
@@ -164,6 +167,8 @@ type GroupPlayerConnection implements Connection {
 }
 
 input CreateGroupInput {
+  """Made by the app when the form opens. Sending it again returns the Group that was created the first time."""
+  requestId: ID!
   name: String!
   sportType: SportType
   sportSubtype: String
@@ -178,7 +183,6 @@ input UpdateGroupInput {
   name: String
   description: String
   timezone: String
-  expectedVersion: Long
 }
 
 """Target user for a group membership mutation."""
@@ -275,23 +279,11 @@ type GroupPlayerNotFoundError implements Error {
   playerId: ID
 }
 
-union CreateGroupResult =
-    CreateGroupResponse
-  | SlugUnavailableError
-  | InvalidTimezoneError
+union CreateGroupResult = CreateGroupResponse | InputError | RefusedError
 
-union UpdateGroupResult =
-    UpdateGroupResponse
-  | GroupNotFoundError
-  | GroupArchivedError
-  | InvalidTimezoneError
-  | InsufficientGroupRoleError
-  | StaleWriteError
+union UpdateGroupResult = UpdateGroupResponse | InputError | RefusedError
 
-union ArchiveGroupResult =
-    ArchiveGroupResponse
-  | GroupNotFoundError
-  | InsufficientGroupRoleError
+union ArchiveGroupResult = ArchiveGroupResponse | RefusedError
 
 union AddGroupMemberResult =
     AddGroupMemberResponse
@@ -372,13 +364,13 @@ extend type Mutation {
   Create a Group. Atomic: Group row + `CasualGroupChatRoom` + creator's
   `GroupMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all committed
   together, or rolled back together. Emits `GroupMembershipChangedEvent`.
+  A name without a letter or digit from A to Z or 0 to 9 and an unknown timezone must be fixed.
   """
   createGroup(input: CreateGroupInput!): CreateGroupResult!
   """
-  Edit the Group's settings. Once the Group is archived every call returns
-  GroupArchivedError, an empty input included.
-  Callers who may not update the Group get the same error they would get for
-  an active Group.
+  Edit the Group's settings. Group admins only. A field that is left out or null stays as it is. When two people
+  edit different fields at once, both changes are kept; of the same field the last one is.
+  Refused once the Group is archived, an empty input included.
   """
   updateGroup(input: UpdateGroupInput!): UpdateGroupResult!
   """
@@ -387,18 +379,17 @@ extend type Mutation {
   Cancels the Group's upcoming games (every SCHEDULED game starting after
   the archive) in the same transaction, without notifying anyone.
   Revokes every pending invitation and active invite link in the same
-  transaction; inviters are not notified. Afterwards nobody can be added:
-  addGroupMember, sendInvitations, resendInvitation and createInviteLink
-  return GroupArchivedError; acceptInvitation and redeemInviteLink return
-  InvitationOwnerArchivedError.
-  Group placeholder-player writes then return GroupArchivedError.
+  transaction; inviters are not notified. Afterwards nobody can be added
+  or invited, and no invitation or invite link can be used.
+  Its placeholder players can then no longer be changed.
   Afterwards changes to its games are refused:
   editing, deleting, starting, ending, cancelling, finalizing and reopening
   them, score and stat edits, roster changes and new game invitations. Adding
   and removing game media, answering a game invitation and managing a game's
   editors stay open. createGameSeries, createGameFromSeriesOccurrence and
-  withdrawFromOccurrence return GroupArchivedError; leaving the Group and
+  withdrawFromOccurrence are refused too; leaving the Group and
   removing a member stay open.
+  Archiving an archived Group changes nothing.
   """
   archiveGroup(groupId: ID!): ArchiveGroupResult!
   """

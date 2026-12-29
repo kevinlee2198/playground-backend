@@ -185,15 +185,7 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static String groupWithMember(HttpGraphQlTester admin, Long memberId) {
-        String groupId = admin.document("""
-                        mutation { createGroup(input: { name: "Follows Group", timezone: "America/New_York" }) {
-                          ... on CreateGroupResponse { group { id } }
-                        } }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
+        String groupId = new GroupTestFixtures(admin).createGroup("Follows Group");
         admin.document("""
                         mutation { addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename } }
                         """.formatted(groupId, memberId))

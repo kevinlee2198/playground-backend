@@ -34,16 +34,13 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
 
         admin.document("""
                         query { myGroups(role: ADMIN, first: 10) {
-                          edges { node { id name status viewerIsAdmin } }
+                          edges { node { id name status } }
                         } }
                         """)
                 .execute()
                 .path("myGroups.edges[0].node.id")
                 .entity(String.class)
-                .isEqualTo(groupIdStr)
-                .path("myGroups.edges[0].node.viewerIsAdmin")
-                .entity(Boolean.class)
-                .isEqualTo(true);
+                .isEqualTo(groupIdStr);
 
         HttpGraphQlTester invitee = authenticatedTester("group-invitee");
         provisionUser(invitee);
@@ -79,16 +76,13 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
 
         invitee.document("""
                         query { group(idOrSlug: "%s") {
-                          id viewerIsAdmin viewerMembership { role }
+                          id viewerMembership { role }
                         } }
                         """.formatted(groupIdStr))
                 .execute()
                 .path("group.id")
                 .entity(String.class)
                 .isEqualTo(groupIdStr)
-                .path("group.viewerIsAdmin")
-                .entity(Boolean.class)
-                .isEqualTo(false)
                 .path("group.viewerMembership.role")
                 .entity(String.class)
                 .isEqualTo("MEMBER");
@@ -210,18 +204,7 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createGroup(HttpGraphQlTester tester, String name) {
-        return tester.document("""
-                        mutation {
-                          createGroup(input: { name: "%s", timezone: "America/New_York" }) {
-                            __typename
-                            ... on CreateGroupResponse { group { id name status visibility timezone } }
-                          }
-                        }
-                        """.formatted(name))
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
+        return new GroupTestFixtures(tester).createGroup(name);
     }
 
     private void joinGroup(HttpGraphQlTester admin, String groupId, HttpGraphQlTester member, Long memberUserId) {

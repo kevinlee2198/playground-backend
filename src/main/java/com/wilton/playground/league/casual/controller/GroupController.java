@@ -16,9 +16,6 @@ import com.wilton.playground.league.casual.controller.dto.GroupMembershipGraphQL
 import com.wilton.playground.league.casual.controller.dto.GroupMembershipStatus;
 import com.wilton.playground.league.casual.controller.dto.UpdateGroupInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGroupResponseGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
-import com.wilton.playground.league.casual.controller.dto.error.GroupNotFoundError;
-import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
@@ -29,27 +26,20 @@ import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
-import com.wilton.playground.league.competition.controller.dto.error.InvalidTimezoneError;
-import com.wilton.playground.league.competition.controller.dto.error.SlugUnavailableError;
-import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
-import com.wilton.playground.league.exception.GroupArchivedException;
-import com.wilton.playground.league.exception.GroupNotFoundException;
-import com.wilton.playground.league.exception.InvalidTimezoneException;
-import com.wilton.playground.league.exception.SlugUnavailableException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import jakarta.validation.Valid;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -61,7 +51,6 @@ import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -116,50 +105,30 @@ class GroupController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createGroup(
-            @Argument CreateGroupInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid CreateGroupInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        CreateGroupRequest request = conversionService.convert(input, CreateGroupRequest.class);
+        Group group;
         try {
-            Group group =
-                    groupService.createGroup(conversionService.convert(input, CreateGroupRequest.class), principal);
-            return new CreateGroupResponseGraphQLDto(toGroupDto(group));
-        } catch (InvalidTimezoneException e) {
-            return new InvalidTimezoneError(e.getMessage(), input.timezone());
-        } catch (SlugUnavailableException e) {
-            return new SlugUnavailableError(e.getMessage(), e.getSlug());
+            group = groupService.createGroup(request, principal);
+        } catch (DataIntegrityViolationException e) {
+            group = groupService.findCreatedGroup(request, principal).orElseThrow(() -> e);
         }
+        return new CreateGroupResponseGraphQLDto(toGroupDto(group));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateGroup(
             @Argument UpdateGroupInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Group group =
-                    groupService.updateGroup(conversionService.convert(input, UpdateGroupRequest.class), principal);
-            return new UpdateGroupResponseGraphQLDto(toGroupDto(group));
-        } catch (GroupNotFoundException e) {
-            return new GroupNotFoundError(e.getMessage(), input.groupId());
-        } catch (GroupArchivedException e) {
-            return new GroupArchivedError(e.getMessage(), input.groupId());
-        } catch (InvalidTimezoneException e) {
-            return new InvalidTimezoneError(e.getMessage(), input.timezone());
-        } catch (AccessDeniedException e) {
-            return new InsufficientGroupRoleError(e.getMessage(), input.groupId());
-        } catch (StaleWriteException e) {
-            return new StaleWriteError(e.getMessage(), "Group", input.groupId());
-        }
+        Group group = groupService.updateGroup(conversionService.convert(input, UpdateGroupRequest.class), principal);
+        return new UpdateGroupResponseGraphQLDto(toGroupDto(group));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object archiveGroup(@Argument Long groupId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Group group = groupService.archiveGroup(groupId, principal);
-            return new ArchiveGroupResponseGraphQLDto(toGroupDto(group));
-        } catch (GroupNotFoundException e) {
-            return new GroupNotFoundError(e.getMessage(), groupId);
-        } catch (AccessDeniedException e) {
-            return new InsufficientGroupRoleError(e.getMessage(), groupId);
-        }
+        Group group = groupService.archiveGroup(groupId, principal);
+        return new ArchiveGroupResponseGraphQLDto(toGroupDto(group));
     }
 
     @SchemaMapping(typeName = "Group", field = "members")
@@ -213,18 +182,22 @@ class GroupController {
         return result;
     }
 
-    @BatchMapping(typeName = "Group", field = "viewerIsAdmin")
-    public Map<GroupGraphQLDto, Boolean> viewerIsAdmin(
-            List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return resolveFromViewerMembership(
-                sources, principal, false, membership -> membership != null && membership.getRole() == GroupRole.ADMIN);
-    }
-
     @BatchMapping(typeName = "Group", field = "viewerMembership")
     public Map<GroupGraphQLDto, GroupMembershipGraphQLDto> viewerMembership(
             List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return resolveFromViewerMembership(
-                sources, principal, null, membership -> membership != null ? toMembershipDto(membership) : null);
+        Set<Long> groupIds = new HashSet<>();
+        for (GroupGraphQLDto group : sources) {
+            groupIds.add(group.getId());
+        }
+        Map<Long, GroupMembership> byGroupId = principal == null
+                ? Map.of()
+                : groupMembershipService.findActiveForUserByGroups(groupIds, principal.id());
+        Map<GroupGraphQLDto, GroupMembershipGraphQLDto> result = new HashMap<>();
+        for (GroupGraphQLDto group : sources) {
+            GroupMembership membership = byGroupId.get(group.getId());
+            result.put(group, membership != null ? toMembershipDto(membership) : null);
+        }
+        return result;
     }
 
     @BatchMapping(typeName = "Group", field = "createdBy")
@@ -240,29 +213,5 @@ class GroupController {
 
     private GroupMembershipGraphQLDto toMembershipDto(GroupMembership membership) {
         return conversionService.convert(membership, GroupMembershipGraphQLDto.class);
-    }
-
-    private <V> Map<GroupGraphQLDto, V> resolveFromViewerMembership(
-            List<GroupGraphQLDto> sources,
-            PlaygroundPrincipal principal,
-            V anonymousValue,
-            Function<GroupMembership, V> mapper) {
-        Map<GroupGraphQLDto, V> result = new HashMap<>();
-        if (principal == null) {
-            for (GroupGraphQLDto group : sources) {
-                result.put(group, anonymousValue);
-            }
-            return result;
-        }
-        Set<Long> groupIds = new HashSet<>();
-        for (GroupGraphQLDto group : sources) {
-            groupIds.add(group.getId());
-        }
-        Map<Long, GroupMembership> byGroupId =
-                groupMembershipService.findActiveForUserByGroups(groupIds, principal.id());
-        for (GroupGraphQLDto group : sources) {
-            result.put(group, mapper.apply(byGroupId.get(group.getId())));
-        }
-        return result;
     }
 }

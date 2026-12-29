@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -430,17 +431,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createGroup(String name) {
-        return admin.document("""
-                        mutation {
-                          createGroup(input: { name: "%s", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id } }
-                          }
-                        }
-                        """.formatted(name))
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
+        return new GroupTestFixtures(admin).createGroup(name);
     }
 
     private TestLeague createLeagueWithGame(String visibility) {
@@ -450,10 +441,10 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     private TestLeague createLeagueWithGame(String visibility, String nameSuffix) {
         String label = visibility + nameSuffix;
         var org = admin.document("""
-                        mutation { createOrganization(input: { name: "Ical Org %s" }) {
+                        mutation { createOrganization(input: { requestId: "%s", name: "Ical Org %s" }) {
                           ... on CreateOrganizationResponse { organization { id slug } }
                         } }
-                        """.formatted(label)).execute();
+                        """.formatted(UUID.randomUUID(), label)).execute();
         String orgId = org.path("createOrganization.organization.id")
                 .entity(String.class)
                 .get();
@@ -462,26 +453,19 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .get();
         var league = admin.document("""
                         mutation { createLeague(input: {
-                          organizationId: %s, name: "Ical League %s",
+                          requestId: "%s", organizationId: %s, name: "Ical League %s",
                           visibility: %s, timezone: "America/New_York",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) {
                           ... on CreateLeagueResponse { league { id slug } }
                         } }
-                        """.formatted(orgId, label, visibility)).execute();
+                        """.formatted(UUID.randomUUID(), orgId, label, visibility))
+                .execute();
         String leagueId =
                 league.path("createLeague.league.id").entity(String.class).get();
         String leagueSlug =
                 league.path("createLeague.league.slug").entity(String.class).get();
-        String seasonId = admin.document("""
-                        mutation { createSeason(input: { leagueId: %s, name: "Fall" }) {
-                          ... on CreateSeasonResponse { season { id } }
-                        } }
-                        """.formatted(leagueId))
-                .execute()
-                .path("createSeason.season.id")
-                .entity(String.class)
-                .get();
+        String seasonId = new LeagueTestFixtures(admin).createSeason(leagueId, "Fall");
         String homeId = createTeam(seasonId, "Home");
         String awayId = createTeam(seasonId, "Away");
         admin.document("""

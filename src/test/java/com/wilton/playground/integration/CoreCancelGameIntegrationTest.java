@@ -336,15 +336,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createGroup(HttpGraphQlTester admin) {
-        return admin.document("""
-                        mutation { createGroup(input: { name: "Weekly Hoops", timezone: "America/New_York" }) {
-                          ... on CreateGroupResponse { group { id } }
-                        } }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
+        return new GroupTestFixtures(admin).createGroup("Weekly Hoops");
     }
 
     private void addGroupMember(HttpGraphQlTester admin, String groupId, Long userId) {

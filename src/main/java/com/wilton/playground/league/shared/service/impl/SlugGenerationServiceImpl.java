@@ -5,7 +5,6 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import java.text.Normalizer;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,7 +32,7 @@ class SlugGenerationServiceImpl implements SlugGenerationService {
     public String generateSlug(String requestedName, OwnerType ownerType, SlugAvailabilityChecker checker) {
         String base = slugify(requestedName);
         if (base.isEmpty()) {
-            throw new SlugUnavailableException(Objects.requireNonNullElse(requestedName, ""), ownerType.name());
+            throw new SlugUnavailableException();
         }
 
         if (RESERVED_SLUGS.contains(base)) {
@@ -56,7 +55,7 @@ class SlugGenerationServiceImpl implements SlugGenerationService {
             }
         }
         log.warn("Exhausted slug suffix range for base='{}' ownerType={}", base, ownerType);
-        throw new SlugUnavailableException(base, ownerType.name());
+        throw new SlugUnavailableException();
     }
 
     private static String slugify(String input) {

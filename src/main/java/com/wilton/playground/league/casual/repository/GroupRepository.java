@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,6 +19,8 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
 
     boolean existsBySlug(String slug);
 
+    Optional<Group> findByCreatedByUserIdAndRequestId(Long createdByUserId, UUID requestId);
+
     List<Group> findByIdIn(Collection<Long> ids);
 
     @Query("select g.id from Group g where g.id in :ids and g.status = :status")
@@ -26,8 +29,8 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
     /**
      * Share-locks the group row until the caller's transaction ends and returns whether it is
      * archived, read from the locked row (empty when there is no such group). Native and scalar so
-     * no managed, versioned entity is lock-upgraded. The share lock conflicts with the archive's
-     * UPDATE but not with other joins, so an archive and a join cannot both pass.
+     * the answer never comes from an entity loaded before the lock. The share lock conflicts with the
+     * row lock an archive takes but not with other joins, so an archive and a join cannot both pass.
      * {@code MANDATORY}: a call outside a transaction would release the lock immediately.
      */
     @Transactional(propagation = Propagation.MANDATORY)

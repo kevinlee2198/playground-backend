@@ -10,9 +10,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Entity
 @Table(name = "season")
@@ -43,9 +43,8 @@ public class Season extends AbstractAuditingEntity<Long> {
     @Column(name = "end_date")
     private LocalDate endDate;
 
-    @Version
-    @Column(name = "version")
-    private Long version;
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
 
     public Long getId() {
         return id;
@@ -95,11 +94,11 @@ public class Season extends AbstractAuditingEntity<Long> {
         this.endDate = endDate;
     }
 
-    public Long getVersion() {
-        return version;
+    public UUID getRequestId() {
+        return requestId;
     }
 
-    public void setVersion(Long version) {
-        this.version = version;
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 }

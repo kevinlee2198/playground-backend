@@ -10,7 +10,6 @@ public class SeasonGraphQLDto {
     private SeasonStatus status;
     private LocalDate startDate;
     private LocalDate endDate;
-    private Long version;
 
     public Long getId() {
         return id;
@@ -58,13 +57,5 @@ public class SeasonGraphQLDto {
 
     public void setEndDate(LocalDate endDate) {
         this.endDate = endDate;
-    }
-
-    public Long getVersion() {
-        return version;
-    }
-
-    public void setVersion(Long version) {
-        this.version = version;
     }
 }
