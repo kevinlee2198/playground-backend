@@ -886,7 +886,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | -------------------- | ------------------------------------ | ---------------------------------- |
 | `userProfilePicture` | Profile picture for the current user | The user themselves                |
 | `gameMedia`          | Photos/videos attached to a game     | Game owner, editor, or participant |
-| `chatMedia`          | File/image sent in a chat message    | Whoever may send a message there   |
+| `chatMedia`          | Photo/video sent in a chat message   | Whoever may send a message there   |
 
 ### Resource Authorization
 

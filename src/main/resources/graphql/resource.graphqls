@@ -64,7 +64,7 @@ input UploadContextInput @oneOf {
   """
   gameMedia: GameMediaUploadContextInput
   """
-  Upload a file/image to a chat room. The resource is linked to the
+  Upload a photo or video to a chat room. The resource is linked to the
   chat message when sendChatMessage is called with the resourceId.
   For chat media, sendChatMessage is the confirmation step — do NOT
   call confirmUpload separately.
