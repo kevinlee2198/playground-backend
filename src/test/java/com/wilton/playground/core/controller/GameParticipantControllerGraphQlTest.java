@@ -97,8 +97,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(userRosterCommands.addSide(any(), eq(principal))).thenThrow(new GameReadOnlyException());
 
         assertStoppedByTheService(addSide(100), "addSide");
-        verify(userRosterCommands)
-                .addSide(argThat(request -> request.userIds().size() == 100), eq(principal));
+        verify(userRosterCommands).addSide(argThat(request -> request.userIds().size() == 100), eq(principal));
     }
 
     @Test

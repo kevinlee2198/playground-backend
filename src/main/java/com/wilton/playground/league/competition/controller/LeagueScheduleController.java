@@ -148,7 +148,8 @@ class LeagueScheduleController {
         return switch (item) {
             case CreateScheduledGamesServiceResult.Item.Success success ->
                 new CreateScheduledGameRowOutcomeGraphQLDto(
-                        success.rowIndex(), new CreateScheduledGameResponseGraphQLDto(gameGraphQLDtoFactory.create(success.game())));
+                        success.rowIndex(),
+                        new CreateScheduledGameResponseGraphQLDto(gameGraphQLDtoFactory.create(success.game())));
             case CreateScheduledGamesServiceResult.Item.Failure failure -> {
                 CreateScheduledGameInputGraphQLDto rowInput = rows.get(failure.rowIndex());
                 yield new CreateScheduledGameRowOutcomeGraphQLDto(
