@@ -1,4 +1,4 @@
-name: Deploy to Dev
+name: Deploy
 
 on: workflow_dispatch
 
@@ -56,7 +56,7 @@ jobs:
         run: |
           COMMAND_ID=$(aws ssm send-command \
             --document-name "AWS-RunShellScript" \
-            --targets '[{"Key":"tag:Name","Values":["playground-dev"]}]' \
+            --targets '[{"Key":"tag:Name","Values":["playground-prod"]}]' \
             --parameters 'commands=["cd /etc/playground && docker compose pull api && docker compose up -d api"]' \
             --comment "Deploy api-server $IMAGE_SHA" \
             --query "Command.CommandId" \
