@@ -1532,7 +1532,7 @@ CREATE TABLE community (
     created_by         BIGINT,
     last_modified_by   BIGINT,
     CONSTRAINT community_kind_known CHECK (kind IN ('LEAGUE', 'GROUP', 'ORGANIZATION')),
-    CONSTRAINT community_name_not_empty CHECK (btrim(name) <> ''),
+    CONSTRAINT community_name_not_empty CHECK (name ~ '\S'),
     CONSTRAINT community_id_kind_unique UNIQUE (id, kind)
 );
 CREATE UNIQUE INDEX community_request_uidx ON community(created_by_id, request_id) WHERE request_id IS NOT NULL;
@@ -1608,6 +1608,7 @@ CREATE TABLE season (
     created_by               BIGINT,
     last_modified_by         BIGINT,
     request_id               UUID,
+    CONSTRAINT season_name_not_empty CHECK (name ~ '\S'),
     CONSTRAINT season_dates_order CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)
 );
 CREATE UNIQUE INDEX season_request_uidx ON season(created_by, request_id) WHERE request_id IS NOT NULL;

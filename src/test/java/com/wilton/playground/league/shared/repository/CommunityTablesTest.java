@@ -63,12 +63,22 @@ class CommunityTablesTest extends AbstractDataJpaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "   "})
+    @ValueSource(strings = {"", "   ", "\t", "\n"})
     void aNameOfNothing_isRefused(String name) {
         assertRefused(
                 "community_name_not_empty",
                 "insert into community (kind, name, created_by_id) values ('GROUP', '%s', %d)"
                         .formatted(name, creatorId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "\t", "\n"})
+    void aSeasonNameOfNothing_isRefused(String name) {
+        Long leagueId = new CommunityRows(jdbc).league(organizationId, creatorId, "Hoops");
+
+        assertRefused(
+                "season_name_not_empty",
+                "insert into season (league_id, name) values (%d, '%s')".formatted(leagueId, name));
     }
 
     @Test

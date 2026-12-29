@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -10,6 +11,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
 
@@ -51,6 +53,25 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
             assertThat(typename(owner, changeRole(group, promoted, "ADMIN")))
                     .isEqualTo("UpdateChatRoomMemberRoleResponse");
         }
+    }
+
+    @Test
+    void aChatOfOtherPeople_isReadLikeNoChat() {
+        List<String> chats = List.of(group, direct, leagueRoom());
+
+        assertSoftly(softly -> {
+            for (HttpGraphQlTester outsider : List.of(stranger.tester(), graphQlTester)) {
+                Map<String, Object> noChat = readChat(outsider, NO_SUCH_ID);
+                softly.assertThat(noChat).containsKey("errors");
+                for (String chat : chats) {
+                    softly.assertThat(readChat(outsider, chat)).isEqualTo(noChat);
+                }
+            }
+            for (String chat : List.of(group, direct)) {
+                softly.assertThat(readChat(member.tester(), chat))
+                        .isEqualTo(Map.of("data", Map.of("chatRoom", Map.of("id", chat))));
+            }
+        });
     }
 
     @Test
@@ -232,6 +253,29 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
                         .doesNotThrowAnyException();
             }
         });
+    }
+
+    private static Map<String, Object> readChat(HttpGraphQlTester reader, String chat) {
+        Map<String, Object> answer = new HashMap<>(reader.document("query($id: ID!) { chatRoom(id: $id) { id } }")
+                .variable("id", chat)
+                .execute()
+                .returnResponse()
+                .toMap());
+        answer.computeIfPresent(
+                "errors",
+                (_, errors) -> ((List<?>) errors)
+                        .stream()
+                                .map(ChatRefusalsIntegrationTest::withoutReference)
+                                .toList());
+        return answer;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> withoutReference(Object error) {
+        Map<String, Object> fields = new HashMap<>((Map<String, Object>) error);
+        fields.computeIfPresent(
+                "extensions", (_, extensions) -> extensionsWithoutReference((Map<String, Object>) extensions));
+        return fields;
     }
 
     private String leagueRoom() {

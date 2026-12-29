@@ -150,7 +150,17 @@ class ChatRoomServiceImpl implements ChatRoomService {
     public ChatRoom getChatRoomStrict(Long id, PlaygroundPrincipal principal) {
         ChatRoom chatRoom =
                 chatRoomRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", id));
-        checkChatRoomPermission(chatRoom, PlaygroundResourceAction.READ, principal);
+        if (!SecurityUtil.canUserPerformAction(
+                permissionService,
+                principal,
+                CHAT_ROOM_RESOURCE_NAME,
+                chatRoom,
+                PlaygroundResourceAction.READ,
+                chatRoomEnricher(id))) {
+            SecurityUtil.logDenied(
+                    log, principal, CHAT_ROOM_RESOURCE_NAME, id, PlaygroundResourceAction.READ, "NOT_FOUND");
+            throw new ResourceNotFoundException(CHAT_ROOM_RESOURCE_NAME, "id", id);
+        }
         return chatRoom;
     }
 
