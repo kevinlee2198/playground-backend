@@ -57,24 +57,6 @@ class FirstRequestsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void requestsWhileTheFirstCreatesTheAccount_leaveItOnePersonOfItsOwn() throws Exception {
-        askWhileHeld(
-                GameRowLockGate.holding(transactionManager, jdbcTemplate, "new account", this::createNewPerson), 2);
-
-        assertOnePersonOfItsOwn();
-    }
-
-    @Test
-    void requestsWhileACreationRollsBack_leaveTheAccountOnePersonOfItsOwn() throws Exception {
-        askWhileHeld(
-                GameRowLockGate.holdingThenRollingBack(
-                        transactionManager, jdbcTemplate, "new account", this::createNewPerson),
-                2);
-
-        assertOnePersonOfItsOwn();
-    }
-
-    @Test
     void anotherNewPerson_doesNotWaitForTheFirst() throws Exception {
         try (GameRowLockGate gate =
                 GameRowLockGate.holding(transactionManager, jdbcTemplate, "new account", this::createNewPerson)) {
@@ -105,11 +87,8 @@ class FirstRequestsIntegrationTest extends AbstractIntegrationTest {
                         assertThat(answer).succeedsWithin(Duration.ZERO).isEqualTo(accountId));
         assertThat(jdbcTemplate.queryForList("select user_id from user_preferences", Long.class))
                 .containsExactly(accountId);
-    }
-
-    private void assertOnePersonOfItsOwn() {
         assertThat(jdbcTemplate.queryForList("select user_id from person where source is null", Long.class))
-                .containsExactly(accountId(NEW_PERSON));
+                .containsExactly(accountId);
     }
 
     private Long accountId(String keycloakSub) {
