@@ -512,17 +512,6 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                 jdbc.queryForObject("select dtstart::date from game_series where id = ?", LocalDate.class, seriesId);
         owner.document("""
                         mutation {
-                          upsertOccurrenceRsvp(input: { seriesId: "%d", occurrenceDate: "%s", answer: YES }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(seriesId, occurrence))
-                .execute()
-                .path("upsertOccurrenceRsvp.__typename")
-                .entity(String.class)
-                .isEqualTo("UpsertOccurrenceRsvpResponse");
-        owner.document("""
-                        mutation {
                           createGameFromSeriesOccurrence(input: { seriesId: "%d", occurrenceDate: "%s" }) {
                             __typename
                           }
@@ -532,10 +521,12 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                 .path("createGameFromSeriesOccurrence.__typename")
                 .entity(String.class)
                 .isEqualTo("CreateGameFromSeriesOccurrenceResponse");
-        return jdbc.queryForObject(
+        Long groupGameId = jdbc.queryForObject(
                 "select id from game where source_series_id = ? and source_occurrence_date = ?",
                 Long.class,
                 seriesId,
                 occurrence);
+        addOwnerAsPlayer(groupGameId);
+        return groupGameId;
     }
 }

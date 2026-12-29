@@ -32,9 +32,7 @@ import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.GameFromSeriesService;
 import com.wilton.playground.league.casual.service.GameSeriesService;
-import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
-import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.competition.service.GameResultService;
@@ -47,7 +45,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -90,12 +87,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GameSeriesService gameSeriesService;
-
-    @Autowired
-    private OccurrenceRsvpService occurrenceRsvpService;
-
-    @Autowired
-    private GroupMembershipService groupMembershipService;
 
     @Autowired
     private GameLifecycleService gameLifecycleService;
@@ -491,82 +482,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void withdrawInFlight_archiveGroupWaitsOnTheGroup_thenArchives() throws Exception {
-        Caller member = provisioned("acr-group-member");
-        GroupSeries series = groupSeries(member);
-        Long gameId = materialized(member, series);
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "withdrawFromOccurrence " + series.seriesId(),
-                () -> occurrenceRsvpService.withdrawFromOccurrence(
-                        series.seriesId(), series.firstOccurrence(), principal(member)),
-                GROUP_UPDATE,
-                () -> archiveGroup(series.groupId()));
-
-        assertThat(answer).isEqualTo("ArchiveGroupResponse");
-        assertThat(participantRows(gameId, member.id())).isZero();
-        assertThat(gameStatus(gameId)).isEqualTo("CANCELLED");
-    }
-
-    @Test
-    void archiveGroupInFlight_withdraw_waitsOnTheGroupWithoutHoldingTheSeries() throws Exception {
-        Caller member = provisioned("acr-group-member");
-        GroupSeries series = groupSeries(member);
-        Long gameId = materialized(member, series);
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "archiveGroup " + series.groupId(),
-                () -> groupService.archiveGroup(series.groupId(), principal(admin)),
-                GROUP_SHARE_LOCK,
-                () -> typename(member, withdraw(series)));
-
-        assertThat(answer).isEqualTo("GroupArchivedError");
-        assertThat(participantRows(gameId, member.id())).isOne();
-        assertThat(rsvpStatus(series, member.id())).isEqualTo("YES");
-    }
-
-    @Test
-    void leaveGroupInFlight_withAFrozenYes_archiveGroupWaitsOnTheGroup_thenCancelsTheGame() throws Exception {
-        Caller member = provisioned("acr-group-member");
-        GroupSeries series = groupSeries(member);
-        Long gameId = materialized(member, series);
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "leaveGroup " + series.groupId(),
-                () -> groupMembershipService.leaveGroup(series.groupId(), principal(member)),
-                GROUP_UPDATE,
-                () -> archiveGroup(series.groupId()));
-
-        assertThat(answer).isEqualTo("ArchiveGroupResponse");
-        assertThat(participantRows(gameId, member.id())).isZero();
-        assertThat(gameStatus(gameId)).isEqualTo("CANCELLED");
-    }
-
-    @Test
-    void archiveGroupInFlight_leaveGroup_waitsOnTheGroupWithoutHoldingTheSeries_thenLeaves() throws Exception {
-        Caller member = provisioned("acr-group-member");
-        GroupSeries series = groupSeries(member);
-        materialized(member, series);
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "archiveGroup " + series.groupId(),
-                () -> groupService.archiveGroup(series.groupId(), principal(admin)),
-                GROUP_SHARE_LOCK,
-                () -> typename(member, leaveGroup(series)));
-
-        assertThat(answer).isEqualTo("LeaveGroupResponse");
-        assertThat(departed(series.groupId(), member.id())).isTrue();
-    }
-
-    @Test
     void startGameInFlight_onAGroupGame_archiveGroupWaitsOnTheGroup() throws Exception {
         Caller member = provisioned("acr-group-member");
         GroupSeries series = groupSeries(member);
@@ -614,20 +529,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(answers).containsExactly("ArchiveGroupResponse", "GroupArchivedError");
         assertThat(occurrenceGameStatuses(series)).isEmpty();
         assertThat(seriesStatus(series.seriesId())).isEqualTo("ENDED");
-    }
-
-    @Test
-    void groupHeldRaw_archiveQueuesFirst_thenLeaveGroup_waitsOnTheGroupHoldingNoSeries() throws Exception {
-        Caller member = provisioned("acr-group-member");
-        GroupSeries series = groupSeries(member);
-        Long gameId = materialized(member, series);
-
-        List<String> answers =
-                archiveThenWriterBehindARawGroupHolder(series, () -> typename(member, leaveGroup(series)));
-
-        assertThat(answers).containsExactly("ArchiveGroupResponse", "LeaveGroupResponse");
-        assertThat(departed(series.groupId(), member.id())).isTrue();
-        assertThat(gameStatus(gameId)).isEqualTo("CANCELLED");
     }
 
     @Test
@@ -1090,11 +991,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         Long seriesId = Long.parseLong(groups.createSinglesSeries(groupId));
         LocalDate firstOccurrence = jdbcTemplate.queryForObject(
                 "select dtstart::date from game_series where id = ?", LocalDate.class, seriesId);
-        assertThat(typename(
-                        member,
-                        "upsertOccurrenceRsvp(input: { seriesId: \"%d\", occurrenceDate: \"%s\", answer: YES })"
-                                .formatted(seriesId, firstOccurrence)))
-                .isEqualTo("UpsertOccurrenceRsvpResponse");
         return new GroupSeries(Long.parseLong(groupId), seriesId, firstOccurrence);
     }
 
@@ -1115,15 +1011,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private static String materialize(GroupSeries series) {
         return "createGameFromSeriesOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
                 .formatted(series.seriesId(), series.firstOccurrence());
-    }
-
-    private static String withdraw(GroupSeries series) {
-        return "withdrawFromOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
-                .formatted(series.seriesId(), series.firstOccurrence());
-    }
-
-    private static String leaveGroup(GroupSeries series) {
-        return "leaveGroup(groupId: \"%d\")".formatted(series.groupId());
     }
 
     private String archiveGroup(Long groupId) {
@@ -1194,27 +1081,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
             return List.of(
                     archiving.get(WAITER_SECONDS, TimeUnit.SECONDS), writing.get(WAITER_SECONDS, TimeUnit.SECONDS));
         }
-    }
-
-    private int participantRows(Long gameId, Long userId) {
-        return Collections.frequency(rosters.accountOrNullOnEachSinglesSide(gameId), userId);
-    }
-
-    private String rsvpStatus(GroupSeries series, Long userId) {
-        return jdbcTemplate.queryForObject(
-                "select status from occurrence_rsvp where series_id = ? and local_occurrence_date = ? and user_id = ?",
-                String.class,
-                series.seriesId(),
-                series.firstOccurrence(),
-                userId);
-    }
-
-    private boolean departed(Long groupId, Long userId) {
-        return jdbcTemplate.queryForObject(
-                "select departed_at is not null from group_membership where group_id = ? and user_id = ?",
-                Boolean.class,
-                groupId,
-                userId);
     }
 
     private String seriesStatus(Long seriesId) {

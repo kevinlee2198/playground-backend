@@ -46,16 +46,6 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void findOwnedGuests_rsvpGuestExcluded() {
-        long rsvpGuestId = insertRsvpGuest(ownerId, "Ann");
-        attachToSingles(insertGame(), rsvpGuestId);
-        guestOnATeamGame(ownerId, "Anna");
-
-        assertThat(names(guestParticipantRepository.findOwnedGuests(ownerId, "", LIMIT)))
-                .containsExactly("Anna");
-    }
-
-    @Test
     void findOwnedGuests_guestOnNoGame_excluded() {
         insertGuest(ownerId, "Sma");
         guestOnATeamGame(ownerId, "Sam");
@@ -170,16 +160,13 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void findByIdInAndAddedByUserIdAndSource_onlyOwnersOrganizerRows() {
+    void findByIdInAndAddedByUserIdAndSource_onlyTheOwnersRows() {
         long ownGuestId = insertGuest(ownerId, "Kim");
-        long ownRsvpGuestId = insertRsvpGuest(ownerId, "Lee");
         long otherOwnersGuestId = insertGuest(otherOwnerId, "Max");
         long missingId = otherOwnersGuestId + 1000;
 
         assertThat(guestParticipantRepository.findByIdInAndAddedByUserIdAndSource(
-                        List.of(ownGuestId, ownRsvpGuestId, otherOwnersGuestId, missingId),
-                        ownerId,
-                        GuestSource.ORGANIZER))
+                        List.of(ownGuestId, otherOwnersGuestId, missingId), ownerId, GuestSource.ORGANIZER))
                 .extracting(GuestParticipant::getId)
                 .containsExactly(ownGuestId);
     }
@@ -260,15 +247,6 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
     private long insertGuest(long addedBy, String name) {
         return jdbc.queryForObject(
                 "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES (?, ?) RETURNING id",
-                Long.class,
-                name,
-                addedBy);
-    }
-
-    private long insertRsvpGuest(long addedBy, String name) {
-        return jdbc.queryForObject(
-                "INSERT INTO guest_participant (display_name, added_by_user_id, source) VALUES (?, ?, 'RSVP') "
-                        + "RETURNING id",
                 Long.class,
                 name,
                 addedBy);

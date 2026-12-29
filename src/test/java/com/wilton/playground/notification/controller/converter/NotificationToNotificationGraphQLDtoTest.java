@@ -13,8 +13,6 @@ import com.wilton.playground.notification.controller.dto.GameResultDisputedNotif
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
@@ -25,12 +23,10 @@ import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificat
 import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.RsvpWaitlistPromotedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Nested;
@@ -197,26 +193,6 @@ class NotificationToNotificationGraphQLDtoTest {
     class ScheduledReminders {
 
         @Test
-        void gameSeriesOccurrenceUpcoming_beforeMaterialization_hasNoGame() {
-            var dto = (GameSeriesOccurrenceUpcomingNotificationGraphQLDto) convert(
-                    NotificationTemplate.GAME_SERIES_OCCURRENCE_UPCOMING,
-                    Map.of("seriesId", 8, "occurrenceDate", "2026-06-02"));
-            assertThat(dto.getSeriesId()).isEqualTo(8L);
-            assertThat(dto.getOccurrenceDate()).isEqualTo(LocalDate.of(2026, 6, 2));
-            assertThat(dto.getGameId()).isNull();
-        }
-
-        @Test
-        void gameSeriesOccurrenceReminder_afterMaterialization_carriesGame() {
-            var dto = (GameSeriesOccurrenceReminderNotificationGraphQLDto) convert(
-                    NotificationTemplate.GAME_SERIES_OCCURRENCE_REMINDER,
-                    Map.of("seriesId", 8, "occurrenceDate", "2026-06-02", "gameId", 200));
-            assertThat(dto.getSeriesId()).isEqualTo(8L);
-            assertThat(dto.getOccurrenceDate()).isEqualTo(LocalDate.of(2026, 6, 2));
-            assertThat(dto.getGameId()).isEqualTo(200L);
-        }
-
-        @Test
         void gameReminder() {
             var dto = (GameReminderNotificationGraphQLDto)
                     convert(NotificationTemplate.GAME_REMINDER, Map.of("gameId", 200));
@@ -225,24 +201,7 @@ class NotificationToNotificationGraphQLDtoTest {
     }
 
     @Nested
-    class RsvpAndResults {
-
-        @Test
-        void rsvpWaitlistPromoted_beforeMaterialization_hasNoGame() {
-            var dto = (RsvpWaitlistPromotedNotificationGraphQLDto) convert(
-                    NotificationTemplate.RSVP_WAITLIST_PROMOTED, Map.of("seriesId", 8, "occurrenceDate", "2026-06-02"));
-            assertThat(dto.getSeriesId()).isEqualTo(8L);
-            assertThat(dto.getOccurrenceDate()).isEqualTo(LocalDate.of(2026, 6, 2));
-            assertThat(dto.getGameId()).isNull();
-        }
-
-        @Test
-        void rsvpWaitlistPromoted_afterMaterialization_hasGame() {
-            var dto = (RsvpWaitlistPromotedNotificationGraphQLDto) convert(
-                    NotificationTemplate.RSVP_WAITLIST_PROMOTED,
-                    Map.of("seriesId", 8, "occurrenceDate", "2026-06-02", "gameId", 200));
-            assertThat(dto.getGameId()).isEqualTo(200L);
-        }
+    class IssuesAndResults {
 
         @Test
         void gameIssueReported_withNote() {

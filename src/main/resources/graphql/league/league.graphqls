@@ -3,7 +3,7 @@ Role within a League membership row.
 
 - `ADMIN`: can manage the League — invite/remove members, schedule games,
   archive the league, edit settings, create and manage Seasons.
-- `MEMBER`: standard participant — can view, RSVP, chat, be rostered.
+- `MEMBER`: standard participant — can view, chat, be rostered.
 
 Org Admins implicitly hold League Admin rights on every League under the
 Organization. That implicit grant is enforced by Cerbos derived roles

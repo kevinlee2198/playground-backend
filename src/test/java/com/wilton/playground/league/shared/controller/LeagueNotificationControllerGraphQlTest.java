@@ -14,14 +14,9 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
-import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
-import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
-import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
 import com.wilton.playground.league.competition.domain.League;
@@ -41,8 +36,6 @@ import com.wilton.playground.notification.controller.dto.GameReminderNotificatio
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
@@ -53,7 +46,6 @@ import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificat
 import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.RsvpWaitlistPromotedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationService;
@@ -61,8 +53,6 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -114,9 +104,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     private SeasonRepository seasonRepository;
 
     @MockitoBean
-    private GameSeriesService gameSeriesService;
-
-    @MockitoBean
     private InvitationRepository invitationRepository;
 
     @MockitoBean
@@ -125,8 +112,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     private static final Long SEASON_LEAGUE_ID = 30L;
 
     private final Set<Long> visibleGameIds = new HashSet<>(Set.of(200L));
-
-    private final Set<Long> readableSeriesIds = new HashSet<>(Set.of(8L));
     private final Set<Long> existingSeasonIds = new HashSet<>(Set.of(3L));
     private final Set<Long> readableLeagueIds = new HashSet<>(Set.of(10L, SEASON_LEAGUE_ID));
     private final Set<Long> readableGroupIds = new HashSet<>(Set.of(11L));
@@ -246,24 +231,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                     return dto;
                 });
 
-        when(gameSeriesService.findReadableByIds(anyCollection(), any())).thenAnswer(a -> {
-            Map<Long, GameSeries> out = new HashMap<>();
-            for (Long id : (Collection<Long>) a.getArgument(0)) {
-                if (readableSeriesIds.contains(id)) {
-                    GameSeries s = new GameSeries();
-                    s.setId(id);
-                    out.put(id, s);
-                }
-            }
-            return out;
-        });
-        when(conversionService.convert(any(GameSeries.class), eq(GameSeriesGraphQLDto.class)))
-                .thenAnswer(a -> {
-                    GameSeriesGraphQLDto dto = new GameSeriesGraphQLDto();
-                    dto.setId(((GameSeries) a.getArgument(0)).getId());
-                    return dto;
-                });
-
         when(invitationRepository.findAllById(anyIterable())).thenAnswer(a -> {
             List<Invitation> out = new ArrayList<>();
             for (Long id : (Iterable<Long>) a.getArgument(0)) {
@@ -370,12 +337,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         forfeited.setGameId(200L);
         add(forfeited);
 
-        var promoted = new RsvpWaitlistPromotedNotificationGraphQLDto();
-        promoted.setSeriesId(8L);
-        promoted.setOccurrenceDate(LocalDate.of(2026, 6, 2));
-        promoted.setGameId(200L);
-        add(promoted);
-
         var issue = new GameIssueReportedNotificationGraphQLDto();
         issue.setGameId(200L);
         issue.setReporterId(42L);
@@ -410,7 +371,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                               ... on SeasonStatusChangedNotification { season { id } previousStatus newStatus }
                               ... on GameScheduledNotification { game { id } }
                               ... on GameForfeitedNotification { game { id } }
-                              ... on RsvpWaitlistPromotedNotification { series { id } occurrenceDate game { id } }
                               ... on GameIssueReportedNotification { game { id } reporter { id } concernType note }
                               ... on GameResultReportedNotification { game { id } reporter { id } }
                               ... on GameResultConfirmedNotification { game { id } confirmedBy { id } }
@@ -483,28 +443,19 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[10].node.__typename")
                 .entity(String.class)
                 .isEqualTo("GameForfeitedNotification")
-                .path("notifications.edges[11].node.series.id")
+                .path("notifications.edges[11].node.reporter.id")
                 .entity(String.class)
-                .isEqualTo("8")
-                .path("notifications.edges[11].node.occurrenceDate")
+                .isEqualTo("42")
+                .path("notifications.edges[11].node.concernType")
                 .entity(String.class)
-                .isEqualTo("2026-06-02")
-                .path("notifications.edges[11].node.game.id")
+                .isEqualTo("INCORRECT_SCORE")
+                .path("notifications.edges[11].node.note")
                 .entity(String.class)
-                .isEqualTo("200")
+                .isEqualTo("Final was 21-19")
                 .path("notifications.edges[12].node.reporter.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("notifications.edges[12].node.concernType")
-                .entity(String.class)
-                .isEqualTo("INCORRECT_SCORE")
-                .path("notifications.edges[12].node.note")
-                .entity(String.class)
-                .isEqualTo("Final was 21-19")
-                .path("notifications.edges[13].node.reporter.id")
-                .entity(String.class)
-                .isEqualTo("42")
-                .path("notifications.edges[14].node.confirmedBy.id")
+                .path("notifications.edges[13].node.confirmedBy.id")
                 .entity(String.class)
                 .isEqualTo("43");
     }
@@ -530,11 +481,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         invitationReceived.setInviterId(1L);
         add(invitationReceived);
 
-        var promoted = new RsvpWaitlistPromotedNotificationGraphQLDto();
-        promoted.setSeriesId(8L);
-        promoted.setOccurrenceDate(LocalDate.of(2026, 6, 2));
-        add(promoted);
-
         graphQlTester
                 .document("""
                         query {
@@ -544,7 +490,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                               ... on SeasonStatusChangedNotification { season { id } }
                               ... on GameScheduledNotification { game { id } }
                               ... on InvitationReceivedNotification { invitation { id } inviter { id } }
-                              ... on RsvpWaitlistPromotedNotification { series { id } game { id } }
                             } }
                           }
                         }
@@ -560,12 +505,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .valueIsNull()
                 .path("notifications.edges[2].node.inviter.id")
                 .entity(String.class)
-                .isEqualTo("1")
-                .path("notifications.edges[3].node.series.id")
-                .entity(String.class)
-                .isEqualTo("8")
-                .path("notifications.edges[3].node.game")
-                .valueIsNull();
+                .isEqualTo("1");
     }
 
     @Test
@@ -690,36 +630,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void notifications_scheduledReminderTypesResolveLiveOccurrenceAndGame() {
-        GameSeries series = new GameSeries();
-        series.setId(8L);
-        Game materialized = new Game();
-        materialized.setId(200L);
-        Instant movedStart = Instant.parse("2026-06-02T20:00:00Z");
-        when(gameSeriesService.findOccurrences(anyCollection(), any()))
-                .thenReturn(Map.of(
-                        new SeriesDate(8L, LocalDate.of(2026, 6, 2)),
-                        new GameSeriesOccurrence(series, LocalDate.of(2026, 6, 2), movedStart, false, materialized),
-                        new SeriesDate(8L, LocalDate.of(2026, 6, 9)),
-                        new GameSeriesOccurrence(
-                                series, LocalDate.of(2026, 6, 9), Instant.parse("2026-06-09T18:00:00Z"), true, null)));
-
-        var upcoming = new GameSeriesOccurrenceUpcomingNotificationGraphQLDto();
-        upcoming.setSeriesId(8L);
-        upcoming.setOccurrenceDate(LocalDate.of(2026, 6, 2));
-        upcoming.setGameId(200L);
-        add(upcoming);
-
-        var skipped = new GameSeriesOccurrenceUpcomingNotificationGraphQLDto();
-        skipped.setSeriesId(8L);
-        skipped.setOccurrenceDate(LocalDate.of(2026, 6, 9));
-        add(skipped);
-
-        var reminder = new GameSeriesOccurrenceReminderNotificationGraphQLDto();
-        reminder.setSeriesId(8L);
-        reminder.setOccurrenceDate(LocalDate.of(2026, 6, 16));
-        add(reminder);
-
+    void gameReminderNotification_resolvesItsGame() {
         var gameReminder = new GameReminderNotificationGraphQLDto();
         gameReminder.setGameId(200L);
         add(gameReminder);
@@ -730,13 +641,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                           notifications(first: 50) {
                             edges { node {
                               __typename
-                              ... on GameSeriesOccurrenceUpcomingNotification {
-                                series { id } occurrenceDate game { id }
-                                occurrence { localOccurrenceDate startInstant isSkipped materializedGame { id } }
-                              }
-                              ... on GameSeriesOccurrenceReminderNotification {
-                                series { id } occurrenceDate occurrence { startInstant } game { id }
-                              }
                               ... on GameReminderNotification { game { id } }
                             } }
                           }
@@ -745,85 +649,12 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .errors()
                 .verify()
-                .path("notifications.edges[0].node.series.id")
-                .entity(String.class)
-                .isEqualTo("8")
-                .path("notifications.edges[0].node.game.id")
-                .entity(String.class)
-                .isEqualTo("200")
-                .path("notifications.edges[0].node.occurrenceDate")
-                .entity(String.class)
-                .isEqualTo("2026-06-02")
-                .path("notifications.edges[0].node.occurrence.startInstant")
-                .entity(String.class)
-                .isEqualTo("2026-06-02T20:00:00Z")
-                .path("notifications.edges[0].node.occurrence.isSkipped")
-                .entity(Boolean.class)
-                .isEqualTo(false)
-                .path("notifications.edges[0].node.occurrence.materializedGame.id")
-                .entity(String.class)
-                .isEqualTo("200")
-                .path("notifications.edges[1].node.occurrence.isSkipped")
-                .entity(Boolean.class)
-                .isEqualTo(true)
-                .path("notifications.edges[1].node.occurrence.materializedGame")
-                .valueIsNull()
-                .path("notifications.edges[2].node.__typename")
-                .entity(String.class)
-                .isEqualTo("GameSeriesOccurrenceReminderNotification")
-                .path("notifications.edges[2].node.series.id")
-                .entity(String.class)
-                .isEqualTo("8")
-                .path("notifications.edges[2].node.occurrence")
-                .valueIsNull()
-                .path("notifications.edges[2].node.game")
-                .valueIsNull()
-                .path("notifications.edges[3].node.__typename")
+                .path("notifications.edges[0].node.__typename")
                 .entity(String.class)
                 .isEqualTo("GameReminderNotification")
-                .path("notifications.edges[3].node.game.id")
-                .entity(String.class)
-                .isEqualTo("200");
-    }
-
-    @Test
-    void notifications_seriesOfAGroupYouAreNotIn_isNull_gameStillResolves() {
-        var reminder = new GameSeriesOccurrenceReminderNotificationGraphQLDto();
-        reminder.setSeriesId(9L);
-        reminder.setOccurrenceDate(LocalDate.of(2026, 6, 2));
-        reminder.setGameId(200L);
-        add(reminder);
-
-        var promoted = new RsvpWaitlistPromotedNotificationGraphQLDto();
-        promoted.setSeriesId(9L);
-        promoted.setOccurrenceDate(LocalDate.of(2026, 6, 2));
-        add(promoted);
-
-        graphQlTester
-                .document("""
-                        query {
-                          notifications(first: 50) {
-                            edges { node {
-                              ... on GameSeriesOccurrenceReminderNotification {
-                                series { id } occurrence { startInstant } game { id }
-                              }
-                              ... on RsvpWaitlistPromotedNotification { series { id } }
-                            } }
-                          }
-                        }
-                        """)
-                .execute()
-                .errors()
-                .verify()
-                .path("notifications.edges[0].node.series")
-                .valueIsNull()
-                .path("notifications.edges[0].node.occurrence")
-                .valueIsNull()
                 .path("notifications.edges[0].node.game.id")
                 .entity(String.class)
-                .isEqualTo("200")
-                .path("notifications.edges[1].node.series")
-                .valueIsNull();
+                .isEqualTo("200");
     }
 
     private static League league(Long id) {

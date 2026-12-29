@@ -68,13 +68,6 @@ class RosterTestFixtures {
                 gameId);
     }
 
-    Long sideOfThePromotedGuest(Long gameId) {
-        return jdbc.queryForObject(
-                "SELECT promoted_guest_participant_id FROM occurrence_rsvp WHERE resolved_to_game_id = ?",
-                Long.class,
-                gameId);
-    }
-
     int countSides() {
         return jdbc.queryForObject("SELECT count(*) FROM " + SIDES, Integer.class);
     }
@@ -149,15 +142,6 @@ class RosterTestFixtures {
 
     List<String> sourcesOfGuestsNamed(String name) {
         return jdbc.queryForList("SELECT source FROM guest_participant WHERE display_name = ?", String.class, name);
-    }
-
-    Long saveRsvpGuest(String name, Long addedByUserId) {
-        return jdbc.queryForObject(
-                "INSERT INTO guest_participant (display_name, added_by_user_id, source) VALUES (?, ?, 'RSVP')"
-                        + " RETURNING id",
-                Long.class,
-                name,
-                addedByUserId);
     }
 
     Long guestIdThatNeverExisted() {

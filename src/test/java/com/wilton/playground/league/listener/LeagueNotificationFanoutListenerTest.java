@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.test.SampleRecords;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
-import com.wilton.playground.league.casual.event.WaitlistPromotedEvent;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
@@ -35,7 +34,6 @@ import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
 import java.lang.reflect.Method;
-import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -293,28 +291,6 @@ class LeagueNotificationFanoutListenerTest {
             listener.on(new GameScheduledEvent(GAME_ID, LEAGUE_ID, 3L, 1L));
 
             verify(notificationPublisher, never()).publish(anyList());
-        }
-    }
-
-    @Nested
-    class Waitlist {
-
-        @Test
-        void promotedBeforeMaterialization_hasNoGameKey() {
-            listener.on(new WaitlistPromotedEvent(8L, LocalDate.of(2026, 6, 2), 42L, null));
-
-            assertPublished(
-                    NotificationTemplate.RSVP_WAITLIST_PROMOTED,
-                    Map.of(42L, Map.of("seriesId", 8L, "occurrenceDate", "2026-06-02")));
-        }
-
-        @Test
-        void promotedAfterMaterialization_carriesGame() {
-            listener.on(new WaitlistPromotedEvent(8L, LocalDate.of(2026, 6, 2), 42L, GAME_ID));
-
-            assertPublished(
-                    NotificationTemplate.RSVP_WAITLIST_PROMOTED,
-                    Map.of(42L, Map.of("seriesId", 8L, "occurrenceDate", "2026-06-02", "gameId", GAME_ID)));
         }
     }
 

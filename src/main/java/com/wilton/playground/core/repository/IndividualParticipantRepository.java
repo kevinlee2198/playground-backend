@@ -28,10 +28,6 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<IndividualParticipant> findWithLockByGame_IdOrderByIdAsc(Long gameId);
 
-    /** Locks all individual participants of several games in ascending id order. Pass a non-empty collection. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<IndividualParticipant> findWithLockByGame_IdInOrderByIdAsc(Collection<Long> gameIds);
-
     Window<IndividualParticipant> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
     List<IndividualParticipant> findByGame_IdIn(Collection<Long> gameIds);

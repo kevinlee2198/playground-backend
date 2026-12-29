@@ -130,24 +130,10 @@ class GameRepositoryTest extends AbstractDataJpaTest {
     class StartingInWindow {
 
         @Test
-        void seriesGames_lowerBoundExclusive_upperBoundInclusive_scheduledOnly() {
-            Long atUpperBound = insertSeriesGame(WINDOW_END, "SCHEDULED");
-            insertSeriesGame(NOW, "SCHEDULED");
-            insertSeriesGame(WINDOW_END.plusSeconds(1), "SCHEDULED");
-            insertSeriesGame(NOW.plus(Duration.ofHours(1)), "CANCELLED");
-            insertLeagueGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED");
-
-            assertThat(
-                            gameRepository
-                                    .findBySourceSeriesIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
-                                            GameStatus.SCHEDULED, NOW, WINDOW_END))
-                    .extracting(Game::getId)
-                    .containsExactly(atUpperBound);
-        }
-
-        @Test
-        void leagueGames_onlyGamesWithALeague() {
-            Long leagueGame = insertLeagueGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED");
+        void leagueGames_lowerBoundExclusive_upperBoundInclusive_scheduledOnly() {
+            Long atUpperBound = insertLeagueGame(WINDOW_END, "SCHEDULED");
+            insertLeagueGame(NOW, "SCHEDULED");
+            insertLeagueGame(WINDOW_END.plusSeconds(1), "SCHEDULED");
             insertSeriesGame(NOW.plus(Duration.ofHours(1)), "SCHEDULED");
             insertLeagueGame(NOW.plus(Duration.ofHours(1)), "IN_PROGRESS");
 
@@ -156,7 +142,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                                     .findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
                                             GameStatus.SCHEDULED, NOW, WINDOW_END))
                     .extracting(Game::getId)
-                    .containsExactly(leagueGame);
+                    .containsExactly(atUpperBound);
         }
     }
 

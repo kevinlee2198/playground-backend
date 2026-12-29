@@ -313,35 +313,68 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(UUID.randomUUID(), gameId)).execute());
     }
 
-    @Test
-    void groupAdminWhoDidNotMaterialize_addsAndRemovesPlayersOnASinglesGame() {
-        String dtstart = dtstartAt(today.minusWeeks(2));
-        String seriesId = admin.document("""
+    private String createTennisSeries() {
+        return admin.document("""
                         mutation {
                           createGameSeries(input: {
                             groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
                             gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
                           }) { ... on CreateGameSeriesResponse { series { id } } }
                         }
-                        """.formatted(groupId, dtstart))
+                        """.formatted(groupId, dtstartAt(today.minusWeeks(2))))
                 .execute()
                 .path("createGameSeries.series.id")
                 .entity(String.class)
                 .get();
-        String gameId = materialize(member, seriesId, today, true);
+    }
 
-        String participantId = admin.document("""
+    private String addPlayer(HttpGraphQlTester tester, String gameId, Long userId) {
+        return tester.document("""
                         mutation {
                           addGameParticipant(input: { individual: { gameId: %s, userId: %d } }) {
                             __typename
                             ... on AddGameParticipantResponse { participant { ... on IndividualParticipant { id } } }
                           }
                         }
-                        """.formatted(gameId, otherMemberId))
+                        """.formatted(gameId, userId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
                 .get();
+    }
+
+    private List<String> playerIds(String gameId) {
+        return admin.document("""
+                        query {
+                          game(id: %s) {
+                            participants(first: 10) { edges { node { ... on IndividualParticipant {
+                              participant { ... on User { id } }
+                            } } } }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.participants.edges[*].node.participant.id")
+                .entityList(String.class)
+                .get();
+    }
+
+    @Test
+    void singlesGameMadeFromADate_startsWithoutPlayers_andItsMakerAddsOne() {
+        String gameId = materialize(member, createTennisSeries(), today, true);
+        assertThat(playerIds(gameId)).isEmpty();
+
+        addPlayer(member, gameId, otherMemberId);
+
+        assertThat(playerIds(gameId)).containsExactly(otherMemberId.toString());
+    }
+
+    @Test
+    void groupAdminWhoDidNotMaterialize_addsAndRemovesPlayersOnASinglesGame() {
+        String seriesId = createTennisSeries();
+        String gameId = materialize(member, seriesId, today, true);
+
+        String participantId = addPlayer(admin, gameId, otherMemberId);
 
         admin.document("""
                         mutation {

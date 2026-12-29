@@ -43,9 +43,7 @@ final class UnconvertedMutations {
             "removeLeagueMember",
             "removeLeaguePlayer",
             "removeLeaguePlayerFromTeam",
-            "removeOccurrenceRsvp",
             "removeOrganizationAdmin",
-            "removeStandingRsvp",
             "reportGameIssue",
             "resendInvitation",
             "revokeInvitation",
@@ -57,10 +55,7 @@ final class UnconvertedMutations {
             "updateGroupPlaceholderPlayer",
             "updateLeaguePlaceholderPlayer",
             "updateLeagueTeam",
-            "upsertOccurrenceRsvp",
-            "upsertStandingRsvp",
-            "voidGameResult",
-            "withdrawFromOccurrence");
+            "voidGameResult");
 
     private UnconvertedMutations() {}
 }

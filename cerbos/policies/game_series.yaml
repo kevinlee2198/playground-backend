@@ -36,12 +36,3 @@ resourcePolicy:
       derivedRoles:
         - group_member
         - group_admin
-
-    - actions:
-        - rsvp
-        - withdraw_rsvp
-        - standing_rsvp
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - group_member
-        - group_admin

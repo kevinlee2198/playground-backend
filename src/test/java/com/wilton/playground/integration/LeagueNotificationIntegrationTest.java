@@ -6,9 +6,6 @@ import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +35,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 ... on LeagueMemberRemovedNotification { league { id } leagueName removedBy { id } }
                 ... on GroupMemberAddedNotification { group { id } addedBy { id } }
                 ... on GameScheduledNotification { game { id } }
-                ... on RsvpWaitlistPromotedNotification { series { id } occurrenceDate game { id } }
                 ... on GameIssueReportedNotification { game { id } reporter { id } concernType note }
                 ... on GameResultReportedNotification { game { id } reporter { id } }
                 ... on GameResultConfirmedNotification { game { id } confirmedBy { id } }
@@ -503,61 +499,17 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void waitlistPromotion_notifiesPromotedUser() {
-        HttpGraphQlTester admin = provisionedTester("n-rsvp-admin");
-        Long adminId = getCurrentUserId(admin);
-        HttpGraphQlTester maya = provisionedTester("n-rsvp-maya");
-        Long mayaId = getCurrentUserId(maya);
-        HttpGraphQlTester bob = provisionedTester("n-rsvp-bob");
-        Long bobId = getCurrentUserId(bob);
-        String groupId = new GroupTestFixtures(admin).createGroup("Waitlist Group");
-        for (Long userId : List.of(mayaId, bobId)) {
-            admin.document("""
-                            mutation {
-                              addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename }
-                            }
-                            """.formatted(groupId, userId))
-                    .execute()
-                    .path("addGroupMember.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGroupMemberResponse");
-        }
-
-        ZonedDateTime anchor = ZonedDateTime.now(ZoneId.of("America/New_York"))
-                .plusHours(2)
-                .withSecond(0)
-                .withNano(0);
-        LocalDate today = anchor.toLocalDate();
-        String seriesId = admin.document(
-                        """
-                        mutation {
-                          createGameSeries(input: {
-                            groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
-                            gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } },
-                            maxParticipants: 1
-                          }) {
-                            ... on CreateGameSeriesResponse { series { id } }
-                          }
-                        }
-                        """.formatted(groupId, anchor.minusWeeks(2).toLocalDateTime()))
-                .execute()
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
-        rsvp(maya, seriesId, today, "YES", "YES");
-        rsvp(bob, seriesId, today, "YES", "WAITLIST");
-        rsvp(maya, seriesId, today, "NO", "NO");
+    void addingAGroupMember_notifiesThem() {
+        HttpGraphQlTester admin = provisionedTester("n-group-admin");
+        HttpGraphQlTester bob = provisionedTester("n-group-bob");
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupId = groups.createGroup("Evening Group");
+        groups.addGroupMember(groupId, getCurrentUserId(bob));
         awaitNoIncompletePublications();
 
-        List<Map<String, Object>> bobNotifications = notifications(bob);
-        Map<String, Object> promoted = single(bobNotifications, "RsvpWaitlistPromotedNotification");
-        assertThat(id(promoted, "series")).isEqualTo(seriesId);
-        assertThat(promoted.get("occurrenceDate")).isEqualTo(today.toString());
-        assertThat(promoted.get("game")).isNull();
-        Map<String, Object> added = single(bobNotifications, "GroupMemberAddedNotification");
+        Map<String, Object> added = single(notifications(bob), "GroupMemberAddedNotification");
         assertThat(id(added, "group")).isEqualTo(groupId);
-        assertThat(id(added, "addedBy")).isEqualTo(String.valueOf(adminId));
-        assertThat(typenames(notifications(maya))).doesNotContain("RsvpWaitlistPromotedNotification");
+        assertThat(id(added, "addedBy")).isEqualTo(String.valueOf(getCurrentUserId(admin)));
     }
 
     private record DisputeScenario(
@@ -841,20 +793,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
-    }
-
-    private void rsvp(HttpGraphQlTester tester, String seriesId, LocalDate date, String answer, String expectedStatus) {
-        tester.document("""
-                        mutation {
-                          upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: %s }) {
-                            ... on UpsertOccurrenceRsvpResponse { rsvp { status } }
-                          }
-                        }
-                        """.formatted(seriesId, date, answer))
-                .execute()
-                .path("upsertOccurrenceRsvp.rsvp.status")
-                .entity(String.class)
-                .isEqualTo(expectedStatus);
     }
 
     private long incompletePublications() {

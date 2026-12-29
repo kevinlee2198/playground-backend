@@ -1,11 +1,8 @@
 package com.wilton.playground.league.casual.service.impl;
 
-import static com.wilton.playground.core.service.GameParentLocks.locked;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -21,29 +18,18 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GuestSource;
-import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
-import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
-import com.wilton.playground.league.casual.domain.RsvpStatus;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
-import com.wilton.playground.league.casual.repository.OccurrenceRsvpRepository;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
 import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
@@ -63,7 +49,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -91,45 +76,29 @@ class GameFromSeriesServiceImplTest {
     private GroupRepository groupRepository;
 
     @Mock
-    private GroupMembershipRepository membershipRepository;
-
-    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
     private GameService gameService;
 
     @Mock
-    private GameWriteGate gameWriteGate;
-
-    @Mock
-    private GameParticipantService gameParticipantService;
-
-    @Mock
     private GameRepository gameRepository;
-
-    @Mock
-    private OccurrenceRsvpRepository occurrenceRsvpRepository;
 
     @Mock
     private OwnerArchiveGate ownerArchiveGate;
 
     private GameFromSeriesServiceImpl service;
     private GameSeries series;
-    private LockedGame lockedGame;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new GameFromSeriesServiceImpl(
-                new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
+                new SeriesAccess(gameSeriesRepository, permissionContext, ownerArchiveGate),
                 new SeriesTimeZones(groupRepository, mock(PlaceTimeZones.class)),
                 new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                 gameService,
-                gameWriteGate,
-                gameParticipantService,
                 gameRepository,
-                occurrenceRsvpRepository,
                 CLOCK);
 
         series = new GameSeries();
@@ -157,26 +126,11 @@ class GameFromSeriesServiceImplTest {
                 .thenReturn(Optional.empty());
         Game game = new Game();
         game.setId(GAME_ID);
-        lockedGame = locked(game);
         when(gameService.createGame(any(CreateGameRequest.class), any())).thenReturn(game);
-        when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(lockedGame));
-        when(occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
-                        eq(SERIES_ID), any(), eq(RsvpStatus.YES)))
-                .thenReturn(List.of());
     }
 
     private static PlaygroundPrincipal principal() {
         return TestConstants.principal(CALLER_ID);
-    }
-
-    private static OccurrenceRsvp yes(Long userId, String guestName) {
-        OccurrenceRsvp rsvp = new OccurrenceRsvp();
-        rsvp.setSeriesId(SERIES_ID);
-        rsvp.setLocalOccurrenceDate(TODAY_NY);
-        rsvp.setUserId(userId);
-        rsvp.changeStatus(RsvpStatus.YES, CLOCK.instant());
-        rsvp.setGuestName(guestName);
-        return rsvp;
     }
 
     @Nested
@@ -222,14 +176,11 @@ class GameFromSeriesServiceImplTest {
         void seriesStartedInSummer_keepsItsClockTimeInWinter() {
             Clock december = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneOffset.UTC);
             service = new GameFromSeriesServiceImpl(
-                    new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
+                    new SeriesAccess(gameSeriesRepository, permissionContext, ownerArchiveGate),
                     new SeriesTimeZones(groupRepository, mock(PlaceTimeZones.class)),
                     new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                     gameService,
-                    gameWriteGate,
-                    gameParticipantService,
                     gameRepository,
-                    occurrenceRsvpRepository,
                     december);
 
             service.createGameFromSeriesOccurrence(SERIES_ID, LocalDate.of(2026, 12, 7), principal());
@@ -237,58 +188,6 @@ class GameFromSeriesServiceImplTest {
             ArgumentCaptor<CreateGameRequest> request = ArgumentCaptor.forClass(CreateGameRequest.class);
             verify(gameService).createGame(request.capture(), any());
             assertThat(request.getValue().getLocalStart()).isEqualTo(LocalDateTime.parse("2026-12-07T18:00"));
-        }
-
-        @Test
-        void individualSeries_promotesYesRsvpsAndTheirGuests_recordingTheGuestParticipant() {
-            OccurrenceRsvp withGuest = yes(20L, "Dave");
-            when(occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
-                            SERIES_ID, TODAY_NY, RsvpStatus.YES))
-                    .thenReturn(List.of(withGuest, yes(21L, null)));
-            IndividualParticipant guestParticipant = new IndividualParticipant();
-            guestParticipant.setId(4242L);
-            when(gameParticipantService.createGuestParticipant(lockedGame, "Dave", 20L, GuestSource.RSVP, principal()))
-                    .thenReturn(guestParticipant);
-
-            service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
-
-            InOrder order = inOrder(gameParticipantService);
-            order.verify(gameParticipantService).createIndividualParticipant(lockedGame, 20L, principal());
-            order.verify(gameParticipantService)
-                    .createGuestParticipant(lockedGame, "Dave", 20L, GuestSource.RSVP, principal());
-            order.verify(gameParticipantService).createIndividualParticipant(lockedGame, 21L, principal());
-            order.verifyNoMoreInteractions();
-            assertThat(withGuest.getPromotedGuestParticipantId()).isEqualTo(4242L);
-            verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
-        }
-
-        @Test
-        void answersOfDepartedMembers_areDeletedBeforeTheYesAnswersAreRead() {
-            service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
-
-            InOrder order = inOrder(occurrenceRsvpRepository);
-            order.verify(occurrenceRsvpRepository)
-                    .deleteAnswersOfDepartedMembers(SERIES_ID, TODAY_NY, series.getGroupId());
-            order.verify(occurrenceRsvpRepository)
-                    .findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
-                            SERIES_ID, TODAY_NY, RsvpStatus.YES);
-            order.verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
-        }
-
-        @Test
-        void teamSeries_writesNoParticipantsButStillFreezesRsvps() {
-            series.setSportType(SportType.BASKETBALL);
-            series.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
-            when(occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
-                            SERIES_ID, TODAY_NY, RsvpStatus.YES))
-                    .thenReturn(List.of(yes(20L, "Dave")));
-
-            service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
-
-            verify(gameParticipantService, never()).createIndividualParticipant(any(), any(), any());
-            verify(gameParticipantService, never()).createGuestParticipant(any(), anyString(), anyLong(), any(), any());
-            verify(occurrenceRsvpRepository).deleteAnswersOfDepartedMembers(SERIES_ID, TODAY_NY, series.getGroupId());
-            verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
         }
     }
 
@@ -307,8 +206,6 @@ class GameFromSeriesServiceImplTest {
             assertThat(result.created()).isFalse();
             assertThat(result.game()).isSameAs(existing);
             verify(gameService, never()).createGame(any(), any());
-            verify(gameParticipantService, never()).createIndividualParticipant(any(), any(), any());
-            verify(occurrenceRsvpRepository, never()).markResolvedToGame(any(), any(), any());
         }
 
         @Test
@@ -357,8 +254,6 @@ class GameFromSeriesServiceImplTest {
                     .isInstanceOf(GroupArchivedException.class);
             verify(gameSeriesRepository, never()).findByIdForUpdate(any());
             verify(gameService, never()).createGame(any(), any());
-            verify(gameParticipantService, never()).createIndividualParticipant(any(), any(), any());
-            verify(occurrenceRsvpRepository, never()).markResolvedToGame(any(), any(), any());
         }
 
         @Test

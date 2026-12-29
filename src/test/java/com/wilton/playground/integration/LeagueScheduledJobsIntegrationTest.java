@@ -3,15 +3,10 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.league.casual.service.GameSeriesService;
-import com.wilton.playground.league.casual.service.OccurrenceNotificationService;
-import com.wilton.playground.league.casual.service.StandingRsvpService;
-import com.wilton.playground.league.casual.service.dto.OccurrenceNotificationUnit;
 import com.wilton.playground.league.competition.service.LeagueGameReminderService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.job.InvitationExpirySweepJob;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
-import com.wilton.playground.league.job.StandingRsvpMaterializationJob;
 import com.wilton.playground.league.shared.service.InvitationService;
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
@@ -22,7 +17,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,8 +30,6 @@ import org.hibernate.SessionFactory;
 import org.hibernate.StatelessSession;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
 import org.quartz.TriggerKey;
@@ -58,14 +50,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                 __typename
                 ... on SeasonStatusChangedNotification { season { id } previousStatus newStatus }
                 ... on InvitationReceivedNotification { invitation { id status } }
-                ... on GameSeriesOccurrenceUpcomingNotification {
-                  series { id upcomingOccurrences(from: "2026-01-01", to: "2026-01-02") { localOccurrenceDate } }
-                  occurrenceDate occurrence { startInstant isSkipped materializedGame { id } } game { id }
-                }
-                ... on GameSeriesOccurrenceReminderNotification {
-                  series { id upcomingOccurrences(from: "2026-01-01", to: "2026-01-02") { localOccurrenceDate } }
-                  occurrenceDate occurrence { startInstant isSkipped materializedGame { id } } game { id }
-                }
                 ... on GameReminderNotification { game { id } }
               } } }
             }
@@ -79,15 +63,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private InvitationService invitationService;
-
-    @Autowired
-    private GameSeriesService gameSeriesService;
-
-    @Autowired
-    private StandingRsvpService standingRsvpService;
-
-    @Autowired
-    private OccurrenceNotificationService occurrenceNotificationService;
 
     @Autowired
     private LeagueGameReminderService leagueGameReminderService;
@@ -107,8 +82,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                 "afterCommitRetryTrigger",
                 "seasonAutoTransitionTrigger",
                 "invitationExpirySweepTrigger",
-                "standingRsvpMaterializationTrigger",
-                "gameSeriesUpcomingNotificationTrigger",
                 "preGameReminderTrigger")) {
             assertThat(scheduler.checkExists(TriggerKey.triggerKey(trigger)))
                     .as(trigger)
@@ -233,141 +206,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(1L);
             assertThat(invitationService.expireOverdueInvitations(Instant.now()))
                     .isZero();
-        }
-    }
-
-    @Nested
-    class GroupOccurrenceNotifications {
-
-        @Test
-        void unmaterialized_reminderReachesYesMaybeAndSilent_upcomingReachesAllButNo_eachOnce() {
-            GroupFixture fx = new GroupFixture("j-unmat");
-            fx.rsvp(fx.maya, "YES");
-            fx.rsvp(fx.bob, "MAYBE");
-            fx.rsvp(fx.carol, "NO");
-
-            sendAllUpcoming(fx.start.minus(Duration.ofHours(20)));
-            sendAllUpcoming(fx.start.minus(Duration.ofHours(20)));
-            awaitNoIncompletePublications();
-
-            for (HttpGraphQlTester recipient : List.of(fx.admin, fx.maya, fx.bob, fx.dan)) {
-                Map<String, Object> upcoming =
-                        single(notifications(recipient), "GameSeriesOccurrenceUpcomingNotification");
-                assertThat(id(upcoming, "series")).isEqualTo(fx.seriesId);
-                assertThat(upcoming.get("occurrenceDate")).isEqualTo(fx.date.toString());
-                assertThat(link(upcoming, "occurrence").get("startInstant")).isEqualTo(fx.start.toString());
-            }
-            assertThat(typenames(notifications(fx.carol))).doesNotContain("GameSeriesOccurrenceUpcomingNotification");
-
-            sendAllReminders(fx.start.minus(Duration.ofHours(1)));
-            sendAllReminders(fx.start.minus(Duration.ofMinutes(50)));
-            awaitNoIncompletePublications();
-
-            for (HttpGraphQlTester recipient : List.of(fx.admin, fx.maya, fx.bob, fx.dan)) {
-                Map<String, Object> reminder =
-                        single(notifications(recipient), "GameSeriesOccurrenceReminderNotification");
-                assertThat(link(reminder, "occurrence").get("isSkipped")).isEqualTo(false);
-            }
-            assertThat(typenames(notifications(fx.carol))).doesNotContain("GameSeriesOccurrenceReminderNotification");
-
-            fx.bob
-                    .document("""
-                            mutation { leaveGroup(groupId: "%s") { __typename } }
-                            """.formatted(fx.groupId))
-                    .execute()
-                    .path("leaveGroup.__typename")
-                    .entity(String.class)
-                    .isEqualTo("LeaveGroupResponse");
-            Map<String, Object> kept = single(notifications(fx.bob), "GameSeriesOccurrenceReminderNotification");
-            assertThat(kept.get("series")).isNull();
-            assertThat(kept.get("occurrence")).isNull();
-            assertThat(kept.get("occurrenceDate")).isEqualTo(fx.date.toString());
-        }
-
-        @Test
-        void materialized_upcomingNotRepeated_reminderGoesToAttendees_evenAfterTheSeriesEnds() {
-            GroupFixture fx = new GroupFixture("j-mat");
-            fx.rsvp(fx.maya, "YES");
-            fx.rsvp(fx.bob, "MAYBE");
-
-            sendAllUpcoming(fx.start.minus(Duration.ofHours(20)));
-            String gameId = fx.materialize();
-            sendAllUpcoming(fx.start.minus(Duration.ofHours(19)));
-            fx.admin
-                    .document("""
-                            mutation { endGameSeries(seriesId: %s) { __typename } }
-                            """.formatted(fx.seriesId))
-                    .execute()
-                    .path("endGameSeries.__typename")
-                    .entity(String.class)
-                    .isEqualTo("EndGameSeriesResponse");
-            sendAllReminders(fx.start.minus(Duration.ofHours(1)));
-            awaitNoIncompletePublications();
-
-            single(notifications(fx.bob), "GameSeriesOccurrenceUpcomingNotification");
-            single(notifications(fx.maya), "GameSeriesOccurrenceUpcomingNotification");
-            Map<String, Object> reminder = single(notifications(fx.maya), "GameSeriesOccurrenceReminderNotification");
-            assertThat(link(link(reminder, "occurrence"), "materializedGame").get("id"))
-                    .isEqualTo(gameId);
-            assertThat(id(reminder, "game")).isEqualTo(gameId);
-            for (HttpGraphQlTester other : List.of(fx.admin, fx.bob, fx.carol, fx.dan)) {
-                assertThat(typenames(notifications(other))).doesNotContain("GameSeriesOccurrenceReminderNotification");
-            }
-        }
-
-        @ParameterizedTest
-        @CsvSource({"1, 2", "0, 1"})
-        void movedAfterTheReminder_isRemindedAgain_onlyOnAnotherDay(int daysLater, int reminders) {
-            GroupFixture fx = new GroupFixture("j-moved-" + daysLater);
-            fx.rsvp(fx.maya, "YES");
-            String gameId = fx.materialize();
-            sendAllReminders(fx.start.minus(Duration.ofHours(1)));
-
-            LocalDateTime moved = fx.date.plusDays(daysLater).atTime(12, 0);
-            move(fx.admin, gameId, moved);
-            Instant beforeTheNewStart = moved.minusHours(1).atZone(NEW_YORK).toInstant();
-            sendAllReminders(beforeTheNewStart);
-            sendAllReminders(beforeTheNewStart);
-
-            assertThat(typenames(notifications(fx.maya)))
-                    .filteredOn("GameSeriesOccurrenceReminderNotification"::equals)
-                    .hasSize(reminders);
-        }
-
-        @Test
-        void standingSweep_recreatesDerivedRowsInTheWindow() {
-            GroupFixture fx = new GroupFixture("j-sweep");
-            fx.maya
-                    .document("""
-                            mutation { upsertStandingRsvp(input: { seriesId: %s, defaultStatus: YES }) { __typename } }
-                            """.formatted(fx.seriesId))
-                    .execute()
-                    .path("upsertStandingRsvp.__typename")
-                    .entity(String.class)
-                    .isEqualTo("UpsertStandingRsvpResponse");
-            Long seriesId = Long.parseLong(fx.seriesId);
-            assertThat(selectLong("SELECT count(*) FROM occurrence_rsvp WHERE series_id = ?", seriesId))
-                    .isPositive();
-            execute("DELETE FROM occurrence_rsvp WHERE series_id = ?", seriesId);
-
-            new StandingRsvpMaterializationJob(gameSeriesService, standingRsvpService).execute(null);
-
-            assertThat(selectLong(
-                            "SELECT count(*) FROM occurrence_rsvp WHERE series_id = ? AND source = 'STANDING_DERIVED'",
-                            seriesId))
-                    .isPositive();
-        }
-
-        private void sendAllUpcoming(Instant now) {
-            List<OccurrenceNotificationUnit> units = occurrenceNotificationService.findDueUpcoming(now);
-            assertThat(units).as("due units at %s", now).isNotEmpty();
-            units.forEach(unit -> occurrenceNotificationService.sendUpcoming(unit, now));
-        }
-
-        private void sendAllReminders(Instant now) {
-            List<OccurrenceNotificationUnit> units = occurrenceNotificationService.findDueReminders(now);
-            assertThat(units).as("due units at %s", now).isNotEmpty();
-            units.forEach(unit -> occurrenceNotificationService.sendReminder(unit, now));
         }
     }
 
@@ -526,85 +364,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                 .path("updateGame.__typename")
                 .entity(String.class)
                 .isEqualTo("UpdateGameResponse");
-    }
-
-    private final class GroupFixture {
-        final HttpGraphQlTester admin;
-        final HttpGraphQlTester maya;
-        final HttpGraphQlTester bob;
-        final HttpGraphQlTester carol;
-        final HttpGraphQlTester dan;
-        final String groupId;
-        final String seriesId;
-        final LocalDate date;
-        final Instant start;
-
-        GroupFixture(String prefix) {
-            admin = provisionedTester(prefix + "-admin");
-            maya = provisionedTester(prefix + "-maya");
-            bob = provisionedTester(prefix + "-bob");
-            carol = provisionedTester(prefix + "-carol");
-            dan = provisionedTester(prefix + "-dan");
-            groupId = new GroupTestFixtures(admin).createGroup(prefix + " Group");
-            for (HttpGraphQlTester member : List.of(maya, bob, carol, dan)) {
-                admin.document("""
-                                mutation {
-                                  addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename }
-                                }
-                                """.formatted(groupId, getCurrentUserId(member)))
-                        .execute()
-                        .path("addGroupMember.__typename")
-                        .entity(String.class)
-                        .isEqualTo("AddGroupMemberResponse");
-            }
-            ZonedDateTime anchor =
-                    ZonedDateTime.now(NEW_YORK).plusDays(3).withSecond(0).withNano(0);
-            date = anchor.toLocalDate();
-            start = anchor.toInstant();
-            seriesId = admin.document(
-                            """
-                            mutation {
-                              createGameSeries(input: {
-                                groupId: %s, recurrence: {}, dtstart: "%s", durationMinutes: 60,
-                                gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
-                              }) {
-                                ... on CreateGameSeriesResponse { series { id } }
-                              }
-                            }
-                            """.formatted(groupId, anchor.minusWeeks(2).toLocalDateTime()))
-                    .execute()
-                    .path("createGameSeries.series.id")
-                    .entity(String.class)
-                    .get();
-        }
-
-        void rsvp(HttpGraphQlTester tester, String answer) {
-            tester.document("""
-                            mutation {
-                              upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: %s }) {
-                                ... on UpsertOccurrenceRsvpResponse { rsvp { status } }
-                              }
-                            }
-                            """.formatted(seriesId, date, answer))
-                    .execute()
-                    .path("upsertOccurrenceRsvp.rsvp.status")
-                    .entity(String.class)
-                    .isEqualTo(answer);
-        }
-
-        String materialize() {
-            return admin.document("""
-                            mutation {
-                              createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
-                                ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
-                              }
-                            }
-                            """.formatted(seriesId, date))
-                    .execute()
-                    .path("createGameFromSeriesOccurrence.game.id")
-                    .entity(String.class)
-                    .get();
-        }
     }
 
     @SuppressWarnings("unchecked")

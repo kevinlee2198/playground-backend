@@ -1,7 +1,6 @@
 package com.wilton.playground.league.listener;
 
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
-import com.wilton.playground.league.casual.event.WaitlistPromotedEvent;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
@@ -191,24 +190,6 @@ class LeagueNotificationFanoutListener {
                         recipientIds,
                         event.forfeitedById(),
                         Map.of("gameId", event.gameId())));
-    }
-
-    @ApplicationModuleListener
-    public void on(WaitlistPromotedEvent event) {
-        Map<String, Object> tokens = new HashMap<>();
-        tokens.put("seriesId", event.seriesId());
-        tokens.put("occurrenceDate", event.localOccurrenceDate().toString());
-        if (event.gameId() != null) {
-            tokens.put("gameId", event.gameId());
-        }
-        publish(
-                "series " + event.seriesId(),
-                requests(
-                        event.eventId(),
-                        NotificationTemplate.RSVP_WAITLIST_PROMOTED,
-                        Set.of(event.userId()),
-                        null,
-                        tokens));
     }
 
     @ApplicationModuleListener

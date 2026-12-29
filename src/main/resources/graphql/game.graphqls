@@ -346,8 +346,8 @@ type Game implements Node {
   at least that event's revision, and the answer of a mutation carries the revision of its own change.
   The place and the court are the game's own, so a change to either counts.
   Not counted: statistics rows, which have their own version; changes to what the game only refers to, such as the name
-  of a user, league or season; what depends on the viewer, that is their follows, their blocks and their league and
-  group roles; and the RSVPs of sourceOccurrence, unless they change who plays in the game. Archiving the game's league
+  of a user, league or season; and what depends on the viewer, that is their follows, their blocks and their league and
+  group roles. Archiving the game's league
   or group does not raise it either, unless that cancels the game, although it can change what the viewer may do.
   """
   revision: Long!

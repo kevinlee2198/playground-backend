@@ -11,7 +11,6 @@ import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -38,9 +37,6 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GameInvitationService gameInvitationService;
-
-    @Autowired
-    private OccurrenceRsvpService occurrenceRsvpService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -136,92 +132,6 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameRows(game.id())).isZero();
     }
 
-    @Test
-    void withdrawingFromAGameWhileItIsDeleted_answersNotMaterialized() throws Exception {
-        TeamGame game = groupGameWithTheAdminOnTheTeam();
-        Occurrence occurrence = occurrence(game.id());
-
-        List<String> outcomes = behindTheGameDelete(
-                game,
-                () -> occurrenceRsvpService.withdrawFromOccurrence(occurrence.seriesId(), occurrence.date(), admin));
-
-        assertThat(outcomes).containsExactly(DONE, "OccurrenceNotMaterializedException");
-        assertThat(gameRows(game.id())).isZero();
-    }
-
-    @Test
-    void leavingAGroupWhileOneOfItsGamesIsDeleted_doesNotDeadlock() throws Exception {
-        TeamGame game = groupGameWithTheAdminOnTheTeam();
-        Long groupId = groupId(game.id());
-
-        List<String> outcomes =
-                behindTheGameDelete(game, () -> occurrenceRsvpService.dropRsvpsForDepartedMember(groupId, admin.id()));
-
-        assertThat(outcomes).containsExactly(DONE, DONE);
-        assertThat(gameRows(game.id())).isZero();
-    }
-
-    @ParameterizedTest
-    @EnumSource
-    void deletingAGuestWhileTheirHostGoes_findsThemGone(Departure departure) throws Exception {
-        HostedGame game = hostedGame();
-
-        try (GameRowLockGate gate = holdingSinglesSide(game.hostId())) {
-            assertThat(gate.runInQueueOrder(() -> departed(departure, game), () -> deletedPlayers(game.guest())))
-                    .containsExactly(DONE, "0");
-        }
-        assertHostAndGuestAreGone(game);
-    }
-
-    @ParameterizedTest
-    @EnumSource
-    void goingWhileTheirGuestIsDeleted_leavesNoTraceOfTheGuest(Departure departure) throws Exception {
-        HostedGame game = hostedGame();
-
-        try (GameRowLockGate gate = holdingSinglesSide(game.guestId())) {
-            assertThat(gate.runInQueueOrder(() -> deletedPlayers(game.guest()), () -> departed(departure, game)))
-                    .containsExactly("1", DONE);
-        }
-        assertHostAndGuestAreGone(game);
-    }
-
-    private String departed(Departure departure, HostedGame game) {
-        return outcome(() -> {
-            switch (departure) {
-                case WITHDRAW -> {
-                    Occurrence occurrence = occurrence(game.id());
-                    occurrenceRsvpService.withdrawFromOccurrence(occurrence.seriesId(), occurrence.date(), admin);
-                }
-                case LEAVE_GROUP -> occurrenceRsvpService.dropRsvpsForDepartedMember(groupId(game.id()), admin.id());
-            }
-        });
-    }
-
-    private void assertHostAndGuestAreGone(HostedGame game) {
-        assertThat(rosters.sidesOf(game.id())).isEmpty();
-        assertThat(jdbc.queryForList(
-                        "SELECT status FROM occurrence_rsvp WHERE resolved_to_game_id = ?", String.class, game.id()))
-                .containsExactly("NO");
-        assertThat(rosters.sideOfThePromotedGuest(game.id())).isNull();
-    }
-
-    private Long groupId(Long gameId) {
-        return jdbc.queryForObject("SELECT group_id FROM game WHERE id = ?", Long.class, gameId);
-    }
-
-    private TeamGame groupGameWithTheAdminOnTheTeam() {
-        TeamGame game = teamGame(Parent.GROUP);
-        rosters.putOnTeam(admin.id(), game.teamInstanceId());
-        return game;
-    }
-
-    private Occurrence occurrence(Long gameId) {
-        return jdbc.queryForObject(
-                "SELECT source_series_id, source_occurrence_date FROM game WHERE id = ?",
-                (rs, row) -> new Occurrence(rs.getLong(1), rs.getObject(2, LocalDate.class)),
-                gameId);
-    }
-
     private String deletedPlayers(SinglesGame game) {
         AtomicLong deleted = new AtomicLong();
         String outcome = outcome(() ->
@@ -306,7 +216,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private TeamGame groupGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
-        Long gameId = gameWithTheAdminsYes(groups.createGameSeries(groups.createGroup("Delete Group")));
+        Long gameId = gameOnTheFirstDate(groups.createGameSeries(groups.createGroup("Delete Group")));
         Long teamInstanceId = adminTester
                 .document("""
                         mutation { addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %d, name: "Home" } }) {
@@ -322,38 +232,27 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private SinglesGame groupSinglesGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
-        Long gameId = gameWithTheAdminsYes(groups.createSinglesSeries(groups.createGroup("Delete Group")));
+        Long gameId = gameOnTheFirstDate(groups.createSinglesSeries(groups.createGroup("Delete Group")));
+        adminTester
+                .document("""
+                        mutation { addGameParticipant(input: { individual: { gameId: %d, userId: %d } }) { __typename } }
+                        """.formatted(gameId, admin.id()))
+                .execute()
+                .path("addGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameParticipantResponse");
         return new SinglesGame(gameId, rosters.sideOrNull(admin.id(), gameId));
     }
 
-    private HostedGame hostedGame() {
-        GroupTestFixtures groups = new GroupTestFixtures(adminTester);
-        Long gameId = gameWithTheAdminsAnswer(
-                groups.createSinglesSeries(groups.createGroup("Delete Group")), "YES, guestName: \"Guest\"");
-        return new HostedGame(gameId, rosters.sideOrNull(admin.id(), gameId), rosters.sideOfThePromotedGuest(gameId));
-    }
-
-    private Long gameWithTheAdminsYes(String seriesId) {
-        return gameWithTheAdminsAnswer(seriesId, "YES");
-    }
-
-    private Long gameWithTheAdminsAnswer(String seriesId, String answer) {
+    private Long gameOnTheFirstDate(String seriesId) {
         LocalDate date = jdbc.queryForObject(
                 "SELECT dtstart::date FROM game_series WHERE id = ?", LocalDate.class, Long.valueOf(seriesId));
-        String occurrence = "input: { seriesId: %s, occurrenceDate: \"%s\"".formatted(seriesId, date);
-        adminTester
-                .document("mutation { upsertOccurrenceRsvp(%s, answer: %s }) { __typename } }"
-                        .formatted(occurrence, answer))
-                .execute()
-                .path("upsertOccurrenceRsvp.__typename")
-                .entity(String.class)
-                .isEqualTo("UpsertOccurrenceRsvpResponse");
         return adminTester
                 .document("""
-                        mutation { createGameFromSeriesOccurrence(%s }) {
+                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
                           ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
                         } }
-                        """.formatted(occurrence))
+                        """.formatted(seriesId, date))
                 .execute()
                 .path("createGameFromSeriesOccurrence.game.id")
                 .entity(Long.class)
@@ -365,21 +264,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         GROUP
     }
 
-    private enum Departure {
-        WITHDRAW,
-        LEAVE_GROUP
-    }
-
     private record TeamGame(Long id, Long teamInstanceId) {}
 
     private record SinglesGame(Long id, Long participantId) {}
-
-    private record HostedGame(Long id, Long hostId, Long guestId) {
-
-        SinglesGame guest() {
-            return new SinglesGame(id, guestId);
-        }
-    }
-
-    private record Occurrence(Long seriesId, LocalDate date) {}
 }

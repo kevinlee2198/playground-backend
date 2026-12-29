@@ -4,7 +4,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GuestParticipant;
-import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
@@ -20,18 +19,6 @@ public interface GameParticipantService {
     Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
 
     IndividualParticipant createIndividualParticipant(LockedGame locked, Long userId, PlaygroundPrincipal principal);
-
-    /**
-     * Adds a named, account-less guest to an INDIVIDUAL-participation game. Guests are added by
-     * game managers, so this is authorized as {@code update} on the game (not the self-join
-     * {@code game_side.add_user} rules).
-     */
-    IndividualParticipant createGuestParticipant(
-            LockedGame locked,
-            String displayName,
-            Long addedByUserId,
-            GuestSource source,
-            PlaygroundPrincipal principal);
 
     TeamInstance addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal);
 

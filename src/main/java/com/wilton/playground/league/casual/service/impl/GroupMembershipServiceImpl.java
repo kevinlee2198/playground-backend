@@ -14,7 +14,6 @@ import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent.Rol
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
-import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.shared.api.GroupMembershipFacade;
@@ -47,7 +46,6 @@ class GroupMembershipServiceImpl implements GroupMembershipService, GroupMembers
     private final GroupMembershipRepository membershipRepository;
     private final GroupRepository groupRepository;
     private final LeaguePermissionContext permissionContext;
-    private final OccurrenceRsvpService occurrenceRsvpService;
     private final OwnerArchiveGate ownerArchiveGate;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -56,13 +54,11 @@ class GroupMembershipServiceImpl implements GroupMembershipService, GroupMembers
             GroupMembershipRepository membershipRepository,
             GroupRepository groupRepository,
             LeaguePermissionContext permissionContext,
-            OccurrenceRsvpService occurrenceRsvpService,
             OwnerArchiveGate ownerArchiveGate,
             ApplicationEventPublisher eventPublisher) {
         this.membershipRepository = membershipRepository;
         this.groupRepository = groupRepository;
         this.permissionContext = permissionContext;
-        this.occurrenceRsvpService = occurrenceRsvpService;
         this.ownerArchiveGate = ownerArchiveGate;
         this.eventPublisher = eventPublisher;
     }
@@ -131,7 +127,6 @@ class GroupMembershipServiceImpl implements GroupMembershipService, GroupMembers
         member.setDepartedAt(Instant.now());
         member.setDepartureReason(DepartureReason.REMOVED);
         GroupMembership saved = membershipRepository.save(member);
-        occurrenceRsvpService.dropRsvpsForDepartedMember(groupId, userId);
         eventPublisher.publishEvent(
                 new GroupMembershipChangedEvent(groupId, List.of(), List.of(userId), List.of(), principal.id()));
         clearOwnRoleMemo(userId, principal);
@@ -150,7 +145,6 @@ class GroupMembershipServiceImpl implements GroupMembershipService, GroupMembers
         member.setDepartedAt(Instant.now());
         member.setDepartureReason(DepartureReason.LEFT);
         GroupMembership saved = membershipRepository.save(member);
-        occurrenceRsvpService.dropRsvpsForDepartedMember(groupId, principal.id());
         eventPublisher.publishEvent(new GroupMembershipChangedEvent(
                 groupId, List.of(), List.of(principal.id()), List.of(), principal.id()));
         principal.attributes().clear();

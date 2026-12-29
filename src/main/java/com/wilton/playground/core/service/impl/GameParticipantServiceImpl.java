@@ -161,24 +161,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         return saveIndividualParticipant(game, individualParticipant);
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public IndividualParticipant createGuestParticipant(
-            LockedGame locked,
-            String displayName,
-            Long addedByUserId,
-            GuestSource source,
-            PlaygroundPrincipal principal) {
-        Game game = locked.game();
-        requireIndividualParticipation(game);
-        assertCanManageGuests(GameAuthScope.of(game), gameOwnershipResolver.resolve(game.getId()), principal);
-
-        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, addedByUserId, source));
-        IndividualParticipant individualParticipant = new IndividualParticipant();
-        individualParticipant.setGuestParticipantId(guest.getId());
-        return saveIndividualParticipant(game, individualParticipant);
-    }
-
     private void requireIndividualParticipation(Game game) {
         if (ParticipationType.INDIVIDUAL
                 != gameMetadataService.getGameMetadata(game).getParticipationType()) {
@@ -213,8 +195,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             requirePlaceForOneMore(teamInstance);
         }
 
-        GuestParticipant guest =
-                guestParticipantRepository.save(newGuest(displayName, principal.id(), GuestSource.ORGANIZER));
+        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, principal.id()));
         teamInstance.getGuests().add(guest);
         teamInstanceRepository.save(teamInstance);
 
@@ -262,7 +243,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 principal);
     }
 
-    private static GuestParticipant newGuest(String displayName, Long addedByUserId, GuestSource source) {
+    private static GuestParticipant newGuest(String displayName, Long addedByUserId) {
         if (!StringUtils.hasText(displayName)) {
             throw new InputNotAcceptedException();
         }
@@ -273,7 +254,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         GuestParticipant guest = new GuestParticipant();
         guest.setDisplayName(name);
         guest.setAddedByUserId(addedByUserId);
-        guest.setSource(source);
+        guest.setSource(GuestSource.ORGANIZER);
         return guest;
     }
 

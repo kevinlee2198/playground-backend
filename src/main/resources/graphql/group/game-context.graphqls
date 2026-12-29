@@ -3,6 +3,6 @@ extend type Game {
   group: Group
   """The GameSeries this Game was materialized from. Resolves for ENDED series too."""
   sourceSeries: GameSeries
-  """The series occurrence this Game was materialized from (its frozen who's-coming context)."""
+  """The series occurrence this Game was materialized from."""
   sourceOccurrence: GameSeriesOccurrence
 }

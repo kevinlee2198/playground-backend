@@ -50,8 +50,6 @@ CREATE SEQUENCE casual_group_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE group_membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE group_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_series_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE occurrence_rsvp_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE standing_rsvp_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE invite_link_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_result_audit_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -96,7 +94,7 @@ CREATE TABLE guest_participant (
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT fk_guest_participant_added_by FOREIGN KEY (added_by_user_id)
         REFERENCES playground_user (id) ON DELETE CASCADE,
-    CONSTRAINT guest_participant_source_chk CHECK (source IN ('ORGANIZER', 'RSVP')),
+    CONSTRAINT guest_participant_source_chk CHECK (source IN ('ORGANIZER')),
     CONSTRAINT guest_participant_display_name_len CHECK (char_length(display_name) BETWEEN 1 AND 50)
 );
 CREATE INDEX guest_participant_owner_name_idx ON guest_participant (added_by_user_id, source, lower(display_name), id);
@@ -1753,55 +1751,6 @@ CREATE INDEX game_series_group_idx ON game_series(group_id);
 CREATE INDEX game_series_status_idx ON game_series(status) WHERE status = 'ACTIVE';
 CREATE INDEX game_series_venue_idx ON game_series(venue_id) WHERE venue_id IS NOT NULL;
 
-CREATE TABLE occurrence_rsvp (
-    id                    BIGINT PRIMARY KEY DEFAULT nextval('occurrence_rsvp_seq'),
-    series_id             BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
-    local_occurrence_date DATE NOT NULL,
-    user_id               BIGINT NOT NULL REFERENCES playground_user(id),
-    status                TEXT NOT NULL,
-    source                TEXT NOT NULL,
-    guest_name            TEXT,
-    resolved_to_game_id   BIGINT REFERENCES game(id) ON DELETE SET NULL,
-    tombstoned_at         TIMESTAMPTZ,
-    waitlisted_at         TIMESTAMPTZ,
-    promoted_guest_participant_id BIGINT REFERENCES individual_participant(id) ON DELETE SET NULL,
-    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT occurrence_rsvp_waitlisted_at_iff_waitlist
-        CHECK ((status = 'WAITLIST') = (waitlisted_at IS NOT NULL)),
-    CONSTRAINT occurrence_rsvp_guest_name_len CHECK (char_length(guest_name) BETWEEN 1 AND 50)
-);
-CREATE UNIQUE INDEX occurrence_rsvp_identity_uidx
-    ON occurrence_rsvp(series_id, local_occurrence_date, user_id);
-CREATE INDEX occurrence_rsvp_waitlist_idx
-    ON occurrence_rsvp(series_id, local_occurrence_date, waitlisted_at, id)
-    WHERE status = 'WAITLIST';
-CREATE INDEX occurrence_rsvp_user_upcoming_idx
-    ON occurrence_rsvp(user_id, local_occurrence_date)
-    WHERE tombstoned_at IS NULL;
-CREATE INDEX occurrence_rsvp_standing_derived_sweep_idx
-    ON occurrence_rsvp(series_id, user_id, local_occurrence_date)
-    WHERE source = 'STANDING_DERIVED' AND tombstoned_at IS NULL AND resolved_to_game_id IS NULL;
-CREATE INDEX occurrence_rsvp_resolved_game_idx
-    ON occurrence_rsvp(resolved_to_game_id)
-    WHERE resolved_to_game_id IS NOT NULL;
-CREATE INDEX occurrence_rsvp_promoted_guest_idx
-    ON occurrence_rsvp(promoted_guest_participant_id)
-    WHERE promoted_guest_participant_id IS NOT NULL;
-
-CREATE TABLE standing_rsvp (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('standing_rsvp_seq'),
-    series_id          BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
-    user_id            BIGINT NOT NULL REFERENCES playground_user(id),
-    default_status     TEXT NOT NULL,
-    starts_from_date   DATE,
-    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_by         BIGINT,
-    last_modified_by   BIGINT
-);
-CREATE UNIQUE INDEX standing_rsvp_uidx ON standing_rsvp(series_id, user_id);
-
 CREATE TABLE invitation (
     id                  BIGINT PRIMARY KEY DEFAULT nextval('invitation_seq'),
     owner_type          TEXT NOT NULL,
@@ -1897,16 +1846,6 @@ CREATE TABLE game_result_audit (
 CREATE INDEX game_result_audit_game_idx ON game_result_audit (game_id, created_date);
 CREATE INDEX game_result_audit_winner_idx ON game_result_audit (winner_team_instance_id) WHERE winner_team_instance_id IS NOT NULL;
 CREATE INDEX game_result_audit_actor_idx ON game_result_audit (actor_id);
-
-CREATE TABLE game_series_occurrence_notification_sent (
-    series_id             BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
-    local_occurrence_date DATE NOT NULL,
-    template              TEXT NOT NULL,
-    sent_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (series_id, local_occurrence_date, template),
-    CONSTRAINT game_series_occurrence_notification_sent_template_chk
-        CHECK (template IN ('GAME_SERIES_OCCURRENCE_UPCOMING', 'GAME_SERIES_OCCURRENCE_REMINDER'))
-);
 
 CREATE TABLE game_reminder_sent (
     game_id BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,

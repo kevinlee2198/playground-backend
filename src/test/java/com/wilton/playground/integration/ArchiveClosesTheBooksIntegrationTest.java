@@ -338,25 +338,17 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveGroup_afterwardsWithdrawIsRefusedAsGroupArchived() {
-        GroupGame groupGame = groupGame();
-
-        archiveGroup(groupGame.groupId());
-
-        member.document("""
-                        mutation { withdrawFromOccurrence(input: { seriesId: %d, occurrenceDate: "%s" }) {
-                          __typename
-                        } }
-                        """.formatted(groupGame.seriesId(), groupGame.occurrenceDate()))
-                .execute()
-                .path("withdrawFromOccurrence.__typename")
-                .entity(String.class)
-                .isEqualTo("GroupArchivedError");
-    }
-
-    @Test
     void archiveGroup_noOneIsNotified() {
         GroupGame groupGame = groupGame();
+        member.document("""
+                        mutation { addGameParticipant(input: {
+                          teamInstance: { requestId: "%s", gameId: %d, name: "Home", userIds: [%d] }
+                        }) { __typename } }
+                        """.formatted(UUID.randomUUID(), groupGame.gameId(), memberId))
+                .execute()
+                .path("addGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameParticipantResponse");
         awaitNoIncompletePublications();
         List<String> adminBefore = notificationTypenames(admin);
         List<String> memberBefore = notificationTypenames(member);
@@ -373,7 +365,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(groupGame.gameId())).isEqualTo("CANCELLED");
     }
 
-    private record GroupGame(Long groupId, Long seriesId, LocalDate occurrenceDate, Long gameId) {}
+    private record GroupGame(Long groupId, Long gameId) {}
 
     private GroupGame groupGame() {
         GroupTestFixtures groups = new GroupTestFixtures(admin);
@@ -382,15 +374,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         groups.addGroupMember(groupId, memberId);
         LocalDate occurrenceDate = jdbcTemplate.queryForObject(
                 "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));
-        member.document("""
-                        mutation { upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: YES }) {
-                          ... on UpsertOccurrenceRsvpResponse { rsvp { status } }
-                        } }
-                        """.formatted(seriesId, occurrenceDate))
-                .execute()
-                .path("upsertOccurrenceRsvp.rsvp.status")
-                .entity(String.class)
-                .isEqualTo("YES");
         String gameId = member.document("""
                         mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
                           ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
@@ -401,7 +384,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
         assertThat(gameStatus(Long.parseLong(gameId))).isEqualTo("SCHEDULED");
-        return new GroupGame(Long.parseLong(groupId), Long.parseLong(seriesId), occurrenceDate, Long.parseLong(gameId));
+        return new GroupGame(Long.parseLong(groupId), Long.parseLong(gameId));
     }
 
     private void archiveGroup(Long groupId) {
