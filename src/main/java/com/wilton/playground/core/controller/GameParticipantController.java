@@ -131,7 +131,7 @@ class GameParticipantController {
             @Argument @Valid AddSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         CreateSideRequest request = new CreateSideRequest(
                 input.requestId(), input.gameId(), input.name(), input.description(), input.userIds(), null, null);
-        return new AddSideResponseGraphQLDto(shown(userRosterCommands.createSide(request, principal)));
+        return new AddSideResponseGraphQLDto(GameSideGraphQLDto.of(userRosterCommands.createSide(request, principal)));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -144,7 +144,8 @@ class GameParticipantController {
                 input.sideId(),
                 input.athlete().userId(),
                 input.athlete().guestName());
-        return new AddAthleteResponseGraphQLDto(shown(userRosterCommands.addAthlete(request, principal)));
+        return new AddAthleteResponseGraphQLDto(
+                GameSideGraphQLDto.of(userRosterCommands.addAthlete(request, principal)));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -161,10 +162,6 @@ class GameParticipantController {
     public Object removeSide(
             @Argument RemoveSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return new RemoveSideResponseGraphQLDto(gameParticipantService.removeSide(input.id(), principal));
-    }
-
-    private static GameSideGraphQLDto shown(GameSide side) {
-        return GameSideGraphQLDto.of(side, side.getGame().getSportType());
     }
 
     @BatchMapping(typeName = "Game", field = "selfRemovedUsers")

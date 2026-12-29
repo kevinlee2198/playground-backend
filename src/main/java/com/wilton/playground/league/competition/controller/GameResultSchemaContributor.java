@@ -231,8 +231,7 @@ class GameResultSchemaContributor {
         Map<Long, GameSideGraphQLDto> byId = new HashMap<>();
         if (!winnerIds.isEmpty()) {
             for (GameSide side : gameParticipantService.getSidesByIds(winnerIds)) {
-                byId.put(
-                        side.getId(), GameSideGraphQLDto.of(side, side.getGame().getSportType()));
+                byId.put(side.getId(), GameSideGraphQLDto.of(side));
             }
         }
         Map<GameResultGraphQLDto, GameSideGraphQLDto> out = new HashMap<>();

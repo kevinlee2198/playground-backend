@@ -185,8 +185,7 @@ class LeagueScheduleController {
             @Argument RefreshSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             GameSide side = scheduleService.refreshSideFromTeam(input.sideId(), principal);
-            return new RefreshSideResponseGraphQLDto(
-                    GameSideGraphQLDto.of(side, side.getGame().getSportType()));
+            return new RefreshSideResponseGraphQLDto(GameSideGraphQLDto.of(side));
         } catch (ResourceNotFoundException e) {
             return refused("a side's refresh", e);
         } catch (LeagueArchivedException e) {
