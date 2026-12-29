@@ -816,6 +816,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
         private static final Set<String> WITHOUT_A_JAVA_ENUM_OF_OUR_OWN = Set.of("DayOfWeek", "SortDirection");
 
+        private static final Map<String, String> UNDER_ANOTHER_NAME_IN_JAVA =
+                Map.of("LeagueRole", "MembershipRole", "GroupRole", "MembershipRole");
+
         @Test
         void everyEnum_hasTheValuesOfTheJavaEnumOfItsName() {
             Map<String, Set<String>> valuesInJava = valuesOfJavaEnums();
@@ -831,14 +834,16 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                 Set<String> values = enumType.getValues().stream()
                         .map(GraphQLEnumValueDefinition::getName)
                         .collect(Collectors.toCollection(TreeSet::new));
-                if (!values.equals(valuesInJava.get(name))) {
-                    offenders.add("%s: schema %s, Java %s".formatted(name, values, valuesInJava.get(name)));
+                Set<String> javaValues = valuesInJava.get(UNDER_ANOTHER_NAME_IN_JAVA.getOrDefault(name, name));
+                if (!values.equals(javaValues)) {
+                    offenders.add("%s: schema %s, Java %s".formatted(name, values, javaValues));
                 }
             }
 
             assertThat(offenders)
                     .as("Give an enum the same name and values in the schema and in Java. Java null: there is no enum"
-                            + " of that name; if there should be none, add the name to WITHOUT_A_JAVA_ENUM_OF_OUR_OWN."
+                            + " of that name; if there should be none, add the name to WITHOUT_A_JAVA_ENUM_OF_OUR_OWN,"
+                            + " or to UNDER_ANOTHER_NAME_IN_JAVA."
                             + " StatsSaveSchemaTest compares the StatField enums with the sheets.")
                     .isEmpty();
         }

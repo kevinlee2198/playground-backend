@@ -37,7 +37,6 @@ import com.wilton.playground.league.casual.rrule.RecurrenceField;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.GameSeriesService;
-import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
@@ -50,6 +49,7 @@ import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.DayOfWeek;
@@ -93,7 +93,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
     private Venues venues;
 
     @MockitoBean
-    private GroupMembershipService groupMembershipService;
+    private MembershipService membershipService;
 
     @MockitoBean
     private ChatRoomService chatRoomService;

@@ -20,6 +20,7 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import java.util.Arrays;
 import java.util.List;
@@ -47,6 +48,7 @@ class LeaguePermissionContextTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         permissionContext = new LeaguePermissionContext(permissionService, leagueAttrs, leagueRepository);
+        when(leagueAttrs.communityRoles(any())).thenReturn(CommunityRoles.NONE);
     }
 
     @Test

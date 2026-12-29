@@ -1,15 +1,15 @@
 package com.wilton.playground.league.competition.controller.dto;
 
 import com.wilton.playground.common.api.HasUserGraphQLDto;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.shared.domain.DepartureReason;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import java.time.Instant;
 
 public class LeagueMembershipGraphQLDto implements HasUserGraphQLDto {
     private Long id;
     private Long leagueId;
     private Long userId;
-    private LeagueRole role;
+    private MembershipRole role;
     private Long invitedByUserId;
     private Instant acceptedAt;
     private Instant departedAt;
@@ -40,11 +40,11 @@ public class LeagueMembershipGraphQLDto implements HasUserGraphQLDto {
         this.userId = userId;
     }
 
-    public LeagueRole getRole() {
+    public MembershipRole getRole() {
         return role;
     }
 
-    public void setRole(LeagueRole role) {
+    public void setRole(MembershipRole role) {
         this.role = role;
     }
 

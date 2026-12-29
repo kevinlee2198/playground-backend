@@ -5,24 +5,20 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.Organization;
-import com.wilton.playground.league.competition.domain.OrganizationAdmin;
-import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.service.OrganizationService;
-import com.wilton.playground.league.competition.service.dto.AddOrganizationAdminRequest;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
-import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
-import com.wilton.playground.league.shared.domain.DepartureReason;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.CommunityNames;
+import com.wilton.playground.league.shared.service.MembershipService;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -30,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,29 +42,22 @@ class OrganizationServiceImpl implements OrganizationService {
     private static final Logger log = LoggerFactory.getLogger(OrganizationServiceImpl.class);
 
     static final String ORGANIZATION_RESOURCE_KIND = ResourceKinds.ORGANIZATION;
-    static final String ORGANIZATION_ADMIN_RESOURCE_KIND = ResourceKinds.ORGANIZATION_ADMIN;
 
     private final OrganizationRepository organizationRepository;
-    private final OrganizationAdminRepository organizationAdminRepository;
+    private final MembershipService membershipService;
     private final LeaguePermissionContext permissionContext;
-    private final GameEventPublisher gameEventPublisher;
     private final Communities communities;
-    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     OrganizationServiceImpl(
             OrganizationRepository organizationRepository,
-            OrganizationAdminRepository organizationAdminRepository,
+            MembershipService membershipService,
             LeaguePermissionContext permissionContext,
-            GameEventPublisher gameEventPublisher,
-            Communities communities,
-            OwnerArchiveGate ownerArchiveGate) {
+            Communities communities) {
         this.organizationRepository = organizationRepository;
-        this.organizationAdminRepository = organizationAdminRepository;
+        this.membershipService = membershipService;
         this.permissionContext = permissionContext;
-        this.gameEventPublisher = gameEventPublisher;
         this.communities = communities;
-        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     @Override
@@ -89,12 +79,8 @@ class OrganizationServiceImpl implements OrganizationService {
         organization.setRequestId(request.requestId());
         Organization saved = organizationRepository.saveAndFlush(organization);
 
-        OrganizationAdmin admin = new OrganizationAdmin();
-        admin.setOrganizationId(saved.getId());
-        admin.setUserId(principal.id());
-        admin.setInvitedById(principal.id());
-        admin.setAcceptedAt(Instant.now());
-        organizationAdminRepository.save(admin);
+        membershipService.join(
+                CommunityKind.ORGANIZATION, saved.getId(), principal.id(), MembershipRole.ADMIN, principal.id());
 
         log.debug("Organization {} created by user {}", saved.getId(), principal.id());
         principal.attributes().clear();
@@ -147,80 +133,6 @@ class OrganizationServiceImpl implements OrganizationService {
     }
 
     @Override
-    @Transactional
-    public Object addOrganizationAdmin(AddOrganizationAdminRequest request, PlaygroundPrincipal principal) {
-        Organization organization = requireById(request.organizationId());
-        permissionContext.assertAllowed(
-                principal,
-                adminResource(organization.getId(), null, ownerAttrs(organization)),
-                PlaygroundResourceAction.ADD);
-
-        if (ownerArchiveGate.lockArchived(organization.getId())) {
-            throw new OrganizationArchivedException(organization.getId());
-        }
-
-        if (!request.isDirectAdd()) {
-            throw new UnsupportedOperationException(
-                    "Email-based admin adds must go through InvitationService.sendInvitations");
-        }
-
-        Long userId = request.userId();
-        Optional<OrganizationAdmin> existing =
-                organizationAdminRepository.findByOrganizationIdAndUserIdAndDepartedAtIsNull(
-                        organization.getId(), userId);
-        if (existing.isPresent()) {
-            return existing.get();
-        }
-
-        OrganizationAdmin admin = new OrganizationAdmin();
-        admin.setOrganizationId(organization.getId());
-        admin.setUserId(userId);
-        admin.setInvitedById(principal.id());
-        admin.setAcceptedAt(Instant.now());
-        return organizationAdminRepository.save(admin);
-    }
-
-    @Override
-    @Transactional
-    public OrganizationAdmin removeOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal) {
-        Organization organization = requireById(organizationId);
-        OrganizationAdmin admin = requireActiveAdmin(organization.getId(), userId);
-        permissionContext.assertAllowed(
-                principal,
-                adminResource(organization.getId(), userId, ownerAttrs(organization)),
-                PlaygroundResourceAction.REMOVE);
-
-        requireNotSoleAdmin(organization.getId());
-        admin.setDepartedAt(Instant.now());
-        admin.setDepartureReason(DepartureReason.REMOVED);
-        OrganizationAdmin saved = organizationAdminRepository.save(admin);
-        gameEventPublisher.pushRoleLost(userId);
-        if (userId.equals(principal.id())) {
-            principal.attributes().clear();
-        }
-        return saved;
-    }
-
-    @Override
-    @Transactional
-    public OrganizationAdmin leaveOrganization(Long organizationId, PlaygroundPrincipal principal) {
-        Organization organization = requireById(organizationId);
-        OrganizationAdmin admin = requireActiveAdmin(organization.getId(), principal.id());
-        permissionContext.assertAllowed(
-                principal,
-                adminResource(organization.getId(), principal.id(), ownerAttrs(organization)),
-                PlaygroundResourceAction.LEAVE);
-
-        requireNotSoleAdmin(organization.getId());
-        admin.setDepartedAt(Instant.now());
-        admin.setDepartureReason(DepartureReason.LEFT);
-        OrganizationAdmin saved = organizationAdminRepository.save(admin);
-        gameEventPublisher.pushRoleLost(principal.id());
-        principal.attributes().clear();
-        return saved;
-    }
-
-    @Override
     @Transactional(readOnly = true)
     public Optional<Organization> findById(Long organizationId) {
         return organizationRepository.findById(organizationId);
@@ -254,24 +166,14 @@ class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional(readOnly = true)
     public Window<Organization> findMyOrganizations(PlaygroundPrincipal principal, Scrollable scrollable) {
-        List<OrganizationAdmin> admins = organizationAdminRepository.findByUserIdAndDepartedAtIsNull(principal.id());
-        if (admins.isEmpty()) {
-            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
-        }
-        List<Long> orgIds =
-                admins.stream().map(OrganizationAdmin::getOrganizationId).toList();
-        List<Organization> orgs = organizationRepository.findAllById(orgIds).stream()
-                .filter(o -> !o.isArchived())
-                .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
-                .toList();
+        Set<Long> organizationIds = permissionContext.roles(principal).organizationIds();
+        List<Organization> orgs = organizationIds.isEmpty()
+                ? List.of()
+                : organizationRepository.findAllById(organizationIds).stream()
+                        .filter(o -> !o.isArchived())
+                        .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
+                        .toList();
         return Window.from(orgs, _ -> ScrollPosition.keyset(), false);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Window<OrganizationAdmin> findActiveAdmins(Long organizationId, Scrollable scrollable) {
-        return organizationAdminRepository.findByOrganizationIdAndDepartedAtIsNull(
-                organizationId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     private Organization lockedOrganization(Long organizationId) {
@@ -280,36 +182,10 @@ class OrganizationServiceImpl implements OrganizationService {
         return organization;
     }
 
-    private OrganizationAdmin requireActiveAdmin(Long organizationId, Long userId) {
-        return organizationAdminRepository
-                .findByOrganizationIdAndUserIdAndDepartedAtIsNull(organizationId, userId)
-                .orElseThrow(() -> new OrganizationNotFoundException(organizationId));
-    }
-
-    private void requireNotSoleAdmin(Long organizationId) {
-        if (organizationAdminRepository.countByOrganizationIdAndDepartedAtIsNull(organizationId) <= 1) {
-            throw new LastAdminException("Organization", organizationId);
-        }
-    }
-
     private PermissionResource resource(Long id, Map<String, PermissionAttribute> attrs) {
         return PermissionResource.builder()
                 .kind(ORGANIZATION_RESOURCE_KIND)
                 .id(id == null ? null : id.toString())
-                .attributes(attrs)
-                .build();
-    }
-
-    private PermissionResource adminResource(
-            Long organizationId, Long userId, Map<String, PermissionAttribute> ownerAttrs) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>(ownerAttrs);
-        attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
-        if (userId != null) {
-            attrs.put("userId", PermissionAttribute.stringValue(userId.toString()));
-        }
-        return PermissionResource.builder()
-                .kind(ORGANIZATION_ADMIN_RESOURCE_KIND)
-                .id(userId == null ? null : userId.toString())
                 .attributes(attrs)
                 .build();
     }

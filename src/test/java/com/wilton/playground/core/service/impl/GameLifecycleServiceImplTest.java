@@ -40,9 +40,9 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameFinalizationHook;
-import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
@@ -110,7 +110,7 @@ class GameLifecycleServiceImplTest {
                 gameOwnershipResolver,
                 applicationEventPublisher,
                 gameEventPublisher,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of())),
                 gameService,
                 List.of(hookA, hookB),
                 gameWriteGate,
@@ -300,7 +300,7 @@ class GameLifecycleServiceImplTest {
                     gameOwnershipResolver,
                     applicationEventPublisher,
                     gameEventPublisher,
-                    new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                    new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of())),
                     gameService,
                     List.of(),
                     gameWriteGate,

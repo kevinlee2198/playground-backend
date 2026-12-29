@@ -2,15 +2,15 @@ package com.wilton.playground.league.ical.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.ical.controller.dto.CalendarFeedGraphQLDto;
 import com.wilton.playground.league.ical.service.IcalFeedTokenCodec;
 import com.wilton.playground.league.ical.service.IcalUrlBuilder;
+import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.user.service.UserIcalTokenService;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,7 +26,7 @@ import org.springframework.stereotype.Controller;
 class CalendarFeedController {
 
     private final LeagueService leagueService;
-    private final GroupMembershipService groupMembershipService;
+    private final MembershipService membershipService;
     private final UserIcalTokenService userIcalTokenService;
     private final IcalFeedTokenCodec tokenCodec;
     private final IcalUrlBuilder urlBuilder;
@@ -34,12 +34,12 @@ class CalendarFeedController {
     @Autowired
     CalendarFeedController(
             LeagueService leagueService,
-            GroupMembershipService groupMembershipService,
+            MembershipService membershipService,
             UserIcalTokenService userIcalTokenService,
             IcalFeedTokenCodec tokenCodec,
             IcalUrlBuilder urlBuilder) {
         this.leagueService = leagueService;
-        this.groupMembershipService = groupMembershipService;
+        this.membershipService = membershipService;
         this.userIcalTokenService = userIcalTokenService;
         this.tokenCodec = tokenCodec;
         this.urlBuilder = urlBuilder;
@@ -87,7 +87,7 @@ class CalendarFeedController {
         for (GroupGraphQLDto group : sources) {
             groupIds.add(group.getId());
         }
-        Map<Long, GroupMembership> active = groupMembershipService.findActiveForUserByGroups(groupIds, principal.id());
+        Map<Long, Membership> active = membershipService.findActive(groupIds, principal.id());
         String icalToken = null;
         for (GroupGraphQLDto group : sources) {
             CalendarFeedGraphQLDto feed = null;

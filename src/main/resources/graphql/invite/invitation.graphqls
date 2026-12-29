@@ -629,8 +629,7 @@ extend type Mutation {
   - sets `status = ACCEPTED` + `acceptedBy`
   - creates `LeagueMembership` / `GroupMembership` with the invited role
   - for LEAGUE owners, creates or re-activates the `LeaguePlayer`
-  - emits `LeagueMembershipChangedEvent` / `GroupMembershipChangedEvent`
-    which drives chat-room sync in the notification module
+  - emits `MembershipChanged`, which drives the chat-room sync
   - fires notification #2 `INVITATION_ACCEPTED` to the inviter
   """
   acceptInvitation(input: AcceptInvitationInput!): AcceptInvitationResult!

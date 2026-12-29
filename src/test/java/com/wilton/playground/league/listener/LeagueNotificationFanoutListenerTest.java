@@ -9,9 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.test.SampleRecords;
-import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
@@ -20,15 +17,17 @@ import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
-import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.GameIssueConcernType;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
 import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
 import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
+import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
@@ -129,12 +128,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void leagueAdd_notifiesNewMemberWithActor() {
-            listener.on(new LeagueMembershipChangedEvent(
-                    LEAGUE_ID,
-                    List.of(new LeagueMembershipChangedEvent.MembershipAdded(42L, LeagueRole.MEMBER)),
-                    List.of(),
-                    List.of(),
-                    1L));
+            listener.on(joined(CommunityKind.LEAGUE, LEAGUE_ID, 42L, 1L));
 
             assertPublished(
                     NotificationTemplate.LEAGUE_MEMBER_ADDED,
@@ -143,19 +137,14 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void leagueCreation_creatorIsActor_publishesNothing() {
-            listener.on(new LeagueMembershipChangedEvent(
-                    LEAGUE_ID,
-                    List.of(new LeagueMembershipChangedEvent.MembershipAdded(1L, LeagueRole.ADMIN)),
-                    List.of(),
-                    List.of(),
-                    1L));
+            listener.on(joined(CommunityKind.LEAGUE, LEAGUE_ID, 1L, 1L));
 
             verifyNoInteractions(notificationPublisher);
         }
 
         @Test
         void leagueRemove_notifiesRemovedMember() {
-            listener.on(new LeagueMembershipChangedEvent(LEAGUE_ID, List.of(), List.of(42L), List.of(), 1L));
+            listener.on(ended(CommunityKind.LEAGUE, LEAGUE_ID, 42L, 1L));
 
             assertPublished(
                     NotificationTemplate.LEAGUE_MEMBER_REMOVED,
@@ -164,43 +153,37 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void leagueLeave_selfActor_publishesNothing() {
-            listener.on(new LeagueMembershipChangedEvent(LEAGUE_ID, List.of(), List.of(42L), List.of(), 42L));
+            listener.on(ended(CommunityKind.LEAGUE, LEAGUE_ID, 42L, 42L));
 
             verifyNoInteractions(notificationPublisher);
         }
 
         @Test
         void roleChangeOnly_publishesNothing() {
-            listener.on(new LeagueMembershipChangedEvent(
-                    LEAGUE_ID,
-                    List.of(),
-                    List.of(),
-                    List.of(new LeagueMembershipChangedEvent.RoleChange(42L, LeagueRole.ADMIN)),
-                    1L));
+            listener.on(new MembershipChanged(
+                    CommunityKind.LEAGUE, LEAGUE_ID, 42L, MembershipRole.MEMBER, MembershipRole.ADMIN, 1L));
+
+            verifyNoInteractions(notificationPublisher);
+        }
+
+        @Test
+        void organization_publishesNothing() {
+            listener.on(joined(CommunityKind.ORGANIZATION, 12L, 42L, 1L));
+            listener.on(ended(CommunityKind.ORGANIZATION, 12L, 42L, 1L));
 
             verifyNoInteractions(notificationPublisher);
         }
 
         @Test
         void nullActor_omitsActorKey() {
-            listener.on(new LeagueMembershipChangedEvent(
-                    LEAGUE_ID,
-                    List.of(new LeagueMembershipChangedEvent.MembershipAdded(42L, LeagueRole.MEMBER)),
-                    List.of(),
-                    List.of(),
-                    null));
+            listener.on(joined(CommunityKind.LEAGUE, LEAGUE_ID, 42L, null));
 
             assertPublished(NotificationTemplate.LEAGUE_MEMBER_ADDED, Map.of(42L, Map.of("leagueId", LEAGUE_ID)));
         }
 
         @Test
         void groupAdd_notifiesNewMember() {
-            listener.on(new GroupMembershipChangedEvent(
-                    GROUP_ID,
-                    List.of(new GroupMembershipChangedEvent.MembershipAdded(42L, GroupRole.MEMBER)),
-                    List.of(),
-                    List.of(),
-                    1L));
+            listener.on(joined(CommunityKind.GROUP, GROUP_ID, 42L, 1L));
 
             assertPublished(
                     NotificationTemplate.GROUP_MEMBER_ADDED, Map.of(42L, Map.of("groupId", GROUP_ID, "actorId", 1L)));
@@ -208,10 +191,18 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void groupRemove_notifiesRemovedMember() {
-            listener.on(new GroupMembershipChangedEvent(GROUP_ID, List.of(), List.of(42L), List.of(), 1L));
+            listener.on(ended(CommunityKind.GROUP, GROUP_ID, 42L, 1L));
 
             assertPublished(
                     NotificationTemplate.GROUP_MEMBER_REMOVED, Map.of(42L, Map.of("groupId", GROUP_ID, "actorId", 1L)));
+        }
+
+        private static MembershipChanged joined(CommunityKind kind, Long communityId, Long userId, Long actorId) {
+            return new MembershipChanged(kind, communityId, userId, null, MembershipRole.MEMBER, actorId);
+        }
+
+        private static MembershipChanged ended(CommunityKind kind, Long communityId, Long userId, Long actorId) {
+            return new MembershipChanged(kind, communityId, userId, MembershipRole.MEMBER, null, actorId);
         }
     }
 
@@ -222,7 +213,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void leagueArchived_notifiesEveryCurrentMemberButTheArchiver_once() {
-            when(recipients.leagueMembers(LEAGUE_ID)).thenReturn(Set.of(ADMIN_ID, 2L, 3L));
+            when(recipients.communityMembers(LEAGUE_ID)).thenReturn(Set.of(ADMIN_ID, 2L, 3L));
 
             listener.on(new LeagueArchivedEvent(LEAGUE_ID, ADMIN_ID, 4));
 
@@ -232,7 +223,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void leagueArchived_onlyTheArchiverIsAMember_publishesNothing() {
-            when(recipients.leagueMembers(LEAGUE_ID)).thenReturn(Set.of(ADMIN_ID));
+            when(recipients.communityMembers(LEAGUE_ID)).thenReturn(Set.of(ADMIN_ID));
 
             listener.on(new LeagueArchivedEvent(LEAGUE_ID, ADMIN_ID, 4));
 
@@ -241,11 +232,11 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void leagueArchived_usesLeagueMembersNotGameRosters() {
-            when(recipients.leagueMembers(LEAGUE_ID)).thenReturn(Set.of(ADMIN_ID, 2L));
+            when(recipients.communityMembers(LEAGUE_ID)).thenReturn(Set.of(ADMIN_ID, 2L));
 
             listener.on(new LeagueArchivedEvent(LEAGUE_ID, ADMIN_ID, 4));
 
-            verify(recipients).leagueMembers(LEAGUE_ID);
+            verify(recipients).communityMembers(LEAGUE_ID);
             verify(recipients, never()).gameRosters(any());
         }
     }
@@ -255,7 +246,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void seasonStatusChanged_notifiesLeagueMembersExceptChanger() {
-            when(recipients.leagueMembers(LEAGUE_ID)).thenReturn(Set.of(1L, 2L, 3L));
+            when(recipients.communityMembers(LEAGUE_ID)).thenReturn(Set.of(1L, 2L, 3L));
 
             listener.on(new SeasonStatusChangedEvent(3L, LEAGUE_ID, SeasonStatus.ACTIVE, SeasonStatus.COMPLETED, 1L));
 
@@ -299,7 +290,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void issueOnLeagueGame_notifiesLeagueAdminsAndGameManagersExceptReporter() {
-            when(recipients.leagueAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 42L));
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 42L));
             when(recipients.gameManagers(GAME_ID)).thenReturn(Set.of(1L, 5L));
 
             listener.on(new GameIssueReportedEvent(
@@ -308,12 +299,11 @@ class LeagueNotificationFanoutListenerTest {
             Map<String, Object> tokens =
                     Map.of("gameId", GAME_ID, "reporterId", 42L, "concernType", "INCORRECT_SCORE", "note", "21-19");
             assertPublished(NotificationTemplate.GAME_ISSUE_REPORTED, Map.of(1L, tokens, 5L, tokens));
-            verify(recipients, never()).groupAdmins(any());
         }
 
         @Test
         void issueOnGroupGame_notifiesGroupAdmins_andOmitsMissingNote() {
-            when(recipients.groupAdmins(GROUP_ID)).thenReturn(Set.of(4L));
+            when(recipients.communityAdmins(GROUP_ID)).thenReturn(Set.of(4L));
             when(recipients.gameManagers(GAME_ID)).thenReturn(Set.of());
 
             listener.on(new GameIssueReportedEvent(GAME_ID, null, GROUP_ID, 42L, GameIssueConcernType.CONDUCT, null));
@@ -321,7 +311,6 @@ class LeagueNotificationFanoutListenerTest {
             assertPublished(
                     NotificationTemplate.GAME_ISSUE_REPORTED,
                     Map.of(4L, Map.of("gameId", GAME_ID, "reporterId", 42L, "concernType", "CONDUCT")));
-            verify(recipients, never()).leagueAdmins(any());
         }
 
         @Test
@@ -333,8 +322,7 @@ class LeagueNotificationFanoutListenerTest {
             assertPublished(
                     NotificationTemplate.GAME_ISSUE_REPORTED,
                     Map.of(5L, Map.of("gameId", GAME_ID, "reporterId", 42L, "concernType", "OTHER")));
-            verify(recipients, never()).leagueAdmins(any());
-            verify(recipients, never()).groupAdmins(any());
+            verify(recipients, never()).communityAdmins(any());
         }
 
         @Test
@@ -360,7 +348,7 @@ class LeagueNotificationFanoutListenerTest {
         @Test
         void resultConfirmed_notifiesRostersAndLeagueAdminsDedupedExceptConfirmer() {
             when(recipients.gameRosters(GAME_ID)).thenReturn(Set.of(2L, 3L));
-            when(recipients.leagueAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 3L));
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 3L));
 
             listener.on(new GameResultConfirmedEvent(GAME_ID, GAME_ID, LEAGUE_ID, 1L));
 
@@ -370,7 +358,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void onDisputed_notifiesReporterAndLeagueAdmins_minusActor() {
-            when(recipients.leagueAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 9L));
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(1L, 9L));
 
             listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, "wrong score"));
 
@@ -380,7 +368,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void onDisputed_actorIsAdmin_isExcludedAndReporterIsDeduped() {
-            when(recipients.leagueAdmins(LEAGUE_ID)).thenReturn(Set.of(7L, 9L));
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of(7L, 9L));
 
             listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 9L, 7L, "wrong score"));
 
@@ -391,7 +379,7 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void onDisputed_withoutNote_omitsNoteToken() {
-            when(recipients.leagueAdmins(LEAGUE_ID)).thenReturn(Set.of());
+            when(recipients.communityAdmins(LEAGUE_ID)).thenReturn(Set.of());
 
             listener.on(new GameResultDisputedEvent(GAME_ID, LEAGUE_ID, 8L, 7L, null));
 
@@ -424,10 +412,12 @@ class LeagueNotificationFanoutListenerTest {
         when(recipients.gameRosters(any())).thenReturn(someone);
         when(recipients.gameCaptains(any())).thenReturn(someone);
         when(recipients.gameManagers(any())).thenReturn(someone);
-        when(recipients.leagueMembers(any())).thenReturn(someone);
-        when(recipients.leagueAdmins(any())).thenReturn(someone);
+        when(recipients.communityMembers(any())).thenReturn(someone);
+        when(recipients.communityAdmins(any())).thenReturn(someone);
         Class<?> eventType = handler.getParameterTypes()[0];
-        Object event = SampleRecords.sample(eventType);
+        Object event = eventType == MembershipChanged.class
+                ? new MembershipChanged(CommunityKind.LEAGUE, LEAGUE_ID, -1L, null, MembershipRole.MEMBER, 1L)
+                : SampleRecords.sample(eventType);
 
         handler.invoke(listener, event);
 

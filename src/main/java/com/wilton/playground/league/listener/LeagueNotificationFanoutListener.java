@@ -1,6 +1,5 @@
 package com.wilton.playground.league.listener;
 
-import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
@@ -8,18 +7,18 @@ import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
-import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
 import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
 import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
+import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -98,43 +97,25 @@ class LeagueNotificationFanoutListener {
     }
 
     @ApplicationModuleListener
-    public void on(LeagueMembershipChangedEvent event) {
-        Map<String, Object> tokens = withActor("leagueId", event.leagueId(), event.actorUserId());
-        List<CreateNotificationRequest> requests = new ArrayList<>(requests(
-                event.eventId(),
-                NotificationTemplate.LEAGUE_MEMBER_ADDED,
-                event.added().stream()
-                        .map(LeagueMembershipChangedEvent.MembershipAdded::userId)
-                        .toList(),
-                event.actorUserId(),
-                tokens));
-        requests.addAll(requests(
-                event.eventId(),
-                NotificationTemplate.LEAGUE_MEMBER_REMOVED,
-                event.removedUserIds(),
-                event.actorUserId(),
-                tokens));
-        publish("league " + event.leagueId(), requests);
-    }
-
-    @ApplicationModuleListener
-    public void on(GroupMembershipChangedEvent event) {
-        Map<String, Object> tokens = withActor("groupId", event.groupId(), event.actorUserId());
-        List<CreateNotificationRequest> requests = new ArrayList<>(requests(
-                event.eventId(),
-                NotificationTemplate.GROUP_MEMBER_ADDED,
-                event.added().stream()
-                        .map(GroupMembershipChangedEvent.MembershipAdded::userId)
-                        .toList(),
-                event.actorUserId(),
-                tokens));
-        requests.addAll(requests(
-                event.eventId(),
-                NotificationTemplate.GROUP_MEMBER_REMOVED,
-                event.removedUserIds(),
-                event.actorUserId(),
-                tokens));
-        publish("group " + event.groupId(), requests);
+    public void on(MembershipChanged event) {
+        if (event.kind() == CommunityKind.ORGANIZATION || !(event.joined() || event.ended())) {
+            return;
+        }
+        boolean league = event.kind() == CommunityKind.LEAGUE;
+        NotificationTemplate template;
+        if (event.joined()) {
+            template = league ? NotificationTemplate.LEAGUE_MEMBER_ADDED : NotificationTemplate.GROUP_MEMBER_ADDED;
+        } else {
+            template = league ? NotificationTemplate.LEAGUE_MEMBER_REMOVED : NotificationTemplate.GROUP_MEMBER_REMOVED;
+        }
+        publish(
+                event.kind() + " " + event.communityId(),
+                requests(
+                        event.eventId(),
+                        template,
+                        Set.of(event.userId()),
+                        event.actorUserId(),
+                        withActor(league ? "leagueId" : "groupId", event.communityId(), event.actorUserId())));
     }
 
     @ApplicationModuleListener
@@ -146,7 +127,7 @@ class LeagueNotificationFanoutListener {
                 requests(
                         event.eventId(),
                         NotificationTemplate.LEAGUE_ARCHIVED,
-                        recipients.leagueMembers(event.leagueId()),
+                        recipients.communityMembers(event.leagueId()),
                         event.archivedById(),
                         tokens));
     }
@@ -158,7 +139,7 @@ class LeagueNotificationFanoutListener {
                 requests(
                         event.eventId(),
                         NotificationTemplate.SEASON_STATUS_CHANGED,
-                        recipients.leagueMembers(event.leagueId()),
+                        recipients.communityMembers(event.leagueId()),
                         event.changedById(),
                         Map.of(
                                 "seasonId", event.seasonId(),
@@ -196,9 +177,9 @@ class LeagueNotificationFanoutListener {
     public void on(GameIssueReportedEvent event) {
         Set<Long> recipientIds = new HashSet<>(recipients.gameManagers(event.gameId()));
         if (event.leagueId() != null) {
-            recipientIds.addAll(recipients.leagueAdmins(event.leagueId()));
+            recipientIds.addAll(recipients.communityAdmins(event.leagueId()));
         } else if (event.groupId() != null) {
-            recipientIds.addAll(recipients.groupAdmins(event.groupId()));
+            recipientIds.addAll(recipients.communityAdmins(event.groupId()));
         }
         Map<String, Object> tokens = new HashMap<>();
         tokens.put("gameId", event.gameId());
@@ -232,7 +213,7 @@ class LeagueNotificationFanoutListener {
     @ApplicationModuleListener
     public void on(GameResultConfirmedEvent event) {
         Set<Long> recipientIds = new HashSet<>(recipients.gameRosters(event.gameId()));
-        recipientIds.addAll(recipients.leagueAdmins(event.leagueId()));
+        recipientIds.addAll(recipients.communityAdmins(event.leagueId()));
         publish(
                 "game " + event.gameId(),
                 requests(
@@ -245,7 +226,7 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(GameResultDisputedEvent event) {
-        Set<Long> recipientIds = new HashSet<>(recipients.leagueAdmins(event.leagueId()));
+        Set<Long> recipientIds = new HashSet<>(recipients.communityAdmins(event.leagueId()));
         recipientIds.add(event.reportedById());
         Map<String, Object> tokens = new HashMap<>();
         tokens.put("gameId", event.gameId());

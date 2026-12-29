@@ -8,22 +8,21 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,18 +53,15 @@ public class LeaguePermissionContext {
         if (principal == null) {
             return SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
         }
-        Set<Long> orgAdminIds = orgAdminIds(principal);
-        Map<Long, LeagueRole> leagueRoles = leagueRoles(principal);
-        Map<Long, GroupRole> groupRoles = principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_GROUP_ROLES, () -> leagueAttrs.loadGroupRoles(principal.id()));
+        CommunityRoles roles = roles(principal);
         Set<Long> captainOfLeagueTeamIds = principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
                 () -> leagueAttrs.loadCaptainOfLeagueTeamIds(principal.id()));
 
         Map<String, PermissionAttribute> attributes = new HashMap<>();
-        attributes.put("orgAdminIds", idListAttr(orgAdminIds));
-        attributes.put("leagueRoles", roleMapAttr(leagueRoles, LeagueRole::name));
-        attributes.put("groupRoles", roleMapAttr(groupRoles, GroupRole::name));
+        attributes.put("orgAdminIds", idListAttr(roles.organizationIds()));
+        attributes.put("leagueRoles", roleMapAttr(roles.leagueRoles()));
+        attributes.put("groupRoles", roleMapAttr(roles.groupRoles()));
         attributes.put("captainOfLeagueTeamIds", idListAttr(captainOfLeagueTeamIds));
 
         return PermissionPrincipal.builder()
@@ -75,20 +71,8 @@ public class LeaguePermissionContext {
                 .build();
     }
 
-    public Set<Long> orgAdminIds(PlaygroundPrincipal principal) {
-        if (principal == null) {
-            return Set.of();
-        }
-        return principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS, () -> leagueAttrs.loadOrgAdminIds(principal.id()));
-    }
-
-    public Map<Long, LeagueRole> leagueRoles(PlaygroundPrincipal principal) {
-        if (principal == null) {
-            return Map.of();
-        }
-        return principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> leagueAttrs.loadLeagueRoles(principal.id()));
+    public CommunityRoles roles(PlaygroundPrincipal principal) {
+        return principal == null ? CommunityRoles.NONE : leagueAttrs.communityRoles(principal);
     }
 
     public void assertAllowed(
@@ -273,11 +257,10 @@ public class LeaguePermissionContext {
                 .toList());
     }
 
-    private static <E extends Enum<E>> PermissionAttribute roleMapAttr(Map<Long, E> roles, Function<E, String> nameFn) {
+    private static PermissionAttribute roleMapAttr(Map<Long, MembershipRole> roles) {
         Map<String, PermissionAttribute> converted = new HashMap<>();
-        for (Map.Entry<Long, E> entry : roles.entrySet()) {
-            converted.put(entry.getKey().toString(), PermissionAttribute.stringValue(nameFn.apply(entry.getValue())));
-        }
+        roles.forEach((communityId, role) ->
+                converted.put(communityId.toString(), PermissionAttribute.stringValue(role.name())));
         return PermissionAttribute.mapValue(converted);
     }
 }

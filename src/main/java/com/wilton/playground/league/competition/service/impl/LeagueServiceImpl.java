@@ -11,17 +11,12 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueMembership;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
-import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
-import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.MembershipAdded;
 import com.wilton.playground.league.competition.repository.ArchivePreviewCountsRow;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
-import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
@@ -35,8 +30,11 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
+import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
@@ -45,6 +43,7 @@ import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.CommunityNames;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -82,7 +81,7 @@ class LeagueServiceImpl implements LeagueService {
 
     private final LeagueRepository leagueRepository;
     private final OrganizationRepository organizationRepository;
-    private final LeagueMembershipRepository membershipRepository;
+    private final MembershipService membershipService;
     private final InvitationRepository invitationRepository;
     private final InviteLinkRepository inviteLinkRepository;
     private final LeaguePermissionContext permissionContext;
@@ -99,7 +98,7 @@ class LeagueServiceImpl implements LeagueService {
     LeagueServiceImpl(
             LeagueRepository leagueRepository,
             OrganizationRepository organizationRepository,
-            LeagueMembershipRepository membershipRepository,
+            MembershipService membershipService,
             InvitationRepository invitationRepository,
             InviteLinkRepository inviteLinkRepository,
             LeaguePermissionContext permissionContext,
@@ -113,7 +112,7 @@ class LeagueServiceImpl implements LeagueService {
             EntityManager entityManager) {
         this.leagueRepository = leagueRepository;
         this.organizationRepository = organizationRepository;
-        this.membershipRepository = membershipRepository;
+        this.membershipService = membershipService;
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
         this.permissionContext = permissionContext;
@@ -166,20 +165,8 @@ class LeagueServiceImpl implements LeagueService {
 
         chatRoomService.createCommunityChatRoom(saved.getId(), "League " + saved.getId(), principal.id());
 
-        LeagueMembership creatorMembership = new LeagueMembership();
-        creatorMembership.setLeagueId(saved.getId());
-        creatorMembership.setUserId(principal.id());
-        creatorMembership.setRole(LeagueRole.ADMIN);
-        creatorMembership.setInvitedById(principal.id());
-        creatorMembership.setAcceptedAt(Instant.now());
-        membershipRepository.save(creatorMembership);
-
-        eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
-                saved.getId(),
-                List.of(new MembershipAdded(principal.id(), LeagueRole.ADMIN)),
-                List.of(),
-                List.of(),
-                principal.id()));
+        membershipService.join(
+                CommunityKind.LEAGUE, saved.getId(), principal.id(), MembershipRole.ADMIN, principal.id());
         log.debug("League {} created under org {}", saved.getId(), saved.getOrganizationId());
         principal.attributes().clear();
         return saved;
@@ -421,8 +408,9 @@ class LeagueServiceImpl implements LeagueService {
             Long organizationId, PlaygroundPrincipal principal, Scrollable scrollable) {
         Specification<League> spec = (root, query, cb) ->
                 cb.and(cb.equal(root.get("organizationId"), organizationId), cb.isNull(root.get("archivedAt")));
-        if (!permissionContext.orgAdminIds(principal).contains(organizationId)) {
-            Set<Long> memberLeagueIds = permissionContext.leagueRoles(principal).keySet();
+        CommunityRoles roles = permissionContext.roles(principal);
+        if (!roles.organizationIds().contains(organizationId)) {
+            Set<Long> memberLeagueIds = roles.leagueRoles().keySet();
             Specification<League> readable =
                     (root, query, cb) -> cb.equal(root.get("visibility"), LeagueVisibility.PUBLIC);
             if (!memberLeagueIds.isEmpty()) {
@@ -443,21 +431,15 @@ class LeagueServiceImpl implements LeagueService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<League> findMyLeagues(PlaygroundPrincipal principal, LeagueRole role, Scrollable scrollable) {
-        List<LeagueMembership> memberships = role == null
-                ? membershipRepository.findByUserIdAndDepartedAtIsNull(principal.id())
-                : membershipRepository
-                        .findByUserIdAndRoleAndDepartedAtIsNull(
-                                principal.id(), role, ScrollPosition.keyset(), scrollable.limit(), scrollable.sort())
-                        .stream()
-                        .toList();
-        if (memberships.isEmpty()) {
+    public Window<League> findMyLeagues(PlaygroundPrincipal principal, MembershipRole role, Scrollable scrollable) {
+        CommunityRoles roles = permissionContext.roles(principal);
+        Set<Long> leagueIds = role == null ? roles.leagueRoles().keySet() : roles.leagueIds(role);
+        if (leagueIds.isEmpty()) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        List<Long> leagueIds =
-                memberships.stream().map(LeagueMembership::getLeagueId).toList();
         List<League> leagues = leagueRepository.findByIdIn(leagueIds).stream()
                 .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
+                .limit(role == null ? leagueIds.size() : scrollable.limit().max())
                 .toList();
         return Window.from(leagues, _ -> ScrollPosition.keyset(), false);
     }

@@ -27,29 +27,30 @@ import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
-import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
+import com.wilton.playground.league.security.CommunityRoles;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.Communities;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -77,7 +78,7 @@ class GroupServiceImplTest {
     private GroupRepository groupRepository;
 
     @Mock
-    private GroupMembershipRepository membershipRepository;
+    private MembershipService membershipService;
 
     @Mock
     private GameSeriesRepository gameSeriesRepository;
@@ -113,7 +114,7 @@ class GroupServiceImplTest {
         MockitoAnnotations.openMocks(this);
         service = new GroupServiceImpl(
                 groupRepository,
-                membershipRepository,
+                membershipService,
                 gameSeriesRepository,
                 invitationRepository,
                 inviteLinkRepository,
@@ -131,7 +132,6 @@ class GroupServiceImplTest {
             }
             return group;
         });
-        when(membershipRepository.save(any(GroupMembership.class))).thenAnswer(inv -> inv.getArgument(0));
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
 
@@ -181,14 +181,6 @@ class GroupServiceImplTest {
                 UUID.randomUUID(), "My Group", SportType.BASKETBALL, null, null, "America/New_York");
     }
 
-    private static GroupMembership membership(Long groupId) {
-        GroupMembership membership = new GroupMembership();
-        membership.setGroupId(groupId);
-        membership.setUserId(CREATOR_ID);
-        membership.setRole(GroupRole.MEMBER);
-        return membership;
-    }
-
     @Nested
     class CreateGroup {
 
@@ -200,23 +192,7 @@ class GroupServiceImplTest {
             verify(chatRoomService).createCommunityChatRoom(GROUP_ID, "Group " + GROUP_ID, CREATOR_ID);
             assertThat(result.isArchived()).isFalse();
 
-            ArgumentCaptor<GroupMembership> membershipCaptor = ArgumentCaptor.forClass(GroupMembership.class);
-            verify(membershipRepository).save(membershipCaptor.capture());
-            GroupMembership membership = membershipCaptor.getValue();
-            assertThat(membership.getGroupId()).isEqualTo(GROUP_ID);
-            assertThat(membership.getUserId()).isEqualTo(CREATOR_ID);
-            assertThat(membership.getRole()).isEqualTo(GroupRole.ADMIN);
-            assertThat(membership.getAcceptedAt()).isNotNull();
-
-            ArgumentCaptor<GroupMembershipChangedEvent> eventCaptor =
-                    ArgumentCaptor.forClass(GroupMembershipChangedEvent.class);
-            verify(eventPublisher).publishEvent(eventCaptor.capture());
-            GroupMembershipChangedEvent changed = eventCaptor.getValue();
-            assertThat(changed.added())
-                    .containsExactly(new GroupMembershipChangedEvent.MembershipAdded(CREATOR_ID, GroupRole.ADMIN));
-            assertThat(changed.removedUserIds()).isEmpty();
-            assertThat(changed.roleChanges()).isEmpty();
-            assertThat(changed.actorUserId()).isEqualTo(CREATOR_ID);
+            verify(membershipService).join(CommunityKind.GROUP, GROUP_ID, CREATOR_ID, MembershipRole.ADMIN, CREATOR_ID);
         }
 
         @Test
@@ -563,11 +539,10 @@ class GroupServiceImplTest {
 
         @Test
         void noRoleFilter_returnsGroupsForActiveMembershipsNewestFirst() {
-            when(membershipRepository.findByUserIdAndDepartedAtIsNull(CREATOR_ID))
-                    .thenReturn(List.of(membership(1L), membership(2L)));
+            stubGroupRoles(Map.of(1L, MembershipRole.MEMBER, 2L, MembershipRole.MEMBER));
             Group older = group(1L, GroupStatus.ACTIVE);
             Group newer = group(2L, GroupStatus.ACTIVE);
-            when(groupRepository.findByIdIn(List.of(1L, 2L))).thenReturn(List.of(older, newer));
+            when(groupRepository.findByIdIn(Set.of(1L, 2L))).thenReturn(List.of(older, newer));
 
             Window<Group> result = service.findMyGroups(principal(), null, Scrollable.ofSize(10));
 
@@ -575,30 +550,29 @@ class GroupServiceImplTest {
         }
 
         @Test
-        void roleFilter_usesWindowedMembershipQuery() {
-            Window<GroupMembership> membershipWindow =
-                    Window.from(List.of(membership(5L)), _ -> ScrollPosition.keyset(), false);
-            when(membershipRepository.findByUserIdAndRoleAndDepartedAtIsNull(
-                            eq(CREATOR_ID), eq(GroupRole.ADMIN), any(), any(), any()))
-                    .thenReturn(membershipWindow);
-            Group adminGroup = group(5L, GroupStatus.ACTIVE);
-            when(groupRepository.findByIdIn(List.of(5L))).thenReturn(List.of(adminGroup));
+        void roleFilter_returnsTheNewestGroupsWithThatRole_cutToTheLimit() {
+            stubGroupRoles(Map.of(4L, MembershipRole.ADMIN, 5L, MembershipRole.ADMIN, 6L, MembershipRole.MEMBER));
+            Group older = group(4L, GroupStatus.ACTIVE);
+            Group newer = group(5L, GroupStatus.ACTIVE);
+            when(groupRepository.findByIdIn(Set.of(4L, 5L))).thenReturn(List.of(older, newer));
 
-            Window<Group> result = service.findMyGroups(principal(), GroupRole.ADMIN, Scrollable.ofSize(10));
+            Window<Group> result = service.findMyGroups(principal(), MembershipRole.ADMIN, Scrollable.ofSize(1));
 
-            assertThat(result.getContent()).containsExactly(adminGroup);
-            verify(membershipRepository, never()).findByUserIdAndDepartedAtIsNull(CREATOR_ID);
+            assertThat(result.getContent()).containsExactly(newer);
         }
 
         @Test
         void noMemberships_returnsEmptyWindow() {
-            when(membershipRepository.findByUserIdAndDepartedAtIsNull(CREATOR_ID))
-                    .thenReturn(List.of());
+            stubGroupRoles(Map.of());
 
             Window<Group> result = service.findMyGroups(principal(), null, Scrollable.ofSize(10));
 
             assertThat(result.getContent()).isEmpty();
             verify(groupRepository, never()).findByIdIn(any());
+        }
+
+        private void stubGroupRoles(Map<Long, MembershipRole> groupRoles) {
+            when(permissionContext.roles(any())).thenReturn(new CommunityRoles(Map.of(), groupRoles, Set.of()));
         }
     }
 

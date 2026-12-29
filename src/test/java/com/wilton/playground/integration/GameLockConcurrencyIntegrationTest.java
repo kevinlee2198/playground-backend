@@ -9,6 +9,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -252,35 +253,31 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         }
         long before = gameRevision(owner, gameId);
 
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate =
-                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
-            gate.hold();
-            Future<String> refused = pool.submit(() -> send(caller, write));
-            gate.awaitWaiters(1);
-            String lost =
-                    switch (standing) {
-                        case ORGANIZATION_ADMIN ->
-                            typename(
-                                    owner,
-                                    "removeOrganizationAdmin",
-                                    "organizationId: %s, userId: %d".formatted(orgId, callerId));
-                        case MEMBER ->
-                            typename(
-                                    owner,
-                                    "removeLeagueMember",
-                                    "leagueId: %s, userId: %d".formatted(leagueId, callerId));
-                        case LEAGUE_ADMIN ->
-                            typename(
-                                    owner,
-                                    "demoteFromLeagueAdmin",
-                                    "leagueId: %s, userId: %d".formatted(leagueId, callerId));
-                    };
-            assertThat(lost).endsWith("Response");
-            gate.release();
+        Callable<String> refused = () -> send(caller, write);
+        Callable<String> lose = () -> switch (standing) {
+            case ORGANIZATION_ADMIN ->
+                typename(owner, "removeOrganizationAdmin", "organizationId: %s, userId: %d".formatted(orgId, callerId));
+            case MEMBER ->
+                typename(owner, "removeLeagueMember", "leagueId: %s, userId: %d".formatted(leagueId, callerId));
+            case LEAGUE_ADMIN ->
+                typename(owner, "demoteFromLeagueAdmin", "leagueId: %s, userId: %d".formatted(leagueId, callerId));
+        };
 
-            assertThat(refused.get(10, TimeUnit.SECONDS)).isEqualTo(refusal);
+        List<String> answers;
+        if (standing == LeagueStanding.ORGANIZATION_ADMIN) {
+            try (GameRowLockGate gate =
+                    new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
+                answers = gate.runSecondWhileFirstWaits(refused, lose).reversed();
+            }
+        } else {
+            try (GameRowLockGate gate =
+                    GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, Long.valueOf(leagueId))) {
+                answers = gate.runInQueueOrder(lose, refused);
+            }
         }
+
+        assertThat(answers.getFirst()).endsWith("Response");
+        assertThat(answers.getLast()).isEqualTo(refusal);
         assertThat(resultRows()).isZero();
         assertThat(gameRevision(owner, gameId)).isEqualTo(before);
         assertThat(rosters.nameOfTeam(Long.valueOf(homeTi))).isEqualTo("Reds");

@@ -32,16 +32,12 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
     private static final long HELD_BACK_SECONDS = 1;
 
     private enum Owner {
-        LEAGUE("league_membership", "league_id", "archiveLeague(leagueId: %s)"),
-        GROUP("group_membership", "group_id", "archiveGroup(groupId: %s)");
+        LEAGUE("archiveLeague(leagueId: %s)"),
+        GROUP("archiveGroup(groupId: %s)");
 
-        private final String membershipTable;
-        private final String membershipColumn;
         private final String archive;
 
-        Owner(String membershipTable, String membershipColumn, String archive) {
-            this.membershipTable = membershipTable;
-            this.membershipColumn = membershipColumn;
+        Owner(String archive) {
             this.archive = archive;
         }
     }
@@ -91,7 +87,7 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
 
         depart(departure, room);
         awaitEventPublicationsDrained();
-        boolean stillAMember = isMember(departure.owner, room);
+        boolean stillAMember = isMember(room);
         boolean stillInTheRoom = canReadRoom(room);
 
         depart(departure, room);
@@ -106,9 +102,7 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
             softly.assertThat(stillInTheRoom)
                     .as("in the room after the failed attempt")
                     .isTrue();
-            softly.assertThat(isMember(departure.owner, room))
-                    .as("a member in the end")
-                    .isFalse();
+            softly.assertThat(isMember(room)).as("a member in the end").isFalse();
             softly.assertThat(canReadRoom(room)).as("reads the room in the end").isFalse();
             softly.assertThat(received).as("live events in the end").isEmpty();
         });
@@ -132,7 +126,7 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
         messageSent.countDown();
         awaitEventPublicationsDrained();
 
-        assertThat(isMember(departure.owner, room)).isFalse();
+        assertThat(isMember(room)).isFalse();
         assertThat(received).noneMatch(ChatMessageSentEvent.class::isInstance);
     }
 
@@ -248,13 +242,8 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
         return readable.get();
     }
 
-    private boolean isMember(Owner owner, Room room) {
-        return jdbcTemplate.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM %s WHERE %s = ? AND user_id = ? AND departed_at IS NULL)"
-                        .formatted(owner.membershipTable, owner.membershipColumn),
-                Boolean.class,
-                Long.valueOf(room.ownerId()),
-                room.memberId());
+    private boolean isMember(Room room) {
+        return membershipRows.active(Long.valueOf(room.ownerId()), room.memberId()) > 0;
     }
 
     private String status(Room room) {

@@ -4,8 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import com.wilton.playground.league.competition.domain.LeagueRole;
-import com.wilton.playground.league.competition.service.LeagueMembershipService;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatMessageService;
@@ -81,7 +82,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     private ChatMessageService chatMessageService;
 
     @Autowired
-    private LeagueMembershipService leagueMembershipService;
+    private MembershipService membershipService;
 
     @Autowired
     private ChatRoomRepository chatRoomRepository;
@@ -525,7 +526,8 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         readUpTo(kim, room, messages(kim, room).getLast());
 
         Message text = new TransactionTemplate(transactionManager).execute(_ -> {
-            leagueMembershipService.addMember(league, lee.id(), LeagueRole.MEMBER, ArchiveRaceSupport.principal(sam));
+            membershipService.add(
+                    CommunityKind.LEAGUE, league, lee.id(), MembershipRole.MEMBER, ArchiveRaceSupport.principal(sam));
             return sendText(sam, room);
         });
 

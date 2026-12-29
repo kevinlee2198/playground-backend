@@ -12,13 +12,13 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueRole;
-import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.exception.LeagueArchivedException;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Map;
@@ -43,7 +43,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
     private LeagueService leagueService;
 
     @MockitoBean
-    private LeagueMembershipService leagueMembershipService;
+    private MembershipService membershipService;
 
     @MockitoBean
     private OrganizationService organizationService;
@@ -170,7 +170,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(leagueMembershipService.addMember(any(), any(), any(LeagueRole.class), any(PlaygroundPrincipal.class)))
+        when(membershipService.add(eq(CommunityKind.LEAGUE), any(), any(), any(), any(PlaygroundPrincipal.class)))
                 .thenThrow(new AccessDeniedException("not a league admin"));
 
         graphQlTester
@@ -198,7 +198,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(leagueMembershipService.addMember(any(), any(), any(LeagueRole.class), any(PlaygroundPrincipal.class)))
+        when(membershipService.add(eq(CommunityKind.LEAGUE), any(), any(), any(), any(PlaygroundPrincipal.class)))
                 .thenThrow(new LeagueArchivedException(7L));
 
         graphQlTester

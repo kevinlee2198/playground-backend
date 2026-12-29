@@ -22,15 +22,18 @@ import com.wilton.playground.league.competition.controller.dto.error.LastAdminEr
 import com.wilton.playground.league.competition.controller.dto.error.OrganizationArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.OrganizationNotFoundError;
 import com.wilton.playground.league.competition.domain.Organization;
-import com.wilton.playground.league.competition.domain.OrganizationAdmin;
 import com.wilton.playground.league.competition.service.OrganizationService;
-import com.wilton.playground.league.competition.service.dto.AddOrganizationAdminRequest;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.Membership;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.Communities;
+import com.wilton.playground.league.shared.service.MembershipService;
+import com.wilton.playground.league.shared.service.MembershipService.MembershipState;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.validation.Valid;
@@ -45,6 +48,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
@@ -58,15 +62,18 @@ import org.springframework.web.bind.annotation.RestController;
 class OrganizationController {
 
     private final OrganizationService organizationService;
+    private final MembershipService membershipService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
 
     @Autowired
     OrganizationController(
             OrganizationService organizationService,
+            MembershipService membershipService,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService) {
         this.organizationService = organizationService;
+        this.membershipService = membershipService;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
     }
@@ -142,16 +149,17 @@ class OrganizationController {
     public Object addOrganizationAdmin(
             @Argument AddOrganizationAdminInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        if (input.recipient() == null || input.recipient().userId() == null) {
+            throw new UnsupportedOperationException("Email-based addOrganizationAdmin must go through sendInvitations");
+        }
         try {
-            AddOrganizationAdminRequest request = new AddOrganizationAdminRequest(
+            Membership admin = membershipService.add(
+                    CommunityKind.ORGANIZATION,
                     input.organizationId(),
-                    input.recipient() == null ? null : input.recipient().userId(),
-                    input.recipient() == null ? null : input.recipient().email());
-            Object result = organizationService.addOrganizationAdmin(request, principal);
-            if (result instanceof OrganizationAdmin admin) {
-                return new AddOrganizationAdminResponseGraphQLDto(toAdminDto(admin));
-            }
-            return new AddOrganizationAdminResponseGraphQLDto(null);
+                    input.recipient().userId(),
+                    MembershipRole.ADMIN,
+                    principal);
+            return new AddOrganizationAdminResponseGraphQLDto(toAdminDto(admin));
         } catch (OrganizationNotFoundException e) {
             return new OrganizationNotFoundError(e.getMessage(), input.organizationId());
         } catch (OrganizationArchivedException e) {
@@ -167,8 +175,8 @@ class OrganizationController {
             @Argument RemoveOrganizationAdminInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            OrganizationAdmin admin =
-                    organizationService.removeOrganizationAdmin(input.organizationId(), input.userId(), principal);
+            Membership admin = membershipService.remove(
+                    CommunityKind.ORGANIZATION, input.organizationId(), input.userId(), principal);
             return new RemoveOrganizationAdminResponseGraphQLDto(toAdminDto(admin));
         } catch (OrganizationNotFoundException e) {
             return new OrganizationNotFoundError(e.getMessage(), input.organizationId());
@@ -184,7 +192,7 @@ class OrganizationController {
     public Object leaveOrganization(
             @Argument Long organizationId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            OrganizationAdmin admin = organizationService.leaveOrganization(organizationId, principal);
+            Membership admin = membershipService.leave(CommunityKind.ORGANIZATION, organizationId, principal);
             return new LeaveOrganizationResponseGraphQLDto(toAdminDto(admin));
         } catch (OrganizationNotFoundException e) {
             return new OrganizationNotFoundError(e.getMessage(), organizationId);
@@ -195,12 +203,20 @@ class OrganizationController {
 
     @SchemaMapping(typeName = "Organization", field = "admins")
     public Window<OrganizationAdminGraphQLDto> organizationAdmins(
-            OrganizationGraphQLDto source, ScrollSubrange subrange) {
+            OrganizationGraphQLDto source,
+            ScrollSubrange subrange,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
         Sort sort = Sort.by("id").ascending();
-        return organizationService
-                .findActiveAdmins(source.getId(), new Scrollable(position, limit, sort))
+        return membershipService
+                .findMembers(
+                        CommunityKind.ORGANIZATION,
+                        source.getId(),
+                        MembershipRole.ADMIN,
+                        MembershipState.ACTIVE,
+                        new Scrollable(position, limit, sort),
+                        principal)
                 .map(this::toAdminDto);
     }
 
@@ -243,7 +259,7 @@ class OrganizationController {
         return conversionService.convert(organization, OrganizationGraphQLDto.class);
     }
 
-    private OrganizationAdminGraphQLDto toAdminDto(OrganizationAdmin admin) {
+    private OrganizationAdminGraphQLDto toAdminDto(Membership admin) {
         return conversionService.convert(admin, OrganizationAdminGraphQLDto.class);
     }
 }

@@ -109,6 +109,16 @@ final class GameRowLockGate implements AutoCloseable {
                 purpose + " slot");
     }
 
+    static GameRowLockGate holdingCommunity(
+            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, Long communityId) {
+        return holding(
+                transactionManager,
+                jdbcTemplate,
+                "community " + communityId,
+                () -> jdbcTemplate.queryForObject(
+                        "select id from community where id = ? for update", Long.class, communityId));
+    }
+
     static GameRowLockGate holding(
             PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, String label, Runnable step) {
         return new GameRowLockGate(transactionManager, jdbcTemplate, step, label);

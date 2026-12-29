@@ -8,11 +8,11 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.CommunityActions;
 import com.wilton.playground.league.shared.service.CommunityQuestion;
-import com.wilton.playground.league.shared.service.CommunityQuestion.Kind;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.CommunityRule;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.CommunityState;
 import java.util.HashMap;
@@ -66,7 +66,7 @@ class CommunityActionsImpl implements CommunityActions {
     }
 
     private Map<CommunityQuestion, PermissionActionsOnResource> requestsForWhatIsPossibleNow(
-            Kind kind, List<CommunityQuestion> questions) {
+            CommunityKind kind, List<CommunityQuestion> questions) {
         Set<Long> ids = questions.stream().map(CommunityQuestion::id).collect(Collectors.toSet());
         Map<Long, Asked> communities = communities(kind, ids).collect(Collectors.toMap(Asked::id, Function.identity()));
         Map<CommunityQuestion, PermissionActionsOnResource> requests = new HashMap<>();
@@ -90,7 +90,7 @@ class CommunityActionsImpl implements CommunityActions {
         return request.getResourceActions().stream().allMatch(action -> answer.getOrDefault(action, false));
     }
 
-    private Stream<Asked> communities(Kind kind, Set<Long> ids) {
+    private Stream<Asked> communities(CommunityKind kind, Set<Long> ids) {
         return switch (kind) {
             case LEAGUE ->
                 leagueRepository.findAllById(ids).stream()

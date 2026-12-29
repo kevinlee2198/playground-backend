@@ -2,19 +2,21 @@ package com.wilton.playground.league.casual.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.controller.dto.GroupMembershipGraphQLDto;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.Membership;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -29,7 +31,7 @@ class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
     private static final Long TARGET_USER_ID = 500L;
 
     @MockitoBean
-    private GroupMembershipService groupMembershipService;
+    private MembershipService membershipService;
 
     @MockitoBean
     private GroupService groupService;
@@ -40,7 +42,7 @@ class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
-    private static GroupMembershipGraphQLDto membershipDto(GroupRole role) {
+    private static GroupMembershipGraphQLDto membershipDto(MembershipRole role) {
         GroupMembershipGraphQLDto dto = new GroupMembershipGraphQLDto();
         dto.setId(321L);
         dto.setGroupId(GROUP_ID);
@@ -54,7 +56,7 @@ class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(groupMembershipService.addMember(any(), any(), any(GroupRole.class), any(PlaygroundPrincipal.class)))
+        when(membershipService.add(eq(CommunityKind.GROUP), any(), any(), any(), any(PlaygroundPrincipal.class)))
                 .thenThrow(new AccessDeniedException("not a group admin"));
 
         graphQlTester
@@ -80,7 +82,7 @@ class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(groupMembershipService.addMember(any(), any(), any(GroupRole.class), any(PlaygroundPrincipal.class)))
+        when(membershipService.add(eq(CommunityKind.GROUP), any(), any(), any(), any(PlaygroundPrincipal.class)))
                 .thenThrow(new GroupArchivedException(7L));
 
         graphQlTester
@@ -109,10 +111,10 @@ class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(groupMembershipService.addMember(any(), any(), any(GroupRole.class), any(PlaygroundPrincipal.class)))
-                .thenReturn(new GroupMembership());
-        when(conversionService.convert(any(GroupMembership.class), eq(GroupMembershipGraphQLDto.class)))
-                .thenReturn(membershipDto(GroupRole.MEMBER));
+        when(membershipService.add(eq(CommunityKind.GROUP), any(), any(), any(), any(PlaygroundPrincipal.class)))
+                .thenReturn(mock(Membership.class));
+        when(conversionService.convert(any(Membership.class), eq(GroupMembershipGraphQLDto.class)))
+                .thenReturn(membershipDto(MembershipRole.MEMBER));
 
         graphQlTester
                 .document("""
@@ -137,7 +139,7 @@ class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(groupMembershipService.demoteFromGroupAdmin(any(), any(), any(PlaygroundPrincipal.class)))
+        when(membershipService.changeRole(CommunityKind.GROUP, GROUP_ID, TARGET_USER_ID, MembershipRole.MEMBER, p))
                 .thenThrow(new LastAdminException("Group", GROUP_ID));
 
         graphQlTester
@@ -167,7 +169,7 @@ class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(groupMembershipService.leaveGroup(any(), any(PlaygroundPrincipal.class)))
+        when(membershipService.leave(CommunityKind.GROUP, GROUP_ID, p))
                 .thenThrow(new LastAdminException("Group", GROUP_ID));
 
         graphQlTester
@@ -193,7 +195,7 @@ class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(groupMembershipService.removeGroupMember(any(), any(), any(PlaygroundPrincipal.class)))
+        when(membershipService.remove(CommunityKind.GROUP, GROUP_ID, TARGET_USER_ID, p))
                 .thenThrow(new GroupNotFoundException(GROUP_ID));
 
         graphQlTester

@@ -17,9 +17,9 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
@@ -42,7 +42,7 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
     private GroupService groupService;
 
     @MockitoBean
-    private GroupMembershipService groupMembershipService;
+    private MembershipService membershipService;
 
     @MockitoBean
     private ChatRoomService chatRoomService;

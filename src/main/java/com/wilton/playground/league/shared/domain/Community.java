@@ -47,6 +47,8 @@ public abstract class Community extends AbstractAuditingEntity<Long> {
     @Column(name = "request_id", updatable = false)
     private UUID requestId;
 
+    public abstract CommunityKind getKind();
+
     public Long getId() {
         return id;
     }

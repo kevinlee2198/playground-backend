@@ -4,9 +4,8 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.core.service.GameGroupAccessLookup;
-import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
-import com.wilton.playground.core.service.GameLeagueAccessLookup;
+import com.wilton.playground.core.service.GameCommunityAccessLookup;
+import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -33,17 +32,11 @@ public class GamePermissionPrincipals {
 
     public static final String LEAGUE_ADMIN_IDS = "leagueAdminIds";
 
-    private static final String GROUP_ACCESS_ATTRIBUTE = "core.gameGroupAccess";
-    private static final String LEAGUE_ACCESS_ATTRIBUTE = "core.gameLeagueAccess";
-
-    private final GameGroupAccessLookup groupAccessLookup;
-    private final GameLeagueAccessLookup leagueAccessLookup;
+    private final GameCommunityAccessLookup communityAccessLookup;
 
     @Autowired
-    public GamePermissionPrincipals(
-            GameGroupAccessLookup groupAccessLookup, GameLeagueAccessLookup leagueAccessLookup) {
-        this.groupAccessLookup = groupAccessLookup;
-        this.leagueAccessLookup = leagueAccessLookup;
+    public GamePermissionPrincipals(GameCommunityAccessLookup communityAccessLookup) {
+        this.communityAccessLookup = communityAccessLookup;
     }
 
     public PermissionPrincipal build(PlaygroundPrincipal principal) {
@@ -51,15 +44,12 @@ public class GamePermissionPrincipals {
         if (principal == null) {
             return base;
         }
-        GroupAccess access =
-                principal.getAttribute(GROUP_ACCESS_ATTRIBUTE, () -> groupAccessLookup.load(principal.id()));
-        Set<Long> leagueAdminIds = principal.getAttribute(
-                LEAGUE_ACCESS_ATTRIBUTE, () -> leagueAccessLookup.loadAdminLeagueIds(principal.id()));
+        CommunityAccess access = communityAccessLookup.load(principal);
 
         Map<String, PermissionAttribute> attributes = new HashMap<>(base.getAttributes());
         attributes.put(GROUP_MEMBER_IDS, toIdList(access.memberGroupIds()));
         attributes.put(GROUP_ADMIN_IDS, toIdList(access.adminGroupIds()));
-        attributes.put(LEAGUE_ADMIN_IDS, toIdList(leagueAdminIds));
+        attributes.put(LEAGUE_ADMIN_IDS, toIdList(access.adminLeagueIds()));
         return PermissionPrincipal.builder()
                 .id(base.getId())
                 .roles(base.getRoles())

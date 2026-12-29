@@ -11,7 +11,8 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.integration.StatementCounter.Statement;
-import com.wilton.playground.league.competition.service.LeagueMembershipService;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.service.MembershipService;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -44,7 +45,7 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
     private GameEventPublisher gameEventPublisher;
 
     @Autowired
-    private LeagueMembershipService leagueMembershipService;
+    private MembershipService membershipService;
 
     @Autowired
     private GameRepository gameRepository;
@@ -248,7 +249,7 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
 
         List<Statement> statements = StatementCounter.preparedStatements(() -> tx.executeWithoutResult(_ -> {
                     push(gameId);
-                    leagueMembershipService.leaveLeague(Long.valueOf(leagueId), leaver);
+                    membershipService.leave(CommunityKind.LEAGUE, Long.valueOf(leagueId), leaver);
                 }))
                 .statements();
 
