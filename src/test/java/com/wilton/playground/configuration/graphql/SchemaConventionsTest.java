@@ -463,9 +463,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         void everyFieldThatCanReturnAUserIsClassified() {
             assertThat(fieldsThatCanReturnAUser())
                     .as("A field that can return a User or a Person was added or removed. Classify it in USER_FIELDS."
-                            + " SHOWN is a"
-                            + " backlog entry, not a decision that it is safe: let the resolver ask PersonDisplay"
-                            + " unless the person cannot be in a block with the viewer there.")
+                            + " SHOWN is a backlog entry, not a decision that it is safe: let the resolver ask"
+                            + " PersonDisplay unless the person cannot be in a block with the viewer there.")
                     .containsExactlyInAnyOrderElementsOf(USER_FIELDS.keySet());
         }
 

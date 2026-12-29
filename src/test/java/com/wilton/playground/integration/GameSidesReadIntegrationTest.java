@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -241,7 +242,7 @@ class GameSidesReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                             Boolean.TRUE.equals(side.get("can")),
                             persons.stream()
                                     .map(person -> person.get("user"))
-                                    .filter(user -> user != null)
+                                    .filter(Objects::nonNull)
                                     .toList(),
                             persons.stream()
                                     .filter(person -> person.get("user") == null && person.get("name") != null)
