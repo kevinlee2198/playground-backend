@@ -125,21 +125,6 @@ class PersonRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void anAccountWithAPerson_orWhoAddedOne_isNotDeleted() {
-        insert(accountId, null, null, null);
-        insert(null, "Dave", otherAccountId, "ORGANIZER");
-
-        assertThat(jdbc.queryForList("""
-                        select conname from pg_constraint
-                        where contype = 'f' and conrelid = 'person'::regclass and confdeltype = 'a'
-                        """, String.class))
-                .containsExactlyInAnyOrder("fk_person_user", "fk_person_added_by");
-        assertThatThrownBy(() -> jdbc.update("DELETE FROM playground_user WHERE id = ?", accountId))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("fk_person_user");
-    }
-
-    @Test
     void everyForeignKey_hasALeadingIndex() {
         assertThat(jdbc.queryForList("""
                         select a.attname

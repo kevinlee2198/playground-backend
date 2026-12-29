@@ -31,6 +31,7 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.UserRosterCommands;
+import com.wilton.playground.user.service.PersonService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +85,10 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    @SuppressWarnings("unused")
+    private PersonService personService;
 
     @MockitoBean
     @SuppressWarnings("unused")

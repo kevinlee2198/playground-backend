@@ -24,8 +24,6 @@ public interface GameParticipantService {
 
     Map<Long, List<Person>> getGuestsInTeamInstances(Set<Long> teamInstanceIds);
 
-    List<Person> getGuests(Set<Long> guestIds);
-
     TeamInstance createTeamInstance(
             LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
 

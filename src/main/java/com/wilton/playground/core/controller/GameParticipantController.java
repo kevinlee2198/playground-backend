@@ -38,6 +38,7 @@ import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PersonService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.validation.Valid;
 import java.util.ArrayList;
@@ -72,6 +73,7 @@ class GameParticipantController {
     private final GameService gameService;
     private final ConversionService conversionService;
     private final PlaygroundUserService playgroundUserService;
+    private final PersonService personService;
     private final HiddenUsers hiddenUsers;
 
     @Autowired
@@ -81,12 +83,14 @@ class GameParticipantController {
             GameService gameService,
             ConversionService conversionService,
             PlaygroundUserService playgroundUserService,
+            PersonService personService,
             HiddenUsers hiddenUsers) {
         this.gameParticipantService = gameParticipantService;
         this.userRosterCommands = userRosterCommands;
         this.gameService = gameService;
         this.conversionService = conversionService;
         this.playgroundUserService = playgroundUserService;
+        this.personService = personService;
         this.hiddenUsers = hiddenUsers;
     }
 
@@ -252,7 +256,7 @@ class GameParticipantController {
 
         Map<IndividualParticipantGraphQLDto, Object> response = new HashMap<>();
         if (!participantsByGuestId.isEmpty()) {
-            for (Person guest : gameParticipantService.getGuests(participantsByGuestId.keySet())) {
+            for (Person guest : personService.getPersons(participantsByGuestId.keySet())) {
                 GuestParticipantGraphQLDto guestDto =
                         conversionService.convert(guest, GuestParticipantGraphQLDto.class);
                 for (IndividualParticipantGraphQLDto ip : participantsByGuestId.get(guest.getId())) {

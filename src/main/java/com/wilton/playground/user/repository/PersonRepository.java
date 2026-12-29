@@ -9,7 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
-    /** The account's own row. An account can have more rows: guests that turned out to be this person. */
     Optional<Person> findByUserIdAndSourceIsNull(Long userId);
 
     List<Person> findByIdInAndAddedByUserIdAndSource(Collection<Long> ids, Long addedByUserId, PersonSource source);

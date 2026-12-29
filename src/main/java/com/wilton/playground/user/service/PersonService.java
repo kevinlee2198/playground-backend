@@ -8,7 +8,7 @@ public interface PersonService {
 
     Person addGuest(String name, Long addedByUserId);
 
-    /** The guests among these ids that this account typed in for a game. Nobody else's guest is in the answer. */
+    /** The guests among these ids that this account typed in for a game. */
     List<Person> getOwnGuests(Collection<Long> ids, Long addedByUserId);
 
     List<Person> getPersons(Collection<Long> ids);

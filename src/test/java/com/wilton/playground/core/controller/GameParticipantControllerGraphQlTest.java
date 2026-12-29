@@ -46,6 +46,7 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.BlockedUserContextImpl;
+import com.wilton.playground.user.service.PersonService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.List;
@@ -132,6 +133,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
+
+    @MockitoBean
+    private PersonService personService;
 
     @Autowired
     private HiddenUsers hiddenUsers;
@@ -630,7 +634,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))
                 .thenReturn(individualDto);
         Person guest = stubGuest(500L, "Dave", 2L);
-        when(gameParticipantService.getGuests(Set.of(500L))).thenReturn(List.of(guest));
+        when(personService.getPersons(Set.of(500L))).thenReturn(List.of(guest));
 
         graphQlTester
                 .document("""
@@ -839,7 +843,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))
                 .thenReturn(individualDto);
         Person guest = stubGuest(500L, "Dave", 500L);
-        when(gameParticipantService.getGuests(Set.of(500L))).thenReturn(List.of(guest));
+        when(personService.getPersons(Set.of(500L))).thenReturn(List.of(guest));
 
         graphQlTester
                 .document("""

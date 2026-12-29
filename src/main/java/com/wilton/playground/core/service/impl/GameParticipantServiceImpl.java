@@ -208,12 +208,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         return guestsByTeamInstanceId;
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<Person> getGuests(Set<Long> guestIds) {
-        return personService.getPersons(guestIds);
-    }
-
     private void requirePlaceForOneMore(TeamInstance team) {
         int players = team.getRoster().size() + team.getGuests().size();
         if (!ParticipationRule.of(gameMetadataService.getGameMetadata(team.getGame()))
