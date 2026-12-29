@@ -94,6 +94,8 @@ New and changed code follows this section. Existing code is brought in line kind
 
 Say a thing the way the code already says it. Two spellings of one check make a reader wonder whether they differ, and a helper nobody finds gets written twice. Before you write a helper or a check by hand, ask whether the project or its libraries already have a name for it: look at how the neighbouring code does it, and in `common`. When you build something others will need, make it hard to miss: put it where they will look, move the existing callers onto it, and let the compiler or a convention test refuse the hand-written form with a message that names it.
 
+The same holds outside the project. When a maintained, widely used tool or library already does what you are about to build, use it: it has met cases ours has not. Building our own needs a reason strong enough to put in front of the owner first, such as that nothing existing does the job, or that what exists cannot be run safely.
+
 ## App-wide rules
 
 The web client and this server share these rules. New and changed code follows them; existing code is being brought in line. A feature that has to break one says so in its design, with the reason.
