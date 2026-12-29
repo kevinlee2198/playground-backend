@@ -268,6 +268,18 @@ class PlaceSearchIntegrationTest extends AbstractVenueIntegrationTest {
     }
 
     @Test
+    void aPlaceTheMapFindsTwice_standsOnce_withTheFirstId() {
+        theMapFinds(
+                found("a-court", "Beach Courts", "1 Ocean Drive", PITCH),
+                found("the-same-court", "Beach Courts", "1 Ocean Drive", PITCH),
+                found("the-house-there", "Beach Courts", "1 Ocean Drive", "building"));
+
+        assertThat(search(graphQlTester, "beach"))
+                .singleElement()
+                .satisfies(suggestion -> assertThat(suggestion).containsEntry("mapPlaceId", "a-court"));
+    }
+
+    @Test
     void ofAPlaceOfTheMap_onlyWhatAGameCanBeSavedWith_isOffered() {
         String tooLong = "x".repeat(201);
         theMapFinds(

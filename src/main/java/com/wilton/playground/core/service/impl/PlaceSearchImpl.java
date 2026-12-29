@@ -92,7 +92,8 @@ class PlaceSearchImpl implements PlaceSearch {
             if (venueId != null) {
                 mapPlaceIdsByPlace.put(venueDetails.get(Place.atVenue(venueId)), null);
             } else if (canBeSaved(place.address())) {
-                mapPlaceIdsByPlace.put(asSaved(place), VenueKinds.mayBeVenue(place) ? place.mapPlaceId() : null);
+                mapPlaceIdsByPlace.putIfAbsent(
+                        asSaved(place), VenueKinds.mayBeVenue(place) ? place.mapPlaceId() : null);
             }
         }
         return mapPlaceIdsByPlace;
