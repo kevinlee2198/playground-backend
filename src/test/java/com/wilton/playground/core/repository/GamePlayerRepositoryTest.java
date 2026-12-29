@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -43,6 +44,7 @@ class GamePlayerRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    @Tag("conventions")
     class WhatTheTableRefuses {
 
         @Test
