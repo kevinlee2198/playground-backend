@@ -11,7 +11,6 @@ import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -207,8 +206,11 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
         assertThatThrownBy(() -> addToGame(gameId, memberId, principalOf(otherOrgAdmin)))
                 .isInstanceOf(AccessDeniedException.class);
-        assertThat(addToGame(gameId, memberId, principalOf(orgAdmin)).getRoster())
-                .extracting(PlaygroundUser::getId)
+        Long sideId = addToGame(gameId, memberId, principalOf(orgAdmin)).getId();
+        assertThat(jdbcTemplate.queryForList(
+                        "select p.user_id from game_player gp join person p on p.id = gp.person_id where gp.side_id = ?",
+                        Long.class,
+                        sideId))
                 .containsExactly(memberId);
     }
 

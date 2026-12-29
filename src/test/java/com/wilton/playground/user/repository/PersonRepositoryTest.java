@@ -122,10 +122,9 @@ class PersonRepositoryTest extends AbstractDataJpaTest {
             insert(accountId, "Dave", otherAccountId, "MEMBER");
             insert(accountId, null, otherAccountId, "ORGANIZER");
 
-            assertThat(personRepository.findByUserIdAndSourceIsNull(accountId))
-                    .get()
+            assertThat(personRepository.findByUserIdInAndSourceIsNull(List.of(accountId, otherAccountId)))
                     .extracting(Person::getId)
-                    .isEqualTo(ownId);
+                    .containsExactly(ownId);
         }
     }
 
@@ -144,14 +143,14 @@ class PersonRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void findByIdInAndAddedByUserIdAndSource_onlyTheAddersOwnOfThatSource() {
+    void findWithShareLockByIdInAndAddedByUserIdAndSource_onlyTheAddersOwnOfThatSource() {
         long guestId = insert(null, "Kim", accountId, "ORGANIZER");
         long memberId = insert(null, "Lee", accountId, "MEMBER");
         long guestOfAnotherId = insert(null, "Max", otherAccountId, "ORGANIZER");
         long ownId = insert(accountId, null, null, null);
         long missingId = ownId + 1000;
 
-        assertThat(personRepository.findByIdInAndAddedByUserIdAndSource(
+        assertThat(personRepository.findWithShareLockByIdInAndAddedByUserIdAndSourceOrderByIdAsc(
                         List.of(guestId, memberId, guestOfAnotherId, ownId, missingId),
                         accountId,
                         PersonSource.ORGANIZER))

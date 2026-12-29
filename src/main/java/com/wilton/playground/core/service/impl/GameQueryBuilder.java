@@ -25,11 +25,14 @@ final class GameQueryBuilder {
     static final String OWNER_NOT_IN_A_BLOCK = ownerNotInABlock("");
 
     private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS =
-            ownerNotInABlock(" AND NOT EXISTS (SELECT 1 FROM game_side gs"
-                    + " JOIN team_instance_members tim ON tim.team_instance_id = gs.id"
-                    + " WHERE gs.game_id = gm.game_id AND tim.user_id = :viewerUserId)");
+            ownerNotInABlock(" AND NOT " + playedBy("viewerUserId"));
 
     private GameQueryBuilder() {}
+
+    static String playedBy(String userIdParameter) {
+        return "EXISTS (SELECT 1 FROM game_player gp JOIN person p ON p.id = gp.person_id"
+                + " WHERE gp.game_id = g.id AND p.user_id = :" + userIdParameter + ")";
+    }
 
     private static String ownerNotInABlock(String unlessTheViewerPlays) {
         return "NOT EXISTS (SELECT 1 FROM game_member gm"
@@ -102,9 +105,7 @@ final class GameQueryBuilder {
         }
 
         if (request.getUserId() != null) {
-            whereClauses.add(
-                    "EXISTS (SELECT 1 FROM team_instance_members tim JOIN game_side gs ON gs.id = tim.team_instance_id"
-                            + " WHERE gs.game_id = g.id AND tim.user_id = :userId)");
+            whereClauses.add(playedBy("userId"));
             parameters.put("userId", request.getUserId());
         }
 
@@ -115,9 +116,7 @@ final class GameQueryBuilder {
 
         if (Boolean.TRUE.equals(request.getMyGames()) && request.getViewerUserId() != null) {
             whereClauses.add("("
-                    + "EXISTS (SELECT 1 FROM team_instance_members tim"
-                    + " JOIN game_side gs ON gs.id = tim.team_instance_id"
-                    + " WHERE gs.game_id = g.id AND tim.user_id = :viewerUserId)"
+                    + playedBy("viewerUserId")
                     + " OR EXISTS (SELECT 1 FROM game_member gm"
                     + " WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)"
                     + " OR EXISTS (SELECT 1 FROM game_invitation gi"

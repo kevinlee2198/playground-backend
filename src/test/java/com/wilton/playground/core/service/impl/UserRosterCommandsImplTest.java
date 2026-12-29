@@ -45,7 +45,6 @@ import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.repository.SideGuestCount;
 import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
@@ -484,7 +483,7 @@ class UserRosterCommandsImplTest {
         @Test
         void aGameOfTeams_hasNoSinglesPlaces_alsoNotForAMemberOfATeam() {
             stubEveryPermission(true);
-            when(gameSideRepository.findByGame_IdAndRoster_Id(GAME_ID, 50L)).thenReturn(Optional.of(new GameSide()));
+            when(gameSideRepository.findSideOfUser(GAME_ID, 50L)).thenReturn(Optional.of(new GameSide()));
 
             for (Long userId : List.of(CALLER_ID, 50L, 60L)) {
                 CreateIndividualParticipantRequest request = individualRequest(GAME_ID, userId);
@@ -500,8 +499,7 @@ class UserRosterCommandsImplTest {
         @Test
         void aPlayerOfTheGame_isAskedForAddingParticipants_afterTheLocks() {
             stubPermission(PlaygroundResourceAction.ADD_USER, true);
-            when(gameSideRepository.findUserIdsInGame(GAME_ID, Set.of(CALLER_ID)))
-                    .thenReturn(Set.of(CALLER_ID));
+            when(gameSideRepository.findSideOfUser(GAME_ID, CALLER_ID)).thenReturn(Optional.of(new GameSide()));
             doThrow(new AccessDeniedException("refused")).when(gameActions).require(any(), lockOn(GAME_ID), any());
 
             assertRefused(
@@ -510,7 +508,7 @@ class UserRosterCommandsImplTest {
             InOrder order = inOrder(gameWriteGate, gameSideRepository, gameActions);
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(gameSideRepository).findWithLockById(TEAM_ID);
-            order.verify(gameSideRepository).findUserIdsInGame(GAME_ID, Set.of(CALLER_ID));
+            order.verify(gameSideRepository).findSideOfUser(GAME_ID, CALLER_ID);
             order.verify(gameActions)
                     .require(
                             eq(Set.of(GameQuestion.ofGame(GAME_ID, Action.ADD_PARTICIPANTS))),
@@ -522,7 +520,9 @@ class UserRosterCommandsImplTest {
         void aFirstTeam_theirOwnTeam_andSomeoneElse_areNotAskedHere() {
             stubPermission(PlaygroundResourceAction.ADD_USER, true);
             commands.addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
-            when(gameSideRepository.findUserIdsInGame(any(), any())).thenReturn(Set.of(50L, 60L));
+            for (Long userId : List.of(50L, 60L)) {
+                when(gameSideRepository.findSideOfUser(GAME_ID, userId)).thenReturn(Optional.of(new GameSide()));
+            }
 
             commands.addUserToTeamInstance(TEAM_ID, 60L, principal);
             commands.addUserToTeamInstance(TEAM_ID, 50L, TestConstants.principal(50L));
@@ -629,7 +629,7 @@ class UserRosterCommandsImplTest {
                 assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
             }
             verify(gameSideRepository, never()).findRosterRowsByGameId(any());
-            verify(gameSideRepository, never()).findByGame_IdAndRoster_Id(any(), any());
+            verify(gameSideRepository, never()).findSideOfUser(any(), any());
             verify(gameSideRepository, never()).countByGame_Id(any());
             verifyNoInteractions(gameParticipantService, recordedGamePlayers);
         }
@@ -710,7 +710,7 @@ class UserRosterCommandsImplTest {
         void recordedSingles_full_ownerWithARow_addsThemselvesAgain_getsTheirRow() {
             stubPermission(PlaygroundResourceAction.ADD_USER, true);
             GameSide there = new GameSide();
-            when(gameSideRepository.findByGame_IdAndRoster_Id(RECORDED_SINGLES_ID, CALLER_ID))
+            when(gameSideRepository.findSideOfUser(RECORDED_SINGLES_ID, CALLER_ID))
                     .thenReturn(Optional.of(there));
             when(gameSideRepository.countByGame_Id(RECORDED_SINGLES_ID)).thenReturn(2L);
 
@@ -862,8 +862,7 @@ class UserRosterCommandsImplTest {
             stubPermission(PlaygroundResourceAction.ADD_USER, true);
             metadata = tennisDoubles();
             putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
-            when(gameSideRepository.findGuestCountsByGameId(RECORDED_GAME_ID))
-                    .thenReturn(List.of(new GuestCount(RECORDED_TEAM_1, 1L)));
+            rosterRows.add(new RosterRow(RECORDED_TEAM_1, RECORDED_GAME_ID, 900L, null));
 
             assertRefused(() -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 60L, principal), FullException.class);
         }
@@ -889,7 +888,6 @@ class UserRosterCommandsImplTest {
             commands.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
 
             verify(gameParticipantService).addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
-            verify(gameSideRepository, never()).findGuestCountsByGameId(any());
         }
 
         @Test
@@ -968,7 +966,6 @@ class UserRosterCommandsImplTest {
             order.verify(gameWriteGate).lockForWrite(RECORDED_GAME_ID);
             order.verify(followService).blockedAmong(Set.of(60L), Set.of(EDITOR_ID));
             order.verify(gameSideRepository).findRosterRowsByGameId(RECORDED_GAME_ID);
-            order.verify(gameSideRepository).findGuestCountsByGameId(RECORDED_GAME_ID);
             order.verify(recordedGamePlayers).selfRemoved(RECORDED_GAME_ID, Set.of(60L));
         }
     }
@@ -1389,7 +1386,11 @@ class UserRosterCommandsImplTest {
             Instant getResultRecordedAt)
             implements GameAuthRow {}
 
-    private record RosterRow(Long getSideId, Long getGameId, Long getUserId) implements SideRosterRow {}
+    private record RosterRow(Long getSideId, Long getGameId, Long getPlayerId, Long getUserId)
+            implements SideRosterRow {
 
-    private record GuestCount(Long getSideId, Long getGuestCount) implements SideGuestCount {}
+        RosterRow(Long sideId, Long gameId, Long userId) {
+            this(sideId, gameId, userId, userId);
+        }
+    }
 }

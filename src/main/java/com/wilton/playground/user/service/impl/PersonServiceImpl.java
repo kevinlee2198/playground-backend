@@ -7,9 +7,12 @@ import com.wilton.playground.user.domain.PersonSource;
 import com.wilton.playground.user.repository.PersonRepository;
 import com.wilton.playground.user.service.PersonService;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -21,6 +24,21 @@ class PersonServiceImpl implements PersonService {
     @Autowired
     PersonServiceImpl(PersonRepository personRepository) {
         this.personRepository = personRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Person> getOwnPersons(Collection<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return List.of();
+        }
+        List<Person> persons = personRepository.findByUserIdInAndSourceIsNull(userIds);
+        Set<Long> missing = new HashSet<>(userIds);
+        persons.forEach(person -> missing.remove(person.getUserId()));
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException("No person of their own for the accounts " + missing);
+        }
+        return persons;
     }
 
     @Override
@@ -37,8 +55,9 @@ class PersonServiceImpl implements PersonService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public List<Person> getOwnGuests(Collection<Long> ids, Long addedByUserId) {
-        return personRepository.findByIdInAndAddedByUserIdAndSource(ids, addedByUserId, PersonSource.ORGANIZER);
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Person> lockOwnGuests(Collection<Long> ids, Long addedByUserId) {
+        return personRepository.findWithShareLockByIdInAndAddedByUserIdAndSourceOrderByIdAsc(
+                ids, addedByUserId, PersonSource.ORGANIZER);
     }
 }

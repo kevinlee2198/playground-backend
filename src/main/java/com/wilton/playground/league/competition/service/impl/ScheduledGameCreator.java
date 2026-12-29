@@ -28,6 +28,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -126,8 +127,11 @@ class ScheduledGameCreator {
         Game game = gameService.createGame(gameRequest, principal);
 
         LockedGame locked = gameWriteGate.lockForWrite(game.getId()).orElseThrow();
-        createTeamInstanceFor(locked, homeTeam, principal);
-        createTeamInstanceFor(locked, awayTeam, principal);
+        Set<Long> homePlayers = rosterUsers.realUserIdsForTeam(homeTeam.getId());
+        Set<Long> awayPlayers = new HashSet<>(rosterUsers.realUserIdsForTeam(awayTeam.getId()));
+        awayPlayers.removeAll(homePlayers);
+        createTeamInstanceFor(locked, homeTeam, homePlayers, principal);
+        createTeamInstanceFor(locked, awayTeam, awayPlayers, principal);
 
         eventPublisher.publishEvent(new GameScheduledEvent(game.getId(), league.getId(), seasonId, principal.id()));
         return game;
@@ -153,8 +157,8 @@ class ScheduledGameCreator {
         return team;
     }
 
-    private void createTeamInstanceFor(LockedGame locked, LeagueTeam team, PlaygroundPrincipal principal) {
-        Set<Long> userIds = rosterUsers.realUserIdsForTeam(team.getId());
+    private void createTeamInstanceFor(
+            LockedGame locked, LeagueTeam team, Set<Long> userIds, PlaygroundPrincipal principal) {
         CreateTeamInstanceRequest tiRequest = new CreateTeamInstanceRequest();
         tiRequest.setName(team.getName());
         tiRequest.setUserIds(userIds);

@@ -454,8 +454,13 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                             + " WHERE game_id = :gameId)) RETURNING id")
                     .setParameter("gameId", gameId));
             entityManager
-                    .createNativeQuery("INSERT INTO team_instance_members (team_instance_id, user_id)"
-                            + " VALUES (:sideId, :userId)")
+                    .createNativeQuery("WITH added AS (INSERT INTO person (user_id) VALUES (:userId)"
+                            + " ON CONFLICT DO NOTHING RETURNING id)"
+                            + " INSERT INTO game_player (game_id, side_id, person_id)"
+                            + " SELECT :gameId, :sideId, id FROM added"
+                            + " UNION ALL SELECT :gameId, :sideId, id FROM person"
+                            + " WHERE user_id = :userId AND source IS NULL")
+                    .setParameter("gameId", gameId)
                     .setParameter("sideId", sideId)
                     .setParameter("userId", userId)
                     .executeUpdate();

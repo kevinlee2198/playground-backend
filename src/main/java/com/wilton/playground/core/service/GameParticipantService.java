@@ -37,14 +37,12 @@ public interface GameParticipantService {
             throws ResourceNotFoundException;
 
     /**
-     * Remove a user from a team instance. Operates directly on the join table to avoid
-     * concurrency issues with loading the roster collection. Removing a user not on the
-     * team is a no-op.
+     * Remove a user from a team instance. Removing a user not on the team is a no-op.
      *
      * @param teamInstanceId the team instance to remove the user from
      * @param userId the user to remove
      * @param principal the authenticated user
-     * @return the updated team instance with roster eagerly loaded
+     * @return the updated team instance
      * @throws ResourceNotFoundException if the team instance does not exist
      */
     GameSide removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)

@@ -6,10 +6,7 @@ import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.GameMember;
-import com.wilton.playground.core.domain.GameSide;
-import com.wilton.playground.user.domain.PlaygroundUser;
-import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.JoinType;
+import com.wilton.playground.core.domain.GamePlayer;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -36,7 +33,8 @@ public final class GameVisibilityAttributeMaps {
      *   <li>{@code game_visibility} — path to the {@code visibility} column on the game.</li>
      *   <li>{@code game_owner_id} — subquery on {@code game_member} where role = OWNER.</li>
      *   <li>{@code game_editor_ids} — subquery on {@code game_member} where role = EDITOR.</li>
-     *   <li>{@code game_participant_ids} — subquery on the members of the game's sides.</li>
+     *   <li>{@code game_participant_ids} — subquery on {@code game_player} by the account of the
+     *       person.</li>
      *   <li>{@code game_pending_invitee_ids} — subquery on {@code game_invitation} with PENDING status.</li>
      *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
      *   <li>{@code game_group_id} — {@code groupId IN (...)} on the game; matches nothing when the list is empty.</li>
@@ -83,12 +81,11 @@ public final class GameVisibilityAttributeMaps {
                 new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
                     Path<?> gamePath = gamePathFromRoot.apply(root);
                     Subquery<Long> sq = cb.createQuery().subquery(Long.class);
-                    var side = sq.from(GameSide.class);
-                    Join<GameSide, PlaygroundUser> rosterJoin = side.join("roster", JoinType.INNER);
+                    var player = sq.from(GamePlayer.class);
                     sq.select(cb.literal(1L));
                     sq.where(
-                            cb.equal(side.get("game").get("id"), gamePath.get("id")),
-                            cb.equal(rosterJoin.get("id"), val));
+                            cb.equal(player.get("game").get("id"), gamePath.get("id")),
+                            cb.equal(player.get("person").get("userId"), val));
                     return cb.exists(sq);
                 }));
 

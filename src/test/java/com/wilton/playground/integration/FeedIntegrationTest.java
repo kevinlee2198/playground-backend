@@ -568,18 +568,6 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void followedPlayerOnBothTeams_isListedOnce() {
-            Account viewer = account("vfu-viewer");
-            Account followed = account("vfu-followed");
-            followUser(viewer.tester(), followed.id());
-            String gameId = basketballGameWith(followed, followed);
-            addTeam(followed, gameId, "Other team");
-            rosters.putOnTeam(followed.id(), rosters.teamNamed("Other team", Long.valueOf(gameId)));
-
-            assertThat(followingUserIds(viewer.tester(), gameId)).containsExactly(followed.id());
-        }
-
-        @Test
         void eachGameInABatch_getsItsOwnCappedList() {
             Account viewer = account("vfu-viewer");
             List<Account> team = new ArrayList<>();

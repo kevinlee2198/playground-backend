@@ -67,7 +67,6 @@ class AccountReferencesConventionsTest extends AbstractDataJpaTest {
             entry("resource_metadata.user_id", STAYS_AND_KEEPS_THE_ACCOUNT),
             entry("soccer_stats.user_id", GOES_WITH_THE_ACCOUNT),
             entry("stats_save_request.saver_id", GOES_WITH_THE_ACCOUNT),
-            entry("team_instance_members.user_id", GOES_WITH_THE_ACCOUNT),
             entry("tennis_stats.user_id", GOES_WITH_THE_ACCOUNT),
             entry("user_block.blocked_id", GOES_WITH_THE_ACCOUNT),
             entry("user_block.blocker_id", GOES_WITH_THE_ACCOUNT),

@@ -97,16 +97,13 @@ class OwnedGuestRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void findOwnedGuests_countsTeamAndSinglesGames_eachGameOnce() {
+    void findOwnedGuests_countsTeamAndSinglesGames() {
         long guestId = guestOnATeamGame(ownerId, "Dana");
         attachToSingles(insertGame(), guestId);
-        long sharedGameId = insertGame();
-        attachToTeam(insertTeam(sharedGameId), guestId);
-        attachToTeam(insertTeam(sharedGameId), guestId);
 
         assertThat(ownedGuestRepository.findOwnedGuests(ownerId, "", LIMIT))
                 .extracting(OwnedGuestRow::getGameCount)
-                .containsExactly(3L);
+                .containsExactly(2L);
     }
 
     @Test
@@ -270,7 +267,9 @@ class OwnedGuestRepositoryTest extends AbstractDataJpaTest {
 
     private void attachToTeam(long teamInstanceId, long guestId) {
         jdbc.update(
-                "INSERT INTO team_instance_guests (team_instance_id, guest_id) VALUES (?, ?)", teamInstanceId, guestId);
+                "INSERT INTO game_player (game_id, side_id, person_id) SELECT game_id, id, ? FROM game_side WHERE id = ?",
+                guestId,
+                teamInstanceId);
     }
 
     private void attachToSingles(long gameId, long guestId) {

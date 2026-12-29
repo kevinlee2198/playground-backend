@@ -257,12 +257,14 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     @Test
     void guestOnASide_isNotDeleted() {
         long guestId = insertGuest();
+        long gameId = insertLoggedGame();
         jdbc.update(
-                "INSERT INTO team_instance_guests (team_instance_id, guest_id) VALUES (?, ?)",
-                insertSide(insertLoggedGame()),
+                "INSERT INTO game_player (game_id, side_id, person_id) VALUES (?, ?, ?)",
+                gameId,
+                insertSide(gameId),
                 guestId);
 
-        assertViolates(() -> deletePerson(guestId), "fk_team_instance_guests_guest");
+        assertViolates(() -> deletePerson(guestId), "fk_game_player_person");
     }
 
     @Test

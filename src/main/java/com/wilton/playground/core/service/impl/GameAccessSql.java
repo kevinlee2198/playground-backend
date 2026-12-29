@@ -54,11 +54,8 @@ class GameAccessSql {
 
         map.put(
                 "request.resource.attr.game_participant_ids",
-                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
-                        "EXISTS (SELECT 1 FROM team_instance_members tim"
-                                + " JOIN game_side gs ON gs.id = tim.team_instance_id"
-                                + " WHERE gs.game_id = g.id AND tim.user_id = :" + prefix + ")",
-                        Map.of(prefix, SqlFragment.toLong(val)))));
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) ->
+                        new SqlFragment(GameQueryBuilder.playedBy(prefix), Map.of(prefix, SqlFragment.toLong(val)))));
 
         map.put(
                 "request.resource.attr.game_pending_invitee_ids",

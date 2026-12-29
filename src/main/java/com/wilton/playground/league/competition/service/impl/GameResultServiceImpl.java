@@ -144,7 +144,7 @@ class GameResultServiceImpl implements GameResultService {
         requireScore(gameId);
 
         result.setReportedById(principal.id());
-        result.setReportedByTeamIds(leagueTeamIdsOfUser(principal.id(), sides));
+        result.setReportedByTeamIds(leagueTeamIdsOfUser(principal.id(), gameId, sides));
         result.setReportedAt(Instant.now());
         result.setConfirmedById(null);
         result.setConfirmedAt(null);
@@ -389,12 +389,8 @@ class GameResultServiceImpl implements GameResultService {
         return permissionContext.gameResultResource(gameId, league, leagueTeamIds(sides));
     }
 
-    private Set<Long> leagueTeamIdsOfUser(Long userId, List<GameSide> sides) {
-        List<GameSide> playedFor = sides.stream()
-                .filter(side -> side.getRoster().stream()
-                        .anyMatch(player -> player.getId().equals(userId)))
-                .toList();
-        Set<Long> teamIds = new HashSet<>(leagueTeamIds(playedFor));
+    private Set<Long> leagueTeamIdsOfUser(Long userId, Long gameId, List<GameSide> sides) {
+        Set<Long> teamIds = new HashSet<>(gameSideRepository.findLeagueTeamIdsByGameIdAndUserId(gameId, userId));
         teamIds.addAll(leagueTeamRepository.findIdsWhereCaptainOrPlayer(leagueTeamIds(sides), userId));
         return teamIds;
     }
