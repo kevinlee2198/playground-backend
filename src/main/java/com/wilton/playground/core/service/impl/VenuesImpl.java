@@ -49,16 +49,11 @@ class VenuesImpl implements Venues {
     @Transactional(readOnly = true)
     public Map<Long, List<SportType>> sportsOf(
             Set<Long> venueIds, PlaygroundPrincipal viewer, BlockedUserContext blockedUserContext) {
-        SqlFragment readable = gameAccessSql.readableBy(viewer).condition();
-        SqlFragment outsideBlocks = GameQueryBuilder.outsideBlocks(
-                viewer == null ? null : viewer.id(),
-                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
-        String listed = String.join(" AND ", GameQueryBuilder.PLANNED, readable.sql(), outsideBlocks.sql());
+        SqlFragment shown = gameAccessSql.readableOutsideBlocksBy(viewer, blockedUserContext);
         Query query = entityManager
-                .createNativeQuery(GamesAtVenues.sportsQuery(listed), SportAtVenue.class)
+                .createNativeQuery(GamesAtVenues.plannedSportsQuery(shown.sql()), SportAtVenue.class)
                 .setParameter("venueIds", venueIds);
-        readable.parameters().forEach(query::setParameter);
-        outsideBlocks.parameters().forEach(query::setParameter);
+        shown.parameters().forEach(query::setParameter);
         List<SportAtVenue> found = query.getResultList();
         return found.stream()
                 .collect(Collectors.groupingBy(
