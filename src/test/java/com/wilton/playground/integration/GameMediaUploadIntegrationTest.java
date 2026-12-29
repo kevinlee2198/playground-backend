@@ -293,6 +293,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
         assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
+        awaitEventPublicationsDrained();
         doThrow(SdkClientException.create("down")).when(s3Client).deleteObject(any(DeleteObjectRequest.class));
 
         assertThat(deleteGameMedia(owner, gameMediaId(gameId))).isEqualTo("DeleteGameMediaResponse");

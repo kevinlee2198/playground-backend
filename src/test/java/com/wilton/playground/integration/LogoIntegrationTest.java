@@ -398,6 +398,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         String key = fixtures.key(resourceId);
         // When S3 is called, read on another thread, hence another connection: it sees the row gone only after commit.
         List<Integer> rowsVisibleAtDelete = new CopyOnWriteArrayList<>();
+        awaitEventPublicationsDrained();
         doAnswer(invocation -> {
                     if (UploadTestFixtures.removesAStoredFile(invocation.getArgument(0))) {
                         rowsVisibleAtDelete.add(CompletableFuture.supplyAsync(() -> rowCount(resourceId))

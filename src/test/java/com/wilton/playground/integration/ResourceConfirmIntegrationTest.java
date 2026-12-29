@@ -214,6 +214,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         String newId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
         // When S3 is called, read on another thread, hence another connection: it sees the row gone only after commit.
         List<Integer> oldRowsVisibleAtDelete = new CopyOnWriteArrayList<>();
+        awaitEventPublicationsDrained();
         doAnswer(invocation -> {
                     if (UploadTestFixtures.removesAStoredFile(invocation.getArgument(0))) {
                         oldRowsVisibleAtDelete.add(CompletableFuture.supplyAsync(() -> rowCount(oldId))
@@ -331,6 +332,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         String oldId = confirmedProfilePicture(user);
         String oldKey = fixtures.key(oldId);
         String newId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        awaitEventPublicationsDrained();
         doThrow(SdkClientException.builder().message("unavailable").build())
                 .when(s3Client)
                 .deleteObject(any(DeleteObjectRequest.class));

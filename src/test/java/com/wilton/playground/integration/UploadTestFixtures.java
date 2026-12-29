@@ -69,6 +69,7 @@ final class UploadTestFixtures {
     private final Set<String> awaited = ConcurrentHashMap.newKeySet();
     private final List<String> callsInsideATransaction = new CopyOnWriteArrayList<>();
     private volatile byte[] arriving;
+    private boolean storageStubbed;
 
     UploadTestFixtures(S3Client s3Client, S3Presigner s3Presigner, JdbcTemplate jdbcTemplate) {
         this.s3Client = s3Client;
@@ -115,11 +116,19 @@ final class UploadTestFixtures {
     }
 
     /**
-     * Storage in memory. Every requested upload has the content {@code file}, or has not arrived if it is null. Uses
-     * {@code doAnswer} so it can replace a throwing stub.
+     * Storage in memory. Every requested upload has the content {@code file}, or has not arrived if it is null. Stubs
+     * the storage only once: a deletion after a commit may be calling it from another thread, which breaks a stubbing
+     * in progress.
      */
     void stubArrivingFile(byte[] file) {
         arriving = file;
+        if (!storageStubbed) {
+            storageStubbed = true;
+            stubStorage();
+        }
+    }
+
+    private void stubStorage() {
         doAnswer(invocation -> {
                     byte[] object = object(
                             "head", invocation.<HeadObjectRequest>getArgument(0).key());
