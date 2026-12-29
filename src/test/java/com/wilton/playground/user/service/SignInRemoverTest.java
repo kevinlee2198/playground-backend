@@ -19,6 +19,7 @@ import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -242,6 +243,9 @@ class SignInRemoverTest extends AbstractDataJpaTest {
     }
 
     private enum Failure {
+        DELETE_REDIRECTED(
+                false, withStatus(HttpStatus.FOUND).location(URI.create(USERS_ADDRESS + SUBJECT)), "(status 302)"),
+        DELETE_ANSWERED_WITH_A_PAGE(false, withSuccess(SUBJECT, MediaType.TEXT_HTML), "(status 200)"),
         DELETE_REFUSED(false, withStatus(HttpStatus.FORBIDDEN).body(SUBJECT), "(status 403)"),
         DELETE_BROKEN(false, withStatus(HttpStatus.INTERNAL_SERVER_ERROR).body(SUBJECT), "(status 500)"),
         DELETE_NOT_ANSWERED(false, withException(new IOException(USERS_ADDRESS + SUBJECT)), "IOException"),
