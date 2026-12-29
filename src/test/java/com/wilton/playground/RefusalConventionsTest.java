@@ -28,6 +28,7 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.statistic.domain.StatSheet;
+import com.wilton.playground.user.service.AccountNotRemovedException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -146,7 +147,10 @@ class RefusalConventionsTest {
             entry("HiddenUsers.handle creates IllegalStateException", "every Java has the algorithm for the handles"));
 
     private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(
-            GameParentLockMismatchException.class, MapSearchFailedException.class, UploadNotArrivedException.class);
+            GameParentLockMismatchException.class,
+            MapSearchFailedException.class,
+            UploadNotArrivedException.class,
+            AccountNotRemovedException.class);
 
     private static final Set<Class<?>> REFUSALS =
             Set.of(RefusedException.class, InputException.class, RateLimitedException.class);

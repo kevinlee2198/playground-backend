@@ -16,7 +16,6 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
 @Component
 class SignInAccounts {
@@ -66,13 +65,7 @@ class SignInAccounts {
                 .retrieve()
                 .onStatus(HttpStatus.NOT_FOUND::equals, (_, _) -> {})
                 .onStatus(status -> status != HttpStatus.NO_CONTENT, (_, answer) -> {
-                    throw new RestClientResponseException(
-                            "The account was not removed",
-                            answer.getStatusCode(),
-                            answer.getStatusText(),
-                            null,
-                            null,
-                            null);
+                    throw new AccountNotRemovedException(answer.getStatusCode());
                 })
                 .toBodilessEntity();
     }
