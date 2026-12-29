@@ -98,7 +98,8 @@ CREATE TABLE person (
     CONSTRAINT person_account_or_name CHECK (user_id IS NOT NULL OR name IS NOT NULL),
     CONSTRAINT person_own_row CHECK (
         source IS NOT NULL OR (user_id IS NOT NULL AND name IS NULL AND added_by_user_id IS NULL)
-    )
+    ),
+    CONSTRAINT person_typed_in_by_somebody CHECK (source IS NULL OR added_by_user_id IS NOT NULL)
 );
 CREATE UNIQUE INDEX person_own_row_uq ON person (user_id) WHERE source IS NULL;
 CREATE INDEX person_user_id_idx ON person (user_id);

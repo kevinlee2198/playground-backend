@@ -59,6 +59,11 @@ class PersonRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
+        void aTypedNameThatNobodyAdded() {
+            assertViolates("person_typed_in_by_somebody", null, "Dave", null, "ORGANIZER");
+        }
+
+        @Test
         void anUnknownSource() {
             assertViolates("person_source_chk", null, "Dave", accountId, "OTHER");
         }
