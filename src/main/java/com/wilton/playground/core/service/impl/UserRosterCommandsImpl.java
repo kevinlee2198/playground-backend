@@ -79,9 +79,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         Set<Long> userIds = request.userIds();
         refuseMissingOrBlocked(userIds, principal);
         refuseSecondSideOrTooMany(locked.game(), userIds);
-        if (locked.game().isRecorded()) {
-            refuseSelfRemoved(gameId, userIds, principal);
-        }
+        refuseSelfRemoved(locked.game(), userIds, principal);
         return joining(locked.game(), () -> gameParticipantService.createSide(locked, request, principal), principal);
     }
 
@@ -107,20 +105,18 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             if (there.isPresent()) {
                 return there.get();
             }
-            if (locked.game().isRecorded()) {
-                refuseSelfRemoved(gameId, Set.of(request.userId()), principal);
-            }
+            refuseSelfRemoved(locked.game(), Set.of(request.userId()), principal);
         }
         return joining(locked.game(), () -> gameParticipantService.addAthlete(locked, request, principal), principal);
     }
 
-    private <T> T joining(Game game, Supplier<T> write, PlaygroundPrincipal principal) {
+    private GameSide joining(Game game, Supplier<GameSide> write, PlaygroundPrincipal principal) {
         if (!game.isRecorded()) {
             return write.get();
         }
         Long gameId = game.getId();
         Set<Long> before = gameAthleteRepository.findUserIdsByGameId(gameId);
-        T written = write.get();
+        GameSide side = write.get();
         gameSideRepository.flush();
         Set<Long> joined = new HashSet<>(gameAthleteRepository.findUserIdsByGameId(gameId));
         joined.removeAll(before);
@@ -128,7 +124,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             recordedGameAthletes.rejoined(gameId, principal.id());
         }
         recordedGameAthletes.added(gameId, joined, principal.id());
-        return written;
+        return side;
     }
 
     private GameAccess gameAccess(Long gameId) {
@@ -155,10 +151,11 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         }
     }
 
-    private void refuseSelfRemoved(Long gameId, Set<Long> newcomers, PlaygroundPrincipal principal) {
-        if (!recordedGameAthletes
-                .selfRemoved(gameId, withoutCaller(newcomers, principal))
-                .isEmpty()) {
+    private void refuseSelfRemoved(Game game, Set<Long> newcomers, PlaygroundPrincipal principal) {
+        if (game.isRecorded()
+                && !recordedGameAthletes
+                        .selfRemoved(game.getId(), withoutCaller(newcomers, principal))
+                        .isEmpty()) {
             throw new WrongStateException();
         }
     }
