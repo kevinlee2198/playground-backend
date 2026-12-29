@@ -48,6 +48,16 @@ class RosterTestFixtures {
                 "SELECT id FROM team_instance WHERE game_id = ? ORDER BY side_number", Long.class, gameId);
     }
 
+    List<String> teamNamesOf(Long gameId) {
+        return jdbc.queryForList(
+                "SELECT name FROM team_instance WHERE game_id = ? ORDER BY side_number", String.class, gameId);
+    }
+
+    void putOnFirstSinglesSide(Long userId, Long gameId) {
+        jdbc.update(
+                "INSERT INTO individual_participant (game_id, side_number, user_id) VALUES (?, 1, ?)", gameId, userId);
+    }
+
     Long teamNamed(String name, Long gameId) {
         return jdbc.queryForObject(
                 "SELECT id FROM team_instance WHERE game_id = ? AND name = ?", Long.class, gameId, name);

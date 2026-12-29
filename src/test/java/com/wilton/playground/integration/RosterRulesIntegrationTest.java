@@ -134,8 +134,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 () -> mutationTypename(other, newTeam(gameId, "Late")));
 
         assertThat(answers).containsExactly("AddGameParticipantResponse", "RefusedError");
-        assertThat(jdbcTemplate.queryForList("SELECT name FROM team_instance ORDER BY id", String.class))
-                .containsExactly("Home", "Away");
+        assertThat(rosters.teamNamesOf(Long.valueOf(gameId))).containsExactly("Home", "Away");
     }
 
     @Test
