@@ -70,8 +70,4 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
     public Person getPerson() {
         return person;
     }
-
-    public UUID getRequestId() {
-        return requestId;
-    }
 }
