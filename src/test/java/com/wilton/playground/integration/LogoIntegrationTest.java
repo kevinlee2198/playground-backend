@@ -371,6 +371,22 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void repeatedConfirm_byAnAdminWhoWasDemotedAndStillSeesTheGroup_answersWithTheSameLogo() {
+        GroupSetup group = groupSetup("lg-twice-demoted");
+        HttpGraphQlTester admin = groupAdmin(group, "lg-twice-demoted-a");
+        String resourceId = requestedLogo(admin, groupLogo(group.groupId()));
+        Map<String, Object> first = fixtures.confirmedPicture(admin, resourceId);
+        assertThat(first).containsEntry("__typename", "ConfirmUploadResponse");
+        assertMutation(
+                group.creator(),
+                "demoteFromGroupAdmin(input: { groupId: %s, userId: %d })"
+                        .formatted(group.groupId(), getCurrentUserId(admin)),
+                "DemoteFromGroupAdminResponse");
+
+        assertThat(fixtures.confirmedPicture(admin, resourceId)).isEqualTo(first);
+    }
+
+    @Test
     void repeatedConfirm_byAnAdminWhoLeftAndNoLongerSeesTheGroup_isRefused() {
         GroupSetup group = groupSetup("lg-twice-left");
         HttpGraphQlTester admin = groupAdmin(group, "lg-twice-left-a");
