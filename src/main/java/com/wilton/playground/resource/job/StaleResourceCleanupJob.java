@@ -27,11 +27,12 @@ public class StaleResourceCleanupJob implements Job {
     @Override
     public void execute(JobExecutionContext jobExecutionContext) throws JobExecutionException {
         Instant now = Instant.now();
-        int deleted = resourceService.cleanupStaleResources(
-                now.minus(storageProperties.getS3().getPresignDuration().multipliedBy(4)));
-        log.info("Cleaned up {} stale REQUESTED resources", deleted);
+        // Videos first: the other clean-up asks storage and fails with it, and the videos would wait another night.
         int removedVideos = resourceService.removeUnfinishedVideoUploads(
                 now.minus(storageProperties.getVideoUpload().getUnfinishedLifetime()));
         log.info("Removed {} unfinished video uploads", removedVideos);
+        int deleted = resourceService.cleanupStaleResources(
+                now.minus(storageProperties.getS3().getPresignDuration().multipliedBy(4)));
+        log.info("Cleaned up {} stale REQUESTED resources", deleted);
     }
 }

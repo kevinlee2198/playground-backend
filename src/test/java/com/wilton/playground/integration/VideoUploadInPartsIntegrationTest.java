@@ -4,7 +4,9 @@ import static com.wilton.playground.integration.UploadTestFixtures.INPUT;
 import static com.wilton.playground.integration.UploadTestFixtures.REFUSED;
 import static com.wilton.playground.integration.UploadTestFixtures.answer;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -30,9 +32,11 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -319,6 +323,22 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
 
         assertNothingIsLeftOf(old);
         assertThat(storedParts(videoUpload(player, resourceId(younger)))).hasSize(1);
+    }
+
+    @Test
+    void anUnfinishedUpload_isRemoved_alsoOnANightWhenOtherFilesCannotBeRemoved() {
+        Map<String, Object> old = requested(player);
+        sendPart(player, resourceId(old), 1);
+        begin(old, Duration.ofDays(8));
+        String photo = rows.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), playerId, FileFormat.PNG);
+        begin(Map.of("resourceId", photo), Duration.ofDays(1));
+        doThrow(SdkClientException.create("no answer")).when(s3Client).deleteObjects(any(DeleteObjectsRequest.class));
+
+        assertThatThrownBy(() -> new StaleResourceCleanupJob(resourceService, configProperties).execute(null))
+                .isInstanceOf(SdkClientException.class);
+        awaitEventPublicationsDrained();
+
+        assertNothingIsLeftOf(old);
     }
 
     @Test
