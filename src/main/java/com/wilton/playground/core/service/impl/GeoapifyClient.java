@@ -11,10 +11,19 @@ interface GeoapifyClient {
     @GetExchange("/v2/place-details?id={id}&apiKey={apiKey}")
     PlaceDetailsAnswer findPlace(@PathVariable String id, @PathVariable String apiKey);
 
+    @GetExchange("/v1/geocode/autocomplete?format=json&lang=en&limit=5&text={text}&bias={bias}&apiKey={apiKey}")
+    SearchAnswer search(@PathVariable String text, @PathVariable String bias, @PathVariable String apiKey);
+
+    record SearchAnswer(List<Properties> results) {}
+
     record PlaceDetailsAnswer(List<Feature> features) {}
 
     record Feature(Properties properties) {}
 
+    /**
+     * A place in either answer. By id it has {@code categories}; a search gives it one text {@code category}, which can
+     * hold several with a semicolon between them.
+     */
     record Properties(
             @JsonProperty("place_id") String placeId,
             String name,
@@ -28,6 +37,7 @@ interface GeoapifyClient {
             Double lat,
             Double lon,
             List<String> categories,
+            String category,
             Restrictions restrictions,
             Datasource datasource) {}
 
