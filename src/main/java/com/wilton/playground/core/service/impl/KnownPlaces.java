@@ -77,13 +77,17 @@ class KnownPlaces {
             parameters.put("lng", near.getX());
             parameters.put("lat", near.getY());
         }
-        String named = "SELECT v.id, " + rank + " AS rank FROM " + TYPED + "CROSS JOIN venue v"
-                + " WHERE v.search_name LIKE typed.beginnings[1] AND v.search_name LIKE ALL (typed.beginnings)"
-                + " ORDER BY rank, v.id";
-        String sql = "SELECT named.id FROM (" + named + ") named"
-                + " WHERE EXISTS (SELECT 1 FROM game g WHERE g.venue_id = named.id"
-                + " AND " + readable.sql() + " AND " + outsideBlocks.sql() + ")"
-                + " ORDER BY named.rank, named.id LIMIT 5";
+        String sql = """
+                SELECT named.id
+                FROM (SELECT v.id, %s AS rank
+                      FROM %s
+                      CROSS JOIN venue v
+                      WHERE v.search_name LIKE typed.beginnings[1] AND v.search_name LIKE ALL (typed.beginnings)
+                      ORDER BY rank, v.id) named
+                WHERE EXISTS (SELECT 1 FROM game g WHERE g.venue_id = named.id AND %s AND %s)
+                ORDER BY named.rank, named.id
+                LIMIT 5
+                """.formatted(rank, TYPED, readable.sql(), outsideBlocks.sql());
         List<Place> found = idsOf(sql, parameters).stream().map(Place::atVenue).toList();
         Map<Place, PlaceDetails> details = venues.detailsOf(found);
         return found.stream().map(details::get).toList();
