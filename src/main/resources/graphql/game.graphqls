@@ -364,7 +364,7 @@ type GameSide {
 
 """One person's place in one game."""
 type GameAthlete {
-  """The place's id, not the person's: the same for every viewer, and another one in every game."""
+  """The place's id, not the person's. It means nothing outside this game."""
   id: ID!
   person: Person!
 }
