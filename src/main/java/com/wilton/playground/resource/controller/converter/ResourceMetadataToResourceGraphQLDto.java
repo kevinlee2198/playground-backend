@@ -18,7 +18,6 @@ public class ResourceMetadataToResourceGraphQLDto implements Converter<ResourceM
             dto = new FileResourceGraphQLDto();
         }
         dto.setId(source.getId());
-        dto.setFilename(format == null ? null : format.filename());
         dto.setSize(source.getSize());
         dto.setMimeType(source.getMimeType());
         dto.setCreatedDate(source.getCreatedDate());

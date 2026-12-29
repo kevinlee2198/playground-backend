@@ -254,25 +254,13 @@ final class UploadTestFixtures {
     }
 
     String requestUpload(HttpGraphQlTester t, String contextLiteral, String mimeType, int size) {
-        return requestUploadOf(
-                t,
-                contextLiteral,
-                "filename: \"%s.bin\", mimeType: \"%s\"".formatted(PhotoFixtures.PLACE, mimeType),
-                size);
-    }
-
-    String requestUploadWithoutAName(HttpGraphQlTester t, String contextLiteral, String mimeType) {
-        return requestUploadOf(t, contextLiteral, "mimeType: \"%s\"".formatted(mimeType), 1024);
-    }
-
-    private static String requestUploadOf(HttpGraphQlTester t, String contextLiteral, String file, int size) {
         return t.document("""
                         mutation {
-                          requestUpload(input: { %s, size: %d, context: { %s } }) {
+                          requestUpload(input: { mimeType: "%s", size: %d, context: { %s } }) {
                             ... on RequestUploadResponse { resourceId }
                           }
                         }
-                        """.formatted(file, size, contextLiteral))
+                        """.formatted(mimeType, size, contextLiteral))
                 .execute()
                 .path("requestUpload.resourceId")
                 .entity(String.class)

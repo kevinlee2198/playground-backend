@@ -40,7 +40,7 @@ public enum FileFormat {
         return category;
     }
 
-    /** What a stored file is called when it is shown or saved. The name it had on the uploader's device is not kept. */
+    /** What a stored file is called when somebody saves it. The name it had on the uploader's device is never known. */
     public String filename() {
         return switch (category) {
             case IMAGE -> "photo." + extension;

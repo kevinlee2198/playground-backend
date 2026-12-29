@@ -48,7 +48,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .document("""
                         mutation {
                           requestUpload(input: {
-                            filename: "photo.jpg"
                             mimeType: "image/jpeg"
                             size: 1024
                             context: { gameMedia: { gameId: 1 } }
@@ -102,7 +101,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         return """
                 mutation {
                   requestUpload(input: {
-                    filename: "photo.jpg"
                     mimeType: "image/jpeg"
                     size: 1024
                     context: { %s }
@@ -173,7 +171,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
         ImageResourceGraphQLDto imageDto = new ImageResourceGraphQLDto();
         imageDto.setId(10L);
-        imageDto.setFilename("photo.jpg");
         imageDto.setWidth(1920);
         imageDto.setHeight(1080);
 
@@ -192,7 +189,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                               resource {
                                 ... on ImageResource {
                                   id
-                                  filename
                                   width
                                   height
                                 }
@@ -205,9 +201,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("confirmUpload.resource.id")
                 .entity(String.class)
                 .isEqualTo("10")
-                .path("confirmUpload.resource.filename")
-                .entity(String.class)
-                .isEqualTo("photo.jpg")
                 .path("confirmUpload.resource.width")
                 .entity(Integer.class)
                 .isEqualTo(1920)

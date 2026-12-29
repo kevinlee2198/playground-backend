@@ -800,7 +800,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         return t.document("""
                         mutation($mimeType: String!, $size: Long!) {
                           requestUpload(input: {
-                            filename: "logo.png", mimeType: $mimeType, size: $size, context: { %s }
+                            mimeType: $mimeType, size: $size, context: { %s }
                           }) {
                             __typename
                             ... on RequestUploadResponse { resourceId }

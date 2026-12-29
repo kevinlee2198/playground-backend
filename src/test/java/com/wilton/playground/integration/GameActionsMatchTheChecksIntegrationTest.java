@@ -120,7 +120,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String LINK = "https://example.com/clip";
     private static final String ADD_LINK = "addGameMediaLink(input: { gameId: %1$s, url: \"" + LINK + "\" })";
     private static final String REQUEST_UPLOAD =
-            "requestUpload(input: { filename: \"f.png\", mimeType: \"image/png\", size: 1024, context: { gameMedia: { gameId: %1$s } } })";
+            "requestUpload(input: { mimeType: \"image/png\", size: 1024, context: { gameMedia: { gameId: %1$s } } })";
     private static final String CONFIRM_UPLOAD = "confirmGameMediaUpload(input: { resourceId: %8$d })";
     private static final String DELETE_ANOTHERS_MEDIA = "deleteGameMedia(input: { id: %9$d })";
 

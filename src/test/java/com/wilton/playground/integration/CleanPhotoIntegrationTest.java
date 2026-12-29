@@ -93,7 +93,7 @@ class CleanPhotoIntegrationTest extends AbstractIntegrationTest {
 
         for (HttpGraphQlTester viewer : List.of(other, uploader)) {
             String link = link(way, viewer);
-            assertThat(link).contains(key).doesNotContain("incoming").doesNotContain("Reef");
+            assertThat(link).contains(key).doesNotContain("incoming");
             PhotoJudge opened = PhotoJudge.read(uploads.open(link));
             assertThat(opened.hasPosition()).isFalse();
             assertThat(opened.hasPreview()).isFalse();
@@ -176,26 +176,18 @@ class CleanPhotoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"true, image/png, photo.png", "false, image/png, photo.png", "true, video/mp4, video.mp4"})
-    void aFile_isCalledByItsKind_neverByTheNameItHadOnThePhone(boolean nameSent, String type, String shownName) {
+    @CsvSource({"image/png, photo.png", "image/png; name=Reef.png, photo.png", "video/mp4; name=Reef.mp4, video.mp4"})
+    void aSavedFile_isCalledByItsKind_neverByWhatTheUploaderSent(String type, String savedName) {
         if (type.startsWith("video")) {
             uploads.stubStoredObject(SniffFixtures.ftyp("isom", "isom"), KIB);
         } else {
             uploads.stubObjectPresent();
         }
-        String resourceId = nameSent
-                ? uploads.requestUpload(uploader, context(Way.CHAT), type)
-                : uploads.requestUploadWithoutAName(uploader, context(Way.CHAT), type);
+        String resourceId = uploads.requestUpload(uploader, context(Way.CHAT), type);
         assertThat(confirm(Way.CHAT, resourceId)).isEqualTo(confirmed(Way.CHAT));
 
-        assertThat(strings(
-                        other,
-                        "chatRoom(id: %s) { chatMessages(last: 10) { edges { node { ... on MediaChatMessage { resource { filename } } } } } }"
-                                .formatted(roomId),
-                        "$..filename"))
-                .containsExactly(shownName);
         String link = URLDecoder.decode(link(Way.CHAT, other), StandardCharsets.UTF_8);
-        assertThat(link).endsWith("inline; filename=\"" + shownName + "\"");
+        assertThat(link).endsWith("inline; filename=\"" + savedName + "\"");
         assertThat(jdbcTemplate.queryForObject(
                         "select to_jsonb(r)::text from resource_metadata r where id = ?",
                         String.class,

@@ -180,8 +180,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
                 .path("createDirectMessage.chatRoom.id")
                 .entity(String.class)
                 .get();
-        String upload =
-                "filename: \"f.bin\", mimeType: \"%s\", size: 1024, context: { %s }".formatted(MIME, chatMedia(direct));
+        String upload = "mimeType: \"%s\", size: 1024, context: { %s }".formatted(MIME, chatMedia(direct));
         assertThat(fixtures.typename(sender, "requestUpload", upload)).isEqualTo("RequestUploadResponse");
 
         assertThat(fixtures.typename(member, "unfollowUser", "userId: " + getCurrentUserId(sender)))
