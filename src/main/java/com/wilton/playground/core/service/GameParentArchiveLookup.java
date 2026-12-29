@@ -9,9 +9,8 @@ import java.util.Set;
 public interface GameParentArchiveLookup {
 
     /**
-     * Share-locks every League row in leagueIds, then every Group row in groupIds, each in ascending id order, until
-     * the caller's transaction ends, and returns the archived ones, read from the locked rows. A missing row is not
-     * archived. Call inside a transaction and before the first game, team-instance or series row lock: an archive
+     * Share-locks the row of every league and group asked about, all in one ascending id order, until the caller's
+     * transaction ends, and returns the archived ones, read from the locked rows. A missing row is not archived. Call inside a transaction and before the first game, team-instance or series row lock: an archive
      * locks its parent row first, then its series (a group) and its games. Re-locking a row this transaction already
      * holds is a no-op.
      */

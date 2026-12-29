@@ -28,11 +28,8 @@ public class IcalUrlBuilder {
         UriComponentsBuilder uri =
                 UriComponentsBuilder.fromUri(apiBaseUrl.apiBaseUrl()).path(path);
         if (token != null) {
-            return uri.queryParam("token", "{token}")
-                    .encode()
-                    .buildAndExpand(id, token)
-                    .toUriString();
+            uri.queryParam("token", "{token}");
         }
-        return uri.encode().buildAndExpand(id).toUriString();
+        return uri.encode().buildAndExpand(id, token).toUriString();
     }
 }
