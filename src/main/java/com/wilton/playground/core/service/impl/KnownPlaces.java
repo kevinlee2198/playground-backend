@@ -48,10 +48,10 @@ class KnownPlaces {
 
     @Autowired
     KnownPlaces(EntityManager entityManager, GamePlaces gamePlaces, Venues venues, GameAccessSql gameAccessSql) {
-        this.gameAccessSql = gameAccessSql;
         this.entityManager = entityManager;
         this.gamePlaces = gamePlaces;
         this.venues = venues;
+        this.gameAccessSql = gameAccessSql;
     }
 
     @Transactional(readOnly = true)

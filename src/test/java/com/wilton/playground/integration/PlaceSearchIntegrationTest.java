@@ -186,7 +186,7 @@ class PlaceSearchIntegrationTest extends AbstractVenueIntegrationTest {
                 .thenReturn(Optional.of(new MapPlace(
                         "answered-1", "way/1", "Beach Courts", address("1 Ocean Drive"), here(), kinds(), List.of())));
         created(
-                "place: { map: { mapPlaceId: \"asked-1\", place: { name: \"Beach Courts\" } } }",
+                "place: { map: { mapPlaceId: \"asked-1\", place: { name: \"Beach Courts\" } } }, court: \"2\"",
                 GameVisibility.PUBLIC);
         String venue = jdbcTemplate.queryForObject("SELECT id FROM venue", String.class);
         theMapFinds(
