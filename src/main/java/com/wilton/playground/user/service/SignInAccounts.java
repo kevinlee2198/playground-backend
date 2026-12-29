@@ -1,4 +1,4 @@
-package com.wilton.playground.user.service.impl;
+package com.wilton.playground.user.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.wilton.playground.common.http.OutgoingRequests;

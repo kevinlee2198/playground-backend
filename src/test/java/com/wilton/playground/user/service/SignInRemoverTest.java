@@ -1,4 +1,4 @@
-package com.wilton.playground.user.service.impl;
+package com.wilton.playground.user.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.ExpectedCount.manyTimes;
@@ -40,7 +40,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.transaction.annotation.Propagation;
@@ -49,7 +48,7 @@ import org.springframework.web.client.RestClient;
 
 @ExtendWith(OutputCaptureExtension.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class SignInRemoverImplTest extends AbstractDataJpaTest {
+class SignInRemoverTest extends AbstractDataJpaTest {
 
     private static final String SUBJECT = "0b6f1c1e-5d0a-4a52-9a57-6a3f0f1d2c3b";
     private static final String OTHER_SUBJECT = "7e2d9a40-31c8-4f0b-8d11-52b4c6e8a901";
@@ -93,24 +92,24 @@ class SignInRemoverImplTest extends AbstractDataJpaTest {
                                 "client_id", "playground-server",
                                 "client_secret", SECRET)))
                 .andRespond(aToken());
-        expectDelete(once(), SUBJECT, withStatus(HttpStatus.NO_CONTENT));
+        expectOneDelete(withStatus(HttpStatus.NO_CONTENT));
 
         runAt(NOW);
         runAt(NOW.plus(Duration.ofMinutes(5)));
 
         signInServer.verify();
-        assertThat(removedAt(SUBJECT)).isEqualTo(NOW);
+        assertThat(removedAt()).isEqualTo(NOW);
     }
 
     @Test
     void anAccountTheSignInServerDoesNotFind_isDone() {
         removals.save(new SignInRemoval(SUBJECT));
         expectToken(aToken());
-        expectDelete(once(), SUBJECT, withStatus(HttpStatus.NOT_FOUND));
+        expectOneDelete(withStatus(HttpStatus.NOT_FOUND));
 
         runAt(NOW);
 
-        assertThat(removedAt(SUBJECT)).isEqualTo(NOW);
+        assertThat(removedAt()).isEqualTo(NOW);
     }
 
     @ParameterizedTest
@@ -121,17 +120,15 @@ class SignInRemoverImplTest extends AbstractDataJpaTest {
 
         runAt(NOW);
 
-        assertThat(removals.findById(SUBJECT))
-                .hasValueSatisfying(
-                        removal -> assertThat(removal.getRemovedAt()).isNull());
+        assertThat(removedAt()).isNull();
 
         signInServer.reset();
         expectToken(aToken());
-        expectDelete(once(), SUBJECT, withStatus(HttpStatus.NO_CONTENT));
+        expectOneDelete(withStatus(HttpStatus.NO_CONTENT));
         Instant nextRun = NOW.plus(Duration.ofMinutes(5));
         runAt(nextRun);
 
-        assertThat(removedAt(SUBJECT)).isEqualTo(nextRun);
+        assertThat(removedAt()).isEqualTo(nextRun);
     }
 
     @Test
@@ -150,7 +147,7 @@ class SignInRemoverImplTest extends AbstractDataJpaTest {
     void aDoneRow_staysForAnHour_andThenGoes() {
         removals.save(new SignInRemoval(SUBJECT));
         expectToken(aToken());
-        expectDelete(once(), SUBJECT, withStatus(HttpStatus.NO_CONTENT));
+        expectOneDelete(withStatus(HttpStatus.NO_CONTENT));
         runAt(NOW);
 
         runAt(NOW.plus(Duration.ofHours(1)).minusSeconds(1));
@@ -184,9 +181,7 @@ class SignInRemoverImplTest extends AbstractDataJpaTest {
         runAt(NOW, accounts);
         runAt(NOW.plus(Duration.ofMinutes(5)), accounts);
 
-        assertThat(removals.findById(SUBJECT))
-                .hasValueSatisfying(
-                        removal -> assertThat(removal.getRemovedAt()).isNull());
+        assertThat(removedAt()).isNull();
         assertThat(output.getAll().lines().filter(line -> line.contains(" WARN ")))
                 .singleElement()
                 .asString()
@@ -209,7 +204,7 @@ class SignInRemoverImplTest extends AbstractDataJpaTest {
         });
         removals.save(new SignInRemoval(SUBJECT));
         expectToken(aToken());
-        expectDelete(once(), SUBJECT, withStatus(HttpStatus.NO_CONTENT));
+        expectOneDelete(withStatus(HttpStatus.NO_CONTENT));
 
         runAt(NOW);
 
@@ -221,20 +216,20 @@ class SignInRemoverImplTest extends AbstractDataJpaTest {
     }
 
     private void runAt(Instant now, SignInAccounts accounts) {
-        new SignInRemoverImpl(removals, accounts, Clock.fixed(now, ZoneOffset.UTC)).removeAll();
+        new SignInRemover(removals, accounts, Clock.fixed(now, ZoneOffset.UTC)).removeAll();
     }
 
-    private Instant removedAt(String subject) {
-        return removals.findById(subject).orElseThrow().getRemovedAt();
+    private Instant removedAt() {
+        return removals.findById(SUBJECT).orElseThrow().getRemovedAt();
     }
 
     private void expectToken(ResponseCreator answer) {
         signInServer.expect(manyTimes(), requestTo(TOKEN_ADDRESS)).andRespond(answer);
     }
 
-    private void expectDelete(ExpectedCount count, String subject, ResponseCreator answer) {
+    private void expectOneDelete(ResponseCreator answer) {
         signInServer
-                .expect(count, requestTo(USERS_ADDRESS + subject))
+                .expect(once(), requestTo(USERS_ADDRESS + SUBJECT))
                 .andExpect(method(HttpMethod.DELETE))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN))
                 .andRespond(answer);
@@ -265,7 +260,7 @@ class SignInRemoverImplTest extends AbstractDataJpaTest {
             this.logged = logged;
         }
 
-        void happenAt(SignInRemoverImplTest test) {
+        void happenAt(SignInRemoverTest test) {
             test.expectToken(atTheToken ? answer : aToken());
             if (!atTheToken) {
                 test.signInServer.expect(manyTimes(), method(HttpMethod.DELETE)).andRespond(answer);
