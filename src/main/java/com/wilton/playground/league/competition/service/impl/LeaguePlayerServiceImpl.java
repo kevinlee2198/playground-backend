@@ -2,7 +2,6 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.League;
@@ -36,7 +35,6 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -85,8 +83,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
     @Transactional
     public LeaguePlayer createPlaceholder(CreateLeaguePlaceholderPlayerRequest request, PlaygroundPrincipal principal) {
         League league = requireLeague(request.leagueId());
-        assertLeagueAllowed(
-                principal, playerResource(null, attrsFor(league)), league.getId(), PlaygroundResourceAction.CREATE);
+        assertLeagueAllowed(principal, playerResource(null, league), league.getId(), PlaygroundResourceAction.CREATE);
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         LeaguePlayer player = new LeaguePlayer();
@@ -105,10 +102,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         LeaguePlayer player = requireById(request.playerId());
         League league = requireLeague(player.getLeagueId());
         assertLeagueAllowed(
-                principal,
-                playerResource(player.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.UPDATE);
+                principal, playerResource(player.getId(), league), league.getId(), PlaygroundResourceAction.UPDATE);
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getUserId() != null) {
@@ -127,10 +121,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         LeaguePlayer player = requireById(playerId);
         League league = requireLeague(player.getLeagueId());
         assertLeagueAllowed(
-                principal,
-                playerResource(player.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.DELETE);
+                principal, playerResource(player.getId(), league), league.getId(), PlaygroundResourceAction.DELETE);
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getUserId() != null) {
@@ -151,10 +142,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         Season season = requireSeason(team.getSeasonId());
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
-                principal,
-                teamResource(team.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.UPDATE);
+                principal, teamResource(team.getId(), league), league.getId(), PlaygroundResourceAction.UPDATE);
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
         requireTeamNotArchived(team);
 
@@ -184,10 +172,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         Season season = requireSeason(team.getSeasonId());
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
-                principal,
-                teamResource(team.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.UPDATE);
+                principal, teamResource(team.getId(), league), league.getId(), PlaygroundResourceAction.UPDATE);
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
         requireTeamNotArchived(team);
 
@@ -211,10 +196,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         Season season = requireSeason(team.getSeasonId());
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
-                principal,
-                teamResource(team.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.UPDATE);
+                principal, teamResource(team.getId(), league), league.getId(), PlaygroundResourceAction.UPDATE);
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
         requireTeamNotArchived(team);
 
@@ -245,10 +227,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         LeaguePlayer player = requireById(playerId);
         League league = requireLeague(player.getLeagueId());
         assertLeagueAllowed(
-                principal,
-                playerResource(player.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.REMOVE);
+                principal, playerResource(player.getId(), league), league.getId(), PlaygroundResourceAction.REMOVE);
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getStatus() == PlayerStatus.REMOVED) {
@@ -343,23 +322,19 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         }
     }
 
-    private PermissionResource resource(String kind, Long id, Map<String, PermissionAttribute> attrs) {
+    private PermissionResource resource(String kind, Long id, League league) {
         return PermissionResource.builder()
                 .kind(kind)
                 .id(id == null ? null : id.toString())
-                .attributes(attrs)
+                .attributes(LeaguePermissionContext.leagueAttributes(league))
                 .build();
     }
 
-    private PermissionResource playerResource(Long id, Map<String, PermissionAttribute> attrs) {
-        return resource(LEAGUE_PLAYER_RESOURCE_KIND, id, attrs);
+    private PermissionResource playerResource(Long id, League league) {
+        return resource(LEAGUE_PLAYER_RESOURCE_KIND, id, league);
     }
 
-    private PermissionResource teamResource(Long id, Map<String, PermissionAttribute> attrs) {
-        return resource(LEAGUE_TEAM_RESOURCE_KIND, id, attrs);
-    }
-
-    private Map<String, PermissionAttribute> attrsFor(League league) {
-        return LeaguePermissionContext.leagueAttributes(league);
+    private PermissionResource teamResource(Long id, League league) {
+        return resource(LEAGUE_TEAM_RESOURCE_KIND, id, league);
     }
 }

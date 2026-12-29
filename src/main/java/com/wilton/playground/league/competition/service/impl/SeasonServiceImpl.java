@@ -3,7 +3,6 @@ package com.wilton.playground.league.competition.service.impl;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -341,8 +340,7 @@ class SeasonServiceImpl implements SeasonService {
     public Window<Game> findGamesForSeason(
             Long seasonId, Long leagueId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
         League league = requireLeague(leagueId);
-        if (!permissionContext.isAllowed(
-                principal, resource(seasonId, leagueAttrs(league)), PlaygroundResourceAction.READ)) {
+        if (!permissionContext.isAllowed(principal, resource(seasonId, league), PlaygroundResourceAction.READ)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
         return gameService.getGamesOfSeason(seasonId, status, scrollable, principal);
@@ -355,7 +353,7 @@ class SeasonServiceImpl implements SeasonService {
     private void assertLeagueAllowed(
             PlaygroundPrincipal principal, Long seasonId, League league, PlaygroundResourceAction action) {
         try {
-            permissionContext.assertAllowed(principal, resource(seasonId, leagueAttrs(league)), action);
+            permissionContext.assertAllowed(principal, resource(seasonId, league), action);
         } catch (AccessDeniedException e) {
             throw new InsufficientLeagueRoleException(league.getId(), "LEAGUE_ADMIN");
         }
@@ -367,15 +365,11 @@ class SeasonServiceImpl implements SeasonService {
         }
     }
 
-    private PermissionResource resource(Long id, Map<String, PermissionAttribute> attrs) {
+    private PermissionResource resource(Long id, League league) {
         return PermissionResource.builder()
                 .kind(SEASON_RESOURCE_KIND)
                 .id(id == null ? null : id.toString())
-                .attributes(attrs)
+                .attributes(LeaguePermissionContext.leagueAttributes(league))
                 .build();
-    }
-
-    private Map<String, PermissionAttribute> leagueAttrs(League league) {
-        return LeaguePermissionContext.leagueAttributes(league);
     }
 }
