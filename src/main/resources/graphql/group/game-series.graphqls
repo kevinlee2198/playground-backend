@@ -36,6 +36,7 @@ type GameSeries implements Node {
   gameDefaults: GameMetadata!
   """Occurrence dates (in the series' time zone) that will not be played."""
   skipDates: [Date!]!
+  """The number of players the organizer wants at most. Stored only: nothing limits a game to it yet."""
   maxParticipants: Int
   status: GameSeriesStatus!
   """
