@@ -166,9 +166,16 @@ class MapSearchImpl implements MapSearch {
                 openMapObject(place.datasource()),
                 place.name(),
                 address(place),
-                Points.at(place.lat(), place.lon()),
+                isOnTheEarth(place) ? Points.at(place.lat(), place.lon()) : null,
                 kinds(place),
                 access(place));
+    }
+
+    private static boolean isOnTheEarth(Properties place) {
+        return place.lat() != null
+                && place.lon() != null
+                && Math.abs(place.lat()) <= 90
+                && Math.abs(place.lon()) <= 180;
     }
 
     private static List<String> kinds(Properties place) {

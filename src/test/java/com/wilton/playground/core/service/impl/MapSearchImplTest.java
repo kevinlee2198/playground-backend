@@ -262,6 +262,18 @@ class MapSearchImplTest {
                     .containsExactly(null, null, "A hall");
         }
 
+        @Test
+        void aPointThatIsNotOnTheEarth_isLeftOut() {
+            answerWith(withSuccess(
+                    "{ \"results\": [{ \"lat\": -90, \"lon\": 180 }, { \"lat\": 90.1, \"lon\": 0 }, { \"lat\": 0, \"lon\": -180.1 },"
+                            + " { \"lat\": \"NaN\", \"lon\": 0 }, { \"lat\": 0, \"lon\": 1e999 }] }",
+                    MediaType.APPLICATION_JSON));
+
+            assertThat(mapSearch.search(TEXT, NEAR, USER_ID))
+                    .extracting(MapPlace::point)
+                    .containsExactly(Points.at(-90.0, 180.0), null, null, null, null);
+        }
+
         @ParameterizedTest
         @CsvSource({
             "41.87811, -87.62981, proximity%3A-87.63%2C41.88",
