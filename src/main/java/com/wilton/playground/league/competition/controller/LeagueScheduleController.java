@@ -189,8 +189,6 @@ class LeagueScheduleController {
             return new TeamInstanceNotFoundError(e.getMessage(), e.getTeamInstanceId());
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InvalidScheduleInputException e) {
-            return new TeamInstanceNotFoundError(e.getMessage(), input.teamInstanceId());
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), e.getTeamId());
         } catch (InsufficientLeagueRoleException e) {

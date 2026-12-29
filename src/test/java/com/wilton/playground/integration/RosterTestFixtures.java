@@ -114,6 +114,21 @@ class RosterTestFixtures {
                 teamId);
     }
 
+    Map<String, Object> memberRow(Long teamId, Long userId) {
+        return jdbc.queryForMap(
+                "SELECT xmin::text AS written_by, * FROM team_instance_members"
+                        + " WHERE team_instance_id = ? AND user_id = ?",
+                teamId,
+                userId);
+    }
+
+    List<Map<String, Object>> guestRows(Long teamId) {
+        return jdbc.queryForList(
+                "SELECT xmin::text AS written_by, * FROM team_instance_guests"
+                        + " WHERE team_instance_id = ? ORDER BY guest_id",
+                teamId);
+    }
+
     List<String> guestNamesOnTeam(Long teamId) {
         return jdbc.queryForList("""
                 SELECT g.name FROM team_instance_guests tg

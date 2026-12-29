@@ -11,10 +11,12 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
@@ -64,6 +66,7 @@ class SeasonServiceImpl implements SeasonService {
 
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
+    private final LeagueTeamRepository leagueTeamRepository;
     private final GameRepository gameRepository;
     private final GameService gameService;
     private final LeaguePermissionContext permissionContext;
@@ -77,6 +80,7 @@ class SeasonServiceImpl implements SeasonService {
     SeasonServiceImpl(
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
+            LeagueTeamRepository leagueTeamRepository,
             GameRepository gameRepository,
             GameService gameService,
             LeaguePermissionContext permissionContext,
@@ -87,6 +91,7 @@ class SeasonServiceImpl implements SeasonService {
         this(
                 seasonRepository,
                 leagueRepository,
+                leagueTeamRepository,
                 gameRepository,
                 gameService,
                 permissionContext,
@@ -100,6 +105,7 @@ class SeasonServiceImpl implements SeasonService {
     SeasonServiceImpl(
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
+            LeagueTeamRepository leagueTeamRepository,
             GameRepository gameRepository,
             GameService gameService,
             LeaguePermissionContext permissionContext,
@@ -110,6 +116,7 @@ class SeasonServiceImpl implements SeasonService {
             Clock clock) {
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
+        this.leagueTeamRepository = leagueTeamRepository;
         this.gameRepository = gameRepository;
         this.gameService = gameService;
         this.permissionContext = permissionContext;
@@ -301,8 +308,11 @@ class SeasonServiceImpl implements SeasonService {
             throw new LeagueArchivedException(leagueId);
         }
 
+        List<Long> leagueTeamIds = leagueTeamRepository.findBySeasonId(seasonId).stream()
+                .map(LeagueTeam::getId)
+                .toList();
         gameRepository
-                .findWithLockBySeasonIdOrderByIdAsc(seasonId)
+                .findWithLockBySeasonOrLeagueTeams(seasonId, leagueTeamIds)
                 .forEach(game -> gameEventPublisher.pushGameChanged(game.getId()));
         seasonRepository.delete(season);
     }

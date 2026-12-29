@@ -1,9 +1,11 @@
 package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.core.domain.GameSide;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Changes of games that another module decides on. A command asks no permission: the caller has asked. It runs only
@@ -39,4 +41,16 @@ public interface GameCommands {
      * @param timeZone the zone the games get, or null if each keeps its own
      */
     void moveWithSeries(Long seriesId, Place before, Place after, String timeZone, Long actorId);
+
+    /**
+     * Gives a side this name, this color and exactly these members. Whoever is not in {@code userIds} is taken off,
+     * whoever is new is added; the place of a member who stays and the side's guests are not touched. Tells the open
+     * pages of the game after commit if anything changed.
+     *
+     * <p>Precondition: the side is one of the locked game, and the caller has not loaded it in this transaction. The
+     * caller has refused an archived league or group.
+     *
+     * @param userIds the accounts on the side afterwards; empty for none
+     */
+    GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds);
 }

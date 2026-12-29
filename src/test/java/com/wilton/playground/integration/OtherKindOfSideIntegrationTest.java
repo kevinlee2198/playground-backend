@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -45,6 +46,29 @@ class OtherKindOfSideIntegrationTest extends AbstractGameRecordingIntegrationTes
         rosters.putOnTeam(owner.id(), team);
 
         assertAnsweredLikeAMissingSide(call, team);
+    }
+
+    @Test
+    void theRefresh_answersASinglesSideLikeAMissingTeam_andChangesNothing() {
+        Long side = plannedSingles(owner, "tennis").first();
+        List<Map<String, Object>> before = rosters.savedSidesPlayersAndScores();
+
+        for (Account caller : List.of(owner, stranger)) {
+            assertThat(refreshWithoutTheId(caller, side))
+                    .contains("TeamInstanceNotFoundError")
+                    .isEqualTo(refreshWithoutTheId(caller, NO_SIDE));
+        }
+
+        assertThat(rosters.savedSidesPlayersAndScores()).isEqualTo(before);
+    }
+
+    private String refreshWithoutTheId(Account caller, Long side) {
+        return mutation(
+                        caller,
+                        on(side, "refreshTeamInstanceFromTeam(input: { teamInstanceId: $side })"),
+                        "... on TeamInstanceNotFoundError { message teamInstanceId }")
+                .toString()
+                .replace(side.toString(), "$side");
     }
 
     private void assertAnsweredLikeAMissingSide(String call, Long side) {

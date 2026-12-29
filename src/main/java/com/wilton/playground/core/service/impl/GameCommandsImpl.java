@@ -4,17 +4,23 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +34,8 @@ class GameCommandsImpl implements GameCommands {
     private static final Logger log = LoggerFactory.getLogger(GameCommandsImpl.class);
 
     private final GameRepository gameRepository;
+    private final GameSideRepository gameSideRepository;
+    private final PlaygroundUserRepository playgroundUserRepository;
     private final GameEventPublisher gameEventPublisher;
     private final GameWriteGate gameWriteGate;
     private final GameMover gameMover;
@@ -36,19 +44,32 @@ class GameCommandsImpl implements GameCommands {
     @Autowired
     GameCommandsImpl(
             GameRepository gameRepository,
+            GameSideRepository gameSideRepository,
+            PlaygroundUserRepository playgroundUserRepository,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover) {
-        this(gameRepository, gameEventPublisher, gameWriteGate, gameMover, Clock.systemUTC());
+        this(
+                gameRepository,
+                gameSideRepository,
+                playgroundUserRepository,
+                gameEventPublisher,
+                gameWriteGate,
+                gameMover,
+                Clock.systemUTC());
     }
 
     GameCommandsImpl(
             GameRepository gameRepository,
+            GameSideRepository gameSideRepository,
+            PlaygroundUserRepository playgroundUserRepository,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover,
             Clock clock) {
         this.gameRepository = gameRepository;
+        this.gameSideRepository = gameSideRepository;
+        this.playgroundUserRepository = playgroundUserRepository;
         this.gameEventPublisher = gameEventPublisher;
         this.gameWriteGate = gameWriteGate;
         this.gameMover = gameMover;
@@ -96,6 +117,29 @@ class GameCommandsImpl implements GameCommands {
                 gameEventPublisher.pushGameChanged(game.getId());
             }
         }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds) {
+        GameSide side = gameSideRepository.findWithLockById(sideId).orElseThrow();
+        Set<PlaygroundUser> roster = side.getRoster();
+        Set<Long> joining = new HashSet<>(userIds);
+        roster.forEach(member -> joining.remove(member.getId()));
+
+        boolean someoneLeft = roster.removeIf(member -> !userIds.contains(member.getId()));
+        boolean differs = someoneLeft
+                || !joining.isEmpty()
+                || !Objects.equals(side.getName(), name)
+                || !Objects.equals(side.getColor(), color);
+        joining.forEach(userId -> roster.add(playgroundUserRepository.getReferenceById(userId)));
+        side.setName(name);
+        side.setColor(color);
+
+        if (differs) {
+            gameEventPublisher.pushGameChanged(locked.game().getId());
+        }
+        return side;
     }
 
     private static boolean isScheduledAfter(Instant moment, Game game) {

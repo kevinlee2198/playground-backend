@@ -39,42 +39,42 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * before its cascade deletes the child rows, and changes of the owner or the editors, which write no {@code game}
      * row but decide on the members the lock protects. Sending game invitations takes it too, so that two
      * senders never insert invitations to one game at the same time. Roster writers (adds through
-     * {@code UserRosterCommands}, guests added to a team, member removal, team and individual
-     * deletes) and score writers take this lock before loading any team instance or participant. The mutations
-     * on game participants, a league's result report and its roster refresh authorize on scalar rows before taking it, so
+     * {@code UserRosterCommands}, guests added to a team, member removal, deletes of a side, the refresh of a side
+     * from its league team) and score writers take this lock before loading any side. The mutations
+     * of a game's sides, a league's result report and that refresh authorize on scalar rows before taking it, so
      * that a caller without rights does not wait for a game, and again after it, with the caller's roles read again
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
      * a game (confirming, disputing and voiding a result, forfeiting) and the changes of the game itself,
-     * its score included, authorize only after it. In the core, writers of one game come here through
-     * {@code GameWriteGate.lockForWrite}, which locks the parent first, except the three steps of
+     * its score included, authorize only after it. Writers of one game in the core, and the league's refresh of a side,
+     * come here through {@code GameWriteGate.lockForWrite}, which locks the parent first, except the three steps of
      * {@code GameLifecycleService} for a confirmed result, a voided one and a forfeit, whose caller holds the league.
-     * The methods of {@code GameParticipantService} that create a team or an individual participant take the
+     * The methods of {@code GameParticipantService} that create a side and {@code GameCommands.refreshSide} take the
      * {@code LockedGame} it returns.
-     * An add to a team takes the parent lock, then the game and then the team, before any admission read; the
+     * An add to a team takes the parent lock, then the game and then the side, before any admission read; the
      * service repeats the three in the same transaction. {@code deleteSeason} locks league →
-     * season → games (id order), and then the season's {@code league_team} rows and their rosters, which its delete
-     * cascades to. A league archive locks league → games (id order) → seasons, the inverse of
-     * {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league share lock
-     * first. A group archive locks group → active series (id order) → games (id order); leaving a group takes none of
-     * these locks. A change of a series locks group (share)
-     * → the series → its games ahead (id order), if its place changes. Waits are bounded by
+     * season → the season's games and the games whose sides name one of its teams (one read, id order), and then the
+     * season's {@code league_team} rows and their rosters, which its delete cascades to, and the {@code game_side} rows
+     * whose link to such a team it empties. Writing a side of a league game takes {@code FOR KEY SHARE} on its
+     * {@code league_team} row, also after the game. A league archive locks league → games (id order) → seasons, the
+     * inverse of {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league
+     * share lock first. A group archive locks group → active series (id order) → games (id order); leaving a group
+     * takes none of these locks. A change of a series locks group (share) → the series → its games ahead (id order),
+     * if its place changes. Waits are bounded by
      * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0: that
      * renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
      * <p>Lock order: community (the row that every league, group and parent lock named here takes: share, or at once
      * the stronger lock of an edit or an archive) → game_series (group side) → season (whoever changes it) →
-     * game (ascending id when several) → game_member → game_result → team_instance → team members and guests →
-     * individual_participant → score rows ({@code points_score},
-     * {@code sets_score}, {@code tennis_score} and their sets) → stats rows → game_tag / game_self_removal /
-     * game_add_notice → game_invitation → game_media → membership of the league or group → chat_room
-     * (that of a league or group at commit) → chat_room_member → game_revision (last, at commit, ascending id,
-     * {@link #raiseRevisions}).
+     * game (ascending id when several) → game_member → game_result → game_side (ascending id) → the members and
+     * guests of the sides → score rows ({@code points_score}, {@code sets_score}, {@code tennis_score} and their
+     * sets) → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation → game_media →
+     * membership of the league or group → chat_room (that of a league or group at commit) →
+     * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
      * A score save locks the game's sides (ascending id) before loading them.
-     * A delete of teams locks their {@code team_instance} rows the same way; the rows of the teams' members and
-     * guests go after them, with the teams. A delete of individual participants locks their rows (ascending id).
-     * {@code deleteGame} locks these rows right after the game, before its cascade loads them: team_instance →
-     * individual_participant → game_invitation → game_media, each in ascending id order. The rows of team members and
+     * A delete of a side locks its {@code game_side} row; the rows of its members and guests go after it.
+     * {@code deleteGame} locks these rows right after the game, before its cascade loads them: game_side →
+     * game_invitation → game_media, each in ascending id order. The rows of the sides' members and
      * guests and of {@code game_member} go after them, with the cascade. Accepting, declining and cancelling a game
      * invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item locks
      * its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
@@ -100,11 +100,21 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<Game> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
 
     /**
-     * Locks the season's games like {@link #findWithLockByIdInOrderByIdAsc}. A game can still be put into the season
-     * after the read unless the caller holds a lock on the season row that stops it.
+     * Locks the season's games and the games in which a side names one of these league teams, like
+     * {@link #findWithLockByIdInOrderByIdAsc}: a league game can name its teams and have no season. A game can still
+     * be put into the season after the read unless the caller holds a lock on the season row that stops it.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<Game> findWithLockBySeasonIdOrderByIdAsc(Long seasonId);
+    @Query("""
+            select g from Game g
+            where g.id in (
+                select inSeason.id from Game inSeason where inSeason.seasonId = :seasonId
+                union
+                select s.game.id from GameSide s where s.leagueTeamId in :leagueTeamIds)
+            order by g.id
+            """)
+    List<Game> findWithLockBySeasonOrLeagueTeams(
+            @Param("seasonId") Long seasonId, @Param("leagueTeamIds") Collection<Long> leagueTeamIds);
 
     /**
      * Locks several games {@code FOR SHARE} in ascending id order, for writers that must not run while a roster write

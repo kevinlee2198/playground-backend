@@ -748,32 +748,6 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void refreshTeamInstanceFromTeam_invalidScheduleInput_returnsTeamInstanceNotFoundError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.refreshTeamInstanceFromTeam(eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new InvalidScheduleInputException("TI not linked to any team"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          refreshTeamInstanceFromTeam(input: { teamInstanceId: "300" }) {
-                            __typename
-                            ... on TeamInstanceNotFoundError { message teamInstanceId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("refreshTeamInstanceFromTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("TeamInstanceNotFoundError")
-                .path("refreshTeamInstanceFromTeam.teamInstanceId")
-                .entity(String.class)
-                .isEqualTo("300");
-    }
-
-    @Test
     void refreshTeamInstanceFromTeam_leagueArchived_returnsLeagueArchivedError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);

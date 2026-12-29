@@ -55,16 +55,6 @@ class GameWritesConventionsTest {
             + " WRITES_UNTIL_THE_CORE_DOES_THEM: that list only shrinks";
 
     private static final Map<String, Set<String>> WRITES_UNTIL_THE_CORE_DOES_THEM = Map.of(
-            "copies a league team into its side of a game, under the league's own lock. Goes when a command of the core"
-                    + " refreshes a side",
-            Set.of(
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameRepository.findWithLockById",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSideRepository.findWithLockById",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSide.setName",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSide.setColor",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSide.setRoster",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSideRepository.save",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameEventPublisher.pushGameChanged"),
             "decides a game's result, which the league keeps, under the league's own lock. Goes when results move into"
                     + " the core",
             Set.of(
@@ -78,7 +68,7 @@ class GameWritesConventionsTest {
             "takes the games out of a season that is deleted, under the lock of the league and the season. Goes when a"
                     + " command of the core deletes a season's games",
             Set.of(
-                    "SeasonServiceImpl.deleteSeason calls GameRepository.findWithLockBySeasonIdOrderByIdAsc",
+                    "SeasonServiceImpl.deleteSeason calls GameRepository.findWithLockBySeasonOrLeagueTeams",
                     "SeasonServiceImpl.deleteSeason calls GameEventPublisher.pushGameChanged"));
 
     private static final Set<String> USE_THE_REPOSITORIES_UNTIL_A_SERVICE_ANSWERS = Set.of(
