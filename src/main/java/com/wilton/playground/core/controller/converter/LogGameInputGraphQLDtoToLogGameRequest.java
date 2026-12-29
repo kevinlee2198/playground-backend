@@ -5,8 +5,8 @@ import com.wilton.playground.core.controller.dto.GameStartInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.LogGameAthleteInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.LogGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.LogGameSideInputGraphQLDto;
-import com.wilton.playground.core.service.dto.GameAthleteRequest;
 import com.wilton.playground.core.service.dto.GameStart;
+import com.wilton.playground.core.service.dto.LogGameAthleteRequest;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
 import java.util.UUID;
@@ -37,7 +37,7 @@ public class LogGameInputGraphQLDtoToLogGameRequest implements Converter<LogGame
                 side.score() == null ? null : new SideScoreInputGraphQLDtoToSideScoreRequest().convert(side.score()));
     }
 
-    private static GameAthleteRequest athlete(LogGameAthleteInputGraphQLDto athlete) {
-        return new GameAthleteRequest(athlete.userId(), athlete.guestId(), athlete.newGuestName());
+    private static LogGameAthleteRequest athlete(LogGameAthleteInputGraphQLDto athlete) {
+        return new LogGameAthleteRequest(athlete.userId(), athlete.guestId(), athlete.newGuestName());
     }
 }

@@ -54,8 +54,8 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlaceTimeZones;
-import com.wilton.playground.core.service.dto.GameAthleteRequest;
 import com.wilton.playground.core.service.dto.GameStart;
+import com.wilton.playground.core.service.dto.LogGameAthleteRequest;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
 import com.wilton.playground.core.service.dto.SideScoreEntry;
@@ -318,7 +318,7 @@ class GameRecordingServiceImplTest {
 
         @Test
         void basketballSideWith50Guests_isAccepted() {
-            GameAthleteRequest[] guests = new GameAthleteRequest[50];
+            LogGameAthleteRequest[] guests = new LogGameAthleteRequest[50];
             for (int i = 0; i < guests.length; i++) {
                 guests[i] = guest("Guest " + i);
             }
@@ -681,12 +681,12 @@ class GameRecordingServiceImplTest {
         }
     }
 
-    private static GameAthleteRequest account(Long userId) {
-        return new GameAthleteRequest(userId, null, null);
+    private static LogGameAthleteRequest account(Long userId) {
+        return new LogGameAthleteRequest(userId, null, null);
     }
 
-    private static GameAthleteRequest ownGuest(Long guestId) {
-        return new GameAthleteRequest(null, guestId, null);
+    private static LogGameAthleteRequest ownGuest(Long guestId) {
+        return new LogGameAthleteRequest(null, guestId, null);
     }
 
     @Nested
@@ -887,20 +887,20 @@ class GameRecordingServiceImplTest {
                 GameVisibility.PRIVATE);
     }
 
-    private static LogGameSideRequest side(String name, GameAthleteRequest... players) {
-        return new LogGameSideRequest(name, new ArrayList<>(List.of(players)), null);
+    private static LogGameSideRequest side(String name, LogGameAthleteRequest... athletes) {
+        return new LogGameSideRequest(name, new ArrayList<>(List.of(athletes)), null);
     }
 
     private static LogGameSideRequest scored(LogGameSideRequest side, SideScoreRequest score) {
-        return new LogGameSideRequest(side.name(), side.players(), score);
+        return new LogGameSideRequest(side.name(), side.athletes(), score);
     }
 
-    private static GameAthleteRequest me() {
-        return new GameAthleteRequest(CALLER_ID, null, null);
+    private static LogGameAthleteRequest me() {
+        return new LogGameAthleteRequest(CALLER_ID, null, null);
     }
 
-    private static GameAthleteRequest guest(String name) {
-        return new GameAthleteRequest(null, null, name);
+    private static LogGameAthleteRequest guest(String name) {
+        return new LogGameAthleteRequest(null, null, name);
     }
 
     private static Object metadataEntityFor(GameMetadataRequest request) {
