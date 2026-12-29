@@ -11,7 +11,6 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.score.GameScoreResult;
-import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.PointsScore;
 import com.wilton.playground.core.domain.score.SetPoints;
 import com.wilton.playground.core.domain.score.SetsScore;
@@ -180,8 +179,10 @@ class GameScoreServiceImpl implements GameScoreService {
         sideIdsByKind.forEach((kind, sideIds) -> totals.putAll(totalsOf(storedScores(kind, sideIds))));
 
         Map<Long, GameScoreResult> results = new HashMap<>();
-        kindByGameId.keySet().forEach(gameId -> results.put(gameId, new NotEntered()));
-        sideIdsByGameId.forEach((gameId, sideIds) -> results.put(gameId, GameScoreResult.between(sideIds, totals)));
+        for (Long gameId : kindByGameId.keySet()) {
+            List<Long> sideIds = sideIdsByGameId.getOrDefault(gameId, List.of());
+            results.put(gameId, GameScoreResult.between(sideIds, totals));
+        }
         return results;
     }
 

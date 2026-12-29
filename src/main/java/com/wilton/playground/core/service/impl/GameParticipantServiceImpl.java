@@ -185,8 +185,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     private void requirePlaceForOneMore(GameSide team) {
         int players = team.getRoster().size() + team.getGuests().size();
-        if (!ParticipationRule.of(gameMetadataService.getGameMetadata(team.getGame()))
-                .allowsTeamOf(players + 1)) {
+        if (!ruleOf(team.getGame()).allowsTeamOf(players + 1)) {
             throw new FullException();
         }
     }
@@ -256,9 +255,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                     gamePermissionPrincipals.build(principal),
                     RosterResources.GAME_SIDE,
                     side,
-                    userId == null && side.getGuests().isEmpty()
-                            ? PlaygroundResourceAction.DELETE
-                            : PlaygroundResourceAction.REMOVE_USER,
+                    removalOf(userId == null && side.getGuests().isEmpty()),
                     RosterResources.singlesPlace(GameAuthScope.of(game), ownership, invitees, userId));
             locked.requireWritable(GameWriteKind.ROSTER);
         }
@@ -388,7 +385,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     public GameSide removeUsersFromTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         if (CollectionUtils.isEmpty(userIds)) {
             GameSide teamInstance = getSideStrict(teamInstanceId);
-            if (!isOfKind(ParticipationType.TEAM, teamInstance.getGame())) {
+            if (ruleOf(teamInstance.getGame()).isSingles()) {
                 throw teamNotFound(teamInstanceId);
             }
             if (!gameService.isReadable(teamInstance.getGame(), principal)) {
@@ -434,13 +431,13 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private Optional<LockedSide> findLockedSide(Long sideId, Long gameId, ParticipationType kind) {
         return gameWriteGate
                 .lockForWrite(gameId)
-                .filter(lockedGame -> isOfKind(kind, lockedGame.game()))
+                .filter(lockedGame -> ruleOf(lockedGame.game()).type() == kind)
                 .flatMap(lockedGame ->
                         gameSideRepository.findWithLockById(sideId).map(side -> new LockedSide(side, lockedGame)));
     }
 
-    private boolean isOfKind(ParticipationType kind, Game game) {
-        return gameMetadataService.getGameMetadata(game).getParticipationType() == kind;
+    private ParticipationRule ruleOf(Game game) {
+        return ParticipationRule.of(gameMetadataService.getGameMetadata(game));
     }
 
     private GameSide lockTeamForRemoval(
@@ -520,13 +517,15 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .findFirst()
                 .flatMap(row -> unlockedGameAccess(row.getGameId()))
                 .map(game -> new PlaceRemoval(
-                        userId == null && !gameSideRepository.existsByIdAndGuestsIsNotEmpty(id)
-                                ? PlaygroundResourceAction.DELETE
-                                : PlaygroundResourceAction.REMOVE_USER,
+                        removalOf(userId == null && !gameSideRepository.existsByIdAndGuestsIsNotEmpty(id)),
                         new RosterCheck(
                                 id,
                                 RosterResources.singlesPlace(
                                         game.scope(), game.ownership(), game.invitees(), userId))));
+    }
+
+    private static PlaygroundResourceAction removalOf(boolean emptySide) {
+        return emptySide ? PlaygroundResourceAction.DELETE : PlaygroundResourceAction.REMOVE_USER;
     }
 
     private Optional<RosterCheck> teamDeleteCheck(Long id) {

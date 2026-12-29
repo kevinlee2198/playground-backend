@@ -17,7 +17,6 @@ import org.springframework.data.domain.Window;
 public interface GameParticipantService {
     Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
 
-    /** Precondition: the game is played in singles; the caller has checked it. */
     GameSide createIndividualParticipant(LockedGame locked, Long userId, PlaygroundPrincipal principal);
 
     GameSide addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal);

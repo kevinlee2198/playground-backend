@@ -196,7 +196,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         Long leagueId = locked.game().getLeagueId();
         League league = leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
         permissionContext.assertLeagueAdmin(principal, league, PlaygroundResourceAction.UPDATE);
-        if (locked.parentLock().readOnlyGameIds().contains(gameId)) {
+        if (locked.isParentArchived()) {
             throw new LeagueArchivedException(leagueId);
         }
 
