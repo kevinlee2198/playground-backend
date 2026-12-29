@@ -28,6 +28,9 @@ public class StaleResourceCleanupJob implements Job {
     public void execute(JobExecutionContext jobExecutionContext) throws JobExecutionException {
         Instant now = Instant.now();
         // Videos first: the other clean-up asks storage and fails with it, and the videos would wait another night.
+        int forgottenVideos = resourceService.forgetRemovedVideoUploads(now.minus(
+                storageProperties.getVideoUpload().getAddressLifetime().multipliedBy(4)));
+        log.info("Forgot {} removed video uploads", forgottenVideos);
         int removedVideos = resourceService.removeUnfinishedVideoUploads(
                 now.minus(storageProperties.getVideoUpload().getUnfinishedLifetime()));
         log.info("Removed {} unfinished video uploads", removedVideos);

@@ -14,6 +14,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -107,6 +108,10 @@ final class RealStorage {
         doAnswer(call -> presigner.presignGetObject(call.<GetObjectPresignRequest>getArgument(0)))
                 .when(mockPresigner)
                 .presignGetObject(any(GetObjectPresignRequest.class));
+    }
+
+    static void store(String key, byte[] file) {
+        client.putObject(request -> request.bucket(BUCKET).key(key), RequestBody.fromBytes(file));
     }
 
     static List<String> files() {

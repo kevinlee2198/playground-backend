@@ -1262,7 +1262,7 @@ CREATE TABLE resource_metadata
         ('USER_PROFILE_PICTURE','GAME_MEDIA','CHAT_MEDIA','LEAGUE_LOGO','GROUP_LOGO','ORGANIZATION_LOGO')),
     CONSTRAINT resource_metadata_format_chk CHECK (format IN
         ('JPEG','PNG','WEBP','GIF','MP4','QUICKTIME','WEBM')),
-    CONSTRAINT resource_metadata_status_chk CHECK (resource_status IN ('REQUESTED','PERMANENT'))
+    CONSTRAINT resource_metadata_status_chk CHECK (resource_status IN ('REQUESTED','PERMANENT','REMOVED'))
 );
 
 CREATE INDEX resource_metadata_owner_idx ON resource_metadata (purpose, owner_entity_id);

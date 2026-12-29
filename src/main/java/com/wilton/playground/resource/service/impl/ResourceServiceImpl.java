@@ -214,9 +214,24 @@ class ResourceServiceImpl implements ResourceService {
     }
 
     private void removeUnfinished(ResourceMetadata pending) {
-        resourceMetadataRepository.delete(pending);
+        pending.setResourceStatus(ResourceStatus.REMOVED);
+        resourceMetadataRepository.save(pending);
+        clearStorageAfterCommit(pending);
+    }
+
+    private void clearStorageAfterCommit(ResourceMetadata removed) {
         applicationEventPublisher.publishEvent(
-                new UnfinishedUploadRemovedEvent(pending.getKey(), pending.getUploadId()));
+                new UnfinishedUploadRemovedEvent(removed.getKey(), removed.getUploadId()));
+    }
+
+    @Override
+    @Transactional
+    public int forgetRemovedVideoUploads(Instant threshold) {
+        List<ResourceMetadata> removed = resourceMetadataRepository.findByResourceStatusAndLastModifiedDateBefore(
+                ResourceStatus.REMOVED, threshold);
+        removed.forEach(this::clearStorageAfterCommit);
+        resourceMetadataRepository.deleteAll(removed);
+        return removed.size();
     }
 
     @Override

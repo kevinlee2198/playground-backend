@@ -310,6 +310,29 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aVideoThatStoragePutsTogetherAfterItWasRemoved_isGoneAfterTheNextNight() throws Exception {
+        Map<String, Object> upload = requested(player);
+        remove(player, resourceId(upload));
+        awaitEventPublicationsDrained();
+        RealStorage.store((String) upload.get("key"), SHORT_VIDEO);
+
+        new StaleResourceCleanupJob(resourceService, configProperties).execute(null);
+        assertThat(rows.status(resourceId(upload)))
+                .as("Storage may still be putting it together")
+                .isEqualTo("REMOVED");
+
+        jdbcTemplate.update(
+                "update resource_metadata set last_modified_date = now() - interval '5 hours' where id = ?",
+                Long.valueOf(resourceId(upload)));
+        new StaleResourceCleanupJob(resourceService, configProperties).execute(null);
+        awaitEventPublicationsDrained();
+
+        assertNothingIsLeftOf(upload);
+        assertThat(jdbcTemplate.queryForObject("select count(*) from resource_metadata", Integer.class))
+                .isZero();
+    }
+
+    @Test
     void anUnfinishedUpload_isRemovedAfterSevenDays_notAfterAnHour() throws Exception {
         Map<String, Object> old = requested(player);
         Map<String, Object> younger = requested(player);
@@ -398,7 +421,9 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
         assertThat(RealStorage.unfinishedUploads()).doesNotContain(key);
         assertThat(RealStorage.files()).doesNotContain(key);
         assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from resource_metadata where key = ?", Integer.class, key))
+                        "select count(*) from resource_metadata where key = ? and resource_status <> 'REMOVED'",
+                        Integer.class,
+                        key))
                 .isZero();
     }
 

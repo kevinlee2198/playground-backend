@@ -161,4 +161,10 @@ public interface ResourceService {
 
     /** Removes every upload in parts begun before {@code threshold} and not confirmed, with what storage has of it. */
     int removeUnfinishedVideoUploads(Instant threshold);
+
+    /**
+     * Clears storage once more of every upload in parts removed before {@code threshold}, and forgets it. Storage may
+     * have been putting the parts together while the upload was removed, and the file then appears afterwards.
+     */
+    int forgetRemovedVideoUploads(Instant threshold);
 }
