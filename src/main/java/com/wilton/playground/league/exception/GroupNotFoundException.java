@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class GroupNotFoundException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class GroupNotFoundException extends RefusedException {
 
     public GroupNotFoundException(Long id) {
         super("Group " + id + " not found");

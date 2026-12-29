@@ -18,6 +18,8 @@ public interface GroupService {
 
     Group createGroup(CreateGroupRequest request, PlaygroundPrincipal principal);
 
+    Optional<Group> findCreatedGroup(CreateGroupRequest request, PlaygroundPrincipal principal);
+
     Group updateGroup(UpdateGroupRequest request, PlaygroundPrincipal principal);
 
     Group archiveGroup(Long groupId, PlaygroundPrincipal principal);

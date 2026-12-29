@@ -21,9 +21,6 @@ import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
-import com.wilton.playground.league.exception.GroupArchivedException;
-import com.wilton.playground.league.exception.SlugUnavailableException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
@@ -35,7 +32,6 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(GroupController.class)
@@ -98,7 +94,10 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          createGroup(input: { name: "My Group", timezone: "America/New_York" }) {
+                          createGroup(input: {
+                            requestId: "7b0c1a52-3f0e-4a57-9d6e-2f1f4f6f0a11",
+                            name: "My Group", timezone: "America/New_York"
+                          }) {
                             __typename
                             ... on CreateGroupResponse { group { id slug name status } }
                           }
@@ -114,109 +113,6 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createGroup.group.status")
                 .entity(String.class)
                 .isEqualTo("ACTIVE");
-    }
-
-    @Test
-    void createGroup_slugCollision_returnsSlugUnavailableError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(groupService.createGroup(any(), any())).thenThrow(new SlugUnavailableException("my-group", "groups"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          createGroup(input: { name: "My Group", timezone: "America/New_York" }) {
-                            __typename
-                            ... on SlugUnavailableError { message slug }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("SlugUnavailableError")
-                .path("createGroup.slug")
-                .entity(String.class)
-                .isEqualTo("my-group");
-    }
-
-    @Test
-    void updateGroup_staleVersion_returnsStaleWriteError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(groupService.updateGroup(any(), any())).thenThrow(new StaleWriteException("Group", GROUP_ID));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          updateGroup(input: { groupId: "99", name: "New", expectedVersion: 1 }) {
-                            __typename
-                            ... on StaleWriteError { message entityName entityId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("updateGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("StaleWriteError")
-                .path("updateGroup.entityName")
-                .entity(String.class)
-                .isEqualTo("Group");
-    }
-
-    @Test
-    void updateGroup_archived_returnsGroupArchivedError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(groupService.updateGroup(any(), any())).thenThrow(new GroupArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          updateGroup(input: { groupId: "99", name: "New" }) {
-                            __typename
-                            ... on GroupArchivedError { message groupId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("updateGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("GroupArchivedError")
-                .path("updateGroup.groupId")
-                .entity(String.class)
-                .isEqualTo("99")
-                .path("updateGroup.message")
-                .entity(String.class)
-                .isEqualTo("Group 7 is archived");
-    }
-
-    @Test
-    void archiveGroup_nonAdmin_returnsInsufficientGroupRoleError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(groupService.archiveGroup(any(), any())).thenThrow(new AccessDeniedException("not a group admin"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          archiveGroup(groupId: "99") {
-                            __typename
-                            ... on InsufficientGroupRoleError { message groupId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("archiveGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientGroupRoleError")
-                .path("archiveGroup.groupId")
-                .entity(String.class)
-                .isEqualTo("99");
     }
 
     @Test

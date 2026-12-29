@@ -18,7 +18,6 @@ public class LeagueGraphQLDto {
     private String timezone;
     private Long chatRoomId;
     private Long createdByUserId;
-    private Long version;
     private GameMetadataRequest gameDefaults;
 
     public Long getId() {
@@ -115,14 +114,6 @@ public class LeagueGraphQLDto {
 
     public void setCreatedByUserId(Long createdByUserId) {
         this.createdByUserId = createdByUserId;
-    }
-
-    public Long getVersion() {
-        return version;
-    }
-
-    public void setVersion(Long version) {
-        this.version = version;
     }
 
     public GameMetadataRequest getGameDefaults() {

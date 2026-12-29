@@ -66,17 +66,7 @@ class ChatRoomReadOnlyPersistenceIntegrationTest extends AbstractIntegrationTest
     private Long groupChatRoomId(String sub) {
         HttpGraphQlTester admin = authenticatedTester(sub);
         provisionUser(admin);
-        Long groupId = Long.parseLong(admin.document("""
-                        mutation {
-                          createGroup(input: { name: "Persistence Group", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get());
+        Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Persistence Group"));
         return jdbcTemplate.queryForObject("SELECT chat_room_id FROM casual_group WHERE id = ?", Long.class, groupId);
     }
 

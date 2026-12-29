@@ -10,6 +10,7 @@ public class CreateLeagueInputGraphQLDtoToCreateLeagueRequest
     @Override
     public CreateLeagueRequest convert(CreateLeagueInputGraphQLDto source) {
         return new CreateLeagueRequest(
+                source.requestId(),
                 source.organizationId(),
                 source.name(),
                 source.sportSubtype(),

@@ -269,17 +269,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester admin = provisionedTester("ce-sync-admin");
             HttpGraphQlTester joiner = provisionedTester("ce-sync-joiner");
             Long joinerId = getCurrentUserId(joiner);
-            Long groupId = Long.parseLong(admin.document("""
-                            mutation {
-                              createGroup(input: { name: "Chat Events Group", timezone: "America/New_York" }) {
-                                ... on CreateGroupResponse { group { id } }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("createGroup.group.id")
-                    .entity(String.class)
-                    .get());
+            Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Chat Events Group"));
 
             assertSyncedAddThenRemove(
                     admin,

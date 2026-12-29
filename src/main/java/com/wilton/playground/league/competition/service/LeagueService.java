@@ -20,6 +20,8 @@ public interface LeagueService {
 
     League createLeague(CreateLeagueRequest request, PlaygroundPrincipal principal);
 
+    Optional<League> findCreatedLeague(CreateLeagueRequest request, PlaygroundPrincipal principal);
+
     League updateLeague(UpdateLeagueRequest request, PlaygroundPrincipal principal);
 
     ArchivedLeague archiveLeague(Long leagueId, PlaygroundPrincipal principal);
@@ -34,11 +36,10 @@ public interface LeagueService {
 
     Set<Long> readableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal);
 
-    Set<Long> administrableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal);
-
     Map<Long, LeagueArchivePreview> archivePreviews(Set<Long> leagueIds, PlaygroundPrincipal principal);
 
-    Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable);
+    Window<League> searchPublicLeagues(
+            String nameContains, SportType sportType, Long organizationId, Scrollable scrollable);
 
     Window<League> findByOrganization(Long organizationId, PlaygroundPrincipal principal, Scrollable scrollable);
 

@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 final class GroupTestFixtures {
@@ -17,10 +18,10 @@ final class GroupTestFixtures {
 
     String createGroup(String name) {
         return creator.document("""
-                        mutation { createGroup(input: { name: "%s", timezone: "America/New_York" }) {
-                          ... on CreateGroupResponse { group { id } }
-                        } }
-                        """.formatted(name))
+                        mutation { createGroup(input: {
+                          requestId: "%s", name: "%s", timezone: "America/New_York"
+                        }) { ... on CreateGroupResponse { group { id } } } }
+                        """.formatted(UUID.randomUUID(), name))
                 .execute()
                 .path("createGroup.group.id")
                 .entity(String.class)

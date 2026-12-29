@@ -2,14 +2,17 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String REFUSED = "RefusedError";
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -32,190 +35,57 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archivedLeague_admin_update_returnsLeagueArchivedError_nameUnchanged() {
-        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
-        archiveLeague(leagueId);
-
-        updateLeague(admin, "leagueId: \"%s\", name: \"Renamed\"".formatted(leagueId))
-                .path("updateLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("updateLeague.leagueId")
-                .entity(String.class)
-                .isEqualTo(leagueId)
-                .path("updateLeague.message")
-                .entity(String.class)
-                .isEqualTo("League " + leagueId + " is archived");
-        assertThat(nameOf("league", leagueId)).isEqualTo("Hoops");
-    }
-
-    @Test
-    void archivedLeague_emptyPatch_returnsLeagueArchivedError() {
-        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
-        archiveLeague(leagueId);
-
-        updateLeague(admin, "leagueId: \"%s\"".formatted(leagueId))
-                .path("updateLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("updateLeague.leagueId")
-                .entity(String.class)
-                .isEqualTo(leagueId);
-        assertThat(nameOf("league", leagueId)).isEqualTo("Hoops");
-    }
-
-    @Test
-    void orgAdmin_archivedUnlistedLeague_returnsLeagueArchivedError() {
+    void anArchivedLeague_refusesEveryonesEdit_itsAdminsAndItsOrganizationsAdminsToo() {
         String orgId = leagues.createOrganization("Metro");
         String leagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
+        leagues.addMember(leagueId, member, memberId);
         HttpGraphQlTester orgAdmin = provisionedTester("freeze-org-admin");
         leagues.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
-        archiveLeague(leagueId);
+        String rename = "updateLeague(input: { leagueId: %s, name: \"Renamed\" })".formatted(leagueId);
 
-        updateLeague(orgAdmin, "leagueId: \"%s\", name: \"Renamed\"".formatted(leagueId))
-                .path("updateLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("updateLeague.leagueId")
-                .entity(String.class)
-                .isEqualTo(leagueId);
+        done(admin, "archiveLeague(leagueId: %s)".formatted(leagueId));
+
+        for (HttpGraphQlTester caller : List.of(admin, orgAdmin, member, stranger)) {
+            assertThat(typename(caller, rename)).isEqualTo(REFUSED);
+        }
+        assertThat(typename(admin, "updateLeague(input: { leagueId: %s })".formatted(leagueId)))
+                .as("a change of nothing")
+                .isEqualTo(REFUSED);
         assertThat(nameOf("league", leagueId)).isEqualTo("Hoops");
     }
 
     @Test
-    void archivedUnlistedLeague_stranger_returnsLeagueNotFoundError() {
-        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
-        archiveLeague(leagueId);
-
-        updateLeague(stranger, "leagueId: \"%s\", name: \"Renamed\"".formatted(leagueId))
-                .path("updateLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueNotFoundError");
-        assertThat(nameOf("league", leagueId)).isEqualTo("Hoops");
-    }
-
-    @Test
-    void archivedLeague_member_returnsInsufficientLeagueRoleError() {
-        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
-        leagues.addMember(leagueId, member, memberId);
-        archiveLeague(leagueId);
-
-        updateLeague(member, "leagueId: \"%s\", name: \"Renamed\"".formatted(leagueId))
-                .path("updateLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError");
-        assertThat(nameOf("league", leagueId)).isEqualTo("Hoops");
-    }
-
-    @Test
-    void archivedGroup_admin_update_returnsGroupArchivedError_nameUnchanged() {
-        String groupId = groups.createGroup("Pickup");
-        archiveGroup(groupId);
-
-        updateGroup(admin, groupId, "... on GroupArchivedError { groupId }")
-                .path("updateGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("GroupArchivedError")
-                .path("updateGroup.groupId")
-                .entity(String.class)
-                .isEqualTo(groupId)
-                .path("updateGroup.message")
-                .entity(String.class)
-                .isEqualTo("Group " + groupId + " is archived");
-        assertThat(nameOf("casual_group", groupId)).isEqualTo("Pickup");
-    }
-
-    @Test
-    void archivedGroup_member_returnsInsufficientGroupRoleError() {
+    void anArchivedGroup_refusesEveryonesEdit_itsAdminsToo() {
         String groupId = groups.createGroup("Pickup");
         groups.addGroupMember(groupId, memberId);
-        archiveGroup(groupId);
+        String rename = "updateGroup(input: { groupId: %s, name: \"Renamed\" })".formatted(groupId);
 
-        updateGroup(member, groupId, "")
-                .path("updateGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientGroupRoleError");
+        done(admin, "archiveGroup(groupId: %s)".formatted(groupId));
+
+        for (HttpGraphQlTester caller : List.of(admin, member, stranger)) {
+            assertThat(typename(caller, rename)).isEqualTo(REFUSED);
+        }
         assertThat(nameOf("casual_group", groupId)).isEqualTo("Pickup");
     }
 
     @Test
-    void group_stranger_sameAnswerForArchivedAndActiveGroup() {
-        String archivedGroupId = groups.createGroup("Pickup");
-        String activeGroupId = groups.createGroup("Runs");
-        archiveGroup(archivedGroupId);
-
-        String archivedAnswer = updateGroup(stranger, archivedGroupId, "")
-                .path("updateGroup.__typename")
-                .entity(String.class)
-                .get();
-        String activeAnswer = updateGroup(stranger, activeGroupId, "")
-                .path("updateGroup.__typename")
-                .entity(String.class)
-                .get();
-
-        assertThat(archivedAnswer).isEqualTo(activeAnswer);
-        assertThat(nameOf("casual_group", archivedGroupId)).isEqualTo("Pickup");
-        assertThat(nameOf("casual_group", activeGroupId)).isEqualTo("Runs");
-    }
-
-    @Test
-    void archivedOrganization_admin_update_returnsOrganizationArchivedError_nameUnchanged() {
+    void anArchivedOrganization_refusesEveryonesEdit_andEveryonesNewLeague_itsAdminsToo() {
         String orgId = leagues.createOrganization("Metro");
-        archiveOrganization(orgId);
+        String rename = "updateOrganization(input: { organizationId: %s, name: \"Renamed\" })".formatted(orgId);
+        assertThat(typename(stranger, rename)).isEqualTo(REFUSED);
+        assertThat(typename(stranger, createLeague(orgId))).isEqualTo(REFUSED);
+        done(admin, createLeague(orgId));
 
-        updateOrganization(admin, orgId)
-                .path("updateOrganization.__typename")
-                .entity(String.class)
-                .isEqualTo("OrganizationArchivedError")
-                .path("updateOrganization.organizationId")
-                .entity(String.class)
-                .isEqualTo(orgId)
-                .path("updateOrganization.message")
-                .entity(String.class)
-                .isEqualTo("Organization " + orgId + " is archived");
+        done(admin, "archiveOrganization(organizationId: %s)".formatted(orgId));
+
+        for (HttpGraphQlTester caller : List.of(admin, stranger)) {
+            assertThat(typename(caller, rename)).isEqualTo(REFUSED);
+            assertThat(typename(caller, createLeague(orgId))).isEqualTo(REFUSED);
+        }
         assertThat(nameOf("organization", orgId)).isEqualTo("Metro");
-    }
-
-    @Test
-    void archivedOrganization_nonAdmin_returnsInsufficientOrganizationRoleError() {
-        String orgId = leagues.createOrganization("Metro");
-        archiveOrganization(orgId);
-
-        updateOrganization(stranger, orgId)
-                .path("updateOrganization.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientOrganizationRoleError");
-        assertThat(nameOf("organization", orgId)).isEqualTo("Metro");
-    }
-
-    @Test
-    void createLeague_underArchivedOrganization_returnsOrganizationArchivedError_noLeagueRow() {
-        String orgId = leagues.createOrganization("Metro");
-        archiveOrganization(orgId);
-
-        createLeagueUnder(admin, orgId)
-                .path("createLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("OrganizationArchivedError")
-                .path("createLeague.organizationId")
-                .entity(String.class)
-                .isEqualTo(orgId)
-                .path("createLeague.message")
-                .entity(String.class)
-                .isEqualTo("Organization " + orgId + " is archived");
-        assertThat(leagueCountUnder(orgId)).isZero();
-    }
-
-    @Test
-    void createLeague_underArchivedOrganization_nonAdmin_returnsInsufficientOrganizationRoleError() {
-        String orgId = leagues.createOrganization("Metro");
-        archiveOrganization(orgId);
-
-        createLeagueUnder(stranger, orgId)
-                .path("createLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientOrganizationRoleError");
-        assertThat(leagueCountUnder(orgId)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from league where organization_id = ?", Integer.class, Long.valueOf(orgId)))
+                .isOne();
     }
 
     @Test
@@ -223,7 +93,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         String orgId = leagues.createOrganization("Metro");
         String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
         String activeLeagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
-        archiveLeague(archivedLeagueId);
+        done(admin, "archiveLeague(leagueId: %s)".formatted(archivedLeagueId));
 
         String archivedAnswer = createScheduledGame(stranger, archivedLeagueId);
         String activeAnswer = createScheduledGame(stranger, activeLeagueId);
@@ -237,7 +107,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         String orgId = leagues.createOrganization("Metro");
         String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
         String activeLeagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
-        archiveLeague(archivedLeagueId);
+        done(admin, "archiveLeague(leagueId: %s)".formatted(archivedLeagueId));
 
         Object archivedAnswer = createScheduledGames(stranger, archivedLeagueId);
         Object activeAnswer = createScheduledGames(stranger, activeLeagueId);
@@ -246,39 +116,23 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
 
-    private GraphQlTester.Response createLeagueUnder(HttpGraphQlTester caller, String orgId) {
-        return caller.document("""
-                        mutation { createLeague(input: {
-                          organizationId: "%s", name: "Fresh",
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
-                          timezone: "America/New_York"
-                        }) {
-                          __typename
-                          ... on Error { message }
-                          ... on OrganizationArchivedError { organizationId }
-                        } }
-                        """.formatted(orgId)).execute();
+    private static String createLeague(String orgId) {
+        return """
+                createLeague(input: {
+                  requestId: "%s", organizationId: %s, name: "Fresh", timezone: "America/New_York",
+                  gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                })""".formatted(UUID.randomUUID(), orgId);
     }
 
-    private int leagueCountUnder(String orgId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from league where organization_id = ?", Integer.class, Long.parseLong(orgId));
+    private static String createScheduledGame(HttpGraphQlTester caller, String leagueId) {
+        return typename(caller, """
+                createScheduledGame(input: {
+                  leagueId: "%s", seasonId: "1", homeTeamId: "1", awayTeamId: "2",
+                  localStart: "2030-01-01T00:00", visibility: PUBLIC
+                })""".formatted(leagueId));
     }
 
-    private String createScheduledGame(HttpGraphQlTester caller, String leagueId) {
-        return caller.document("""
-                        mutation { createScheduledGame(input: {
-                          leagueId: "%s", seasonId: "1", homeTeamId: "1", awayTeamId: "2",
-                          localStart: "2030-01-01T00:00", visibility: PUBLIC
-                        }) { __typename ... on Error { message } } }
-                        """.formatted(leagueId))
-                .execute()
-                .path("createScheduledGame.__typename")
-                .entity(String.class)
-                .get();
-    }
-
-    private Object createScheduledGames(HttpGraphQlTester caller, String leagueId) {
+    private static Object createScheduledGames(HttpGraphQlTester caller, String leagueId) {
         return caller.document("""
                         mutation { createScheduledGames(input: { games: [{
                           leagueId: "%s", seasonId: "1", homeTeamId: "1", awayTeamId: "2",
@@ -294,64 +148,16 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private GraphQlTester.Response updateLeague(HttpGraphQlTester caller, String input) {
-        return caller.document("""
-                        mutation { updateLeague(input: { %s }) {
-                          __typename
-                          ... on Error { message }
-                          ... on LeagueArchivedError { leagueId }
-                        } }
-                        """.formatted(input)).execute();
+    private static void done(HttpGraphQlTester caller, String call) {
+        assertThat(typename(caller, call)).endsWith("Response");
     }
 
-    private GraphQlTester.Response updateGroup(HttpGraphQlTester caller, String groupId, String extraSelection) {
-        return caller.document("""
-                        mutation { updateGroup(input: { groupId: "%s", name: "Renamed" }) {
-                          __typename
-                          ... on Error { message }
-                          %s
-                        } }
-                        """.formatted(groupId, extraSelection)).execute();
-    }
-
-    private GraphQlTester.Response updateOrganization(HttpGraphQlTester caller, String orgId) {
-        return caller.document("""
-                        mutation { updateOrganization(input: { organizationId: "%s", name: "Renamed" }) {
-                          __typename
-                          ... on Error { message }
-                          ... on OrganizationArchivedError { organizationId }
-                        } }
-                        """.formatted(orgId)).execute();
-    }
-
-    private void archiveLeague(String leagueId) {
-        admin.document("""
-                        mutation { archiveLeague(leagueId: "%s") { __typename } }
-                        """.formatted(leagueId))
+    private static String typename(HttpGraphQlTester caller, String call) {
+        return caller.document("mutation { answer: " + call + " { __typename } }")
                 .execute()
-                .path("archiveLeague.__typename")
+                .path("answer.__typename")
                 .entity(String.class)
-                .isEqualTo("ArchiveLeagueResponse");
-    }
-
-    private void archiveGroup(String groupId) {
-        admin.document("""
-                        mutation { archiveGroup(groupId: "%s") { __typename } }
-                        """.formatted(groupId))
-                .execute()
-                .path("archiveGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("ArchiveGroupResponse");
-    }
-
-    private void archiveOrganization(String orgId) {
-        admin.document("""
-                        mutation { archiveOrganization(organizationId: "%s") { __typename } }
-                        """.formatted(orgId))
-                .execute()
-                .path("archiveOrganization.__typename")
-                .entity(String.class)
-                .isEqualTo("ArchiveOrganizationResponse");
+                .get();
     }
 
     private String nameOf(String table, String id) {

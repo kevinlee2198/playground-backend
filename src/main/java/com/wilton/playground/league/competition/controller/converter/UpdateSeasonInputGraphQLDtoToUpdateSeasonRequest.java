@@ -9,7 +9,6 @@ public class UpdateSeasonInputGraphQLDtoToUpdateSeasonRequest
 
     @Override
     public UpdateSeasonRequest convert(UpdateSeasonInputGraphQLDto source) {
-        return new UpdateSeasonRequest(
-                source.seasonId(), source.name(), source.startDate(), source.endDate(), source.expectedVersion());
+        return new UpdateSeasonRequest(source.seasonId(), source.name(), source.startDate(), source.endDate());
     }
 }

@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
@@ -61,10 +62,11 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
         String leagueId = leagues.createLeague(orgId, "Zoned League", "PUBLIC");
 
         assertThat(typename("createLeague", """
-                organizationId: %s, name: "Offset League", timezone: "GMT+5",
-                gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }""".formatted(orgId))).isEqualTo("InvalidTimezoneError");
+                requestId: "%s", organizationId: %s, name: "Offset League", timezone: "GMT+5",
+                gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }""".formatted(UUID.randomUUID(), orgId)))
+                .isEqualTo("InputError");
         assertThat(typename("updateLeague", "leagueId: %s, timezone: \"GMT+5\"".formatted(leagueId)))
-                .isEqualTo("InvalidTimezoneError");
+                .isEqualTo("InputError");
         assertThat(typename("updateLeague", "leagueId: %s, timezone: \"America/Chicago\"".formatted(leagueId)))
                 .isEqualTo("UpdateLeagueResponse");
     }
@@ -73,10 +75,12 @@ class LeagueGameTimeZoneIntegrationTest extends AbstractIntegrationTest {
     void aGroupWithAnOffsetForATimeZone_isRefused() {
         String groupId = new GroupTestFixtures(admin).createGroup("Zoned Group");
 
-        assertThat(typename("createGroup", "name: \"Offset Group\", timezone: \"GMT+5\""))
-                .isEqualTo("InvalidTimezoneError");
+        assertThat(typename(
+                        "createGroup",
+                        "requestId: \"%s\", name: \"Offset Group\", timezone: \"GMT+5\"".formatted(UUID.randomUUID())))
+                .isEqualTo("InputError");
         assertThat(typename("updateGroup", "groupId: %s, timezone: \"GMT+5\"".formatted(groupId)))
-                .isEqualTo("InvalidTimezoneError");
+                .isEqualTo("InputError");
         assertThat(typename("updateGroup", "groupId: %s, timezone: \"America/Chicago\"".formatted(groupId)))
                 .isEqualTo("UpdateGroupResponse");
     }

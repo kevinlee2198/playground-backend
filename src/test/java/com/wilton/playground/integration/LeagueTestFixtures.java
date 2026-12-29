@@ -4,6 +4,7 @@ import com.wilton.playground.common.util.TimeZones;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 final class LeagueTestFixtures {
@@ -20,10 +21,10 @@ final class LeagueTestFixtures {
 
     String createOrganization(String name) {
         return admin.document("""
-                        mutation { createOrganization(input: { name: "%s" }) {
+                        mutation { createOrganization(input: { requestId: "%s", name: "%s" }) {
                           ... on CreateOrganizationResponse { organization { id } }
                         } }
-                        """.formatted(name))
+                        """.formatted(UUID.randomUUID(), name))
                 .execute()
                 .path("createOrganization.organization.id")
                 .entity(String.class)
@@ -37,11 +38,11 @@ final class LeagueTestFixtures {
     String createLeague(String orgId, String name, String visibility, String gameDefaults) {
         return admin.document("""
                         mutation { createLeague(input: {
-                          organizationId: %s, name: "%s",
+                          requestId: "%s", organizationId: %s, name: "%s",
                           gameDefaults: { %s },
                           visibility: %s, timezone: "America/New_York"
                         }) { ... on CreateLeagueResponse { league { id } } } }
-                        """.formatted(orgId, name, gameDefaults, visibility))
+                        """.formatted(UUID.randomUUID(), orgId, name, gameDefaults, visibility))
                 .execute()
                 .path("createLeague.league.id")
                 .entity(String.class)
@@ -49,11 +50,15 @@ final class LeagueTestFixtures {
     }
 
     String createSeason(String leagueId) {
+        return createSeason(leagueId, "Spring");
+    }
+
+    String createSeason(String leagueId, String name) {
         return admin.document("""
-                        mutation { createSeason(input: { leagueId: %s, name: "Spring" }) {
+                        mutation { createSeason(input: { requestId: "%s", leagueId: %s, name: "%s" }) {
                           ... on CreateSeasonResponse { season { id } }
                         } }
-                        """.formatted(leagueId))
+                        """.formatted(UUID.randomUUID(), leagueId, name))
                 .execute()
                 .path("createSeason.season.id")
                 .entity(String.class)

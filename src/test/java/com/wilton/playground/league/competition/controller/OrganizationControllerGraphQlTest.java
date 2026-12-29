@@ -10,14 +10,12 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.competition.controller.dto.OrganizationGraphQLDto;
 import com.wilton.playground.league.competition.domain.Organization;
-import com.wilton.playground.league.competition.domain.OrganizationAdmin;
-import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -28,9 +26,6 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private OrganizationService organizationService;
-
-    @MockitoBean
-    private OrganizationAdminRepository organizationAdminRepository;
 
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
@@ -62,7 +57,7 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubCreateRequestConverter() {
         when(conversionService.convert(any(), eq(CreateOrganizationRequest.class)))
-                .thenAnswer(a -> new CreateOrganizationRequest("My Org", null));
+                .thenAnswer(a -> new CreateOrganizationRequest(UUID.randomUUID(), "My Org", null));
     }
 
     @Test
@@ -107,7 +102,9 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
 
         graphQlTester
                 .document("""
-                        mutation { createOrganization(input: { name: "My Org" }) {
+                        mutation { createOrganization(input: {
+                          requestId: "7b0c1a52-3f0e-4a57-9d6e-2f1f4f6f0a11", name: "My Org"
+                        }) {
                           __typename
                           ... on CreateOrganizationResponse { organization { id slug } }
                         } }
@@ -119,32 +116,6 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createOrganization.organization.slug")
                 .entity(String.class)
                 .isEqualTo("my-org");
-    }
-
-    @Test
-    void updateOrganization_archived_returnsOrganizationArchivedError() {
-        PlaygroundPrincipal principal = TestConstants.principal1();
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        when(organizationService.updateOrganization(any(), any())).thenThrow(new OrganizationArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation { updateOrganization(input: { organizationId: "5", name: "Renamed" }) {
-                          __typename
-                          ... on OrganizationArchivedError { message organizationId }
-                        } }
-                        """)
-                .execute()
-                .path("updateOrganization.__typename")
-                .entity(String.class)
-                .isEqualTo("OrganizationArchivedError")
-                .path("updateOrganization.organizationId")
-                .entity(String.class)
-                .isEqualTo("5")
-                .path("updateOrganization.message")
-                .entity(String.class)
-                .isEqualTo("Organization 7 is archived");
     }
 
     @Test
@@ -171,48 +142,5 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("addOrganizationAdmin.message")
                 .entity(String.class)
                 .isEqualTo("Organization 7 is archived");
-    }
-
-    @Test
-    void viewerIsAdmin_batchMapping_returnsTrueForAdminOrg() {
-        PlaygroundPrincipal principal = TestConstants.principal1();
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        stubOrganizationConverter();
-
-        Organization org = buildOrganization(5L, "my-org");
-        when(organizationService.resolveByIdOrSlug(anyString())).thenReturn(Optional.of(org));
-
-        OrganizationAdmin adminRow = new OrganizationAdmin();
-        adminRow.setOrganizationId(5L);
-        adminRow.setUserId(principal.id());
-        when(organizationAdminRepository.findByOrganizationIdInAndUserIdAndDepartedAtIsNull(any(), eq(principal.id())))
-                .thenReturn(List.of(adminRow));
-
-        graphQlTester
-                .document("""
-                        query { organization(idOrSlug: "my-org") { id viewerIsAdmin } }
-                        """)
-                .execute()
-                .path("organization.viewerIsAdmin")
-                .entity(Boolean.class)
-                .isEqualTo(true);
-    }
-
-    @Test
-    void viewerIsAdmin_anonymousCaller_returnsFalse() {
-        stubOrganizationConverter();
-
-        Organization org = buildOrganization(5L, "my-org");
-        when(organizationService.resolveByIdOrSlug(anyString())).thenReturn(Optional.of(org));
-
-        graphQlTester
-                .document("""
-                        query { organization(idOrSlug: "my-org") { id viewerIsAdmin } }
-                        """)
-                .execute()
-                .path("organization.viewerIsAdmin")
-                .entity(Boolean.class)
-                .isEqualTo(false);
     }
 }

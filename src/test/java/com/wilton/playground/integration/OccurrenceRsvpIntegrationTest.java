@@ -48,17 +48,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
         daveId = getCurrentUserId(dave);
         stranger = provisionedTester("rsvp-stranger");
 
-        groupId = admin.document("""
-                        mutation {
-                          createGroup(input: { name: "Friday Tennis", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
+        groupId = new GroupTestFixtures(admin).createGroup("Friday Tennis");
         for (Long userId : List.of(mayaId, bobId, carolId, daveId)) {
             addMember(userId);
         }

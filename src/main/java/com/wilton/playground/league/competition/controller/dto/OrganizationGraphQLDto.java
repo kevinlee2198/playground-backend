@@ -9,7 +9,6 @@ public class OrganizationGraphQLDto {
     private String description;
     private Instant archivedAt;
     private Long createdByUserId;
-    private Long version;
 
     public Long getId() {
         return id;
@@ -57,13 +56,5 @@ public class OrganizationGraphQLDto {
 
     public void setCreatedByUserId(Long createdByUserId) {
         this.createdByUserId = createdByUserId;
-    }
-
-    public Long getVersion() {
-        return version;
-    }
-
-    public void setVersion(Long version) {
-        this.version = version;
     }
 }

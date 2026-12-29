@@ -267,15 +267,7 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createGroup(HttpGraphQlTester admin, String name) {
-        return admin.document("""
-                        mutation { createGroup(input: { name: "%s", timezone: "America/New_York" }) {
-                          ... on CreateGroupResponse { group { id } }
-                        } }
-                        """.formatted(name))
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
+        return new GroupTestFixtures(admin).createGroup(name);
     }
 
     private String groupSlug(HttpGraphQlTester admin, String groupId) {

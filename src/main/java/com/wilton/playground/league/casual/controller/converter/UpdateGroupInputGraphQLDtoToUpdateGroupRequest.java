@@ -9,7 +9,6 @@ public class UpdateGroupInputGraphQLDtoToUpdateGroupRequest
 
     @Override
     public UpdateGroupRequest convert(UpdateGroupInputGraphQLDto source) {
-        return new UpdateGroupRequest(
-                source.groupId(), source.name(), source.description(), source.timezone(), source.expectedVersion());
+        return new UpdateGroupRequest(source.groupId(), source.name(), source.description(), source.timezone());
     }
 }

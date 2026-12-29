@@ -48,48 +48,22 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void updateLeague_strangerOnUnlisted_getsLeagueNotFound() {
-        stranger.document("""
-                        mutation { updateLeague(input: { leagueId: "%s", name: "Hijacked" }) {
-                          __typename
-                          ... on LeagueNotFoundError { leagueId }
-                        } }
-                        """.formatted(unlistedLeagueId))
-                .execute()
-                .path("updateLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueNotFoundError")
-                .path("updateLeague.leagueId")
-                .entity(String.class)
-                .isEqualTo(unlistedLeagueId);
-    }
+    void anUnlistedLeague_isNotChangedByAStrangerOrAMember_whoGetTheSameAnswer() {
+        for (HttpGraphQlTester caller : List.of(stranger, member)) {
+            for (String call : List.of(
+                    "updateLeague(input: { leagueId: %s, name: \"Hijacked\" })", "archiveLeague(leagueId: %s)")) {
+                caller.document("mutation { answer: " + call.formatted(unlistedLeagueId) + " { __typename } }")
+                        .execute()
+                        .path("answer.__typename")
+                        .entity(String.class)
+                        .isEqualTo("RefusedError");
+            }
+        }
 
-    @Test
-    void archiveLeague_strangerOnUnlisted_getsLeagueNotFound() {
-        stranger.document("""
-                        mutation { archiveLeague(leagueId: "%s") { __typename } }
-                        """.formatted(unlistedLeagueId))
-                .execute()
-                .path("archiveLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueNotFoundError");
-    }
-
-    @Test
-    void updateLeague_memberOnUnlisted_getsInsufficientLeagueRole() {
-        member.document("""
-                        mutation { updateLeague(input: { leagueId: "%s", name: "Renamed" }) {
-                          __typename
-                          ... on InsufficientLeagueRoleError { leagueId }
-                        } }
-                        """.formatted(unlistedLeagueId))
-                .execute()
-                .path("updateLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError")
-                .path("updateLeague.leagueId")
-                .entity(String.class)
-                .isEqualTo(unlistedLeagueId);
+        assertThat(jdbcTemplate.queryForMap(
+                        "select name, status from league where id = ?", Long.valueOf(unlistedLeagueId)))
+                .containsEntry("name", "Hidden")
+                .containsEntry("status", "ACTIVE");
     }
 
     @Test

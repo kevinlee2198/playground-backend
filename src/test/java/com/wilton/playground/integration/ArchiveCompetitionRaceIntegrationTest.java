@@ -51,6 +51,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -226,10 +227,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 LEAGUE_SHARE_LOCK,
                 () -> typename(
                         admin,
-                        "createSeason(input: { leagueId: \"%d\", name: \"Autumn\" })"
-                                .formatted(competition.leagueId())));
+                        "createSeason(input: { requestId: \"%s\", leagueId: \"%d\", name: \"Autumn\" })"
+                                .formatted(UUID.randomUUID(), competition.leagueId())));
 
-        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(seasonRows(competition.leagueId())).isEqualTo(seasonsBefore);
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }

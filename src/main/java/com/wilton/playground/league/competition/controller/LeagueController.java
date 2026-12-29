@@ -25,15 +25,9 @@ import com.wilton.playground.league.competition.controller.dto.RemoveLeagueMembe
 import com.wilton.playground.league.competition.controller.dto.UpdateLeagueInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.UpdateLeagueResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
-import com.wilton.playground.league.competition.controller.dto.error.InsufficientOrganizationRoleError;
-import com.wilton.playground.league.competition.controller.dto.error.InvalidTimezoneError;
 import com.wilton.playground.league.competition.controller.dto.error.LastAdminError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
-import com.wilton.playground.league.competition.controller.dto.error.OrganizationArchivedError;
-import com.wilton.playground.league.competition.controller.dto.error.OrganizationNotFoundError;
-import com.wilton.playground.league.competition.controller.dto.error.SlugUnavailableError;
-import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
@@ -45,20 +39,16 @@ import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
-import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
-import com.wilton.playground.league.exception.OrganizationArchivedException;
-import com.wilton.playground.league.exception.OrganizationNotFoundException;
-import com.wilton.playground.league.exception.SlugUnavailableException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -70,6 +60,7 @@ import java.util.Set;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -130,8 +121,9 @@ class LeagueController {
         Sort sort = Sort.by("id").descending();
         String nameContains = filter == null ? null : filter.nameContains();
         SportType sportType = filter == null ? null : filter.sportType();
+        Long organizationId = filter == null ? null : filter.organizationId();
         return leagueService
-                .searchPublicLeagues(nameContains, sportType, new Scrollable(position, limit, sort))
+                .searchPublicLeagues(nameContains, sportType, organizationId, new Scrollable(position, limit, sort))
                 .map(this::toLeagueDto);
     }
 
@@ -152,56 +144,32 @@ class LeagueController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createLeague(
-            @Argument CreateLeagueInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid CreateLeagueInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        CreateLeagueRequest request = conversionService.convert(input, CreateLeagueRequest.class);
+        League league;
         try {
-            League league =
-                    leagueService.createLeague(conversionService.convert(input, CreateLeagueRequest.class), principal);
-            return new CreateLeagueResponseGraphQLDto(toLeagueDto(league));
-        } catch (OrganizationNotFoundException e) {
-            return new OrganizationNotFoundError(e.getMessage(), input.organizationId());
-        } catch (OrganizationArchivedException e) {
-            return new OrganizationArchivedError(e.getMessage(), input.organizationId());
-        } catch (InvalidTimezoneException e) {
-            return new InvalidTimezoneError(e.getMessage(), input.timezone());
-        } catch (SlugUnavailableException e) {
-            return new SlugUnavailableError(e.getMessage(), e.getSlug());
-        } catch (AccessDeniedException e) {
-            return new InsufficientOrganizationRoleError(e.getMessage(), input.organizationId());
+            league = leagueService.createLeague(request, principal);
+        } catch (DataIntegrityViolationException e) {
+            league = leagueService.findCreatedLeague(request, principal).orElseThrow(() -> e);
         }
+        return new CreateLeagueResponseGraphQLDto(toLeagueDto(league));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateLeague(
             @Argument UpdateLeagueInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            League league =
-                    leagueService.updateLeague(conversionService.convert(input, UpdateLeagueRequest.class), principal);
-            return new UpdateLeagueResponseGraphQLDto(toLeagueDto(league));
-        } catch (LeagueNotFoundException e) {
-            return new LeagueNotFoundError(e.getMessage(), input.leagueId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), input.leagueId());
-        } catch (InvalidTimezoneException e) {
-            return new InvalidTimezoneError(e.getMessage(), input.timezone());
-        } catch (AccessDeniedException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), input.leagueId());
-        } catch (StaleWriteException e) {
-            return new StaleWriteError(e.getMessage(), "League", input.leagueId());
-        }
+        League league =
+                leagueService.updateLeague(conversionService.convert(input, UpdateLeagueRequest.class), principal);
+        return new UpdateLeagueResponseGraphQLDto(toLeagueDto(league));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object archiveLeague(@Argument Long leagueId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            ArchivedLeague archived = leagueService.archiveLeague(leagueId, principal);
-            return new ArchiveLeagueResponseGraphQLDto(toLeagueDto(archived.league()), archived.cancelledGameCount());
-        } catch (LeagueNotFoundException e) {
-            return new LeagueNotFoundError(e.getMessage(), leagueId);
-        } catch (AccessDeniedException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), leagueId);
-        }
+        ArchivedLeague archived = leagueService.archiveLeague(leagueId, principal);
+        return new ArchiveLeagueResponseGraphQLDto(toLeagueDto(archived.league()), archived.cancelledGameCount());
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -350,29 +318,6 @@ class LeagueController {
         for (LeagueGraphQLDto league : sources) {
             ChatRoom chatRoom = league.getChatRoomId() != null ? roomsById.get(league.getChatRoomId()) : null;
             result.put(league, chatRoom != null ? conversionService.convert(chatRoom, ChatRoomGraphQLDto.class) : null);
-        }
-        return result;
-    }
-
-    @BatchMapping(typeName = "League", field = "viewerIsAdmin")
-    public Map<LeagueGraphQLDto, Boolean> viewerIsAdmin(
-            List<LeagueGraphQLDto> sources,
-            @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
-                    PlaygroundPrincipal principal) {
-        Map<LeagueGraphQLDto, Boolean> result = new HashMap<>();
-        if (principal == null) {
-            for (LeagueGraphQLDto league : sources) {
-                result.put(league, false);
-            }
-            return result;
-        }
-        Set<Long> leagueIds = new HashSet<>();
-        for (LeagueGraphQLDto league : sources) {
-            leagueIds.add(league.getId());
-        }
-        Set<Long> administrable = leagueService.administrableLeagueIds(leagueIds, principal);
-        for (LeagueGraphQLDto league : sources) {
-            result.put(league, administrable.contains(league.getId()));
         }
         return result;
     }

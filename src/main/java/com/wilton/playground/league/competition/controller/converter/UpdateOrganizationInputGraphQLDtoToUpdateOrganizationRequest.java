@@ -9,7 +9,6 @@ public class UpdateOrganizationInputGraphQLDtoToUpdateOrganizationRequest
 
     @Override
     public UpdateOrganizationRequest convert(UpdateOrganizationInputGraphQLDto source) {
-        return new UpdateOrganizationRequest(
-                source.organizationId(), source.name(), source.description(), source.expectedVersion());
+        return new UpdateOrganizationRequest(source.organizationId(), source.name(), source.description());
     }
 }

@@ -8,9 +8,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "organization")
@@ -40,9 +40,8 @@ public class Organization extends AbstractAuditingEntity<Long> {
     @Column(name = "created_by_id")
     private Long createdByUserId;
 
-    @Version
-    @Column(name = "version")
-    private Long version;
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
 
     public Long getId() {
         return id;
@@ -92,11 +91,11 @@ public class Organization extends AbstractAuditingEntity<Long> {
         this.createdByUserId = createdByUserId;
     }
 
-    public Long getVersion() {
-        return version;
+    public UUID getRequestId() {
+        return requestId;
     }
 
-    public void setVersion(Long version) {
-        this.version = version;
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 }

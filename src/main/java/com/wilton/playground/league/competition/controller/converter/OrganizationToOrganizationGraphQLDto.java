@@ -15,7 +15,6 @@ public class OrganizationToOrganizationGraphQLDto implements Converter<Organizat
         dto.setDescription(source.getDescription());
         dto.setArchivedAt(source.getArchivedAt());
         dto.setCreatedByUserId(source.getCreatedByUserId());
-        dto.setVersion(source.getVersion());
         return dto;
     }
 }

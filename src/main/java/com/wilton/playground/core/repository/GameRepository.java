@@ -62,7 +62,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0: that
      * renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
-     * <p>Lock order: parent (league or group, share) → game_series (group side) → season ({@code deleteSeason} only) →
+     * <p>Lock order: parent (league or group, share) → game_series (group side) → season (whoever changes it) →
      * game (ascending id when several) → game_member → game_result → team_instance → team members and guests →
      * individual_participant → occurrence_rsvp rows of the game → score rows ({@code points_score},
      * {@code sets_score}, {@code tennis_score} and their sets) → stats rows → game_tag / game_self_removal /

@@ -42,7 +42,6 @@ import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
@@ -51,11 +50,13 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,6 +110,9 @@ class GroupServiceImplTest {
     @Mock
     private GameCommands gameCommands;
 
+    @Mock
+    private EntityManager entityManager;
+
     private GroupServiceImpl service;
 
     @BeforeEach
@@ -125,15 +129,16 @@ class GroupServiceImplTest {
                 chatRoomService,
                 eventPublisher,
                 gameRepository,
-                gameCommands);
-        when(groupRepository.save(any(Group.class))).thenAnswer(inv -> {
+                gameCommands,
+                entityManager);
+        when(groupRepository.save(any(Group.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(groupRepository.saveAndFlush(any(Group.class))).thenAnswer(inv -> {
             Group group = inv.getArgument(0);
             if (group.getId() == null) {
                 group.setId(GROUP_ID);
             }
             return group;
         });
-        when(groupRepository.saveAndFlush(any(Group.class))).thenAnswer(inv -> inv.getArgument(0));
         when(membershipRepository.save(any(GroupMembership.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-group");
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
@@ -184,7 +189,13 @@ class GroupServiceImplTest {
 
     private static CreateGroupRequest createRequest() {
         return new CreateGroupRequest(
-                "My Group", SportType.BASKETBALL, null, null, GroupVisibility.UNLISTED, "America/New_York");
+                UUID.randomUUID(),
+                "My Group",
+                SportType.BASKETBALL,
+                null,
+                null,
+                GroupVisibility.UNLISTED,
+                "America/New_York");
     }
 
     private static GroupMembership membership(Long groupId) {
@@ -233,11 +244,12 @@ class GroupServiceImplTest {
 
         @Test
         void invalidTimezone_throwsBeforeAnyWrite() {
-            CreateGroupRequest request = new CreateGroupRequest("My Group", null, null, null, null, "Not/AZone");
+            CreateGroupRequest request =
+                    new CreateGroupRequest(UUID.randomUUID(), "My Group", null, null, null, null, "Not/AZone");
 
             assertThatThrownBy(() -> service.createGroup(request, principal()))
                     .isInstanceOf(InvalidTimezoneException.class);
-            verify(groupRepository, never()).save(any());
+            verify(groupRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -246,7 +258,7 @@ class GroupServiceImplTest {
 
             assertThatThrownBy(() -> service.createGroup(createRequest(), principal()))
                     .isInstanceOf(AccessDeniedException.class);
-            verify(groupRepository, never()).save(any());
+            verify(groupRepository, never()).saveAndFlush(any());
             verify(eventPublisher, never()).publishEvent(any());
         }
 
@@ -274,24 +286,11 @@ class GroupServiceImplTest {
     class UpdateGroup {
 
         @Test
-        void staleExpectedVersion_throwsStaleWrite() {
-            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
-            group.setVersion(3L);
-            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
-
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, 2L);
-
-            assertThatThrownBy(() -> service.updateGroup(request, principal())).isInstanceOf(StaleWriteException.class);
-            verify(groupRepository, never()).save(any());
-        }
-
-        @Test
         void updatesProvidedFieldsOnly() {
             Group group = group(GROUP_ID, GroupStatus.ACTIVE);
-            group.setVersion(3L);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
 
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, 3L);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null);
             Group result = service.updateGroup(request, principal());
 
             assertThat(result.getName()).isEqualTo("New Name");
@@ -302,7 +301,7 @@ class GroupServiceImplTest {
         void unknownGroup_throwsNotFound() {
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.empty());
 
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null);
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(GroupNotFoundException.class);
@@ -310,7 +309,6 @@ class GroupServiceImplTest {
 
         private Group stubArchivedGroup() {
             Group group = group(GROUP_ID, GroupStatus.ARCHIVED);
-            group.setVersion(3L);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
             return group;
         }
@@ -318,7 +316,7 @@ class GroupServiceImplTest {
         @Test
         void archived_admin_throwsGroupArchived_afterUpdate_nothingSaved() {
             Group group = stubArchivedGroup();
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, 3L);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null);
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(GroupArchivedException.class)
@@ -332,7 +330,7 @@ class GroupServiceImplTest {
         @Test
         void archived_emptyPatch_throwsGroupArchived() {
             stubArchivedGroup();
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, null, null);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, null);
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(GroupArchivedException.class)
@@ -346,7 +344,7 @@ class GroupServiceImplTest {
             doThrow(new AccessDeniedException("not a group admin"))
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, 3L);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null);
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(AccessDeniedException.class);
@@ -354,10 +352,10 @@ class GroupServiceImplTest {
         }
 
         @Test
-        void unreadable_throwsNotFound_beforeRoleArchivedVersionOrTimezoneChecks() {
+        void unreadable_throwsNotFound_beforeRoleArchivedOrTimezoneChecks() {
             stubArchivedGroup();
             denyRead();
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, "Mars/Olympus", 2L);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, "Mars/Olympus");
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(GroupNotFoundException.class)
@@ -372,7 +370,7 @@ class GroupServiceImplTest {
         void unreadable_emptyPatch_throwsNotFound() {
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group(GROUP_ID, GroupStatus.ACTIVE)));
             denyRead();
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, null, null);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, null);
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(GroupNotFoundException.class)
@@ -388,7 +386,7 @@ class GroupServiceImplTest {
             doThrow(new AccessDeniedException("not a group admin"))
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null);
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(AccessDeniedException.class);
@@ -400,9 +398,9 @@ class GroupServiceImplTest {
         }
 
         @Test
-        void archived_withStaleVersionAndBadTimezone_throwsGroupArchived() {
+        void archived_withABadTimezone_throwsGroupArchived() {
             stubArchivedGroup();
-            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, "Mars/Olympus", 2L);
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, "Mars/Olympus");
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(GroupArchivedException.class)

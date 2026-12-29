@@ -87,6 +87,11 @@ extend type League {
 }
 
 input CreateSeasonInput {
+  """
+  Made by the app when the form opens. Sending it again returns the Season that was created the first time. Refused
+  when that Season is in another League.
+  """
+  requestId: ID!
   leagueId: ID!
   name: String!
   startDate: Date
@@ -98,7 +103,6 @@ input UpdateSeasonInput {
   name: String
   startDate: Date
   endDate: Date
-  expectedVersion: Long
 }
 
 input SetSeasonStatusInput {
@@ -127,65 +131,36 @@ type SeasonNotFoundError implements Error {
   seasonId: ID
 }
 
-"""
-`setSeasonStatus(ACTIVE)` on a Season whose `endDate` has passed in the
-league's timezone. It would be completed again within the hour — extend
-`endDate` with `updateSeason` first.
-"""
-type SeasonEndDatePassedError implements Error {
-  message: String!
-  seasonId: ID!
-  endDate: Date!
-}
+union CreateSeasonResult = CreateSeasonResponse | InputError | RefusedError
 
-union CreateSeasonResult =
-    CreateSeasonResponse
-  | LeagueNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | InvalidDateRangeError
+union UpdateSeasonResult = UpdateSeasonResponse | InputError | RefusedError
 
-union UpdateSeasonResult =
-    UpdateSeasonResponse
-  | SeasonNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | InvalidDateRangeError
-  | StaleWriteError
+union SetSeasonStatusResult = SetSeasonStatusResponse | RefusedError
 
-union SetSeasonStatusResult =
-    SetSeasonStatusResponse
-  | SeasonNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | SeasonEndDatePassedError
-
-union DeleteSeasonResult =
-    DeleteSeasonResponse
-  | SeasonNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
+union DeleteSeasonResult = DeleteSeasonResponse | RefusedError
 
 extend type Mutation {
   """
   Creates an ACTIVE Season in a League. League admins only.
-  Returns LeagueArchivedError once the League is archived.
+  Refused once the League is archived. An endDate before the startDate must be fixed.
   """
   createSeason(input: CreateSeasonInput!): CreateSeasonResult!
   """
-  Changes a Season's name and dates. League admins only.
-  Returns LeagueArchivedError once the League is archived.
+  Changes a Season's name and dates. League admins only. A field that is left out or null stays as it is. When two
+  people edit different fields at once, both changes are kept; of the same field the last one is.
+  Refused once the League is archived. An endDate before the startDate must be fixed.
   """
   updateSeason(input: UpdateSeasonInput!): UpdateSeasonResult!
   """
   Sets a Season's `SeasonStatus`. League admins only.
-  Returns LeagueArchivedError once the League is archived.
+  Refused once the League is archived. ACTIVE is refused when `endDate` has passed in the League's timezone: the
+  Season would be completed again within the hour. Move `endDate` with `updateSeason` first.
   """
   setSeasonStatus(input: SetSeasonStatusInput!): SetSeasonStatusResult!
   """
   Deletes a Season and its LeagueTeams for good. League admins only.
   Its Games are kept: they stay in the League, and their `season` becomes null.
-  Returns LeagueArchivedError once the League is archived.
+  Refused once the League is archived.
   """
   deleteSeason(seasonId: ID!): DeleteSeasonResult!
 }

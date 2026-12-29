@@ -29,7 +29,6 @@ import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
-import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.api.GroupChatRoomLookup;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -40,6 +39,8 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -53,7 +54,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -76,6 +76,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     private final ApplicationEventPublisher eventPublisher;
     private final GameRepository gameRepository;
     private final GameCommands gameCommands;
+    private final EntityManager entityManager;
 
     @Autowired
     GroupServiceImpl(
@@ -89,7 +90,8 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             ChatRoomService chatRoomService,
             ApplicationEventPublisher eventPublisher,
             GameRepository gameRepository,
-            GameCommands gameCommands) {
+            GameCommands gameCommands,
+            EntityManager entityManager) {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.gameSeriesRepository = gameSeriesRepository;
@@ -101,14 +103,20 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         this.eventPublisher = eventPublisher;
         this.gameRepository = gameRepository;
         this.gameCommands = gameCommands;
+        this.entityManager = entityManager;
     }
 
     @Override
     @Transactional
     public Group createGroup(CreateGroupRequest request, PlaygroundPrincipal principal) {
-        validateTimezone(request.timezone());
-
         permissionContext.assertAllowed(principal, resource(null, Map.of()), PlaygroundResourceAction.CREATE);
+
+        Optional<Group> replayed = findCreatedGroup(request, principal);
+        if (replayed.isPresent()) {
+            return replayed.get();
+        }
+
+        validateTimezone(request.timezone());
 
         String slug = slugGenerationService.generateSlug(
                 request.name(), OwnerType.GROUP, candidate -> !groupRepository.existsBySlug(candidate));
@@ -123,7 +131,8 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         group.setStatus(GroupStatus.ACTIVE);
         group.setTimezone(request.timezone());
         group.setCreatedByUserId(principal.id());
-        Group saved = groupRepository.save(group);
+        group.setRequestId(request.requestId());
+        Group saved = groupRepository.saveAndFlush(group);
 
         CasualGroupChatRoom chatRoom = chatRoomService.createCasualGroupChatRoom(saved.getId(), principal.id());
         saved.setChatRoomId(chatRoom.getId());
@@ -149,18 +158,25 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<Group> findCreatedGroup(CreateGroupRequest request, PlaygroundPrincipal principal) {
+        Objects.requireNonNull(request.requestId(), "requestId");
+        Optional<Group> created =
+                groupRepository.findByCreatedByUserIdAndRequestId(principal.id(), request.requestId());
+        created.ifPresent(group -> requireReadable(group, principal));
+        return created;
+    }
+
+    @Override
     @Transactional
     public Group updateGroup(UpdateGroupRequest request, PlaygroundPrincipal principal) {
-        Group group = requireReadableGroup(request.groupId(), principal);
+        Group group = lockedReadableGroup(request.groupId(), principal);
         permissionContext.assertAllowed(
                 principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.UPDATE);
         if (group.getStatus() == GroupStatus.ARCHIVED) {
             throw new GroupArchivedException(group.getId());
         }
 
-        if (request.expectedVersion() != null && !request.expectedVersion().equals(group.getVersion())) {
-            throw new StaleWriteException("Group", group.getId());
-        }
         if (request.timezone() != null) {
             validateTimezone(request.timezone());
             group.setTimezone(request.timezone());
@@ -172,17 +188,13 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             group.setDescription(request.description());
         }
 
-        try {
-            return groupRepository.save(group);
-        } catch (ObjectOptimisticLockingFailureException e) {
-            throw new StaleWriteException("Group", group.getId());
-        }
+        return groupRepository.save(group);
     }
 
     @Override
     @Transactional
     public Group archiveGroup(Long groupId, PlaygroundPrincipal principal) {
-        Group group = requireReadableGroup(groupId, principal);
+        Group group = lockedReadableGroup(groupId, principal);
         permissionContext.assertAllowed(
                 principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.ARCHIVE);
         if (group.getStatus() == GroupStatus.ARCHIVED) {
@@ -287,11 +299,16 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
                         groupId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
-    private Group requireReadableGroup(Long groupId, PlaygroundPrincipal principal) {
+    private Group lockedReadableGroup(Long groupId, PlaygroundPrincipal principal) {
         Group group = requireById(groupId);
-        permissionContext.requireReadable(
-                principal, resource(group.getId(), attrsFor(group)), () -> new GroupNotFoundException(groupId));
+        entityManager.refresh(group, LockModeType.PESSIMISTIC_WRITE);
+        requireReadable(group, principal);
         return group;
+    }
+
+    private void requireReadable(Group group, PlaygroundPrincipal principal) {
+        permissionContext.requireReadable(
+                principal, resource(group.getId(), attrsFor(group)), () -> new GroupNotFoundException(group.getId()));
     }
 
     private Optional<Group> tryResolveById(String idOrSlug) {

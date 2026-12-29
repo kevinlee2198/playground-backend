@@ -94,15 +94,6 @@ extend type Group {
 }
 
 """
-A slug conflicts with an existing row in the same scope (global for
-Organization, per-organization for League, global for Group).
-"""
-type SlugUnavailableError implements Error {
-  message: String!
-  slug: String!
-}
-
-"""
 Optimistic-concurrency write lost to a concurrent update. The caller should
 re-fetch the target entity and retry with the latest `version` in
 `expectedVersion`.
@@ -111,15 +102,6 @@ type StaleWriteError implements Error {
   message: String!
   entityName: String!
   entityId: ID!
-}
-
-"""
-The supplied timezone is not an IANA timezone id the server knows. An offset
-such as `GMT+5` is not one. Use a standard id like `America/New_York`.
-"""
-type InvalidTimezoneError implements Error {
-  message: String!
-  timezone: String
 }
 
 """

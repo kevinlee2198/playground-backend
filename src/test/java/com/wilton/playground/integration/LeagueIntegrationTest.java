@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
@@ -49,16 +50,13 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
 
         admin.document("""
                         query { myLeagues(role: ADMIN, first: 10) {
-                          edges { node { id name status viewerIsAdmin } }
+                          edges { node { id name status } }
                         } }
                         """)
                 .execute()
                 .path("myLeagues.edges[0].node.id")
                 .entity(String.class)
-                .isEqualTo(leagueIdStr)
-                .path("myLeagues.edges[0].node.viewerIsAdmin")
-                .entity(Boolean.class)
-                .isEqualTo(true);
+                .isEqualTo(leagueIdStr);
     }
 
     @Test
@@ -72,7 +70,7 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
 
         graphQlTester
                 .document("""
-                        query { league(idOrSlug: "%s") { id name visibility viewerIsAdmin } }
+                        query { league(idOrSlug: "%s") { id name visibility } }
                         """.formatted(leagueIdStr))
                 .execute()
                 .path("league.id")
@@ -80,10 +78,7 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(leagueIdStr)
                 .path("league.visibility")
                 .entity(String.class)
-                .isEqualTo("PUBLIC")
-                .path("league.viewerIsAdmin")
-                .entity(Boolean.class)
-                .isEqualTo(false);
+                .isEqualTo("PUBLIC");
     }
 
     @Test
@@ -158,23 +153,8 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
         provisionUser(admin);
 
         Long organizationId = Long.parseLong(createOrganization(admin, "Hidden Org"));
-        String leagueIdStr = admin.document("""
-                        mutation {
-                          createLeague(input: {
-                            organizationId: %d,
-                            name: "Unlisted League",
-                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
-                            visibility: UNLISTED,
-                            timezone: "America/New_York"
-                          }) {
-                            ... on CreateLeagueResponse { league { id } }
-                          }
-                        }
-                        """.formatted(organizationId))
-                .execute()
-                .path("createLeague.league.id")
-                .entity(String.class)
-                .get();
+        String leagueIdStr =
+                new LeagueTestFixtures(admin).createLeague(organizationId.toString(), "Unlisted League", "UNLISTED");
 
         graphQlTester
                 .document("""
@@ -197,6 +177,7 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
         bob.document("""
                         mutation {
                           createLeague(input: {
+                            requestId: "%s",
                             organizationId: %d,
                             name: "Unauthorized League",
                             gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
@@ -205,11 +186,11 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                             __typename
                           }
                         }
-                        """.formatted(organizationId))
+                        """.formatted(UUID.randomUUID(), organizationId))
                 .execute()
                 .path("createLeague.__typename")
                 .entity(String.class)
-                .isEqualTo("InsufficientOrganizationRoleError");
+                .isEqualTo("RefusedError");
     }
 
     @Test
@@ -258,38 +239,11 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createOrganization(HttpGraphQlTester tester, String name) {
-        return tester.document("""
-                        mutation {
-                          createOrganization(input: { name: "%s" }) {
-                            ... on CreateOrganizationResponse { organization { id } }
-                          }
-                        }
-                        """.formatted(name))
-                .execute()
-                .path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(tester).createOrganization(name);
     }
 
     private String createLeague(HttpGraphQlTester tester, Long organizationId, String name) {
-        return tester.document("""
-                        mutation {
-                          createLeague(input: {
-                            organizationId: %d,
-                            name: "%s",
-                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
-                            visibility: PUBLIC,
-                            timezone: "America/New_York"
-                          }) {
-                            __typename
-                            ... on CreateLeagueResponse { league { id name status visibility timezone } }
-                          }
-                        }
-                        """.formatted(organizationId, name))
-                .execute()
-                .path("createLeague.league.id")
-                .entity(String.class)
-                .get();
+        return new LeagueTestFixtures(tester).createLeague(organizationId.toString(), name, "PUBLIC");
     }
 
     private Long queryLeagueChatRoomId(Long leagueId) {

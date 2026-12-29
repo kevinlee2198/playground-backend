@@ -42,17 +42,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         stranger = authenticatedTester("series-stranger");
         provisionUser(stranger);
 
-        groupId = admin.document("""
-                        mutation {
-                          createGroup(input: { name: "Weekly Hoops", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGroup.group.id")
-                .entity(String.class)
-                .get();
+        groupId = new GroupTestFixtures(admin).createGroup("Weekly Hoops");
         addMember(memberId);
         addMember(otherMemberId);
         today = LocalDate.now(NEW_YORK);

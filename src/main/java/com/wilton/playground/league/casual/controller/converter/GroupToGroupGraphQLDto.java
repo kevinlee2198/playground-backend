@@ -20,7 +20,6 @@ public class GroupToGroupGraphQLDto implements Converter<Group, GroupGraphQLDto>
         dto.setTimezone(source.getTimezone());
         dto.setChatRoomId(source.getChatRoomId());
         dto.setCreatedByUserId(source.getCreatedByUserId());
-        dto.setVersion(source.getVersion());
         return dto;
     }
 }

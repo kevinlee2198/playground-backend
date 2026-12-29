@@ -27,9 +27,12 @@ final class ArchiveRaceSupport {
     static final String LEAGUE_SHARE_LOCK = "from league where id = $1 for share";
     static final String GROUP_SHARE_LOCK = "from casual_group where id = $1 for share";
     static final String ORGANIZATION_SHARE_LOCK = "from organization where id = $1 for share";
-    static final String ORGANIZATION_UPDATE = "update organization set";
-    static final String LEAGUE_UPDATE = "update league set";
-    static final String GROUP_UPDATE = "update casual_group set";
+
+    /** The row lock that an edit or an archive takes before it reads. */
+    static final String LEAGUE_UPDATE = "from league l1_0 where l1_0.id=$1 for no key update";
+
+    static final String GROUP_UPDATE = "from casual_group g1_0 where g1_0.id=$1 for no key update";
+    static final String ORGANIZATION_UPDATE = "from organization o1_0 where o1_0.id=$1 for no key update";
 
     /**
      * The ordered game lock ({@code findWithLockByIdInOrderByIdAsc}: {@code ... order by g1_0.id for no key update}).

@@ -18,6 +18,8 @@ public interface SeasonService {
 
     Season createSeason(CreateSeasonRequest request, PlaygroundPrincipal principal);
 
+    Optional<Season> findCreatedSeason(CreateSeasonRequest request, PlaygroundPrincipal principal);
+
     Season updateSeason(UpdateSeasonRequest request, PlaygroundPrincipal principal);
 
     Season setSeasonStatus(Long seasonId, SeasonStatus status, PlaygroundPrincipal principal);

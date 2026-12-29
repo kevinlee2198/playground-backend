@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class OrganizationArchivedException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class OrganizationArchivedException extends RefusedException {
 
     public OrganizationArchivedException(Long organizationId) {
         super("Organization " + organizationId + " is archived");

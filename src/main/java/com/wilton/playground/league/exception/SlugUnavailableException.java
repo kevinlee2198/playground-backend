@@ -1,15 +1,10 @@
 package com.wilton.playground.league.exception;
 
-public class SlugUnavailableException extends RuntimeException {
+import com.wilton.playground.common.exception.InputException;
 
-    private final String slug;
+public class SlugUnavailableException extends InputException {
 
-    public SlugUnavailableException(String slug, String scope) {
-        super("Slug '" + slug + "' is unavailable in " + scope);
-        this.slug = slug;
-    }
-
-    public String getSlug() {
-        return slug;
+    public SlugUnavailableException() {
+        super("No slug is left for this name");
     }
 }

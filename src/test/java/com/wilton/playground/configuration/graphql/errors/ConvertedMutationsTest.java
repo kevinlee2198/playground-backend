@@ -41,6 +41,10 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
     private static final Map<String, String> MUTATIONS_THAT_CATCH = Map.of(
             "logGame", A_REPEAT_GETS_THE_FIRST_ANSWER,
             "createGroupChat", A_REPEAT_GETS_THE_FIRST_ANSWER,
+            "createLeague", A_REPEAT_GETS_THE_FIRST_ANSWER,
+            "createGroup", A_REPEAT_GETS_THE_FIRST_ANSWER,
+            "createOrganization", A_REPEAT_GETS_THE_FIRST_ANSWER,
+            "createSeason", A_REPEAT_GETS_THE_FIRST_ANSWER,
             "sendChatMessage", A_REPEAT_GETS_THE_FIRST_ANSWER);
 
     private static final Pattern ERROR_TYPE_NAME = Pattern.compile("\\w+Error\\b");

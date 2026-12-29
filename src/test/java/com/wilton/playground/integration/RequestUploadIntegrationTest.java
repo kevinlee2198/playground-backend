@@ -328,13 +328,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String readOnlyGroupRoom(HttpGraphQlTester admin) {
-        admin.document("""
-                        mutation {
-                          createGroup(input: { name: "Read Only", timezone: "America/New_York" }) {
-                            ... on CreateGroupResponse { group { id } }
-                          }
-                        }
-                        """).execute().path("createGroup.group.id").hasValue();
+        new GroupTestFixtures(admin).createGroup("Read Only");
         String roomId = onlyChatRoomId(admin);
         jdbcTemplate.update("update chat_room set read_only_at = now() where id = ?", Long.valueOf(roomId));
         return roomId;

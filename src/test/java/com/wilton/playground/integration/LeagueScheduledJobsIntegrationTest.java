@@ -27,6 +27,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -141,17 +142,12 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             }
 
             admin.document("""
-                            mutation { setSeasonStatus(input: { seasonId: %d, status: ACTIVE }) {
-                              __typename ... on SeasonEndDatePassedError { seasonId endDate }
-                            } }
+                            mutation { setSeasonStatus(input: { seasonId: %d, status: ACTIVE }) { __typename } }
                             """.formatted(seasonId))
                     .execute()
                     .path("setSeasonStatus.__typename")
                     .entity(String.class)
-                    .isEqualTo("SeasonEndDatePassedError")
-                    .path("setSeasonStatus.endDate")
-                    .entity(String.class)
-                    .isEqualTo(LocalDate.now(NEW_YORK).minusDays(1).toString());
+                    .isEqualTo("RefusedError");
 
             admin.document("""
                             mutation { updateSeason(input: { seasonId: %d, endDate: "%s" }) { __typename } }
@@ -549,17 +545,7 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             bob = provisionedTester(prefix + "-bob");
             carol = provisionedTester(prefix + "-carol");
             dan = provisionedTester(prefix + "-dan");
-            groupId = admin.document("""
-                            mutation {
-                              createGroup(input: { name: "%s Group", timezone: "America/New_York" }) {
-                                ... on CreateGroupResponse { group { id } }
-                              }
-                            }
-                            """.formatted(prefix))
-                    .execute()
-                    .path("createGroup.group.id")
-                    .entity(String.class)
-                    .get();
+            groupId = new GroupTestFixtures(admin).createGroup(prefix + " Group");
             for (HttpGraphQlTester member : List.of(maya, bob, carol, dan)) {
                 admin.document("""
                                 mutation {
@@ -669,37 +655,17 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long createLeague(HttpGraphQlTester admin, String name) {
-        String orgId = admin.document("""
-                        mutation { createOrganization(input: { name: "%s Org" }) {
-                          ... on CreateOrganizationResponse { organization { id } }
-                        } }
-                        """.formatted(name))
-                .execute()
-                .path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
-        return Long.parseLong(admin.document("""
-                        mutation { createLeague(input: {
-                          organizationId: %s, name: "%s",
-                          visibility: PUBLIC, timezone: "America/New_York",
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) {
-                          ... on CreateLeagueResponse { league { id } }
-                        } }
-                        """.formatted(orgId, name))
-                .execute()
-                .path("createLeague.league.id")
-                .entity(String.class)
-                .get());
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        return Long.parseLong(fixtures.createLeague(fixtures.createOrganization(name + " Org"), name, "PUBLIC"));
     }
 
     private Long createSeason(HttpGraphQlTester admin, Long leagueId, LocalDate endDate) {
         String endDateArg = endDate == null ? "" : ", endDate: \"" + endDate + "\"";
         return Long.parseLong(admin.document("""
-                        mutation { createSeason(input: { leagueId: %d, name: "2026"%s }) {
+                        mutation { createSeason(input: { requestId: "%s", leagueId: %d, name: "2026"%s }) {
                           ... on CreateSeasonResponse { season { id } }
                         } }
-                        """.formatted(leagueId, endDateArg))
+                        """.formatted(UUID.randomUUID(), leagueId, endDateArg))
                 .execute()
                 .path("createSeason.season.id")
                 .entity(String.class)

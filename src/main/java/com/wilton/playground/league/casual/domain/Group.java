@@ -13,8 +13,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
+import java.util.UUID;
 
 @Entity
 @Table(name = "casual_group")
@@ -65,9 +65,8 @@ public class Group extends AbstractAuditingEntity<Long> implements InvitationOwn
     @Column(name = "created_by_id")
     private Long createdByUserId;
 
-    @Version
-    @Column(name = "version")
-    private Long version;
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
 
     @Override
     public Long getId() {
@@ -163,11 +162,11 @@ public class Group extends AbstractAuditingEntity<Long> implements InvitationOwn
         this.createdByUserId = createdByUserId;
     }
 
-    public Long getVersion() {
-        return version;
+    public UUID getRequestId() {
+        return requestId;
     }
 
-    public void setVersion(Long version) {
-        this.version = version;
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 }

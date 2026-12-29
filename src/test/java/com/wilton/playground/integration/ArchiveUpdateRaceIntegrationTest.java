@@ -3,40 +3,84 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
-import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
-import com.wilton.playground.league.competition.domain.Organization;
+import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
+import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
-import java.util.Locale;
+import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.test.tester.HttpGraphQlTester;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
+class ArchiveUpdateRaceIntegrationTest extends AbstractFollowIntegrationTest {
 
-    private static final String ADMIN_SUB = "race-admin";
+    enum Kind {
+        LEAGUE(
+                "league",
+                "updateLeague(input: { leagueId: %s, name: \"Renamed\" })",
+                "updateLeague(input: { leagueId: %s, description: \"Every Monday\" })",
+                "description = 'Every Monday'",
+                "archiveLeague(leagueId: %s)",
+                "status = 'ARCHIVED'"),
+        GROUP(
+                "casual_group",
+                "updateGroup(input: { groupId: %s, name: \"Renamed\" })",
+                "updateGroup(input: { groupId: %s, description: \"Every Monday\" })",
+                "description = 'Every Monday'",
+                "archiveGroup(groupId: %s)",
+                "status = 'ARCHIVED'"),
+        ORGANIZATION(
+                "organization",
+                "updateOrganization(input: { organizationId: %s, name: \"Renamed\" })",
+                "updateOrganization(input: { organizationId: %s, description: \"Every Monday\" })",
+                "description = 'Every Monday'",
+                "archiveOrganization(organizationId: %s)",
+                "archived_at is not null"),
+        SEASON(
+                "season",
+                "updateSeason(input: { seasonId: %s, name: \"Renamed\" })",
+                "updateSeason(input: { seasonId: %s, startDate: \"2031-03-01\" })",
+                "start_date = '2031-03-01'",
+                "setSeasonStatus(input: { seasonId: %s, status: COMPLETED })",
+                "status = 'COMPLETED'");
+
+        private final String table;
+        private final String rename;
+        private final String otherEdit;
+        private final String otherEditIsKept;
+        private final String close;
+        private final String isClosed;
+
+        Kind(String table, String rename, String otherEdit, String otherEditIsKept, String close, String isClosed) {
+            this.table = table;
+            this.rename = rename;
+            this.otherEdit = otherEdit;
+            this.otherEditIsKept = otherEditIsKept;
+            this.close = close;
+            this.isClosed = isClosed;
+        }
+    }
+
+    private static final String RENAMED = "name = 'Renamed'";
 
     @Autowired
     private LeagueService leagueService;
@@ -48,6 +92,9 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
     private OrganizationService organizationService;
 
     @Autowired
+    private SeasonService seasonService;
+
+    @Autowired
     private LeagueRepository leagueRepository;
 
     @Autowired
@@ -57,223 +104,202 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
     private OrganizationRepository organizationRepository;
 
     @Autowired
-    private PlatformTransactionManager transactionManager;
+    private SeasonRepository seasonRepository;
 
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-
-    private HttpGraphQlTester admin;
-    private Long adminId;
+    private Account admin;
     private LeagueTestFixtures leagues;
     private TransactionTemplate outerTx;
     private TransactionTemplate innerTx;
 
     @BeforeEach
     void setUp() {
-        admin = authenticatedTester(ADMIN_SUB);
-        provisionUser(admin);
-        adminId = getCurrentUserId(admin);
-        leagues = new LeagueTestFixtures(admin);
+        admin = account("race-admin");
+        leagues = new LeagueTestFixtures(admin.tester());
         outerTx = new TransactionTemplate(transactionManager);
         innerTx = new TransactionTemplate(transactionManager);
         innerTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    @Test
-    void staleUpdate_afterArchiveCommits_league_failsAndArchiveStands() {
-        Long leagueId = Long.parseLong(leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED"));
-        long v0 = version("league", leagueId);
+    @ParameterizedTest
+    @EnumSource
+    void twoEditsAtOnce_ofDifferentFields_areBothKept(Kind kind) throws Exception {
+        Long id = created(kind);
 
-        assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    League primed = leagueRepository.findById(leagueId).orElseThrow();
-                    innerTx.executeWithoutResult(inner -> leagueService.archiveLeague(leagueId, adminPrincipal()));
-                    League updated = leagueService.updateLeague(
-                            new UpdateLeagueRequest(leagueId, "Late rename", null, null, null, null), adminPrincipal());
-                    assertThat(updated).isSameAs(primed);
-                    assertThat(updated.getStatus()).isEqualTo(LeagueStatus.ACTIVE);
-                }))
-                .isInstanceOfSatisfying(
-                        ObjectOptimisticLockingFailureException.class,
-                        e -> assertThat(e.getPersistentClassName()).isEqualTo(League.class.getName()));
+        List<String> answers = atOnce(kind, id, kind.rename, kind.otherEdit);
 
-        assertThat(row("league", leagueId))
-                .containsEntry("status", "ARCHIVED")
-                .containsEntry("name", "Hoops")
-                .containsEntry("version", v0 + 1);
+        assertThat(answers).containsExactly(response(kind.rename), response(kind.otherEdit));
+        assertThat(holds(kind, id, RENAMED)).isTrue();
+        assertThat(holds(kind, id, kind.otherEditIsKept)).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void closingWhileAnEditIsSaved_losesNeither(Kind kind) throws Exception {
+        Long id = created(kind);
+
+        List<String> answers = atOnce(kind, id, kind.rename, kind.close);
+
+        assertThat(answers).containsExactly(response(kind.rename), response(kind.close));
+        assertThat(holds(kind, id, RENAMED)).isTrue();
+        assertThat(holds(kind, id, kind.isClosed)).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = "SEASON", mode = EnumSource.Mode.EXCLUDE)
+    void anEditThatWaitsForTheClosing_isRefused_andItStaysClosed(Kind kind) throws Exception {
+        Long id = created(kind);
+
+        List<String> answers = atOnce(kind, id, kind.close, kind.rename);
+
+        assertThat(answers).containsExactly(response(kind.close), REFUSED);
+        assertThat(holds(kind, id, RENAMED)).isFalse();
+        assertThat(holds(kind, id, kind.isClosed)).isTrue();
     }
 
     @Test
-    void staleUpdate_afterArchiveCommits_group_failsAndArchiveStands() {
-        Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Pickup"));
-        long v0 = version("casual_group", groupId);
+    void anEditOfASeasonThatWaitsForItsCompletion_isSaved_andItStaysCompleted() throws Exception {
+        Long id = created(Kind.SEASON);
 
-        assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    Group primed = groupRepository.findById(groupId).orElseThrow();
-                    innerTx.executeWithoutResult(inner -> groupService.archiveGroup(groupId, adminPrincipal()));
-                    Group updated = groupService.updateGroup(
-                            new UpdateGroupRequest(groupId, "Late rename", null, null, null), adminPrincipal());
-                    assertThat(updated).isSameAs(primed);
-                    assertThat(updated.getStatus()).isEqualTo(GroupStatus.ACTIVE);
+        List<String> answers = atOnce(Kind.SEASON, id, Kind.SEASON.close, Kind.SEASON.rename);
+
+        assertThat(answers).containsExactly(response(Kind.SEASON.close), response(Kind.SEASON.rename));
+        assertThat(holds(Kind.SEASON, id, RENAMED)).isTrue();
+        assertThat(holds(Kind.SEASON, id, Kind.SEASON.isClosed)).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = "SEASON", mode = EnumSource.Mode.EXCLUDE)
+    void anEdit_ofSomethingReadBeforeItWasClosed_isRefused(Kind kind) {
+        Long id = created(kind);
+
+        assertThatThrownBy(() -> outerTx.executeWithoutResult(_ -> {
+                    read(kind, id);
+                    innerTx.executeWithoutResult(_ -> close(kind, id));
+                    rename(kind, id);
                 }))
-                .isInstanceOfSatisfying(
-                        ObjectOptimisticLockingFailureException.class,
-                        e -> assertThat(e.getPersistentClassName()).isEqualTo(Group.class.getName()));
+                .isInstanceOf(RefusedException.class);
 
-        assertThat(row("casual_group", groupId))
-                .containsEntry("status", "ARCHIVED")
-                .containsEntry("name", "Pickup")
-                .containsEntry("version", v0 + 1);
+        assertThat(holds(kind, id, RENAMED)).isFalse();
+        assertThat(holds(kind, id, kind.isClosed)).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void closingSomethingReadBeforeItWasEdited_keepsTheEdit(Kind kind) {
+        Long id = created(kind);
+
+        outerTx.executeWithoutResult(_ -> {
+            read(kind, id);
+            innerTx.executeWithoutResult(_ -> rename(kind, id));
+            close(kind, id);
+        });
+
+        assertThat(holds(kind, id, RENAMED)).isTrue();
+        assertThat(holds(kind, id, kind.isClosed)).isTrue();
     }
 
     @Test
-    void staleUpdate_afterArchiveCommits_organization_failsAndArchiveStands() {
-        Long orgId = Long.parseLong(leagues.createOrganization("Metro"));
-        long v0 = version("organization", orgId);
+    void archivingALeague_keepsAnEditOfItsSeason() {
+        Long seasonId = created(Kind.SEASON);
+        Long leagueId = seasonRepository.findLeagueIdById(seasonId).orElseThrow();
 
-        assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    Organization primed = organizationRepository.findById(orgId).orElseThrow();
-                    innerTx.executeWithoutResult(
-                            inner -> organizationService.archiveOrganization(orgId, adminPrincipal()));
-                    Organization updated = organizationService.updateOrganization(
-                            new UpdateOrganizationRequest(orgId, "Late rename", null, null), adminPrincipal());
-                    assertThat(updated).isSameAs(primed);
-                    assertThat(updated.getArchivedAt()).isNull();
-                }))
-                .isInstanceOfSatisfying(
-                        ObjectOptimisticLockingFailureException.class,
-                        e -> assertThat(e.getPersistentClassName()).isEqualTo(Organization.class.getName()));
+        outerTx.executeWithoutResult(_ -> {
+            read(Kind.SEASON, seasonId);
+            innerTx.executeWithoutResult(_ -> rename(Kind.SEASON, seasonId));
+            close(Kind.LEAGUE, leagueId);
+        });
 
-        Map<String, Object> row = row("organization", orgId);
-        assertThat(row.get("archived_at")).isNotNull();
-        assertThat(row).containsEntry("name", "Metro").containsEntry("version", v0 + 1);
-    }
-
-    // The archive's saveAndFlush runs the versioned UPDATE inside the call. archive* has no stale-write catch,
-    // so ObjectOptimisticLockingFailureException leaves the service unchanged; the service's transactional proxy
-    // marks the shared outer transaction rollback-only, and the outer's commit then rolls back.
-
-    @Test
-    void staleArchive_afterUpdateCommits_league_failsAndUpdateStands() {
-        Long leagueId = Long.parseLong(leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED"));
-        long v0 = version("league", leagueId);
-
-        assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    leagueRepository.findById(leagueId).orElseThrow();
-                    innerTx.executeWithoutResult(inner -> leagueService.updateLeague(
-                            new UpdateLeagueRequest(leagueId, "Renamed", null, null, null, null), adminPrincipal()));
-                    assertThatThrownBy(() -> leagueService.archiveLeague(leagueId, adminPrincipal()))
-                            .isInstanceOfSatisfying(
-                                    ObjectOptimisticLockingFailureException.class,
-                                    e -> assertThat(e.getPersistentClassName()).isEqualTo(League.class.getName()));
-                }))
-                .isInstanceOf(UnexpectedRollbackException.class);
-
-        assertThat(row("league", leagueId))
-                .containsEntry("status", "ACTIVE")
-                .containsEntry("name", "Renamed")
-                .containsEntry("version", v0 + 1);
+        assertThat(holds(Kind.SEASON, seasonId, RENAMED)).isTrue();
+        assertThat(holds(Kind.SEASON, seasonId, Kind.SEASON.isClosed)).isTrue();
     }
 
     @Test
-    void staleArchive_afterUpdateCommits_group_failsAndUpdateStands() {
-        GroupTestFixtures groups = new GroupTestFixtures(admin);
-        String groupIdText = groups.createGroup("Pickup");
-        Long groupId = Long.parseLong(groupIdText);
-        Long seriesId = Long.parseLong(groups.createGameSeries(groupIdText));
-        Long invitationId = sendInvitation(groupIdText, provisionedUserId("race-invitee"));
-        Long linkId = createInviteLink(groupIdText);
-        long v0 = version("casual_group", groupId);
+    void aSeasonGivenMoreTimeWhileItsLastDayIsHandled_staysActive() {
+        Long id = created(Kind.SEASON);
+        Instant now = Instant.parse("2031-06-10T12:00:00Z");
+        jdbcTemplate.update("update season set end_date = '2031-06-01' where id = ?", id);
 
-        assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    groupRepository.findById(groupId).orElseThrow();
-                    innerTx.executeWithoutResult(inner -> groupService.updateGroup(
-                            new UpdateGroupRequest(groupId, "Renamed", null, null, null), adminPrincipal()));
-                    assertThatThrownBy(() -> groupService.archiveGroup(groupId, adminPrincipal()))
-                            .isInstanceOfSatisfying(
-                                    ObjectOptimisticLockingFailureException.class,
-                                    e -> assertThat(e.getPersistentClassName()).isEqualTo(Group.class.getName()));
-                }))
-                .isInstanceOf(UnexpectedRollbackException.class);
+        boolean completed = Boolean.TRUE.equals(outerTx.execute(_ -> {
+            read(Kind.SEASON, id);
+            innerTx.executeWithoutResult(_ -> seasonService.updateSeason(
+                    new UpdateSeasonRequest(id, null, null, LocalDate.of(2031, 7, 1)), admin.principal()));
+            return seasonService.autoCompleteSeason(id, now);
+        }));
 
-        assertThat(row("casual_group", groupId))
-                .containsEntry("status", "ACTIVE")
-                .containsEntry("name", "Renamed")
-                .containsEntry("version", v0 + 1);
-        assertThat(row("game_series", seriesId)).containsEntry("status", "ACTIVE");
-        assertThat(row("invitation", invitationId)).containsEntry("status", "SENT");
-        assertThat(row("invite_link", linkId)).containsEntry("revoked_at", null);
+        assertThat(completed).isFalse();
+        assertThat(holds(Kind.SEASON, id, "end_date = '2031-07-01' and status = 'ACTIVE'"))
+                .isTrue();
+        assertThat(seasonService.autoCompleteSeason(id, Instant.parse("2031-07-10T12:00:00Z")))
+                .isTrue();
     }
 
-    @Test
-    void staleArchive_afterUpdateCommits_organization_failsAndUpdateStands() {
-        Long orgId = Long.parseLong(leagues.createOrganization("Metro"));
-        long v0 = version("organization", orgId);
-
-        assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    organizationRepository.findById(orgId).orElseThrow();
-                    innerTx.executeWithoutResult(inner -> organizationService.updateOrganization(
-                            new UpdateOrganizationRequest(orgId, "Renamed", null, null), adminPrincipal()));
-                    assertThatThrownBy(() -> organizationService.archiveOrganization(orgId, adminPrincipal()))
-                            .isInstanceOfSatisfying(
-                                    ObjectOptimisticLockingFailureException.class,
-                                    e -> assertThat(e.getPersistentClassName())
-                                            .isEqualTo(Organization.class.getName()));
-                }))
-                .isInstanceOf(UnexpectedRollbackException.class);
-
-        Map<String, Object> row = row("organization", orgId);
-        assertThat(row.get("archived_at")).isNull();
-        assertThat(row).containsEntry("name", "Renamed").containsEntry("version", v0 + 1);
+    private List<String> atOnce(Kind kind, Long id, String first, String second) throws Exception {
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                transactionManager,
+                jdbcTemplate,
+                kind + " " + id,
+                () -> jdbcTemplate.queryForObject(
+                        "select id from " + kind.table + " where id = ? for no key update", Long.class, id))) {
+            return gate.runInQueueOrder(() -> typename(first.formatted(id)), () -> typename(second.formatted(id)));
+        }
     }
 
-    private Long provisionedUserId(String keycloakSub) {
-        HttpGraphQlTester tester = authenticatedTester(keycloakSub);
-        provisionUser(tester);
-        return getCurrentUserId(tester);
+    private String typename(String call) {
+        return (String) mutation(admin, call, "").get("__typename");
     }
 
-    private Long sendInvitation(String groupId, Long inviteeId) {
-        return Long.parseLong(admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { groupId: %s }, recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(groupId, inviteeId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get());
+    private static String response(String call) {
+        return Character.toUpperCase(call.charAt(0)) + call.substring(1, call.indexOf('(')) + "Response";
     }
 
-    private Long createInviteLink(String groupId) {
-        return Long.parseLong(admin.document("""
-                        mutation { createInviteLink(input: { owner: { groupId: %s } }) {
-                          ... on CreateInviteLinkResponse { inviteLink { id } }
-                        } }
-                        """.formatted(groupId))
-                .execute()
-                .path("createInviteLink.inviteLink.id")
-                .entity(String.class)
-                .get());
+    private Long created(Kind kind) {
+        return Long.valueOf(
+                switch (kind) {
+                    case LEAGUE -> leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+                    case GROUP -> new GroupTestFixtures(admin.tester()).createGroup("Pickup");
+                    case ORGANIZATION -> leagues.createOrganization("Metro");
+                    case SEASON ->
+                        leagues.createSeason(
+                                leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED"));
+                });
     }
 
-    private long version(String table, Long id) {
-        return (Long) row(table, id).get("version");
+    private void read(Kind kind, Long id) {
+        Optional<?> found =
+                switch (kind) {
+                    case LEAGUE -> leagueRepository.findById(id);
+                    case GROUP -> groupRepository.findById(id);
+                    case ORGANIZATION -> organizationRepository.findById(id);
+                    case SEASON -> seasonRepository.findById(id);
+                };
+        assertThat(found).isPresent();
     }
 
-    private Map<String, Object> row(String table, Long id) {
-        return jdbcTemplate.queryForMap("select * from " + table + " where id = ?", id);
+    private void rename(Kind kind, Long id) {
+        PlaygroundPrincipal principal = admin.principal();
+        switch (kind) {
+            case LEAGUE ->
+                leagueService.updateLeague(new UpdateLeagueRequest(id, "Renamed", null, null, null), principal);
+            case GROUP -> groupService.updateGroup(new UpdateGroupRequest(id, "Renamed", null, null), principal);
+            case ORGANIZATION ->
+                organizationService.updateOrganization(new UpdateOrganizationRequest(id, "Renamed", null), principal);
+            case SEASON -> seasonService.updateSeason(new UpdateSeasonRequest(id, "Renamed", null, null), principal);
+        }
     }
 
-    private PlaygroundPrincipal adminPrincipal() {
-        return new PlaygroundPrincipal(
-                adminId,
-                ADMIN_SUB,
-                ADMIN_SUB + "@example.com",
-                "First",
-                "Last",
-                ADMIN_SUB,
-                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Locale.US,
-                new ConcurrentHashMap<>());
+    private void close(Kind kind, Long id) {
+        PlaygroundPrincipal principal = admin.principal();
+        switch (kind) {
+            case LEAGUE -> leagueService.archiveLeague(id, principal);
+            case GROUP -> groupService.archiveGroup(id, principal);
+            case ORGANIZATION -> organizationService.archiveOrganization(id, principal);
+            case SEASON -> seasonService.setSeasonStatus(id, SeasonStatus.COMPLETED, principal);
+        }
+    }
+
+    private boolean holds(Kind kind, Long id, String condition) {
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "select coalesce(" + condition + ", false) as holds from " + kind.table + " where id = ?", id);
+        return (Boolean) row.get("holds");
     }
 }

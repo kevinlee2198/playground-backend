@@ -1,13 +1,12 @@
 package com.wilton.playground.league.competition.repository;
 
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
-import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -25,24 +24,7 @@ public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecif
 
     boolean existsByOrganizationIdAndSlug(Long organizationId, String slug);
 
-    Window<League> findByVisibilityAndStatus(
-            LeagueVisibility visibility, LeagueStatus status, ScrollPosition position, Limit limit, Sort sort);
-
-    Window<League> findByVisibilityAndStatusAndSportType(
-            LeagueVisibility visibility,
-            LeagueStatus status,
-            SportType sportType,
-            ScrollPosition position,
-            Limit limit,
-            Sort sort);
-
-    Window<League> findByVisibilityAndStatusAndNameContainingIgnoreCase(
-            LeagueVisibility visibility,
-            LeagueStatus status,
-            String nameFragment,
-            ScrollPosition position,
-            Limit limit,
-            Sort sort);
+    Optional<League> findByCreatedByUserIdAndRequestId(Long createdByUserId, UUID requestId);
 
     Window<League> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
@@ -61,8 +43,8 @@ public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecif
     /**
      * Share-locks the league row until the caller's transaction ends and returns whether it is
      * archived, read from the locked row (empty when there is no such league). Native and scalar so
-     * no managed, versioned entity is lock-upgraded. The share lock conflicts with the archive's
-     * UPDATE but not with other joins, so an archive and a join cannot both pass.
+     * the answer never comes from an entity loaded before the lock. The share lock conflicts with the
+     * row lock an archive takes but not with other joins, so an archive and a join cannot both pass.
      * {@code MANDATORY}: a call outside a transaction would release the lock immediately.
      */
     @Transactional(propagation = Propagation.MANDATORY)
