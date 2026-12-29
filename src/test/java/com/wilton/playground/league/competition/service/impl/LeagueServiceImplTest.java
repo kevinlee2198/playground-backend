@@ -60,8 +60,8 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.service.SlugGenerationService;
-import com.wilton.playground.notification.domain.LeagueChatRoom;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.notification.service.ChatRoomService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -108,9 +108,6 @@ class LeagueServiceImplTest {
     private InviteLinkRepository inviteLinkRepository;
 
     @Mock
-    private SlugGenerationService slugGenerationService;
-
-    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -129,6 +126,12 @@ class LeagueServiceImplTest {
     private SeasonRepository seasonRepository;
 
     @Mock
+    private Communities communities;
+
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
+
+    @Mock
     private EntityManager entityManager;
 
     private LeagueServiceImpl service;
@@ -142,13 +145,14 @@ class LeagueServiceImplTest {
                 membershipRepository,
                 invitationRepository,
                 inviteLinkRepository,
-                slugGenerationService,
                 permissionContext,
                 chatRoomService,
                 eventPublisher,
                 gameResultRepository,
                 gameCommands,
                 seasonRepository,
+                communities,
+                ownerArchiveGate,
                 entityManager);
         when(leagueRepository.save(any(League.class))).thenAnswer(inv -> inv.getArgument(0));
         when(leagueRepository.saveAndFlush(any(League.class))).thenAnswer(inv -> {
@@ -159,7 +163,6 @@ class LeagueServiceImplTest {
             return league;
         });
         when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-league");
         when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(organization(null)));
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
@@ -189,10 +192,6 @@ class LeagueServiceImplTest {
 
         @Test
         void happyPath_createsLeagueChatRoomAndAdminMembership() {
-            LeagueChatRoom chatRoom = new LeagueChatRoom();
-            chatRoom.setId(555L);
-            when(chatRoomService.createLeagueChatRoom(anyLong(), anyLong())).thenReturn(chatRoom);
-
             CreateLeagueRequest request = new CreateLeagueRequest(
                     REQUEST_ID,
                     ORG_ID,
@@ -206,8 +205,8 @@ class LeagueServiceImplTest {
             League result = service.createLeague(request, principal());
 
             assertThat(result.getId()).isEqualTo(99L);
-            assertThat(result.getChatRoomId()).isEqualTo(555L);
-            assertThat(result.getStatus()).isEqualTo(LeagueStatus.ACTIVE);
+            verify(chatRoomService).createCommunityChatRoom(99L, "League 99", CREATOR_ID);
+            assertThat(result.isArchived()).isFalse();
 
             ArgumentCaptor<LeagueMembership> membershipCaptor = ArgumentCaptor.forClass(LeagueMembership.class);
             verify(membershipRepository).save(membershipCaptor.capture());
@@ -226,12 +225,12 @@ class LeagueServiceImplTest {
                     .isInstanceOf(OrganizationNotFoundException.class);
 
             verify(leagueRepository, never()).saveAndFlush(any());
-            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verifyNoInteractions(chatRoomService);
         }
 
         @Test
         void createLeague_archivedOrg_orgAdmin_throwsOrganizationArchived_lockAfterCreate() {
-            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
+            when(ownerArchiveGate.lockArchived(ORG_ID)).thenReturn(true);
             CreateLeagueRequest request = new CreateLeagueRequest(
                     REQUEST_ID,
                     ORG_ID,
@@ -246,19 +245,19 @@ class LeagueServiceImplTest {
                     .isInstanceOf(OrganizationArchivedException.class)
                     .hasMessage("Organization 42 is archived");
 
-            InOrder order = inOrder(organizationRepository, permissionContext);
+            InOrder order = inOrder(organizationRepository, permissionContext, ownerArchiveGate);
             order.verify(organizationRepository).findById(ORG_ID);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
-            order.verify(organizationRepository).lockArchivedForShare(ORG_ID);
+            order.verify(ownerArchiveGate).lockArchived(ORG_ID);
             verify(leagueRepository, never()).saveAndFlush(any());
             verify(membershipRepository, never()).save(any());
-            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verifyNoInteractions(chatRoomService);
             verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
         void createLeague_archivedOrg_nonAdmin_throwsAccessDenied() {
-            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
+            when(ownerArchiveGate.lockArchived(ORG_ID)).thenReturn(true);
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
             CreateLeagueRequest request = new CreateLeagueRequest(
                     REQUEST_ID,
@@ -273,9 +272,9 @@ class LeagueServiceImplTest {
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(AccessDeniedException.class);
 
-            verify(organizationRepository, never()).lockArchivedForShare(any());
+            verifyNoInteractions(ownerArchiveGate);
             verify(leagueRepository, never()).saveAndFlush(any());
-            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verifyNoInteractions(chatRoomService);
         }
 
         @Test
@@ -288,14 +287,14 @@ class LeagueServiceImplTest {
                     .hasMessageNotContaining("Not/A/Zone");
 
             verify(leagueRepository, never()).saveAndFlush(any());
-            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verifyNoInteractions(chatRoomService);
         }
 
         @Test
         void chatRoomFailure_rollsBackLeagueInsert() {
             doThrow(new RuntimeException("chat room boom"))
                     .when(chatRoomService)
-                    .createLeagueChatRoom(anyLong(), anyLong());
+                    .createCommunityChatRoom(any(), any(), any());
 
             CreateLeagueRequest request = new CreateLeagueRequest(
                     REQUEST_ID,
@@ -317,9 +316,6 @@ class LeagueServiceImplTest {
 
         @Test
         void theLeaguePlaysTheSportOfItsDefaults() {
-            LeagueChatRoom chatRoom = new LeagueChatRoom();
-            chatRoom.setId(555L);
-            when(chatRoomService.createLeagueChatRoom(anyLong(), anyLong())).thenReturn(chatRoom);
             GameMetadataRequest defaults = new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true);
 
             League result = service.createLeague(
@@ -343,7 +339,6 @@ class LeagueServiceImplTest {
         League league = new League();
         league.setId(id);
         league.setOrganizationId(ORG_ID);
-        league.setSlug("hoops");
         league.setVisibility(visibility);
         return league;
     }
@@ -363,7 +358,7 @@ class LeagueServiceImplTest {
         private League stubLeague(LeagueStatus status) {
             League league = league(LEAGUE_ID, LeagueVisibility.UNLISTED);
             league.setName("Hoops");
-            league.setStatus(status);
+            league.setArchivedAt(status == LeagueStatus.ARCHIVED ? Instant.EPOCH : null);
             league.setTimezone("America/New_York");
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league));
             return league;
@@ -442,7 +437,7 @@ class LeagueServiceImplTest {
 
         private League stubLeague(LeagueStatus status) {
             League league = league(LEAGUE_ID, LeagueVisibility.UNLISTED);
-            league.setStatus(status);
+            league.setArchivedAt(status == LeagueStatus.ARCHIVED ? Instant.EPOCH : null);
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league));
             return league;
         }
@@ -460,7 +455,7 @@ class LeagueServiceImplTest {
 
             ArchivedLeague result = service.archiveLeague(LEAGUE_ID, principal());
 
-            assertThat(result.league().getStatus()).isEqualTo(LeagueStatus.ARCHIVED);
+            assertThat(result.league().isArchived()).isTrue();
             ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
             InOrder order = inOrder(
                     leagueRepository, invitationRepository, inviteLinkRepository, gameResultRepository, gameCommands);
@@ -522,7 +517,7 @@ class LeagueServiceImplTest {
 
             ArchivedLeague result = service.archiveLeague(LEAGUE_ID, principal());
 
-            assertThat(result.league().getStatus()).isEqualTo(LeagueStatus.ARCHIVED);
+            assertThat(result.league().isArchived()).isTrue();
             assertThat(result.cancelledGameCount()).isZero();
             verifyNoInteractions(invitationRepository, inviteLinkRepository, gameResultRepository, gameCommands);
             verify(leagueRepository, never()).saveAndFlush(any());
@@ -577,7 +572,7 @@ class LeagueServiceImplTest {
     }
 
     @Nested
-    class ResolveByIdOrSlug {
+    class FindReadable {
 
         @BeforeEach
         void stubResource() {
@@ -591,7 +586,7 @@ class LeagueServiceImplTest {
             when(leagueRepository.findByIdIn(Set.of(5L))).thenReturn(List.of(league));
             when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(allow(Set.of(5L)));
 
-            assertThat(service.resolveByIdOrSlug("5", principal())).contains(league);
+            assertThat(service.findReadable(5L, principal())).contains(league);
 
             ArgumentCaptor<List<PermissionActionsOnResource>> captor = requestCaptor();
             verify(permissionContext).isAllowedMany(argThat(p -> p.id().equals(CREATOR_ID)), captor.capture());
@@ -615,27 +610,14 @@ class LeagueServiceImplTest {
             when(leagueRepository.findByIdIn(Set.of(5L))).thenReturn(List.of(league));
             when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(allow(Set.of()));
 
-            assertThat(service.resolveByIdOrSlug("5", principal())).isEmpty();
-        }
-
-        @Test
-        void orgSlashLeagueSlug_resolvesThenChecks() {
-            Organization org = new Organization();
-            org.setId(ORG_ID);
-            League league = league(5L, LeagueVisibility.PUBLIC);
-            when(organizationRepository.findBySlug("metro")).thenReturn(Optional.of(org));
-            when(leagueRepository.findByOrganizationIdAndSlug(ORG_ID, "hoops")).thenReturn(Optional.of(league));
-            when(leagueRepository.findByIdIn(Set.of(5L))).thenReturn(List.of(league));
-            when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(allow(Set.of(5L)));
-
-            assertThat(service.resolveByIdOrSlug("metro/hoops", principal())).contains(league);
+            assertThat(service.findReadable(5L, principal())).isEmpty();
         }
 
         @Test
         void notFound_isEmpty_withoutACerbosCall() {
             when(leagueRepository.findById(5L)).thenReturn(Optional.empty());
 
-            assertThat(service.resolveByIdOrSlug("5", principal())).isEmpty();
+            assertThat(service.findReadable(5L, principal())).isEmpty();
             verify(permissionContext, never()).isAllowedMany(any(), anyList());
         }
     }
@@ -932,7 +914,7 @@ class LeagueServiceImplTest {
 
         private League leagueWithStatus(Long id, LeagueStatus status) {
             League league = league(id, LeagueVisibility.UNLISTED);
-            league.setStatus(status);
+            league.setArchivedAt(status == LeagueStatus.ARCHIVED ? Instant.EPOCH : null);
             return league;
         }
 

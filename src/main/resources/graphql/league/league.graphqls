@@ -17,7 +17,7 @@ enum LeagueRole {
 """
 Discovery visibility for a League.
 
-- `PUBLIC`: discoverable via the `leagues` query and resolvable by slug to
+- `PUBLIC`: discoverable via the `leagues` query and resolvable by id to
   any caller, including anonymous ones. Standings and schedules are
   readable without authentication.
 - `UNLISTED`: not returned by discovery queries. Resolvable only to members
@@ -44,15 +44,13 @@ enum LeagueStatus {
 }
 
 """
-A competition aggregate owned by an `Organization`. Tracks its own
-membership, player pool, seasons, teams, scheduled games, and a dedicated
-chat room.
+A competition aggregate, on its own or owned by an `Organization`. Tracks its own membership, player pool, seasons,
+teams, scheduled games, and a dedicated chat room.
 """
 type League implements Owner & Node {
   id: ID!
-  organization: Organization!
-  """Unique within `organization.id`. Immutable post-create."""
-  slug: String!
+  """Null when the League belongs to no Organization. The admins of its Organization are admins of the League too."""
+  organization: Organization
   name: String!
   """Sport played. Immutable post-create."""
   sportType: SportType!
@@ -214,10 +212,11 @@ input LeagueFilterInput {
 input CreateLeagueInput {
   """
   Made by the app when the form opens. Sending it again returns the League that was created the first time. Refused
-  when that League is in another Organization.
+  when that League is not in the Organization named here, or is in one and none is named here.
   """
   requestId: ID!
-  organizationId: ID!
+  """Left out for a League of its own, which anyone signed in may create."""
+  organizationId: ID
   name: String!
   sportSubtype: String
   description: String
@@ -348,9 +347,8 @@ union LeaveLeagueResult =
 
 extend type Query {
   """
-  Resolve a single League. Accepts either a numeric id or the form
-  `{orgSlug}/{leagueSlug}`. Returns null for unknown ids/slugs and for
-  UNLISTED Leagues when the caller is unauthenticated or not a member.
+  Resolve a single League by its id. The argument takes nothing else, whatever its name says. Returns null for
+  anything that is not the id of a League, and for an UNLISTED League when the caller is unauthenticated or not a member.
   Readable without authentication for PUBLIC Leagues.
   """
   league(idOrSlug: ID!): League
@@ -380,18 +378,18 @@ extend type Query {
 
 extend type Mutation {
   """
-  Create a League. Atomic: League row + `LeagueChatRoom` + creator's
+  Create a League. Atomic: League row + its chat room + creator's
   `LeagueMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
   committed together, or rolled back together. Emits
   `LeagueMembershipChangedEvent`.
-  Admins of the Organization only. Refused once the Organization is archived.
-  A name without a letter or digit from A to Z or 0 to 9 and an unknown timezone must be fixed.
+  In an Organization its admins only, and refused once it is archived. Without one anyone signed in.
+  An empty name and an unknown timezone must be fixed.
   """
   createLeague(input: CreateLeagueInput!): CreateLeagueResult!
   """
   Edit the League's settings. League admins only. A field that is left out or null stays as it is. When two people
   edit different fields at once, both changes are kept; of the same field the last one is.
-  Refused once the League is archived, an empty input included.
+  Refused once the League is archived, an empty input included. An empty name and an unknown timezone must be fixed.
   """
   updateLeague(input: UpdateLeagueInput!): UpdateLeagueResult!
   """

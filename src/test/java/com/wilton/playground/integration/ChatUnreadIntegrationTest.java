@@ -724,7 +724,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long roomOfLeague(Long league) {
-        return jdbcTemplate.queryForObject("SELECT chat_room_id FROM league WHERE id = ?", Long.class, league);
+        return jdbcTemplate.queryForObject("SELECT id FROM chat_room WHERE community_id = ?", Long.class, league);
     }
 
     private static Message sendText(Caller sender, Long room) {

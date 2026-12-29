@@ -83,6 +83,10 @@ class ScheduledGameCreator {
         League league = leagueRepository
                 .findById(request.leagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(request.leagueId()));
+        permissionContext.requireReadable(
+                principal,
+                permissionContext.leagueResource(league),
+                () -> new LeagueNotFoundException(request.leagueId()));
         permissionContext.assertLeagueAdmin(principal, league, PlaygroundResourceAction.UPDATE);
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 

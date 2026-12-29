@@ -47,7 +47,6 @@ enum OwnerType {
 interface Owner implements Node {
   id: ID!
   name: String!
-  slug: String!
   """Current logo. Null when no logo is set."""
   logo: Resource
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.league.competition.domain.GameResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameResultRepositoryTest extends AbstractDataJpaTest {
 
@@ -24,6 +26,9 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
     @Autowired
     private GameResultRepository gameResultRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private EntityManager entityManager;
@@ -450,12 +455,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         }
 
         private Long insertGroup() {
-            return ((Number) entityManager
-                            .createNativeQuery("INSERT INTO casual_group (slug, name, timezone, created_by_id) "
-                                    + "VALUES (gen_random_uuid()::text, 'Test Group', 'UTC', :userId) RETURNING id")
-                            .setParameter("userId", REPORTER_ID)
-                            .getSingleResult())
-                    .longValue();
+            return new CommunityRows(jdbc).group(REPORTER_ID, "Test Group");
         }
     }
 
@@ -542,23 +542,10 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
     }
 
     private Long insertOrganization() {
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO organization (slug, name, created_by_id) "
-                                + "VALUES (gen_random_uuid()::text, 'Test Org', :userId) RETURNING id")
-                        .setParameter("userId", REPORTER_ID)
-                        .getSingleResult())
-                .longValue();
+        return new CommunityRows(jdbc).organization(REPORTER_ID, "Test Org");
     }
 
     private Long insertLeague(Long orgId) {
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO league (organization_id, slug, name, sport_type, timezone, created_by_id) "
-                                        + "VALUES (:orgId, gen_random_uuid()::text, 'Test League', "
-                                        + "'BASKETBALL', 'UTC', :userId) RETURNING id")
-                        .setParameter("orgId", orgId)
-                        .setParameter("userId", REPORTER_ID)
-                        .getSingleResult())
-                .longValue();
+        return new CommunityRows(jdbc).league(orgId, REPORTER_ID, "Test League");
     }
 }

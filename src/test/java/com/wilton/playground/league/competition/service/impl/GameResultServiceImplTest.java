@@ -202,7 +202,6 @@ class GameResultServiceImplTest {
         League l = new League();
         l.setId(LEAGUE_ID);
         l.setOrganizationId(ORG_ID);
-        l.setSlug("test-league");
         l.setName("Test League");
         l.setSportType(SportType.BASKETBALL);
         l.setVisibility(LeagueVisibility.PUBLIC);

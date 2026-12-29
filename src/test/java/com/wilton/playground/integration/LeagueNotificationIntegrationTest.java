@@ -211,7 +211,7 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
         memberWs.document("""
-                        query { organization(idOrSlug: "%s") { leagues(first: 10) { edges { node { id } } } } }
+                        query { organization(id: "%s") { leagues(first: 10) { edges { node { id } } } } }
                         """.formatted(orgId))
                 .execute()
                 .path("organization.leagues.edges[*].node.id")

@@ -119,7 +119,6 @@ class GameResultSchemaContributorTest {
         League l = new League();
         l.setId(leagueId);
         l.setOrganizationId(orgId);
-        l.setSlug("league-" + leagueId);
         l.setName("League " + leagueId);
         l.setSportType(SportType.BASKETBALL);
         l.setVisibility(LeagueVisibility.PUBLIC);

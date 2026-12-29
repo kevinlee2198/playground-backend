@@ -22,11 +22,9 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -1035,7 +1033,7 @@ class InvitationServiceImplTest {
             League league = new League();
             league.setName("Old League");
             league.setVisibility(LeagueVisibility.PUBLIC);
-            league.setStatus(LeagueStatus.ARCHIVED);
+            league.setArchivedAt(Instant.EPOCH);
             when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
             return league;
         }
@@ -1069,7 +1067,7 @@ class InvitationServiceImplTest {
             stubLink(link);
             Group group = new Group();
             group.setName("Old Group");
-            group.setStatus(GroupStatus.ARCHIVED);
+            group.setArchivedAt(Instant.EPOCH);
             when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
 
             var preview = service.resolveInvite("lnk").orElseThrow();
@@ -1097,7 +1095,7 @@ class InvitationServiceImplTest {
             stubLink(link);
             Group group = new Group();
             group.setName("Old Group");
-            group.setStatus(GroupStatus.ARCHIVED);
+            group.setArchivedAt(Instant.EPOCH);
             when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
 
             assertThat(service.resolveInvite("lnk")).isEmpty();
@@ -1141,7 +1139,7 @@ class InvitationServiceImplTest {
             link.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
             stubLink(link);
             Group group = new Group();
-            group.setStatus(GroupStatus.ARCHIVED);
+            group.setArchivedAt(Instant.EPOCH);
             when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
 
             assertThat(service.resolveInvite("lnk")).isEmpty();
@@ -1154,7 +1152,6 @@ class InvitationServiceImplTest {
             League league = new League();
             league.setName("Test League");
             league.setVisibility(LeagueVisibility.PUBLIC);
-            league.setStatus(LeagueStatus.ACTIVE);
             when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
 
             var preview = service.resolveInvite("lnk").orElseThrow();
@@ -1194,7 +1191,6 @@ class InvitationServiceImplTest {
             stubLink(link);
             League league = new League();
             league.setVisibility(LeagueVisibility.PUBLIC);
-            league.setStatus(LeagueStatus.ACTIVE);
             when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
 
             assertThat(service.resolveInvite("lnk")).isEmpty();

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
@@ -18,8 +19,12 @@ import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private GameRepository gameRepository;
@@ -182,8 +187,7 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     private Long seedGameSeriesWithoutGroup() {
         Long creatorId = 60L;
         insertUser(creatorId, "core-creator");
-        Long chatRoomId = insertChatRoom("core-test");
-        Long groupId = insertCasualGroup("core-grp", chatRoomId, creatorId);
+        Long groupId = new CommunityRows(jdbc).group(creatorId, "Core Test");
         return ((Number) entityManager
                         .createNativeQuery(
                                 "INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type, game_defaults) "
@@ -197,49 +201,13 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     private Long seedLeague() {
         Long creatorId = 61L;
         insertUser(creatorId, "core-league-creator");
-        Long orgId = ((Number) entityManager
-                        .createNativeQuery("INSERT INTO organization (slug, name, created_by_id) "
-                                + "VALUES ('core-org', 'Org', :creatorId) RETURNING id")
-                        .setParameter("creatorId", creatorId)
-                        .getSingleResult())
-                .longValue();
-        Long chatRoomId = insertChatRoom("core-lg-chat");
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO league (organization_id, slug, name, sport_type, timezone, chat_room_id, created_by_id) "
-                                        + "VALUES (:orgId, 'core-lg', 'League', 'BASKETBALL', 'America/Los_Angeles', :chatRoomId, :creatorId) RETURNING id")
-                        .setParameter("orgId", orgId)
-                        .setParameter("chatRoomId", chatRoomId)
-                        .setParameter("creatorId", creatorId)
-                        .getSingleResult())
-                .longValue();
+        CommunityRows rows = new CommunityRows(jdbc);
+        return rows.league(rows.organization(creatorId, "Org"), creatorId, "League");
     }
 
     private Long seedCasualGroup() {
         Long creatorId = 62L;
         insertUser(creatorId, "core-grp-creator");
-        Long chatRoomId = insertChatRoom("core-grp2-chat");
-        return insertCasualGroup("core-grp2", chatRoomId, creatorId);
-    }
-
-    private Long insertChatRoom(String name) {
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO chat_room (name, room_type, last_message_date) VALUES (:name, 'GROUP', now()) RETURNING id")
-                        .setParameter("name", name)
-                        .getSingleResult())
-                .longValue();
-    }
-
-    private Long insertCasualGroup(String slug, Long chatRoomId, Long creatorId) {
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "
-                                        + "VALUES (:slug, 'Core Test', 'America/Los_Angeles', :chatRoomId, :creatorId) RETURNING id")
-                        .setParameter("slug", slug)
-                        .setParameter("chatRoomId", chatRoomId)
-                        .setParameter("creatorId", creatorId)
-                        .getSingleResult())
-                .longValue();
+        return new CommunityRows(jdbc).group(creatorId, "Core Test");
     }
 }

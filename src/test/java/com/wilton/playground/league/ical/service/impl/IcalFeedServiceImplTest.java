@@ -37,10 +37,8 @@ import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.ical.config.IcalProperties;
 import com.wilton.playground.league.ical.service.IcalFeedTokenCodec;
@@ -73,14 +71,12 @@ class IcalFeedServiceImplTest {
     private static final Long ORG_ID = 1L;
     private static final Long LEAGUE_ID = 10L;
     private static final Long GROUP_ID = 20L;
+    private static final Long UNKNOWN_ID = 404L;
     private static final Long SERIES_ID = 30L;
     private static final String ICAL_TOKEN = "ical-secret";
 
     @Mock
     private UserIcalTokenService userIcalTokenService;
-
-    @Mock
-    private OrganizationRepository organizationRepository;
 
     @Mock
     private LeagueRepository leagueRepository;
@@ -131,7 +127,6 @@ class IcalFeedServiceImplTest {
         service = new IcalFeedServiceImpl(
                 userIcalTokenService,
                 codec,
-                organizationRepository,
                 leagueRepository,
                 seasonRepository,
                 groupRepository,
@@ -212,34 +207,25 @@ class IcalFeedServiceImplTest {
 
         @BeforeEach
         void stubLeague() {
-            Organization org = new Organization();
-            org.setId(ORG_ID);
             league = new League();
             league.setId(LEAGUE_ID);
             league.setOrganizationId(ORG_ID);
             league.setName("Metro Hoops");
             league.setTimezone("America/Chicago");
             league.setVisibility(LeagueVisibility.UNLISTED);
-            when(organizationRepository.findBySlug("metro")).thenReturn(Optional.of(org));
-            when(leagueRepository.findByOrganizationIdAndSlug(ORG_ID, "hoops")).thenReturn(Optional.of(league));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league));
         }
 
         @Test
-        void unknownOrganization_isEmpty_withoutAnAccessCheck() {
-            assertThat(service.leagueFeed(leagueToken, "nope", "hoops")).isSameAs(IcalCalendar.empty());
+        void unknownLeague_isEmpty_withoutAnAccessCheck() {
+            assertThat(service.leagueFeed(leagueToken, UNKNOWN_ID)).isSameAs(IcalCalendar.empty());
             verify(permissionContext, never()).isAllowed(any(), any(), any());
         }
 
         @Test
-        void unknownLeague_isEmpty() {
-            assertThat(service.leagueFeed(leagueToken, "metro", "nope")).isSameAs(IcalCalendar.empty());
-        }
-
-        @Test
-        void unknownSlug_neverLoadsIcalToken() {
-            service.leagueFeed(leagueToken, "nope", "hoops");
-            service.leagueFeed(leagueToken, "metro", "nope");
-            service.groupFeed(groupToken, "nope");
+        void unknownOwner_neverLoadsIcalToken() {
+            service.leagueFeed(leagueToken, UNKNOWN_ID);
+            service.groupFeed(groupToken, UNKNOWN_ID);
 
             verify(userIcalTokenService, never()).findIcalToken(any());
             assertThat(logs.list).isEmpty();
@@ -249,7 +235,7 @@ class IcalFeedServiceImplTest {
         void validScopedToken_readsAsUser() {
             allow(true);
 
-            service.leagueFeed(leagueToken, "metro", "hoops");
+            service.leagueFeed(leagueToken, LEAGUE_ID);
 
             verifyReadAs(USER_ID);
             assertThat(logs.list).isEmpty();
@@ -260,7 +246,7 @@ class IcalFeedServiceImplTest {
             allow(false);
             String otherLeague = codec.issue(USER_ID, OwnerType.LEAGUE, 99L, ICAL_TOKEN);
 
-            assertThat(service.leagueFeed(otherLeague, "metro", "hoops")).isSameAs(IcalCalendar.empty());
+            assertThat(service.leagueFeed(otherLeague, LEAGUE_ID)).isSameAs(IcalCalendar.empty());
 
             verifyReadAsAVisitor();
             assertSingleInfoLog("ical_feed_token_rejected userId=7 kind=LEAGUE reason=MAC_MISMATCH", otherLeague);
@@ -271,7 +257,7 @@ class IcalFeedServiceImplTest {
             allow(false);
             String groupWithLeagueId = codec.issue(USER_ID, OwnerType.GROUP, LEAGUE_ID, ICAL_TOKEN);
 
-            service.leagueFeed(groupWithLeagueId, "metro", "hoops");
+            service.leagueFeed(groupWithLeagueId, LEAGUE_ID);
 
             verifyReadAsAVisitor();
             assertSingleInfoLog("ical_feed_token_rejected userId=7 kind=LEAGUE reason=MAC_MISMATCH", groupWithLeagueId);
@@ -281,7 +267,7 @@ class IcalFeedServiceImplTest {
         void rawIcalToken_readsAsAnonymous() {
             allow(false);
 
-            service.leagueFeed(ICAL_TOKEN, "metro", "hoops");
+            service.leagueFeed(ICAL_TOKEN, LEAGUE_ID);
 
             verifyReadAsAVisitor();
             verify(userIcalTokenService, never()).findIcalToken(any());
@@ -293,7 +279,7 @@ class IcalFeedServiceImplTest {
             allow(false);
             when(userIcalTokenService.findIcalToken(USER_ID)).thenReturn(Optional.of("rotated-secret"));
 
-            service.leagueFeed(leagueToken, "metro", "hoops");
+            service.leagueFeed(leagueToken, LEAGUE_ID);
 
             verifyReadAsAVisitor();
             assertSingleInfoLog("ical_feed_token_rejected userId=7 kind=LEAGUE reason=MAC_MISMATCH", leagueToken);
@@ -304,7 +290,7 @@ class IcalFeedServiceImplTest {
             allow(false);
             String unknownUser = codec.issue(8L, OwnerType.LEAGUE, LEAGUE_ID, ICAL_TOKEN);
 
-            service.leagueFeed(unknownUser, "metro", "hoops");
+            service.leagueFeed(unknownUser, LEAGUE_ID);
 
             verifyReadAsAVisitor();
             assertSingleInfoLog("ical_feed_token_rejected userId=8 kind=LEAGUE reason=NO_ICAL_TOKEN", unknownUser);
@@ -314,7 +300,7 @@ class IcalFeedServiceImplTest {
         void denied_isEmpty_checkedAsTheTokenUser_onTheLeagueResource() {
             allow(false);
 
-            assertThat(service.leagueFeed(leagueToken, "metro", "hoops")).isSameAs(IcalCalendar.empty());
+            assertThat(service.leagueFeed(leagueToken, LEAGUE_ID)).isSameAs(IcalCalendar.empty());
             verify(gameService, never()).getGamesOfLeague(any(), any(), any(), any());
             verify(permissionContext)
                     .isAllowed(
@@ -334,8 +320,8 @@ class IcalFeedServiceImplTest {
         void unknownOrMissingToken_checksAsAnonymous() {
             allow(false);
 
-            service.leagueFeed("rotated-away", "metro", "hoops");
-            service.leagueFeed(null, "metro", "hoops");
+            service.leagueFeed("rotated-away", LEAGUE_ID);
+            service.leagueFeed(null, LEAGUE_ID);
 
             verify(permissionContext, times(2)).isAllowed(isNull(), any(), eq(PlaygroundResourceAction.READ));
             assertSingleInfoLog("ical_feed_token_rejected userId=null kind=LEAGUE reason=MALFORMED", "rotated-away");
@@ -345,9 +331,9 @@ class IcalFeedServiceImplTest {
         void blankOrNullToken_checksAsAnonymousWithoutLoggingARejection() {
             allow(false);
 
-            service.leagueFeed("", "metro", "hoops");
-            service.leagueFeed("  ", "metro", "hoops");
-            service.leagueFeed(null, "metro", "hoops");
+            service.leagueFeed("", LEAGUE_ID);
+            service.leagueFeed("  ", LEAGUE_ID);
+            service.leagueFeed(null, LEAGUE_ID);
 
             verify(permissionContext, times(3)).isAllowed(isNull(), any(), eq(PlaygroundResourceAction.READ));
             verify(userIcalTokenService, never()).findIcalToken(any());
@@ -391,7 +377,7 @@ class IcalFeedServiceImplTest {
             season.setName("Spring 2026");
             when(seasonRepository.findAllById(anyCollection())).thenReturn(List.of(season));
 
-            IcalCalendar calendar = service.leagueFeed(leagueToken, "metro", "hoops");
+            IcalCalendar calendar = service.leagueFeed(leagueToken, LEAGUE_ID);
 
             assertThat(calendar.name()).isEqualTo("Metro Hoops");
             assertThat(calendar.timezone()).isEqualTo("America/Chicago");
@@ -428,7 +414,7 @@ class IcalFeedServiceImplTest {
                     .thenReturn(List.of(team(1L, game, "Red"), team(2L, game, null)));
 
             IcalEvent event =
-                    service.leagueFeed(leagueToken, "metro", "hoops").events().getFirst();
+                    service.leagueFeed(leagueToken, LEAGUE_ID).events().getFirst();
 
             assertThat(event.end()).isEqualTo(game.getStartDate().plus(Duration.ofHours(2)));
             assertThat(event.summary()).isEqualTo("Metro Hoops — Basketball");
@@ -445,10 +431,9 @@ class IcalFeedServiceImplTest {
         void stubGroup() {
             group = new Group();
             group.setId(GROUP_ID);
-            group.setSlug("tuesday-hoops");
             group.setName("Tuesday Hoops");
             group.setTimezone("America/New_York");
-            when(groupRepository.findBySlug("tuesday-hoops")).thenReturn(Optional.of(group));
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
             series = new GameSeries();
             series.setId(SERIES_ID);
             series.setGroupId(GROUP_ID);
@@ -460,14 +445,14 @@ class IcalFeedServiceImplTest {
 
         @Test
         void unknownGroup_isEmpty() {
-            assertThat(service.groupFeed(groupToken, "nope")).isSameAs(IcalCalendar.empty());
+            assertThat(service.groupFeed(groupToken, UNKNOWN_ID)).isSameAs(IcalCalendar.empty());
         }
 
         @Test
         void denied_isEmpty_onTheGroupResource() {
             allow(false);
 
-            assertThat(service.groupFeed(groupToken, "tuesday-hoops")).isSameAs(IcalCalendar.empty());
+            assertThat(service.groupFeed(groupToken, GROUP_ID)).isSameAs(IcalCalendar.empty());
             verify(permissionContext)
                     .isAllowed(
                             argThat(p -> p.id().equals(USER_ID)),
@@ -500,7 +485,7 @@ class IcalFeedServiceImplTest {
                     .thenReturn(List.of(
                             new GameSeriesOccurrence(series, LocalDate.of(2026, 5, 3), skippedStart, true, null)));
 
-            IcalCalendar calendar = service.groupFeed(groupToken, "tuesday-hoops");
+            IcalCalendar calendar = service.groupFeed(groupToken, GROUP_ID);
 
             assertThat(calendar.name()).isEqualTo("Tuesday Hoops");
             assertThat(calendar.events())
@@ -518,7 +503,7 @@ class IcalFeedServiceImplTest {
             IcalEvent virtual = calendar.events().get(1);
             assertThat(virtual.cancelled()).isTrue();
             assertThat(virtual.end()).isEqualTo(skippedStart.plus(Duration.ofMinutes(90)));
-            assertThat(virtual.url()).isEqualTo(BASE + "/group/tuesday-hoops");
+            assertThat(virtual.url()).isEqualTo(BASE + "/group/20");
             assertThat(virtual.location()).isEqualTo("Rec Center, Court 1");
             IcalEvent fromSeries = calendar.events().get(2);
             assertThat(fromSeries.url()).isEqualTo(BASE + "/game/200");

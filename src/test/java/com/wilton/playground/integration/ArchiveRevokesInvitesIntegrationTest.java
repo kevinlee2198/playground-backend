@@ -128,7 +128,7 @@ class ArchiveRevokesInvitesIntegrationTest extends AbstractIntegrationTest {
         assertThat(linkRow.get("revoked_at")).isNotNull();
         assertThat(linkRow).containsEntry("revoked_by_id", null);
         assertThat(row("game_series", seriesId)).containsEntry("status", "ENDED");
-        assertThat(row("casual_group", Long.parseLong(groupId))).containsEntry("status", "ARCHIVED");
+        assertThat(row("community", Long.parseLong(groupId)).get("archived_at")).isNotNull();
     }
 
     @Test

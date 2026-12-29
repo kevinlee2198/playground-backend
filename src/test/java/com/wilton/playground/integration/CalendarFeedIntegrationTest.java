@@ -1,6 +1,7 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
+import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownOwner;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.league.ical.service.IcalFeedTokenCodec;
@@ -43,7 +44,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         String orgId = fixtures.createOrganization("Feed Org");
         String leagueId = fixtures.createLeague(orgId, "Feed League", "PUBLIC");
         addLeagueMember(leagueId, getCurrentUserId(member));
-        String expected = API_BASE_URL + "/ical/league/" + orgSlug(leagueId) + "/" + leagueSlug(leagueId) + ".ics";
+        String expected = API_BASE_URL + "/ical/league/" + leagueId + ".ics";
 
         for (HttpGraphQlTester viewer : List.of(member, stranger)) {
             GraphQlTester.Response response = calendarFeed(viewer, leagueId);
@@ -76,8 +77,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         String leagueId = fixtures.createLeague(orgId, "Feed League", "UNLISTED");
         Long memberId = getCurrentUserId(member);
         addLeagueMember(leagueId, memberId);
-        String prefix = API_BASE_URL + "/ical/league/" + orgSlug(leagueId) + "/" + leagueSlug(leagueId)
-                + ".ics?token=v1." + memberId + ".";
+        String prefix = API_BASE_URL + "/ical/league/" + leagueId + ".ics?token=v1." + memberId + ".";
 
         GraphQlTester.Response asMember = calendarFeed(member, leagueId);
 
@@ -125,16 +125,13 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("AddGroupMemberResponse");
 
         GraphQlTester.Response response = member.document("""
-                        query { myGroups(first: 10) { edges { node { id slug calendarFeed { url isPersonal } } } } }
+                        query { myGroups(first: 10) { edges { node { id calendarFeed { url isPersonal } } } } }
                         """).execute();
 
-        String slug = response.path("myGroups.edges[0].node.slug")
-                .entity(String.class)
-                .get();
         String url = response.path("myGroups.edges[0].node.calendarFeed.url")
                 .entity(String.class)
                 .get();
-        assertThat(url).startsWith(API_BASE_URL + "/ical/group/" + slug + ".ics?token=v1." + memberId + ".");
+        assertThat(url).startsWith(API_BASE_URL + "/ical/group/" + groupId + ".ics?token=v1." + memberId + ".");
         response.path("myGroups.edges[0].node.calendarFeed.isPersonal")
                 .entity(Boolean.class)
                 .isEqualTo(true);
@@ -183,7 +180,6 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
                 fixtures.createTeam(seasonId, "Away"),
                 "PUBLIC");
         addLeagueMember(leagueId, getCurrentUserId(member));
-        String unknownSlugPath = "/ical/league/" + orgSlug(leagueId) + "/no-such-league.ics";
         calendarFeed(member, leagueId)
                 .path("league.calendarFeed.isPersonal")
                 .entity(Boolean.class)
@@ -197,7 +193,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
                 .path("league.calendarFeed.isPersonal")
                 .entity(Boolean.class)
                 .isEqualTo(true);
-        assertSameAsUnknownFeed(http("GET", unknownSlugPath), http("GET", tokenlessPath));
+        assertSameAsUnknownFeed(http("GET", withUnknownOwner(tokenlessPath)), http("GET", tokenlessPath));
         String personalPath = leagueFeedPath(member, leagueId);
         assertThat(personalPath).contains("?token=");
         assertThat(http("GET", personalPath).body()).contains("BEGIN:VEVENT");
@@ -238,22 +234,6 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
                 .path("addLeagueMember.__typename")
                 .entity(String.class)
                 .isEqualTo("AddLeagueMemberResponse");
-    }
-
-    private String leagueSlug(String leagueId) {
-        return admin.document("query { league(idOrSlug: \"%s\") { slug } }".formatted(leagueId))
-                .execute()
-                .path("league.slug")
-                .entity(String.class)
-                .get();
-    }
-
-    private String orgSlug(String leagueId) {
-        return admin.document("query { league(idOrSlug: \"%s\") { organization { slug } } }".formatted(leagueId))
-                .execute()
-                .path("league.organization.slug")
-                .entity(String.class)
-                .get();
     }
 
     private static String tokenOf(String url) {

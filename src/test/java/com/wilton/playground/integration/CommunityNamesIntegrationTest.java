@@ -1,0 +1,74 @@
+package com.wilton.playground.integration;
+
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+
+class CommunityNamesIntegrationTest extends AbstractIntegrationTest {
+
+    private HttpGraphQlTester founder;
+    private String organizationId;
+
+    @BeforeEach
+    void founderWithAnOrganization() {
+        founder = authenticatedTester("names-founder");
+        provisionUser(founder);
+        organizationId = new LeagueTestFixtures(founder).createOrganization("Metro");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Organization, Лига", "League, Лига", "Group, Лига", "Organization, 東京", "League, 東京", "Group, 東京"})
+    void aNameWithoutLatinLetters_isAName(String kind, String name) {
+        String payload = "create" + kind + "." + kind.toLowerCase();
+
+        create(kind, name).path(payload + ".name").entity(String.class).isEqualTo(name);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Organization, ''", "League, ''", "Group, ''", "Organization, '  '", "League, '  '", "Group, '  '"})
+    void anEmptyName_isRefused_whenCreating(String kind, String name) {
+        assertInputError(create(kind, name), "create" + kind);
+    }
+
+    @Test
+    void anEmptyName_isRefused_whenEditing() {
+        String leagueId = new LeagueTestFixtures(founder).createLeague(organizationId, "Hoops", "PUBLIC");
+        String groupId = new GroupTestFixtures(founder).createGroup("Hoops");
+
+        assertInputError(rename("Organization", organizationId), "updateOrganization");
+        assertInputError(rename("League", leagueId), "updateLeague");
+        assertInputError(rename("Group", groupId), "updateGroup");
+    }
+
+    private HttpGraphQlTester.Response create(String kind, String name) {
+        String rest =
+                switch (kind) {
+                    case "League" -> """
+                            , organizationId: "%s", timezone: "UTC", visibility: PUBLIC
+                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                            """.formatted(organizationId);
+                    case "Group" -> ", timezone: \"UTC\"";
+                    default -> "";
+                };
+        return founder.document("""
+                        mutation { create%1$s(input: { requestId: "%2$s", name: "%3$s" %4$s }) {
+                          __typename
+                          ... on Create%1$sResponse { %5$s { name } }
+                        } }
+                        """.formatted(kind, UUID.randomUUID(), name, rest, kind.toLowerCase()))
+                .execute();
+    }
+
+    private HttpGraphQlTester.Response rename(String kind, String id) {
+        return founder.document("""
+                        mutation { update%s(input: { %sId: "%s", name: " " }) { __typename } }
+                        """.formatted(kind, kind.toLowerCase(), id)).execute();
+    }
+
+    private static void assertInputError(HttpGraphQlTester.Response response, String mutation) {
+        response.path(mutation + ".__typename").entity(String.class).isEqualTo("InputError");
+    }
+}

@@ -17,7 +17,6 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
@@ -60,9 +59,7 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
     private static GroupGraphQLDto groupDto() {
         GroupGraphQLDto dto = new GroupGraphQLDto();
         dto.setId(GROUP_ID);
-        dto.setSlug("my-group");
         dto.setName("My Group");
-        dto.setVisibility(GroupVisibility.UNLISTED);
         dto.setStatus(GroupStatus.ACTIVE);
         dto.setTimezone("America/New_York");
         return dto;
@@ -73,11 +70,11 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(groupService.resolveByIdOrSlug(eq("99"), any())).thenReturn(Optional.empty());
+        when(groupService.findReadable(eq(99L), any())).thenReturn(Optional.empty());
 
         graphQlTester.document("""
                         query {
-                          group(idOrSlug: "99") { id name }
+                          group(id: "99") { id name }
                         }
                         """).execute().path("group").valueIsNull();
     }
@@ -99,7 +96,7 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
                             name: "My Group", timezone: "America/New_York"
                           }) {
                             __typename
-                            ... on CreateGroupResponse { group { id slug name status } }
+                            ... on CreateGroupResponse { group { id name status } }
                           }
                         }
                         """)
@@ -107,9 +104,9 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createGroup.__typename")
                 .entity(String.class)
                 .isEqualTo("CreateGroupResponse")
-                .path("createGroup.group.slug")
+                .path("createGroup.group.name")
                 .entity(String.class)
-                .isEqualTo("my-group")
+                .isEqualTo("My Group")
                 .path("createGroup.group.status")
                 .entity(String.class)
                 .isEqualTo("ACTIVE");
@@ -120,7 +117,7 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(groupService.resolveByIdOrSlug(eq("99"), any())).thenReturn(Optional.of(new Group()));
+        when(groupService.findReadable(eq(99L), any())).thenReturn(Optional.of(new Group()));
         when(conversionService.convert(any(Group.class), eq(GroupGraphQLDto.class)))
                 .thenReturn(groupDto());
         Game game = new Game();
@@ -136,7 +133,7 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         query {
-                          group(idOrSlug: "99") {
+                          group(id: "99") {
                             games(status: SCHEDULED, sort: SCHEDULED_AT_DESC, first: 5) {
                               edges { node { id } }
                             }

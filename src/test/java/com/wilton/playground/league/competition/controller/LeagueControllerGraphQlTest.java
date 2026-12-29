@@ -160,8 +160,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         stubNoBlockedUsers(p.id());
         LeagueGraphQLDto dto = new LeagueGraphQLDto();
         dto.setId(7L);
-        when(leagueService.resolveByIdOrSlug(eq("7"), any(PlaygroundPrincipal.class)))
-                .thenReturn(Optional.of(new League()));
+        when(leagueService.findReadable(eq(7L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(new League()));
         when(conversionService.convert(any(League.class), eq(LeagueGraphQLDto.class)))
                 .thenReturn(dto);
     }

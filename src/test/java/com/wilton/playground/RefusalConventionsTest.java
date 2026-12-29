@@ -102,7 +102,7 @@ class RefusalConventionsTest {
                     "RosterResources.assertAllPermitted creates IllegalArgumentException",
                     "a caller that checks nothing would pass as permitted"),
             entry(
-                    "ChatRoomServiceImpl.lockAggregateChatRoom creates IllegalArgumentException",
+                    "ChatRoomServiceImpl.lockCommunityChatRoom creates IllegalArgumentException",
                     "only the chat of a league or a group follows its members"),
             entry(
                     "ResourceServiceImpl.generateDownloadUrl creates IllegalStateException",

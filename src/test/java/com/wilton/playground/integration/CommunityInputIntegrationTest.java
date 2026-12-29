@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 class CommunityInputIntegrationTest extends AbstractFollowIntegrationTest {
 
     private static final String INPUT = "InputError";
-    private static final String NO_LETTERS = "!!!";
 
     private Account admin;
     private LeagueTestFixtures leagues;
@@ -18,24 +17,6 @@ class CommunityInputIntegrationTest extends AbstractFollowIntegrationTest {
     void anAdmin() {
         admin = account("input-admin");
         leagues = new LeagueTestFixtures(admin.tester());
-    }
-
-    @Test
-    void aNameWithoutALetterOrDigit_isAnswered_asSomethingToCorrect() {
-        String organization = leagues.createOrganization("Metro");
-
-        assertThat(answer("""
-                createLeague(input: {
-                  requestId: "%s", organizationId: %s, name: "%s", timezone: "America/New_York",
-                  gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                })""".formatted(UUID.randomUUID(), organization, NO_LETTERS)))
-                .isEqualTo(INPUT);
-        assertThat(answer("createGroup(input: { requestId: \"%s\", name: \"%s\", timezone: \"America/New_York\" })"
-                        .formatted(UUID.randomUUID(), NO_LETTERS)))
-                .isEqualTo(INPUT);
-        assertThat(answer("createOrganization(input: { requestId: \"%s\", name: \"%s\" })"
-                        .formatted(UUID.randomUUID(), NO_LETTERS)))
-                .isEqualTo(INPUT);
     }
 
     @Test

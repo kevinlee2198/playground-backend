@@ -8,12 +8,10 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -434,7 +432,7 @@ class InvitationServiceImpl implements InvitationService {
             boolean revokedByArchive) {
         if (ownerType == OwnerType.LEAGUE) {
             return leagueRepository.findById(ownerId).flatMap(league -> {
-                boolean archived = league.getStatus() == LeagueStatus.ARCHIVED;
+                boolean archived = league.isArchived();
                 if (revokedByArchive && !archived) {
                     return Optional.empty();
                 }
@@ -463,7 +461,7 @@ class InvitationServiceImpl implements InvitationService {
             });
         }
         return groupRepository.findById(ownerId).flatMap(group -> {
-            boolean archived = group.getStatus() == GroupStatus.ARCHIVED;
+            boolean archived = group.isArchived();
             if (revokedByArchive && !archived) {
                 return Optional.empty();
             }

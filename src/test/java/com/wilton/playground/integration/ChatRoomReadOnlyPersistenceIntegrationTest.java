@@ -67,7 +67,7 @@ class ChatRoomReadOnlyPersistenceIntegrationTest extends AbstractIntegrationTest
         HttpGraphQlTester admin = authenticatedTester(sub);
         provisionUser(admin);
         Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Persistence Group"));
-        return jdbcTemplate.queryForObject("SELECT chat_room_id FROM casual_group WHERE id = ?", Long.class, groupId);
+        return jdbcTemplate.queryForObject("SELECT id FROM chat_room WHERE community_id = ?", Long.class, groupId);
     }
 
     private Timestamp readOnlyAt(Long chatRoomId) {

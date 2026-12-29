@@ -10,7 +10,6 @@ public class OrganizationToOrganizationGraphQLDto implements Converter<Organizat
     public OrganizationGraphQLDto convert(Organization source) {
         OrganizationGraphQLDto dto = new OrganizationGraphQLDto();
         dto.setId(source.getId());
-        dto.setSlug(source.getSlug());
         dto.setName(source.getName());
         dto.setDescription(source.getDescription());
         dto.setArchivedAt(source.getArchivedAt());

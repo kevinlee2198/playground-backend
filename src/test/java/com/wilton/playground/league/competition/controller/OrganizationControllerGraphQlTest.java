@@ -1,7 +1,7 @@
 package com.wilton.playground.league.competition.controller;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
@@ -33,10 +33,9 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
-    private Organization buildOrganization(Long id, String slug) {
+    private Organization buildOrganization(Long id) {
         Organization org = new Organization();
         org.setId(id);
-        org.setSlug(slug);
         org.setName("Org " + id);
         org.setCreatedByUserId(1L);
         return org;
@@ -48,7 +47,6 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
                     Organization src = a.getArgument(0);
                     OrganizationGraphQLDto dto = new OrganizationGraphQLDto();
                     dto.setId(src.getId());
-                    dto.setSlug(src.getSlug());
                     dto.setName(src.getName());
                     dto.setCreatedByUserId(src.getCreatedByUserId());
                     return dto;
@@ -61,30 +59,29 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void organizationQuery_resolvesBySlug_noAuthRequired() {
+    void organizationQuery_noAuthRequired() {
         stubOrganizationConverter();
-        when(organizationService.resolveByIdOrSlug(anyString()))
-                .thenReturn(Optional.of(buildOrganization(42L, "my-org")));
+        when(organizationService.findById(42L)).thenReturn(Optional.of(buildOrganization(42L)));
 
         graphQlTester
                 .document("""
-                        query { organization(idOrSlug: "my-org") { id slug name } }
+                        query { organization(id: "42") { id name } }
                         """)
                 .execute()
                 .path("organization.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("organization.slug")
+                .path("organization.name")
                 .entity(String.class)
-                .isEqualTo("my-org");
+                .isEqualTo("Org 42");
     }
 
     @Test
-    void organizationQuery_unknownSlug_returnsNull() {
-        when(organizationService.resolveByIdOrSlug(anyString())).thenReturn(Optional.empty());
+    void organizationQuery_unknown_returnsNull() {
+        when(organizationService.findById(anyLong())).thenReturn(Optional.empty());
 
         graphQlTester.document("""
-                        query { organization(idOrSlug: "missing") { id } }
+                        query { organization(id: "404") { id } }
                         """).execute().path("organization").valueIsNull();
     }
 
@@ -98,7 +95,7 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(organizationService.createOrganization(
                         any(CreateOrganizationRequest.class), any(PlaygroundPrincipal.class)))
-                .thenReturn(buildOrganization(1L, "my-org"));
+                .thenReturn(buildOrganization(1L));
 
         graphQlTester
                 .document("""
@@ -106,16 +103,16 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
                           requestId: "7b0c1a52-3f0e-4a57-9d6e-2f1f4f6f0a11", name: "My Org"
                         }) {
                           __typename
-                          ... on CreateOrganizationResponse { organization { id slug } }
+                          ... on CreateOrganizationResponse { organization { id } }
                         } }
                         """)
                 .execute()
                 .path("createOrganization.__typename")
                 .entity(String.class)
                 .isEqualTo("CreateOrganizationResponse")
-                .path("createOrganization.organization.slug")
+                .path("createOrganization.organization.id")
                 .entity(String.class)
-                .isEqualTo("my-org");
+                .isEqualTo("1");
     }
 
     @Test

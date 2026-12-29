@@ -265,8 +265,9 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
 
     private GraphQlTester.Response listings(
             GraphQlTester viewer, String ownerField, String ownerId, String invitationArgs, String linkArgs) {
-        return viewer.document("query { %s(idOrSlug: \"%s\") { %s } }"
-                        .formatted(ownerField, ownerId, NODE_FIELDS.formatted(invitationArgs, linkArgs)))
+        String argument = ownerField.equals("league") ? "idOrSlug" : "id";
+        return viewer.document("query { %s(%s: \"%s\") { %s } }"
+                        .formatted(ownerField, argument, ownerId, NODE_FIELDS.formatted(invitationArgs, linkArgs)))
                 .execute();
     }
 

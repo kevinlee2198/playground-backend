@@ -18,12 +18,11 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.ChatRoomRole;
-import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.notification.domain.CommunityChatRoom;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
-import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
 import com.wilton.playground.notification.domain.SystemChatMessageType;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
@@ -58,6 +57,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -272,32 +273,34 @@ class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional
-    public LeagueChatRoom createLeagueChatRoom(Long leagueId, Long creatorUserId) {
-        LeagueChatRoom chatRoom = new LeagueChatRoom();
-        chatRoom.setLeagueId(leagueId);
-        chatRoom.setName("League " + leagueId);
-        LeagueChatRoom saved = chatRoomRepository.save(chatRoom);
-        createChatRoomMember(saved, ChatRoomRole.ADMIN, creatorUserId);
-        log.debug("League chat room created for league {}", leagueId);
-        return saved;
+    public void createCommunityChatRoom(Long communityId, String name, Long creatorUserId) {
+        CommunityChatRoom chatRoom = new CommunityChatRoom();
+        chatRoom.setCommunityId(communityId);
+        chatRoom.setName(name);
+        createChatRoomMember(chatRoomRepository.save(chatRoom), ChatRoomRole.ADMIN, creatorUserId);
+        log.debug("Chat room created for community {}", communityId);
     }
 
     @Override
-    @Transactional
-    public CasualGroupChatRoom createCasualGroupChatRoom(Long groupId, Long creatorUserId) {
-        CasualGroupChatRoom chatRoom = new CasualGroupChatRoom();
-        chatRoom.setGroupId(groupId);
-        chatRoom.setName("Group " + groupId);
-        CasualGroupChatRoom saved = chatRoomRepository.save(chatRoom);
-        createChatRoomMember(saved, ChatRoomRole.ADMIN, creatorUserId);
-        log.debug("Casual group chat room created for group {}", groupId);
-        return saved;
+    @Transactional(readOnly = true)
+    public Optional<Long> findCommunityRoomId(Long communityId) {
+        return chatRoomRepository.findIdByCommunityId(communityId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ChatRoom> findCommunityRoomsWhereMember(Set<Long> communityIds, Long userId) {
+        if (userId == null || communityIds.isEmpty()) {
+            return Map.of();
+        }
+        return chatRoomRepository.findOfCommunitiesWhereMember(communityIds, userId).stream()
+                .collect(Collectors.toMap(CommunityChatRoom::getCommunityId, Function.identity()));
     }
 
     @Override
     @Transactional
     public ChatRoomMember syncMember(Long chatRoomId, Long userId, ChatRoomRole role) {
-        ChatRoom chatRoom = lockAggregateChatRoom(chatRoomId);
+        ChatRoom chatRoom = lockCommunityChatRoom(chatRoomId);
 
         Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
         if (existing.isPresent()) {
@@ -319,7 +322,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional
     public void removeSyncedMember(Long chatRoomId, Long userId) {
-        lockAggregateChatRoom(chatRoomId);
+        lockCommunityChatRoom(chatRoomId);
 
         Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
         if (existing.isEmpty()) {
@@ -334,25 +337,21 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional
     public void markReadOnly(Long chatRoomId) {
-        lockAggregateChatRoom(chatRoomId);
+        lockCommunityChatRoom(chatRoomId);
         chatRoomRepository.markReadOnly(chatRoomId, Instant.now());
         log.debug("Chat room {} marked read-only", chatRoomId);
     }
 
-    private ChatRoom lockAggregateChatRoom(Long chatRoomId) {
+    private ChatRoom lockCommunityChatRoom(Long chatRoomId) {
         chatRoomRepository.lock(chatRoomId);
         ChatRoom chatRoom = chatRoomRepository
                 .findById(chatRoomId)
                 .orElseThrow(() -> new ResourceNotFoundException(CHAT_ROOM_RESOURCE_NAME, "id", chatRoomId));
-        if (!isAggregateChatRoom(chatRoom)) {
+        if (!(chatRoom instanceof CommunityChatRoom)) {
             throw new IllegalArgumentException(
                     "Chat room " + chatRoomId + " is not a league or casual-group room; membership sync not allowed");
         }
         return chatRoom;
-    }
-
-    private static boolean isAggregateChatRoom(ChatRoom chatRoom) {
-        return chatRoom instanceof LeagueChatRoom || chatRoom instanceof CasualGroupChatRoom;
     }
 
     private void publishMemberAdded(Long chatRoomId, ChatRoomMember member) {

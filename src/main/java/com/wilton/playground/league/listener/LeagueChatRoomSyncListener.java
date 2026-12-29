@@ -9,8 +9,6 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
-import com.wilton.playground.league.shared.api.GroupChatRoomLookup;
-import com.wilton.playground.league.shared.api.LeagueChatRoomLookup;
 import com.wilton.playground.notification.service.ChatRoomService;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -27,21 +25,15 @@ import org.springframework.transaction.event.TransactionalEventListener;
 class LeagueChatRoomSyncListener {
     private static final Logger log = LoggerFactory.getLogger(LeagueChatRoomSyncListener.class);
 
-    private final LeagueChatRoomLookup leagueChatRoomLookup;
-    private final GroupChatRoomLookup groupChatRoomLookup;
     private final LeagueMembershipRepository leagueMembershipRepository;
     private final GroupMembershipRepository groupMembershipRepository;
     private final ChatRoomService chatRoomService;
 
     @Autowired
     LeagueChatRoomSyncListener(
-            LeagueChatRoomLookup leagueChatRoomLookup,
-            GroupChatRoomLookup groupChatRoomLookup,
             LeagueMembershipRepository leagueMembershipRepository,
             GroupMembershipRepository groupMembershipRepository,
             ChatRoomService chatRoomService) {
-        this.leagueChatRoomLookup = leagueChatRoomLookup;
-        this.groupChatRoomLookup = groupChatRoomLookup;
         this.leagueMembershipRepository = leagueMembershipRepository;
         this.groupMembershipRepository = groupMembershipRepository;
         this.chatRoomService = chatRoomService;
@@ -50,7 +42,7 @@ class LeagueChatRoomSyncListener {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public void on(LeagueMembershipChangedEvent event) {
-        Long chatRoomId = leagueChatRoomLookup.getChatRoomId(event.leagueId());
+        Long chatRoomId = chatRoomService.findCommunityRoomId(event.leagueId()).orElse(null);
         if (chatRoomId == null) {
             log.warn("League {} has no chat room; skipping membership sync", event.leagueId());
             return;
@@ -73,7 +65,7 @@ class LeagueChatRoomSyncListener {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public void on(GroupMembershipChangedEvent event) {
-        Long chatRoomId = groupChatRoomLookup.getChatRoomId(event.groupId());
+        Long chatRoomId = chatRoomService.findCommunityRoomId(event.groupId()).orElse(null);
         if (chatRoomId == null) {
             log.warn("Group {} has no chat room; skipping membership sync", event.groupId());
             return;
@@ -96,7 +88,7 @@ class LeagueChatRoomSyncListener {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public void on(LeagueArchivedEvent event) {
-        Long chatRoomId = leagueChatRoomLookup.getChatRoomId(event.leagueId());
+        Long chatRoomId = chatRoomService.findCommunityRoomId(event.leagueId()).orElse(null);
         if (chatRoomId == null) {
             log.warn("League {} has no chat room; skipping read-only marking", event.leagueId());
             return;
@@ -107,7 +99,7 @@ class LeagueChatRoomSyncListener {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public void on(GroupArchivedEvent event) {
-        Long chatRoomId = groupChatRoomLookup.getChatRoomId(event.groupId());
+        Long chatRoomId = chatRoomService.findCommunityRoomId(event.groupId()).orElse(null);
         if (chatRoomId == null) {
             log.warn("Group {} has no chat room; skipping read-only marking", event.groupId());
             return;

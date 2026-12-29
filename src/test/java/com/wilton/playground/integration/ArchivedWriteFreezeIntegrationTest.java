@@ -51,7 +51,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(typename(admin, "updateLeague(input: { leagueId: %s })".formatted(leagueId)))
                 .as("a change of nothing")
                 .isEqualTo(REFUSED);
-        assertThat(nameOf("league", leagueId)).isEqualTo("Hoops");
+        assertThat(nameOf(leagueId)).isEqualTo("Hoops");
     }
 
     @Test
@@ -65,7 +65,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         for (HttpGraphQlTester caller : List.of(admin, member, stranger)) {
             assertThat(typename(caller, rename)).isEqualTo(REFUSED);
         }
-        assertThat(nameOf("casual_group", groupId)).isEqualTo("Pickup");
+        assertThat(nameOf(groupId)).isEqualTo("Pickup");
     }
 
     @Test
@@ -82,7 +82,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
             assertThat(typename(caller, rename)).isEqualTo(REFUSED);
             assertThat(typename(caller, createLeague(orgId))).isEqualTo(REFUSED);
         }
-        assertThat(nameOf("organization", orgId)).isEqualTo("Metro");
+        assertThat(nameOf(orgId)).isEqualTo("Metro");
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from league where organization_id = ?", Integer.class, Long.valueOf(orgId)))
                 .isOne();
@@ -98,7 +98,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         String archivedAnswer = createScheduledGame(stranger, archivedLeagueId);
         String activeAnswer = createScheduledGame(stranger, activeLeagueId);
 
-        assertThat(activeAnswer).isEqualTo("InsufficientLeagueRoleError");
+        assertThat(activeAnswer).isEqualTo("LeagueNotFoundError");
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
 
@@ -112,7 +112,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Object archivedAnswer = createScheduledGames(stranger, archivedLeagueId);
         Object activeAnswer = createScheduledGames(stranger, activeLeagueId);
 
-        assertThat(activeAnswer.toString()).contains("InsufficientLeagueRoleError");
+        assertThat(activeAnswer.toString()).contains("LeagueNotFoundError");
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
 
@@ -160,9 +160,8 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String nameOf(String table, String id) {
-        return jdbcTemplate.queryForObject(
-                "select name from " + table + " where id = ?", String.class, Long.parseLong(id));
+    private String nameOf(String id) {
+        return jdbcTemplate.queryForObject("select name from community where id = ?", String.class, Long.parseLong(id));
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

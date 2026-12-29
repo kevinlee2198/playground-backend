@@ -136,7 +136,6 @@ class LeaguePlayerServiceImplTest {
         League l = new League();
         l.setId(leagueId);
         l.setOrganizationId(ORG_ID);
-        l.setSlug("league-" + leagueId);
         l.setName("League " + leagueId);
         l.setSportType(SportType.BASKETBALL);
         l.setVisibility(LeagueVisibility.PUBLIC);

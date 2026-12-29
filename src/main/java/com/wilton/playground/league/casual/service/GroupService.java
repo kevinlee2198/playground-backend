@@ -24,7 +24,7 @@ public interface GroupService {
 
     Group archiveGroup(Long groupId, PlaygroundPrincipal principal);
 
-    Optional<Group> resolveByIdOrSlug(String idOrSlug, PlaygroundPrincipal principal);
+    Optional<Group> findReadable(Long groupId, PlaygroundPrincipal principal);
 
     Group requireById(Long groupId);
 

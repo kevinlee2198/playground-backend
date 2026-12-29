@@ -2,9 +2,11 @@ package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.util.Ids;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.competition.controller.dto.AddLeagueMemberInputGraphQLDto;
@@ -31,6 +33,7 @@ import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFo
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueMembershipService.MembershipState;
 import com.wilton.playground.league.competition.service.LeagueService;
@@ -43,6 +46,7 @@ import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -108,8 +112,8 @@ class LeagueController {
 
     @QueryMapping
     public LeagueGraphQLDto league(@Argument String idOrSlug, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return leagueService
-                .resolveByIdOrSlug(idOrSlug, principal)
+        return Ids.parse(idOrSlug)
+                .flatMap(leagueId -> leagueService.findReadable(leagueId, principal))
                 .map(this::toLeagueDto)
                 .orElse(null);
     }
@@ -151,6 +155,9 @@ class LeagueController {
         try {
             league = leagueService.createLeague(request, principal);
         } catch (DataIntegrityViolationException e) {
+            if (!UniqueIndexes.isViolated(Communities.REQUEST_INDEX, e)) {
+                throw e;
+            }
             league = leagueService.findCreatedLeague(request, principal).orElseThrow(() -> e);
         }
         return new CreateLeagueResponseGraphQLDto(toLeagueDto(league));
@@ -282,23 +289,20 @@ class LeagueController {
 
     @BatchMapping(typeName = "League", field = "organization")
     public Map<LeagueGraphQLDto, OrganizationGraphQLDto> leagueOrganization(List<LeagueGraphQLDto> sources) {
-        Set<Long> orgIds = new HashSet<>();
-        Map<Long, List<LeagueGraphQLDto>> sourcesByOrgId = new HashMap<>();
+        Set<Long> organizationIds = new HashSet<>();
         for (LeagueGraphQLDto league : sources) {
-            orgIds.add(league.getOrganizationId());
-            sourcesByOrgId
-                    .computeIfAbsent(league.getOrganizationId(), _ -> new ArrayList<>())
-                    .add(league);
+            if (league.getOrganizationId() != null) {
+                organizationIds.add(league.getOrganizationId());
+            }
+        }
+        Map<Long, OrganizationGraphQLDto> organizationsById = new HashMap<>();
+        for (Organization organization : organizationService.findAllByIds(organizationIds)) {
+            organizationsById.put(
+                    organization.getId(), conversionService.convert(organization, OrganizationGraphQLDto.class));
         }
         Map<LeagueGraphQLDto, OrganizationGraphQLDto> result = new HashMap<>();
-        for (Long orgId : orgIds) {
-            organizationService.resolveByIdOrSlug(orgId.toString()).ifPresent(org -> {
-                OrganizationGraphQLDto dto = conversionService.convert(org, OrganizationGraphQLDto.class);
-                sourcesByOrgId.get(orgId).forEach(src -> result.put(src, dto));
-            });
-        }
-        for (LeagueGraphQLDto src : sources) {
-            result.putIfAbsent(src, null);
+        for (LeagueGraphQLDto league : sources) {
+            result.put(league, organizationsById.get(league.getOrganizationId()));
         }
         return result;
     }
@@ -306,17 +310,15 @@ class LeagueController {
     @BatchMapping(typeName = "League", field = "chatRoom")
     public Map<LeagueGraphQLDto, ChatRoomGraphQLDto> leagueChatRoom(
             List<LeagueGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<Long> chatRoomIds = new HashSet<>();
+        Set<Long> leagueIds = new HashSet<>();
         for (LeagueGraphQLDto league : sources) {
-            if (league.getChatRoomId() != null) {
-                chatRoomIds.add(league.getChatRoomId());
-            }
+            leagueIds.add(league.getId());
         }
-        Map<Long, ChatRoom> roomsById =
-                chatRoomService.findRoomsWhereMember(chatRoomIds, SecurityUtil.signedInId(principal));
+        Map<Long, ChatRoom> roomsByLeagueId =
+                chatRoomService.findCommunityRoomsWhereMember(leagueIds, SecurityUtil.signedInId(principal));
         Map<LeagueGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
         for (LeagueGraphQLDto league : sources) {
-            ChatRoom chatRoom = league.getChatRoomId() != null ? roomsById.get(league.getChatRoomId()) : null;
+            ChatRoom chatRoom = roomsByLeagueId.get(league.getId());
             result.put(league, chatRoom != null ? conversionService.convert(chatRoom, ChatRoomGraphQLDto.class) : null);
         }
         return result;

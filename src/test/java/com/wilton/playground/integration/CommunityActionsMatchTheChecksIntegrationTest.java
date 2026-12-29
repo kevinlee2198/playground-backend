@@ -57,6 +57,10 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
             this.close = close;
             this.list = list;
         }
+
+        String byId(String id) {
+            return "%s(%s: \"%s\")".formatted(query, this == LEAGUE ? "idOrSlug" : "id", id);
+        }
     }
 
     enum Person {
@@ -158,7 +162,7 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
         String id = created(kind, leagues.createOrganization("Metro"));
 
         founder.tester()
-                .document("query { %s(idOrSlug: \"%s\") { id can(action: SEND_MESSAGE) } }".formatted(kind.query, id))
+                .document("query { %s { id can(action: SEND_MESSAGE) } }".formatted(kind.byId(id)))
                 .execute()
                 .errors()
                 .satisfy(errors -> assertThat(errors)
@@ -175,7 +179,7 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
         groups.addGroupMember(group, stranger.id());
 
         GraphQlTester.Response response = stranger.tester()
-                .document("query { league(idOrSlug: \"%s\") { %s organization { %s } } group(idOrSlug: \"%s\") { %s } }"
+                .document("query { league(idOrSlug: \"%s\") { %s organization { %s } } group(id: \"%s\") { %s } }"
                         .formatted(league, CAN_UPDATE, CAN_UPDATE, group, CAN_UPDATE))
                 .execute();
 
@@ -216,7 +220,7 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
 
     private static boolean told(GraphQlTester viewer, Kind kind, String id) {
         return yes(
-                viewer.document("query { %s(idOrSlug: \"%s\") { %s } }".formatted(kind.query, id, CAN_UPDATE))
+                viewer.document("query { %s { %s } }".formatted(kind.byId(id), CAN_UPDATE))
                         .execute(),
                 kind.query + ".can");
     }

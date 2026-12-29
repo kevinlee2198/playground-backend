@@ -2,7 +2,6 @@ package com.wilton.playground.league.ical.service;
 
 import com.wilton.playground.league.ical.IcalFeedPaths;
 import com.wilton.playground.league.ical.config.ApiBaseUrlProperties;
-import java.util.Arrays;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -17,23 +16,20 @@ public class IcalUrlBuilder {
         this.apiBaseUrl = apiBaseUrl;
     }
 
-    public String leagueFeedUrl(String orgSlug, String leagueSlug, String token) {
-        return build(IcalFeedPaths.LEAGUE, token, orgSlug, leagueSlug);
+    public String leagueFeedUrl(Long leagueId, String token) {
+        return build(IcalFeedPaths.LEAGUE, leagueId, token);
     }
 
-    public String groupFeedUrl(String groupSlug, String token) {
-        return build(IcalFeedPaths.GROUP, token, groupSlug);
+    public String groupFeedUrl(Long groupId, String token) {
+        return build(IcalFeedPaths.GROUP, groupId, token);
     }
 
-    private String build(String path, String token, Object... slugs) {
+    private String build(String path, Long id, String token) {
         UriComponentsBuilder uri =
                 UriComponentsBuilder.fromUri(apiBaseUrl.apiBaseUrl()).path(path);
         if (token != null) {
             uri.queryParam("token", "{token}");
-            Object[] vars = Arrays.copyOf(slugs, slugs.length + 1);
-            vars[slugs.length] = token;
-            return uri.encode().buildAndExpand(vars).toUriString();
         }
-        return uri.encode().buildAndExpand(slugs).toUriString();
+        return uri.encode().buildAndExpand(id, token).toUriString();
     }
 }

@@ -1,7 +1,5 @@
 package com.wilton.playground.integration;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -23,32 +21,14 @@ class ArchivedOrganizationLookupIntegrationTest extends AbstractIntegrationTest 
     void archivedOrganization_resolvesById_anonymous() {
         String orgId = archivedOrganizationId();
 
-        assertResolves(graphQlTester, orgId, orgId);
+        assertResolves(graphQlTester, orgId);
     }
 
     @Test
     void archivedOrganization_resolvesById_signedInStranger() {
         String orgId = archivedOrganizationId();
 
-        assertResolves(stranger, orgId, orgId);
-    }
-
-    @Test
-    void archivedOrganization_resolvesBySlug_anonymous() {
-        String orgId = leagues.createOrganization("Metro");
-        String slug = slugOf(orgId);
-        archiveOrganization(orgId);
-
-        assertResolves(graphQlTester, slug, orgId);
-    }
-
-    @Test
-    void archivedOrganization_resolvesBySlug_signedInStranger() {
-        String orgId = leagues.createOrganization("Metro");
-        String slug = slugOf(orgId);
-        archiveOrganization(orgId);
-
-        assertResolves(stranger, slug, orgId);
+        assertResolves(stranger, orgId);
     }
 
     @Test
@@ -153,32 +133,18 @@ class ArchivedOrganizationLookupIntegrationTest extends AbstractIntegrationTest 
         return orgId;
     }
 
-    private void assertResolves(HttpGraphQlTester caller, String idOrSlug, String expectedOrgId) {
+    private void assertResolves(HttpGraphQlTester caller, String orgId) {
         caller.document("""
-                        query { organization(idOrSlug: "%s") { id slug archivedAt } }
-                        """.formatted(idOrSlug))
+                        query { organization(id: "%s") { id archivedAt } }
+                        """.formatted(orgId))
                 .execute()
                 .errors()
                 .verify()
                 .path("organization.id")
                 .entity(String.class)
-                .isEqualTo(expectedOrgId)
+                .isEqualTo(orgId)
                 .path("organization.archivedAt")
                 .hasValue();
-    }
-
-    private String slugOf(String orgId) {
-        String slug = admin.document("""
-                        query { organization(idOrSlug: "%s") { slug } }
-                        """.formatted(orgId))
-                .execute()
-                .errors()
-                .verify()
-                .path("organization.slug")
-                .entity(String.class)
-                .get();
-        assertThat(slug).isNotBlank();
-        return slug;
     }
 
     private void archiveOrganization(String orgId) {

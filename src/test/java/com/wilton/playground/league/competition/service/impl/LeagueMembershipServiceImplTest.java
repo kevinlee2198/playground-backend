@@ -445,7 +445,6 @@ class LeagueMembershipServiceImplTest {
         League l = new League();
         l.setId(LEAGUE_ID);
         l.setOrganizationId(ORG_ID);
-        l.setSlug("league-" + LEAGUE_ID);
         l.setName("League " + LEAGUE_ID);
         l.setSportType(SportType.BASKETBALL);
         l.setVisibility(LeagueVisibility.PUBLIC);

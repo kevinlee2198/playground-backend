@@ -160,10 +160,7 @@ public class LeaguePermissionContext {
         attrs.put("ownerType", PermissionAttribute.stringValue(ownerType.name()));
         attrs.put("ownerId", PermissionAttribute.stringValue(ownerId.toString()));
         if (ownerType == OwnerType.LEAGUE) {
-            attrs.put("leagueId", PermissionAttribute.stringValue(ownerId.toString()));
-            if (organizationId != null) {
-                attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
-            }
+            attrs.putAll(leagueAttributes(ownerId, organizationId));
         } else {
             attrs.put("groupId", PermissionAttribute.stringValue(ownerId.toString()));
         }
@@ -190,30 +187,44 @@ public class LeaguePermissionContext {
         return Boolean.TRUE.equals(verdict.get(PlaygroundResourceAction.LIST));
     }
 
+    /** What the policies ask about a league. One without an organization is told without {@code organizationId}. */
+    public static Map<String, PermissionAttribute> leagueAttributes(Long leagueId, Long organizationId) {
+        Map<String, PermissionAttribute> attrs = new HashMap<>();
+        attrs.put("leagueId", PermissionAttribute.stringValue(leagueId.toString()));
+        if (organizationId != null) {
+            attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
+        }
+        return attrs;
+    }
+
+    public static Map<String, PermissionAttribute> leagueAttributes(League league) {
+        return leagueAttributes(league.getId(), league.getOrganizationId(), league.getVisibility());
+    }
+
+    private static Map<String, PermissionAttribute> leagueAttributes(
+            Long leagueId, Long organizationId, LeagueVisibility visibility) {
+        Map<String, PermissionAttribute> attrs = leagueAttributes(leagueId, organizationId);
+        attrs.put("leagueVisibility", PermissionAttribute.stringValue(visibility.name()));
+        return attrs;
+    }
+
     public PermissionResource leagueResource(League league) {
         return leagueResource(league.getId(), league.getOrganizationId(), league.getVisibility());
     }
 
     public PermissionResource leagueResource(Long leagueId, Long organizationId, LeagueVisibility visibility) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(leagueId.toString()));
-        attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
-        attrs.put("leagueVisibility", PermissionAttribute.stringValue(visibility.name()));
         return PermissionResource.builder()
                 .kind(ResourceKinds.LEAGUE)
                 .id(leagueId.toString())
-                .attributes(attrs)
+                .attributes(leagueAttributes(leagueId, organizationId, visibility))
                 .build();
     }
 
     public PermissionResource leagueMembershipOwnerResource(Long leagueId, Long organizationId) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(leagueId.toString()));
-        attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
         return PermissionResource.builder()
                 .kind(ResourceKinds.LEAGUE_MEMBERSHIP)
                 .id(leagueId.toString())
-                .attributes(attrs)
+                .attributes(leagueAttributes(leagueId, organizationId))
                 .build();
     }
 
@@ -243,10 +254,7 @@ public class LeaguePermissionContext {
 
     public PermissionResource gameResultResource(
             Long gameId, Long leagueId, Long organizationId, LeagueVisibility visibility, List<Long> sourceTeamIds) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(leagueId.toString()));
-        attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
-        attrs.put("leagueVisibility", PermissionAttribute.stringValue(visibility.name()));
+        Map<String, PermissionAttribute> attrs = leagueAttributes(leagueId, organizationId, visibility);
         List<PermissionAttribute> teamIdAttrs = sourceTeamIds.stream()
                 .filter(Objects::nonNull)
                 .map(id -> PermissionAttribute.stringValue(id.toString()))

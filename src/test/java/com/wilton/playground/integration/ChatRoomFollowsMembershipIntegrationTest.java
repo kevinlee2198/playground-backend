@@ -32,16 +32,14 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
     private static final long HELD_BACK_SECONDS = 1;
 
     private enum Owner {
-        LEAGUE("league", "league_membership", "league_id", "archiveLeague(leagueId: %s)"),
-        GROUP("casual_group", "group_membership", "group_id", "archiveGroup(groupId: %s)");
+        LEAGUE("league_membership", "league_id", "archiveLeague(leagueId: %s)"),
+        GROUP("group_membership", "group_id", "archiveGroup(groupId: %s)");
 
-        private final String table;
         private final String membershipTable;
         private final String membershipColumn;
         private final String archive;
 
-        Owner(String table, String membershipTable, String membershipColumn, String archive) {
-            this.table = table;
+        Owner(String membershipTable, String membershipColumn, String archive) {
             this.membershipTable = membershipTable;
             this.membershipColumn = membershipColumn;
             this.archive = archive;
@@ -149,14 +147,14 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
 
         run(room.admin(), owner.archive.formatted(room.ownerId()));
         awaitEventPublicationsDrained();
-        String statusAfterTheFailure = status(owner, room);
+        String statusAfterTheFailure = status(room);
 
         run(room.admin(), owner.archive.formatted(room.ownerId()));
         awaitEventPublicationsDrained();
 
         assertSoftly(softly -> {
             softly.assertThat(statusAfterTheFailure).isEqualTo("ACTIVE");
-            softly.assertThat(status(owner, room)).isEqualTo("ARCHIVED");
+            softly.assertThat(status(room)).isEqualTo("ARCHIVED");
             softly.assertThat(sendMessageOutcome(room)).isEqualTo("RefusedError");
         });
     }
@@ -172,7 +170,7 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
                     case GROUP -> groupWithMember(admin, memberId);
                 };
         Long chatRoomId = jdbcTemplate.queryForObject(
-                "SELECT chat_room_id FROM %s WHERE id = ?".formatted(owner.table), Long.class, Long.valueOf(ownerId));
+                "SELECT id FROM chat_room WHERE community_id = ?", Long.class, Long.valueOf(ownerId));
         awaitEventPublicationsDrained();
         return new Room(ownerId, chatRoomId, admin, member, memberId);
     }
@@ -259,9 +257,9 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
                 room.memberId());
     }
 
-    private String status(Owner owner, Room room) {
+    private String status(Room room) {
         return jdbcTemplate.queryForObject(
-                "SELECT status FROM %s WHERE id = ?".formatted(owner.table),
+                "SELECT CASE WHEN archived_at IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END FROM community WHERE id = ?",
                 String.class,
                 Long.valueOf(room.ownerId()));
     }

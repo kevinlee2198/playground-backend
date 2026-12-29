@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -55,6 +56,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class SeasonController {
 
+    private static final String REQUEST_INDEX = "season_request_uidx";
+
     private final SeasonService seasonService;
     private final LeagueService leagueService;
     private final StandingsService standingsService;
@@ -88,6 +91,9 @@ class SeasonController {
         try {
             season = seasonService.createSeason(request, principal);
         } catch (DataIntegrityViolationException e) {
+            if (!UniqueIndexes.isViolated(REQUEST_INDEX, e)) {
+                throw e;
+            }
             season = seasonService.findCreatedSeason(request, principal).orElseThrow(() -> e);
         }
         return new CreateSeasonResponseGraphQLDto(toSeasonDto(season));

@@ -2,19 +2,15 @@ package com.wilton.playground.league.casual.controller.dto;
 
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.GroupVisibility;
 
 public class GroupGraphQLDto {
     private Long id;
-    private String slug;
     private String name;
     private SportType sportType;
     private String sportSubtype;
     private String description;
-    private GroupVisibility visibility;
     private GroupStatus status;
     private String timezone;
-    private Long chatRoomId;
     private Long createdByUserId;
 
     public Long getId() {
@@ -23,14 +19,6 @@ public class GroupGraphQLDto {
 
     public void setId(Long id) {
         this.id = id;
-    }
-
-    public String getSlug() {
-        return slug;
-    }
-
-    public void setSlug(String slug) {
-        this.slug = slug;
     }
 
     public String getName() {
@@ -65,14 +53,6 @@ public class GroupGraphQLDto {
         this.description = description;
     }
 
-    public GroupVisibility getVisibility() {
-        return visibility;
-    }
-
-    public void setVisibility(GroupVisibility visibility) {
-        this.visibility = visibility;
-    }
-
     public GroupStatus getStatus() {
         return status;
     }
@@ -87,14 +67,6 @@ public class GroupGraphQLDto {
 
     public void setTimezone(String timezone) {
         this.timezone = timezone;
-    }
-
-    public Long getChatRoomId() {
-        return chatRoomId;
-    }
-
-    public void setChatRoomId(Long chatRoomId) {
-        this.chatRoomId = chatRoomId;
     }
 
     public Long getCreatedByUserId() {

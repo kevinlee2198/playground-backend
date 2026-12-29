@@ -663,9 +663,10 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> logoOf(HttpGraphQlTester t, String root, String idOrSlug) {
+    private static Map<String, Object> logoOf(HttpGraphQlTester t, String root, String id) {
+        String argument = root.equals("league") ? "idOrSlug" : "id";
         Map<String, Object> owner = t.document(
-                        "query { %s(idOrSlug: \"%s\") { logo { __typename id } } }".formatted(root, idOrSlug))
+                        "query { %s(%s: \"%s\") { logo { __typename id } } }".formatted(root, argument, id))
                 .execute()
                 .errors()
                 .verify()

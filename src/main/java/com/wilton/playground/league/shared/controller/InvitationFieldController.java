@@ -57,21 +57,18 @@ class InvitationFieldController {
     @BatchMapping(typeName = "Invitation", field = "ownerArchived")
     public Map<InvitationGraphQLDto, Boolean> ownerArchived(List<InvitationGraphQLDto> invitations) {
         Instant now = Instant.now();
-        Set<Long> leagueIds = new HashSet<>();
-        Set<Long> groupIds = new HashSet<>();
+        Set<Long> ownerIds = new HashSet<>();
         Set<InvitationGraphQLDto> tellable = new HashSet<>();
         for (InvitationGraphQLDto invitation : invitations) {
             if (canTellOwnerArchived(invitation, now)) {
                 tellable.add(invitation);
-                (invitation.ownerType() == OwnerType.LEAGUE ? leagueIds : groupIds).add(invitation.ownerId());
+                ownerIds.add(invitation.ownerId());
             }
         }
-        Set<Long> archivedLeagues = ownerArchiveGate.archivedIds(OwnerType.LEAGUE, leagueIds);
-        Set<Long> archivedGroups = ownerArchiveGate.archivedIds(OwnerType.GROUP, groupIds);
+        Set<Long> archived = ownerArchiveGate.archivedIds(ownerIds);
 
         Map<InvitationGraphQLDto, Boolean> result = new HashMap<>();
         for (InvitationGraphQLDto invitation : invitations) {
-            Set<Long> archived = invitation.ownerType() == OwnerType.LEAGUE ? archivedLeagues : archivedGroups;
             result.put(invitation, tellable.contains(invitation) && archived.contains(invitation.ownerId()));
         }
         return result;

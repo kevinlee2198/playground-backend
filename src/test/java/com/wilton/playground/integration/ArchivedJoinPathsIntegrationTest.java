@@ -3,10 +3,8 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.time.Duration;
 import java.time.Instant;
@@ -300,7 +298,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     void resendInvitation_sentRowOnLeagueArchivedWithoutRevoke_returnsLeagueArchivedError_rowStaysSent() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
         Long invitationId = sentInvitationId(leagueId);
-        jdbcTemplate.update("update league set status = 'ARCHIVED' where id = ?", Long.parseLong(leagueId));
+        jdbcTemplate.update("update community set archived_at = now() where id = ?", Long.parseLong(leagueId));
 
         resendInvitation(admin, invitationId)
                 .path("resendInvitation.__typename")
@@ -631,14 +629,14 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         String oldLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
         Long activeInvitationId = sentInvitationId(activeLeagueId);
         Long oldInvitationId = sentInvitationId(oldLeagueId);
-        jdbcTemplate.update("update league set status = 'ARCHIVED' where id = ?", Long.parseLong(oldLeagueId));
+        jdbcTemplate.update("update community set archived_at = now() where id = ?", Long.parseLong(oldLeagueId));
 
         assertThat(listedOwnerArchived(activeLeagueId, activeInvitationId)).isFalse();
         assertThat(listedOwnerArchived(oldLeagueId, oldInvitationId)).isTrue();
     }
 
     @Test
-    void ownerArchived_listOfInvitationsAcrossOwners_oneLookupPerOwnerType() {
+    void ownerArchived_listOfInvitationsAcrossOwners_oneLookup() {
         String orgId = leagues.createOrganization("Metro");
         String leagueOne = leagues.createLeague(orgId, "One", "UNLISTED");
         String leagueTwo = leagues.createLeague(orgId, "Two", "UNLISTED");
@@ -661,9 +659,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitations.get(leagueTwoInvitation)).containsEntry("ownerArchived", false);
         assertThat(invitations.get(groupInvitation)).containsEntry("ownerArchived", true);
         verify(ownerArchiveGate)
-                .archivedIds(OwnerType.LEAGUE, Set.of(Long.parseLong(leagueOne), Long.parseLong(leagueTwo)));
-        verify(ownerArchiveGate).archivedIds(OwnerType.GROUP, Set.of(Long.parseLong(groupId)));
-        verify(ownerArchiveGate, times(2)).archivedIds(any(), any());
+                .archivedIds(Set.of(Long.parseLong(leagueOne), Long.parseLong(leagueTwo), Long.parseLong(groupId)));
+        verify(ownerArchiveGate).archivedIds(any());
     }
 
     private Map<Long, Map<String, Object>> receivedInvitations(HttpGraphQlTester invitee, Long... expectedIds) {

@@ -3,13 +3,11 @@ A container that owns one or more `League` aggregates. Created by any
 authenticated user; the creator auto-becomes the sole `OrganizationAdmin`.
 
 Visibility: Organizations are globally readable. Discovery queries filter
-out archived organizations. Archived orgs remain resolvable by id/slug for
+out archived organizations. Archived orgs remain resolvable by id for
 historical deep-links.
 """
 type Organization implements Node {
   id: ID!
-  """Globally unique, URL-safe slug. Immutable post-create."""
-  slug: String!
   name: String!
   description: String
   """
@@ -171,7 +169,7 @@ type InsufficientOrganizationRoleError implements Error & AuthorizationError {
 
 union CreateOrganizationResult = CreateOrganizationResponse | InputError | RefusedError
 
-union UpdateOrganizationResult = UpdateOrganizationResponse | RefusedError
+union UpdateOrganizationResult = UpdateOrganizationResponse | InputError | RefusedError
 
 union ArchiveOrganizationResult = ArchiveOrganizationResponse | RefusedError
 
@@ -195,11 +193,11 @@ union LeaveOrganizationResult =
 
 extend type Query {
   """
-  Resolve a single Organization by numeric id or by slug. Returns null for an unknown id or slug.
+  Resolve a single Organization by its id. Returns null for an unknown id.
   Archived organizations resolve, with archivedAt set. Readable without authentication — anonymous
   callers get the same PUBLIC projection as signed-in non-members.
   """
-  organization(idOrSlug: ID!): Organization
+  organization(id: ID!): Organization
   """
   Paginated discovery query for Organizations. Archived orgs are filtered
   out. Readable without authentication.
@@ -226,13 +224,13 @@ extend type Query {
 extend type Mutation {
   """
   Create an Organization with the caller as its first admin. Any signed-in person may.
-  A name without a letter or digit from A to Z or 0 to 9 must be fixed.
+  An empty name must be fixed.
   """
   createOrganization(input: CreateOrganizationInput!): CreateOrganizationResult!
   """
   Edit the Organization's settings. Its admins only. A field that is left out or null stays as it is. When two people
   edit different fields at once, both changes are kept; of the same field the last one is.
-  Refused once the Organization is archived (archivedAt set), an empty input included.
+  Refused once the Organization is archived (archivedAt set), an empty input included. An empty name must be fixed.
   """
   updateOrganization(input: UpdateOrganizationInput!): UpdateOrganizationResult!
   """

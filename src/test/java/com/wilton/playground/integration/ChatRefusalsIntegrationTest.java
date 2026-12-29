@@ -237,17 +237,17 @@ class ChatRefusalsIntegrationTest extends AbstractFollowIntegrationTest {
     private String leagueRoom() {
         LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
         String league = leagues.createLeague(leagues.createOrganization("Refusals Org"), "Refusals League", "PUBLIC");
-        return roomOf("league", league);
+        return roomOf(league);
     }
 
     private String casualGroupRoom() {
-        return roomOf("casual_group", new GroupTestFixtures(owner.tester()).createGroup("Refusals Group"));
+        return roomOf(new GroupTestFixtures(owner.tester()).createGroup("Refusals Group"));
     }
 
-    private String roomOf(String table, String id) {
+    private String roomOf(String communityId) {
         awaitEventPublicationsDrained();
         return jdbcTemplate.queryForObject(
-                "select chat_room_id from " + table + " where id = ?", String.class, Long.valueOf(id));
+                "select id from chat_room where community_id = ?", String.class, Long.valueOf(communityId));
     }
 
     private String sentText(Account sender) {

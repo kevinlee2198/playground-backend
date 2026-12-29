@@ -2,6 +2,7 @@ package com.wilton.playground.league.casual.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameStatus;
@@ -26,6 +27,7 @@ import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -83,11 +85,8 @@ class GroupController {
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public GroupGraphQLDto group(@Argument String idOrSlug, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return groupService
-                .resolveByIdOrSlug(idOrSlug, principal)
-                .map(this::toGroupDto)
-                .orElse(null);
+    public GroupGraphQLDto group(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return groupService.findReadable(id, principal).map(this::toGroupDto).orElse(null);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -111,6 +110,9 @@ class GroupController {
         try {
             group = groupService.createGroup(request, principal);
         } catch (DataIntegrityViolationException e) {
+            if (!UniqueIndexes.isViolated(Communities.REQUEST_INDEX, e)) {
+                throw e;
+            }
             group = groupService.findCreatedGroup(request, principal).orElseThrow(() -> e);
         }
         return new CreateGroupResponseGraphQLDto(toGroupDto(group));
@@ -166,17 +168,15 @@ class GroupController {
     @BatchMapping(typeName = "Group", field = "chatRoom")
     public Map<GroupGraphQLDto, ChatRoomGraphQLDto> groupChatRoom(
             List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<Long> chatRoomIds = new HashSet<>();
+        Set<Long> groupIds = new HashSet<>();
         for (GroupGraphQLDto group : sources) {
-            if (group.getChatRoomId() != null) {
-                chatRoomIds.add(group.getChatRoomId());
-            }
+            groupIds.add(group.getId());
         }
-        Map<Long, ChatRoom> roomsById =
-                chatRoomService.findRoomsWhereMember(chatRoomIds, SecurityUtil.signedInId(principal));
+        Map<Long, ChatRoom> roomsByGroupId =
+                chatRoomService.findCommunityRoomsWhereMember(groupIds, SecurityUtil.signedInId(principal));
         Map<GroupGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
         for (GroupGraphQLDto group : sources) {
-            ChatRoom chatRoom = group.getChatRoomId() != null ? roomsById.get(group.getChatRoomId()) : null;
+            ChatRoom chatRoom = roomsByGroupId.get(group.getId());
             result.put(group, chatRoom != null ? conversionService.convert(chatRoom, ChatRoomGraphQLDto.class) : null);
         }
         return result;

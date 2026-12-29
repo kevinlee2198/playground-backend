@@ -1,9 +1,12 @@
 package com.wilton.playground.integration;
 
+import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -63,7 +66,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void unlistedLeague_byIdOrSlug_onlyMembersAndOrgAdmins() {
+    void unlistedLeague_onlyMembersAndOrgAdmins() {
         assertHidden(graphQlTester, hiddenLeagueId);
         assertHidden(stranger, hiddenLeagueId);
         assertVisible(member, hiddenLeagueId);
@@ -120,6 +123,45 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(seasonId);
     }
 
+    @Test
+    void aWriteToAnUnlistedLeague_byAStranger_isAnsweredLikeAWriteToNothing() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(leagueAdmin);
+        String seasonId = leagues.createSeason(hiddenLeagueId);
+        String teamId = leagues.createTeam(seasonId, "Reds");
+        String playerId = leagues.createPlaceholderPlayer(hiddenLeagueId, "Alice");
+        Map<String, String> targetByWrite = Map.ofEntries(
+                entry("createLeaguePlaceholderPlayer(input: { leagueId: %s, displayName: \"Bob\" })", hiddenLeagueId),
+                entry(
+                        "createScheduledGame(input: { leagueId: %s, homeTeamId: 1, awayTeamId: 2, localStart: \"2036-04-01T18:00\" })",
+                        hiddenLeagueId),
+                entry("updateLeaguePlaceholderPlayer(input: { playerId: %s, displayName: \"Bob\" })", playerId),
+                entry("deleteLeaguePlaceholderPlayer(playerId: %s)", playerId),
+                entry("removeLeaguePlayer(input: { playerId: %s })", playerId),
+                entry("addLeaguePlayerToTeam(input: { teamId: %s, playerId: 1 })", teamId),
+                entry("removeLeaguePlayerFromTeam(input: { teamId: %s, playerId: 1 })", teamId),
+                entry("swapLeagueTeamPlayer(input: { teamId: %s, fromPlayerId: 1, toPlayerId: 2 })", teamId),
+                entry("createLeagueTeam(input: { seasonId: %s, name: \"Blues\" })", seasonId),
+                entry("updateLeagueTeam(input: { teamId: %s, name: \"Blues\" })", teamId),
+                entry("setLeagueTeamCaptain(input: { teamId: %s })", teamId),
+                entry("deleteLeagueTeam(teamId: %s)", teamId),
+                entry(
+                        "copyTeamsFromPreviousSeason(input: { targetSeasonId: %s, sourceSeasonId: 999999999 })",
+                        seasonId));
+
+        assertSoftly(softly ->
+                targetByWrite.forEach((write, target) -> softly.assertThat(answer(stranger, write.formatted(target)))
+                        .as(write)
+                        .isEqualTo(answer(stranger, write.formatted("999999999")))));
+    }
+
+    private static String answer(HttpGraphQlTester tester, String write) {
+        return tester.document("mutation { %s { __typename } }".formatted(write))
+                .execute()
+                .path(write.substring(0, write.indexOf('(')) + ".__typename")
+                .entity(String.class)
+                .get();
+    }
+
     private HttpGraphQlTester provisionedTester(String keycloakSub) {
         HttpGraphQlTester tester = authenticatedTester(keycloakSub);
         provisionUser(tester);
@@ -158,7 +200,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
 
     private List<String> organizationLeagueIds(GraphQlTester tester) {
         return tester.document("""
-                        query { organization(idOrSlug: "%s") { leagues(first: 10) { edges { node { id } } } } }
+                        query { organization(id: "%s") { leagues(first: 10) { edges { node { id } } } } }
                         """.formatted(orgId))
                 .execute()
                 .path("organization.leagues.edges[*].node.id")

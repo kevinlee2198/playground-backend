@@ -3,6 +3,7 @@ package com.wilton.playground.league.competition.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
 
@@ -20,6 +22,9 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
 
     @Autowired
     private LeagueTeamRepository leagueTeamRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private EntityManager entityManager;
@@ -31,9 +36,7 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
     void setUp() {
         insertUser(CREATOR_ID, "creator");
         insertUser(CAPTAIN_ID, "captain");
-        Long orgId = insertOrganization(CREATOR_ID, "team-org");
-        Long chatRoomId = insertChatRoom("team-test-room");
-        leagueId = insertLeague(orgId, CREATOR_ID, chatRoomId, "team-test-league");
+        leagueId = insertLeague();
         seasonId = insertSeason(leagueId, "Season 1");
         entityManager.flush();
         entityManager.clear();
@@ -64,9 +67,7 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void findIdsWhereCaptain_memberOfOtherLeagueOnly_excludesTeam() {
-            Long orgId = insertOrganization(CREATOR_ID, "team-org-2");
-            Long otherChatRoomId = insertChatRoom("team-test-room-2");
-            Long otherLeagueId = insertLeague(orgId, CREATOR_ID, otherChatRoomId, "team-test-league-2");
+            Long otherLeagueId = insertLeague();
             insertLeagueTeam(seasonId, "Hawks", CAPTAIN_ID, null);
             insertMembership(otherLeagueId, CAPTAIN_ID, null);
             entityManager.flush();
@@ -114,9 +115,7 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void findByCaptainUserIdAndSeasonIdIn_returnsOnlyThatLeaguesTeams() {
-            Long orgId = insertOrganization(CREATOR_ID, "team-org-3");
-            Long otherChatRoomId = insertChatRoom("team-test-room-3");
-            Long otherLeagueId = insertLeague(orgId, CREATOR_ID, otherChatRoomId, "team-test-league-3");
+            Long otherLeagueId = insertLeague();
             Long otherSeasonId = insertSeason(otherLeagueId, "Other Season");
             Long hawksId = insertLeagueTeam(seasonId, "Hawks", CAPTAIN_ID, null);
             insertLeagueTeam(seasonId, "Owls", CREATOR_ID, null);
@@ -157,9 +156,7 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void returnsEmptyForTeamInAnotherLeague() {
-            Long orgId = insertOrganization(CREATOR_ID, "team-org-4");
-            Long otherLeagueId =
-                    insertLeague(orgId, CREATOR_ID, insertChatRoom("team-test-room-4"), "team-test-league-4");
+            Long otherLeagueId = insertLeague();
             Long otherSeasonId = insertSeason(otherLeagueId, "Other Season");
             Long teamId = insertLeagueTeam(otherSeasonId, "Eagles", CAPTAIN_ID, null);
             entityManager.flush();
@@ -185,36 +182,9 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
                 .executeUpdate();
     }
 
-    private Long insertOrganization(Long createdById, String slug) {
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO organization (slug, name, created_by_id) "
-                                + "VALUES (:slug, 'Test Org', :createdById) RETURNING id")
-                        .setParameter("slug", slug)
-                        .setParameter("createdById", createdById)
-                        .getSingleResult())
-                .longValue();
-    }
-
-    private Long insertChatRoom(String name) {
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO chat_room (name, room_type, last_message_date) VALUES (:name, 'GROUP', now()) RETURNING id")
-                        .setParameter("name", name)
-                        .getSingleResult())
-                .longValue();
-    }
-
-    private Long insertLeague(Long orgId, Long createdById, Long chatRoomId, String slug) {
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO league (organization_id, slug, name, sport_type, timezone, chat_room_id, created_by_id) "
-                                        + "VALUES (:orgId, :slug, 'Test League', 'BASKETBALL', 'America/Los_Angeles', :chatRoomId, :createdById) RETURNING id")
-                        .setParameter("orgId", orgId)
-                        .setParameter("slug", slug)
-                        .setParameter("chatRoomId", chatRoomId)
-                        .setParameter("createdById", createdById)
-                        .getSingleResult())
-                .longValue();
+    private Long insertLeague() {
+        CommunityRows rows = new CommunityRows(jdbc);
+        return rows.league(rows.organization(CREATOR_ID, "Test Org"), CREATOR_ID, "Test League");
     }
 
     private Long insertSeason(Long leagueId, String name) {

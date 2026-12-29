@@ -166,11 +166,10 @@ class LeagueScheduleServiceImplTest {
         League l = new League();
         l.setId(leagueId);
         l.setOrganizationId(ORG_ID);
-        l.setSlug("league-" + leagueId);
         l.setName("League " + leagueId);
         l.setSportType(SportType.BASKETBALL);
         l.setVisibility(LeagueVisibility.PUBLIC);
-        l.setStatus(status);
+        l.setArchivedAt(status == LeagueStatus.ARCHIVED ? Instant.EPOCH : null);
         l.setTimezone("America/New_York");
         l.setGameDefaults(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4));
         return l;

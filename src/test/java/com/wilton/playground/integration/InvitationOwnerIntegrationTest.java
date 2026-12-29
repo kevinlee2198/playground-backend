@@ -15,25 +15,15 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
     void adminSeesLeagueOwner() {
         HttpGraphQlTester admin = provisioned("owner-admin");
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
-        String leagueId = fixtures.createLeague(fixtures.createOrganization("Owner Org"), "Owner League", "PUBLIC");
+        String orgId = fixtures.createOrganization("Owner Org");
+        String leagueId = fixtures.createLeague(orgId, "Owner League", "PUBLIC");
         Long inviteeId = getCurrentUserId(provisioned("owner-invitee"));
-        String leagueSlug = admin.document("query { league(idOrSlug: \"%s\") { slug } }".formatted(leagueId))
-                .execute()
-                .path("league.slug")
-                .entity(String.class)
-                .get();
-        String orgSlug = admin.document(
-                        "query { league(idOrSlug: \"%s\") { organization { slug } } }".formatted(leagueId))
-                .execute()
-                .path("league.organization.slug")
-                .entity(String.class)
-                .get();
 
         admin.document("""
                         mutation { sendInvitations(input: {
                           owner: { leagueId: %s }, recipients: [{ userId: %d }]
                         }) { ... on SendInvitationsResponse { invitations {
-                          owner { __typename id name slug ... on League { organization { slug } } }
+                          owner { __typename id name ... on League { organization { id } } }
                         } } } }
                         """.formatted(leagueId, inviteeId))
                 .execute()
@@ -46,12 +36,9 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
                 .path("sendInvitations.invitations[0].owner.name")
                 .entity(String.class)
                 .isEqualTo("Owner League")
-                .path("sendInvitations.invitations[0].owner.slug")
+                .path("sendInvitations.invitations[0].owner.organization.id")
                 .entity(String.class)
-                .isEqualTo(leagueSlug)
-                .path("sendInvitations.invitations[0].owner.organization.slug")
-                .entity(String.class)
-                .isEqualTo(orgSlug);
+                .isEqualTo(orgId);
     }
 
     @Test
@@ -59,13 +46,12 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester admin = provisioned("owner-group-admin");
         String groupId = createGroup(admin, "Owner Group");
         Long inviteeId = getCurrentUserId(provisioned("owner-group-invitee"));
-        String groupSlug = groupSlug(admin, groupId);
 
         admin.document("""
                         mutation { sendInvitations(input: {
                           owner: { groupId: %s }, recipients: [{ userId: %d }]
                         }) { ... on SendInvitationsResponse { invitations {
-                          owner { __typename id name slug }
+                          owner { __typename id name }
                         } } } }
                         """.formatted(groupId, inviteeId))
                 .execute()
@@ -77,10 +63,7 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(groupId)
                 .path("sendInvitations.invitations[0].owner.name")
                 .entity(String.class)
-                .isEqualTo("Owner Group")
-                .path("sendInvitations.invitations[0].owner.slug")
-                .entity(String.class)
-                .isEqualTo(groupSlug);
+                .isEqualTo("Owner Group");
     }
 
     @Test
@@ -268,13 +251,5 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
 
     private String createGroup(HttpGraphQlTester admin, String name) {
         return new GroupTestFixtures(admin).createGroup(name);
-    }
-
-    private String groupSlug(HttpGraphQlTester admin, String groupId) {
-        return admin.document("query { group(idOrSlug: \"%s\") { slug } }".formatted(groupId))
-                .execute()
-                .path("group.slug")
-                .entity(String.class)
-                .get();
     }
 }

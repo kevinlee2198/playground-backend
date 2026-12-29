@@ -3,13 +3,10 @@ package com.wilton.playground.league.shared.security;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameParentArchiveLookup;
-import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.repository.GroupRepository;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.CommunityRepository;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Objects;
@@ -21,59 +18,53 @@ import org.springframework.stereotype.Component;
 @Component
 public class OwnerArchiveGate implements GameParentArchiveLookup {
 
-    private final LeagueRepository leagueRepository;
-    private final GroupRepository groupRepository;
+    private final CommunityRepository communityRepository;
     private final GameRepository gameRepository;
 
     @Autowired
-    public OwnerArchiveGate(
-            LeagueRepository leagueRepository, GroupRepository groupRepository, GameRepository gameRepository) {
-        this.leagueRepository = leagueRepository;
-        this.groupRepository = groupRepository;
+    public OwnerArchiveGate(CommunityRepository communityRepository, GameRepository gameRepository) {
+        this.communityRepository = communityRepository;
         this.gameRepository = gameRepository;
     }
 
-    public Set<Long> archivedIds(OwnerType ownerType, Collection<Long> ownerIds) {
-        if (ownerIds.isEmpty()) {
-            return Set.of();
-        }
-        return switch (ownerType) {
-            case LEAGUE -> leagueRepository.findIdsByIdInAndStatus(ownerIds, LeagueStatus.ARCHIVED);
-            case GROUP -> groupRepository.findIdsByIdInAndStatus(ownerIds, GroupStatus.ARCHIVED);
-        };
+    public Set<Long> archivedIds(Collection<Long> communityIds) {
+        return communityIds.isEmpty() ? Set.of() : communityRepository.findArchivedIds(communityIds);
     }
 
-    public boolean lockArchived(OwnerType ownerType, Long ownerId) {
-        return switch (ownerType) {
-            case LEAGUE -> leagueRepository.lockArchivedForShare(ownerId).orElse(false);
-            case GROUP -> groupRepository.lockArchivedForShare(ownerId).orElse(false);
-        };
+    public boolean lockArchived(Long communityId) {
+        return communityRepository.lockArchivedForShare(communityId).orElse(false);
     }
 
     @Override
     public ArchivedParents lockArchived(Set<Long> leagueIds, Set<Long> groupIds) {
-        Set<Long> archivedLeagueIds = lockArchivedInIdOrder(OwnerType.LEAGUE, leagueIds);
-        Set<Long> archivedGroupIds = lockArchivedInIdOrder(OwnerType.GROUP, groupIds);
-        return new ArchivedParents(archivedLeagueIds, archivedGroupIds);
+        Set<Long> inIdOrder = new TreeSet<>(leagueIds);
+        inIdOrder.addAll(groupIds);
+        Set<Long> archivedIds = new HashSet<>();
+        for (Long communityId : inIdOrder) {
+            if (lockArchived(communityId)) {
+                archivedIds.add(communityId);
+            }
+        }
+        return parents(archivedIds, leagueIds, groupIds);
     }
 
     @Override
     public ArchivedParents archived(Set<Long> leagueIds, Set<Long> groupIds) {
-        return new ArchivedParents(archivedIds(OwnerType.LEAGUE, leagueIds), archivedIds(OwnerType.GROUP, groupIds));
+        Set<Long> communityIds = new HashSet<>(leagueIds);
+        communityIds.addAll(groupIds);
+        return parents(archivedIds(communityIds), leagueIds, groupIds);
     }
 
-    private Set<Long> lockArchivedInIdOrder(OwnerType ownerType, Set<Long> ownerIds) {
-        Set<Long> archivedIds = new HashSet<>();
-        for (Long ownerId : new TreeSet<>(ownerIds)) {
-            if (lockArchived(ownerType, ownerId)) {
-                archivedIds.add(ownerId);
-            }
-        }
-        return archivedIds;
+    private static ArchivedParents parents(Set<Long> archivedIds, Set<Long> leagueIds, Set<Long> groupIds) {
+        Set<Long> archivedLeagueIds = new HashSet<>(leagueIds);
+        archivedLeagueIds.retainAll(archivedIds);
+        Set<Long> archivedGroupIds = new HashSet<>(groupIds);
+        archivedGroupIds.retainAll(archivedIds);
+        return new ArchivedParents(archivedLeagueIds, archivedGroupIds);
     }
 
     public void requireNotArchived(OwnerType ownerType, Long ownerId) {
-        if (lockArchived(ownerType, ownerId)) {
+        if (lockArchived(ownerId)) {
             throw switch (ownerType) {
                 case LEAGUE -> new LeagueArchivedException(ownerId);
                 case GROUP -> new GroupArchivedException(ownerId);
@@ -102,7 +93,7 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
     public GameLeagueLock lockLeagueOfGame(Long gameId) {
         return gameRepository
                 .findLeagueIdById(gameId)
-                .map(leagueId -> new GameLeagueLock(leagueId, lockArchived(OwnerType.LEAGUE, leagueId)))
+                .map(leagueId -> new GameLeagueLock(leagueId, lockArchived(leagueId)))
                 .orElse(GameLeagueLock.NONE);
     }
 

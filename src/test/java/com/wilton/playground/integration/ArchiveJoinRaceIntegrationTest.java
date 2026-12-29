@@ -267,7 +267,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, archiveLeague(leagueId)));
 
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(ownerStatus("league", leagueId)).isEqualTo("ARCHIVED");
+        assertThat(isArchived(leagueId)).isTrue();
         assertThat(invitationStatus(accepted)).isEqualTo("ACCEPTED");
         assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
                 .isOne();
@@ -289,7 +289,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, "archiveGroup(groupId: \"%d\")".formatted(groupId)));
 
         assertThat(answer).isEqualTo("ArchiveGroupResponse");
-        assertThat(ownerStatus("casual_group", groupId)).isEqualTo("ARCHIVED");
+        assertThat(isArchived(groupId)).isTrue();
         assertThat(activeRows("group_membership", "group_id", groupId, joiner)).isOne();
         Map<String, Object> link = link(token);
         assertThat(link).containsEntry("uses_remaining", 4);
@@ -338,7 +338,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, archiveLeague(leagueId)));
 
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(ownerStatus("league", leagueId)).isEqualTo("ARCHIVED");
+        assertThat(isArchived(leagueId)).isTrue();
         assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
                 .isOne();
     }
@@ -379,9 +379,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(answer).isEqualTo("ArchiveOrganizationResponse");
         assertThat(userRows("organization_admin", "organization_id", orgId, joiner))
                 .isOne();
-        assertThat(jdbcTemplate.queryForObject(
-                        "select archived_at is not null from organization where id = ?", Boolean.class, orgId))
-                .isTrue();
+        assertThat(isArchived(orgId)).isTrue();
     }
 
     @Test
@@ -406,12 +404,10 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, "archiveOrganization(organizationId: \"%d\")".formatted(orgId)));
 
         assertThat(answer).isEqualTo("ArchiveOrganizationResponse");
-        assertThat(jdbcTemplate.queryForList("select status from league where organization_id = ?", orgId))
+        assertThat(jdbcTemplate.queryForList("select id from league where organization_id = ?", Long.class, orgId))
                 .singleElement()
-                .satisfies(row -> assertThat(row).containsEntry("status", "ACTIVE"));
-        assertThat(jdbcTemplate.queryForObject(
-                        "select archived_at is not null from organization where id = ?", Boolean.class, orgId))
-                .isTrue();
+                .satisfies(leagueId -> assertThat(isArchived(leagueId)).isFalse());
+        assertThat(isArchived(orgId)).isTrue();
     }
 
     @Test
@@ -520,7 +516,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                         jdbcTemplate,
                         "league " + leagueId,
                         () -> jdbcTemplate.queryForObject(
-                                "select id from league where id = ? for update", Long.class, leagueId))) {
+                                "select id from community where id = ? for update", Long.class, leagueId))) {
             gate.hold();
             Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(a, token));
             Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(b, token));
@@ -596,8 +592,9 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 "select expires_at from invitation where id = ?", OffsetDateTime.class, invitationId);
     }
 
-    private String ownerStatus(String table, Long id) {
-        return jdbcTemplate.queryForObject("select status from " + table + " where id = ?", String.class, id);
+    private boolean isArchived(Long communityId) {
+        return jdbcTemplate.queryForObject(
+                "select archived_at is not null from community where id = ?", Boolean.class, communityId);
     }
 
     private int ownerRows(String table, String ownerType, Long ownerId) {

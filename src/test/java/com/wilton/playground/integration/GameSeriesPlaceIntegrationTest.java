@@ -257,7 +257,7 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     private List<String> startsOf(String seriesId, LocalDate date) {
         return member.tester()
                 .document("""
-                        query { group(idOrSlug: "%s") { series(id: %s) {
+                        query { group(id: "%s") { series(id: %s) {
                           upcomingOccurrences(from: "%s", to: "%s") { startInstant }
                         } } }
                         """.formatted(groupId, seriesId, date, date))
@@ -269,7 +269,7 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
 
     private Map<String, Object> placeOfSeries(String seriesId) {
         return member.tester()
-                .document("query { group(idOrSlug: \"%s\") { series(id: %s) { place { name } court } } }"
+                .document("query { group(id: \"%s\") { series(id: %s) { place { name } court } } }"
                         .formatted(groupId, seriesId))
                 .execute()
                 .path("group.series")

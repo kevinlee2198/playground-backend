@@ -21,7 +21,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
@@ -138,7 +137,7 @@ class SeasonServiceImplTest {
             InOrder order =
                     inOrder(ownerArchiveGate, seasonRepository, permissionContext, gameRepository, gameEventPublisher);
             order.verify(seasonRepository).findLeagueIdById(SEASON_ID);
-            order.verify(ownerArchiveGate).lockArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            order.verify(ownerArchiveGate).lockArchived(LEAGUE_ID);
             order.verify(seasonRepository).lockAgainstNewGames(SEASON_ID);
             order.verify(seasonRepository).findById(SEASON_ID);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.DELETE));
@@ -344,7 +343,7 @@ class SeasonServiceImplTest {
         void archivedLeague_returnsFalse_noSaveNoEvent() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(archivedLeague(LEAGUE_ID)));
             stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_29));
-            when(ownerArchiveGate.lockArchived(OwnerType.LEAGUE, LEAGUE_ID)).thenReturn(true);
+            when(ownerArchiveGate.lockArchived(LEAGUE_ID)).thenReturn(true);
 
             assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isFalse();
             verify(seasonRepository, never()).save(any());
@@ -355,7 +354,7 @@ class SeasonServiceImplTest {
         void decidesUnderTheLock_activeEntityButArchivedRow_returnsFalse() {
             stubLeague(LEAGUE_ID, "UTC");
             stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_29));
-            when(ownerArchiveGate.lockArchived(OwnerType.LEAGUE, LEAGUE_ID)).thenReturn(true);
+            when(ownerArchiveGate.lockArchived(LEAGUE_ID)).thenReturn(true);
 
             assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isFalse();
             verify(seasonRepository, never()).save(any());
@@ -471,7 +470,7 @@ class SeasonServiceImplTest {
         void deleteSeason_archived_admin_throwsLeagueArchived_nothingDeleted() {
             stubLeague(LEAGUE_ID, "UTC");
             stubLockableSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30));
-            when(ownerArchiveGate.lockArchived(OwnerType.LEAGUE, LEAGUE_ID)).thenReturn(true);
+            when(ownerArchiveGate.lockArchived(LEAGUE_ID)).thenReturn(true);
 
             assertThatThrownBy(() -> service.deleteSeason(SEASON_ID, principal()))
                     .isInstanceOfSatisfying(
@@ -486,7 +485,7 @@ class SeasonServiceImplTest {
         void deleteSeason_archived_nonAdmin_throwsInsufficientRole_notLeagueArchived() {
             stubLeague(LEAGUE_ID, "UTC");
             stubLockableSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30));
-            when(ownerArchiveGate.lockArchived(OwnerType.LEAGUE, LEAGUE_ID)).thenReturn(true);
+            when(ownerArchiveGate.lockArchived(LEAGUE_ID)).thenReturn(true);
             denyRole();
 
             assertThatThrownBy(() -> service.deleteSeason(SEASON_ID, principal()))
@@ -499,7 +498,7 @@ class SeasonServiceImplTest {
             doThrow(new LeagueArchivedException(LEAGUE_ID))
                     .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
-            when(ownerArchiveGate.lockArchived(OwnerType.LEAGUE, LEAGUE_ID)).thenReturn(true);
+            when(ownerArchiveGate.lockArchived(LEAGUE_ID)).thenReturn(true);
         }
 
         private void denyRole() {
@@ -543,7 +542,7 @@ class SeasonServiceImplTest {
 
     private League archivedLeague(Long id) {
         League l = league(id, "UTC");
-        l.setStatus(LeagueStatus.ARCHIVED);
+        l.setArchivedAt(NOW);
         return l;
     }
 
@@ -590,7 +589,6 @@ class SeasonServiceImplTest {
         League l = new League();
         l.setId(LEAGUE_ID);
         l.setOrganizationId(ORG_ID);
-        l.setSlug("league-" + LEAGUE_ID);
         l.setName("League " + LEAGUE_ID);
         l.setSportType(SportType.BASKETBALL);
         l.setVisibility(visibility);

@@ -21,10 +21,8 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -107,7 +105,7 @@ class LogoUploadGuardTest {
             league.setId(TARGET_ID);
             league.setOrganizationId(ORGANIZATION_ID);
             league.setVisibility(LeagueVisibility.UNLISTED);
-            league.setStatus(archived ? LeagueStatus.ARCHIVED : LeagueStatus.ACTIVE);
+            league.setArchivedAt(archived ? Instant.now() : null);
             when(leagueRepository.findById(TARGET_ID)).thenReturn(Optional.of(league));
         }
 
@@ -127,7 +125,7 @@ class LogoUploadGuardTest {
         void stubTarget(boolean archived) {
             Group group = new Group();
             group.setId(TARGET_ID);
-            group.setStatus(archived ? GroupStatus.ARCHIVED : GroupStatus.ACTIVE);
+            group.setArchivedAt(archived ? Instant.now() : null);
             when(groupRepository.findById(TARGET_ID)).thenReturn(Optional.of(group));
         }
 

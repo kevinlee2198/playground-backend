@@ -1,6 +1,5 @@
 package com.wilton.playground.league.listener;
 
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -17,8 +16,6 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
-import com.wilton.playground.league.shared.api.GroupChatRoomLookup;
-import com.wilton.playground.league.shared.api.LeagueChatRoomLookup;
 import com.wilton.playground.notification.service.ChatRoomService;
 import java.util.List;
 import java.util.Optional;
@@ -37,12 +34,6 @@ class LeagueChatRoomSyncListenerTest {
     private static final Long USER_ID = 42L;
 
     @Mock
-    private LeagueChatRoomLookup leagueChatRoomLookup;
-
-    @Mock
-    private GroupChatRoomLookup groupChatRoomLookup;
-
-    @Mock
     private LeagueMembershipRepository leagueMembershipRepository;
 
     @Mock
@@ -56,12 +47,8 @@ class LeagueChatRoomSyncListenerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        listener = new LeagueChatRoomSyncListener(
-                leagueChatRoomLookup,
-                groupChatRoomLookup,
-                leagueMembershipRepository,
-                groupMembershipRepository,
-                chatRoomService);
+        listener =
+                new LeagueChatRoomSyncListener(leagueMembershipRepository, groupMembershipRepository, chatRoomService);
     }
 
     @Nested
@@ -69,7 +56,7 @@ class LeagueChatRoomSyncListenerTest {
 
         @BeforeEach
         void chatRoomExists() {
-            when(leagueChatRoomLookup.getChatRoomId(LEAGUE_ID)).thenReturn(CHAT_ROOM_ID);
+            when(chatRoomService.findCommunityRoomId(LEAGUE_ID)).thenReturn(Optional.of(CHAT_ROOM_ID));
         }
 
         @Test
@@ -79,7 +66,7 @@ class LeagueChatRoomSyncListenerTest {
             listener.on(leagueEvent(List.of(added(USER_ID, LeagueRole.MEMBER)), List.of(), List.of()));
 
             verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.MEMBER);
-            verifyNoMoreInteractions(chatRoomService);
+            verifyNothingElseChanges(LEAGUE_ID);
         }
 
         @Test
@@ -99,7 +86,7 @@ class LeagueChatRoomSyncListenerTest {
             listener.on(leagueEvent(List.of(added(USER_ID, LeagueRole.MEMBER)), List.of(), List.of()));
 
             verify(chatRoomService).removeSyncedMember(CHAT_ROOM_ID, USER_ID);
-            verifyNoMoreInteractions(chatRoomService);
+            verifyNothingElseChanges(LEAGUE_ID);
         }
 
         @Test
@@ -110,7 +97,7 @@ class LeagueChatRoomSyncListenerTest {
             listener.on(leagueEvent(List.of(), List.of(USER_ID), List.of()));
 
             verify(chatRoomService).removeSyncedMember(CHAT_ROOM_ID, USER_ID);
-            verifyNoMoreInteractions(chatRoomService);
+            verifyNothingElseChanges(LEAGUE_ID);
         }
 
         @Test
@@ -120,7 +107,7 @@ class LeagueChatRoomSyncListenerTest {
             listener.on(leagueEvent(List.of(), List.of(USER_ID), List.of()));
 
             verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.MEMBER);
-            verifyNoMoreInteractions(chatRoomService);
+            verifyNothingElseChanges(LEAGUE_ID);
         }
 
         @Test
@@ -133,7 +120,7 @@ class LeagueChatRoomSyncListenerTest {
                     List.of(new LeagueMembershipChangedEvent.RoleChange(USER_ID, LeagueRole.ADMIN))));
 
             verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.MEMBER);
-            verifyNoMoreInteractions(chatRoomService);
+            verifyNothingElseChanges(LEAGUE_ID);
         }
 
         @Test
@@ -146,7 +133,7 @@ class LeagueChatRoomSyncListenerTest {
                     List.of(new LeagueMembershipChangedEvent.RoleChange(USER_ID, LeagueRole.ADMIN))));
 
             verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.ADMIN);
-            verifyNoMoreInteractions(chatRoomService);
+            verifyNothingElseChanges(LEAGUE_ID);
         }
 
         private void stubLeagueMembership(Long userId, LeagueRole role) {
@@ -160,11 +147,12 @@ class LeagueChatRoomSyncListenerTest {
 
     @Test
     void leagueWithoutChatRoom_doesNothing() {
-        when(leagueChatRoomLookup.getChatRoomId(LEAGUE_ID)).thenReturn(null);
+        when(chatRoomService.findCommunityRoomId(LEAGUE_ID)).thenReturn(Optional.empty());
 
         listener.on(leagueEvent(List.of(added(USER_ID, LeagueRole.MEMBER)), List.of(), List.of()));
 
-        verifyNoInteractions(chatRoomService, leagueMembershipRepository);
+        verifyNothingElseChanges(LEAGUE_ID);
+        verifyNoInteractions(leagueMembershipRepository);
     }
 
     @Nested
@@ -172,7 +160,7 @@ class LeagueChatRoomSyncListenerTest {
 
         @BeforeEach
         void chatRoomExists() {
-            when(groupChatRoomLookup.getChatRoomId(GROUP_ID)).thenReturn(CHAT_ROOM_ID);
+            when(chatRoomService.findCommunityRoomId(GROUP_ID)).thenReturn(Optional.of(CHAT_ROOM_ID));
         }
 
         @Test
@@ -191,7 +179,7 @@ class LeagueChatRoomSyncListenerTest {
                     ACTOR_ID));
 
             verify(chatRoomService).syncMember(CHAT_ROOM_ID, USER_ID, ChatRoomRole.ADMIN);
-            verifyNoMoreInteractions(chatRoomService);
+            verifyNothingElseChanges(GROUP_ID);
         }
 
         @Test
@@ -202,55 +190,61 @@ class LeagueChatRoomSyncListenerTest {
             listener.on(new GroupMembershipChangedEvent(GROUP_ID, List.of(), List.of(USER_ID), List.of(), ACTOR_ID));
 
             verify(chatRoomService).removeSyncedMember(CHAT_ROOM_ID, USER_ID);
-            verifyNoMoreInteractions(chatRoomService);
+            verifyNothingElseChanges(GROUP_ID);
         }
     }
 
     @Test
     void groupWithoutChatRoom_doesNothing() {
-        when(groupChatRoomLookup.getChatRoomId(anyLong())).thenReturn(null);
+        when(chatRoomService.findCommunityRoomId(GROUP_ID)).thenReturn(Optional.empty());
 
         listener.on(new GroupMembershipChangedEvent(GROUP_ID, List.of(), List.of(USER_ID), List.of(), ACTOR_ID));
 
-        verifyNoInteractions(chatRoomService, groupMembershipRepository);
+        verifyNothingElseChanges(GROUP_ID);
+        verifyNoInteractions(groupMembershipRepository);
     }
 
     @Test
     void onLeagueArchived_marksRoomReadOnly() {
-        when(leagueChatRoomLookup.getChatRoomId(LEAGUE_ID)).thenReturn(CHAT_ROOM_ID);
+        when(chatRoomService.findCommunityRoomId(LEAGUE_ID)).thenReturn(Optional.of(CHAT_ROOM_ID));
 
         listener.on(new LeagueArchivedEvent(LEAGUE_ID, ACTOR_ID, 0));
 
         verify(chatRoomService).markReadOnly(CHAT_ROOM_ID);
-        verifyNoMoreInteractions(chatRoomService);
+        verifyNothingElseChanges(LEAGUE_ID);
     }
 
     @Test
     void onGroupArchived_marksRoomReadOnly() {
-        when(groupChatRoomLookup.getChatRoomId(GROUP_ID)).thenReturn(CHAT_ROOM_ID);
+        when(chatRoomService.findCommunityRoomId(GROUP_ID)).thenReturn(Optional.of(CHAT_ROOM_ID));
 
         listener.on(new GroupArchivedEvent(GROUP_ID));
 
         verify(chatRoomService).markReadOnly(CHAT_ROOM_ID);
-        verifyNoMoreInteractions(chatRoomService);
+        verifyNothingElseChanges(GROUP_ID);
     }
 
     @Test
     void onLeagueArchived_noRoom_logsAndSkips() {
-        when(leagueChatRoomLookup.getChatRoomId(LEAGUE_ID)).thenReturn(null);
+        when(chatRoomService.findCommunityRoomId(LEAGUE_ID)).thenReturn(Optional.empty());
 
         listener.on(new LeagueArchivedEvent(LEAGUE_ID, ACTOR_ID, 0));
 
-        verifyNoInteractions(chatRoomService);
+        verifyNothingElseChanges(LEAGUE_ID);
     }
 
     @Test
     void onGroupArchived_noRoom_logsAndSkips() {
-        when(groupChatRoomLookup.getChatRoomId(GROUP_ID)).thenReturn(null);
+        when(chatRoomService.findCommunityRoomId(GROUP_ID)).thenReturn(Optional.empty());
 
         listener.on(new GroupArchivedEvent(GROUP_ID));
 
-        verifyNoInteractions(chatRoomService);
+        verifyNothingElseChanges(GROUP_ID);
+    }
+
+    private void verifyNothingElseChanges(Long communityId) {
+        verify(chatRoomService).findCommunityRoomId(communityId);
+        verifyNoMoreInteractions(chatRoomService);
     }
 
     private static LeagueMembershipChangedEvent leagueEvent(

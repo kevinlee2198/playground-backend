@@ -35,21 +35,21 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractFollowIntegrationTest {
 
     enum Kind {
         LEAGUE(
-                "league",
+                "community",
                 "updateLeague(input: { leagueId: %s, name: \"Renamed\" })",
                 "updateLeague(input: { leagueId: %s, description: \"Every Monday\" })",
                 "description = 'Every Monday'",
                 "archiveLeague(leagueId: %s)",
-                "status = 'ARCHIVED'"),
+                "archived_at is not null"),
         GROUP(
-                "casual_group",
+                "community",
                 "updateGroup(input: { groupId: %s, name: \"Renamed\" })",
                 "updateGroup(input: { groupId: %s, description: \"Every Monday\" })",
                 "description = 'Every Monday'",
                 "archiveGroup(groupId: %s)",
-                "status = 'ARCHIVED'"),
+                "archived_at is not null"),
         ORGANIZATION(
-                "organization",
+                "community",
                 "updateOrganization(input: { organizationId: %s, name: \"Renamed\" })",
                 "updateOrganization(input: { organizationId: %s, description: \"Every Monday\" })",
                 "description = 'Every Monday'",

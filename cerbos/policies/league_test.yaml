@@ -1,0 +1,90 @@
+---
+name: LeagueSuite
+description: >-
+  A league in an organization is created by its admins, one without an organization by anyone signed in. What nobody
+  above it runs belongs to its own people only.
+
+principals:
+  orgAdmin:
+    id: "1"
+    roles: [user]
+    attr:
+      orgAdminIds: ["30"]
+      leagueRoles: {}
+  founder:
+    id: "2"
+    roles: [user]
+    attr:
+      orgAdminIds: []
+      leagueRoles: { "40": ADMIN }
+  member:
+    id: "3"
+    roles: [user]
+    attr:
+      orgAdminIds: []
+      leagueRoles: { "40": MEMBER }
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+resources:
+  newInTheOrganization:
+    kind: league
+    id: newInTheOrganization
+    attr:
+      organizationId: "30"
+  newOnItsOwn:
+    kind: league
+    id: newOnItsOwn
+    attr: {}
+  unlistedOnItsOwn:
+    kind: league
+    id: unlistedOnItsOwn
+    attr:
+      leagueId: "40"
+      leagueVisibility: UNLISTED
+
+tests:
+  - name: creating one
+    input:
+      principals: [orgAdmin, member, visitor]
+      resources: [newInTheOrganization, newOnItsOwn]
+      actions: [create]
+    expected:
+      - principal: orgAdmin
+        resource: newInTheOrganization
+        actions: { create: EFFECT_ALLOW }
+      - principal: member
+        resource: newInTheOrganization
+        actions: { create: EFFECT_DENY }
+      - principal: visitor
+        resource: newInTheOrganization
+        actions: { create: EFFECT_DENY }
+      - principal: orgAdmin
+        resource: newOnItsOwn
+        actions: { create: EFFECT_ALLOW }
+      - principal: member
+        resource: newOnItsOwn
+        actions: { create: EFFECT_ALLOW }
+      - principal: visitor
+        resource: newOnItsOwn
+        actions: { create: EFFECT_DENY }
+
+  - name: one without an organization
+    input:
+      principals: [founder, member, orgAdmin, visitor]
+      resources: [unlistedOnItsOwn]
+      actions: [read, update, archive]
+    expected:
+      - principal: founder
+        resource: unlistedOnItsOwn
+        actions: { read: EFFECT_ALLOW, update: EFFECT_ALLOW, archive: EFFECT_ALLOW }
+      - principal: member
+        resource: unlistedOnItsOwn
+        actions: { read: EFFECT_ALLOW, update: EFFECT_DENY, archive: EFFECT_DENY }
+      - principal: orgAdmin
+        resource: unlistedOnItsOwn
+        actions: { read: EFFECT_DENY, update: EFFECT_DENY, archive: EFFECT_DENY }
+      - principal: visitor
+        resource: unlistedOnItsOwn
+        actions: { read: EFFECT_DENY, update: EFFECT_DENY, archive: EFFECT_DENY }

@@ -1,45 +1,29 @@
 package com.wilton.playground.league.competition.domain;
 
-import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.InvitationOwner;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
-import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "league")
-public class League extends AbstractAuditingEntity<Long> implements InvitationOwner {
+@DiscriminatorValue(League.KIND)
+public class League extends Community implements InvitationOwner {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "league_seq_gen")
-    @SequenceGenerator(name = "league_seq_gen", sequenceName = "league_seq", allocationSize = 50)
-    @Column(name = "id")
-    private Long id;
+    public static final String KIND = "LEAGUE";
 
-    @NotNull
     @Column(name = "organization_id")
     private Long organizationId;
-
-    @NotNull
-    @Column(name = "slug")
-    private String slug;
-
-    @NotNull
-    @Column(name = "name")
-    private String name;
 
     @NotNull
     @Column(name = "sport_type", updatable = false)
@@ -49,45 +33,18 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
     @Column(name = "sport_subtype")
     private String sportSubtype;
 
-    @Column(name = "description")
-    private String description;
-
     @NotNull
     @Column(name = "visibility")
     @Enumerated(EnumType.STRING)
     private LeagueVisibility visibility = LeagueVisibility.PUBLIC;
 
     @NotNull
-    @Column(name = "status")
-    @Enumerated(EnumType.STRING)
-    private LeagueStatus status = LeagueStatus.ACTIVE;
-
-    @NotNull
     @Column(name = "timezone")
     private String timezone;
-
-    @Column(name = "chat_room_id")
-    private Long chatRoomId;
-
-    @NotNull
-    @Column(name = "created_by_id")
-    private Long createdByUserId;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults", columnDefinition = "jsonb")
     private GameMetadataRequest gameDefaults;
-
-    @Column(name = "request_id", updatable = false)
-    private UUID requestId;
-
-    @Override
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
 
     @Override
     public OwnerType getOwnerType() {
@@ -100,22 +57,6 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
 
     public void setOrganizationId(Long organizationId) {
         this.organizationId = organizationId;
-    }
-
-    public String getSlug() {
-        return slug;
-    }
-
-    public void setSlug(String slug) {
-        this.slug = slug;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
     }
 
     public SportType getSportType() {
@@ -134,28 +75,12 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
         this.sportSubtype = sportSubtype;
     }
 
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
     public LeagueVisibility getVisibility() {
         return visibility;
     }
 
     public void setVisibility(LeagueVisibility visibility) {
         this.visibility = visibility;
-    }
-
-    public LeagueStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(LeagueStatus status) {
-        this.status = status;
     }
 
     public String getTimezone() {
@@ -166,35 +91,11 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
         this.timezone = timezone;
     }
 
-    public Long getChatRoomId() {
-        return chatRoomId;
-    }
-
-    public void setChatRoomId(Long chatRoomId) {
-        this.chatRoomId = chatRoomId;
-    }
-
-    public Long getCreatedByUserId() {
-        return createdByUserId;
-    }
-
-    public void setCreatedByUserId(Long createdByUserId) {
-        this.createdByUserId = createdByUserId;
-    }
-
     public GameMetadataRequest getGameDefaults() {
         return gameDefaults;
     }
 
     public void setGameDefaults(GameMetadataRequest gameDefaults) {
         this.gameDefaults = gameDefaults;
-    }
-
-    public UUID getRequestId() {
-        return requestId;
-    }
-
-    public void setRequestId(UUID requestId) {
-        this.requestId = requestId;
     }
 }

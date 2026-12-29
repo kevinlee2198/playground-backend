@@ -386,7 +386,7 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
                 LeagueTestFixtures leagues = new LeagueTestFixtures(founder.tester());
                 String league = leagues.createLeague(leagues.createOrganization("Chat Org"), "Chat League", "PUBLIC");
                 leagues.addMember(league, member.tester(), member.id());
-                Scene scene = written(roomOf("league", league), people);
+                Scene scene = written(roomOf(league), people);
                 if (place == ARCHIVED_LEAGUE) {
                     archive(founder, "archiveLeague(leagueId: %s)".formatted(league), scene.room());
                 }
@@ -396,7 +396,7 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
                 GroupTestFixtures groups = new GroupTestFixtures(founder.tester());
                 String group = groups.createGroup("Chat Group");
                 groups.addGroupMember(group, member.id());
-                Scene scene = written(roomOf("casual_group", group), people);
+                Scene scene = written(roomOf(group), people);
                 if (place == ARCHIVED_CASUAL_GROUP) {
                     archive(founder, "archiveGroup(groupId: %s)".formatted(group), scene.room());
                 }
@@ -415,10 +415,10 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
                 .isTrue();
     }
 
-    private String roomOf(String table, String id) {
+    private String roomOf(String communityId) {
         awaitEventPublicationsDrained();
         return jdbcTemplate.queryForObject(
-                "select chat_room_id from " + table + " where id = ?", String.class, Long.valueOf(id));
+                "select id from chat_room where community_id = ?", String.class, Long.valueOf(communityId));
     }
 
     private static Scene written(String room, Map<Person, Account> people) {

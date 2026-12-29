@@ -40,6 +40,16 @@ resourcePolicy:
         - org_admin
 
     - actions:
+        - create
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+      condition:
+        match:
+          expr: |
+            !has(request.resource.attr.organizationId)
+
+    - actions:
         - update
         - archive
       effect: EFFECT_ALLOW

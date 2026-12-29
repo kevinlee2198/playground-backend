@@ -15,7 +15,6 @@ public class CreateGroupInputGraphQLDtoToCreateGroupRequest
                 source.sportType(),
                 source.sportSubtype(),
                 source.description(),
-                source.visibility(),
                 source.timezone());
     }
 }

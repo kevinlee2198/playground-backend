@@ -3,7 +3,6 @@ package com.wilton.playground.league.competition.service.impl;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -12,7 +11,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
@@ -172,7 +170,7 @@ class SeasonServiceImpl implements SeasonService {
         if (leagueId.isEmpty()) {
             return Optional.empty();
         }
-        boolean archived = ownerArchiveGate.lockArchived(OwnerType.LEAGUE, leagueId.get());
+        boolean archived = ownerArchiveGate.lockArchived(leagueId.get());
         Optional<Season> season = seasonRepository.findWithLockById(seasonId);
         season.ifPresent(entityManager::refresh);
         return season.map(locked -> new LockedSeason(locked, requireLeague(leagueId.get()), archived));
@@ -240,7 +238,7 @@ class SeasonServiceImpl implements SeasonService {
         Map<Long, ZoneId> zoneByLeagueId = new HashMap<>();
         for (League league : leagueRepository.findAllById(
                 candidates.stream().map(Season::getLeagueId).collect(Collectors.toSet()))) {
-            if (league.getStatus() == LeagueStatus.ARCHIVED) {
+            if (league.isArchived()) {
                 continue;
             }
             try {
@@ -291,7 +289,7 @@ class SeasonServiceImpl implements SeasonService {
     public void deleteSeason(Long seasonId, PlaygroundPrincipal principal) {
         Long leagueId =
                 seasonRepository.findLeagueIdById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
-        boolean leagueArchived = ownerArchiveGate.lockArchived(OwnerType.LEAGUE, leagueId);
+        boolean leagueArchived = ownerArchiveGate.lockArchived(leagueId);
         seasonRepository.lockAgainstNewGames(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
 
         Season season = requireById(seasonId);
@@ -342,8 +340,7 @@ class SeasonServiceImpl implements SeasonService {
     public Window<Game> findGamesForSeason(
             Long seasonId, Long leagueId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
         League league = requireLeague(leagueId);
-        if (!permissionContext.isAllowed(
-                principal, resource(seasonId, leagueAttrs(league)), PlaygroundResourceAction.READ)) {
+        if (!permissionContext.isAllowed(principal, resource(seasonId, league), PlaygroundResourceAction.READ)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
         return gameService.getGamesOfSeason(seasonId, status, scrollable, principal);
@@ -356,7 +353,7 @@ class SeasonServiceImpl implements SeasonService {
     private void assertLeagueAllowed(
             PlaygroundPrincipal principal, Long seasonId, League league, PlaygroundResourceAction action) {
         try {
-            permissionContext.assertAllowed(principal, resource(seasonId, leagueAttrs(league)), action);
+            permissionContext.assertAllowed(principal, resource(seasonId, league), action);
         } catch (AccessDeniedException e) {
             throw new InsufficientLeagueRoleException(league.getId(), "LEAGUE_ADMIN");
         }
@@ -368,23 +365,11 @@ class SeasonServiceImpl implements SeasonService {
         }
     }
 
-    private PermissionResource resource(Long id, Map<String, PermissionAttribute> attrs) {
+    private PermissionResource resource(Long id, League league) {
         return PermissionResource.builder()
                 .kind(SEASON_RESOURCE_KIND)
                 .id(id == null ? null : id.toString())
-                .attributes(attrs)
+                .attributes(LeaguePermissionContext.leagueAttributes(league))
                 .build();
-    }
-
-    private Map<String, PermissionAttribute> leagueAttrs(League league) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put(
-                "leagueVisibility",
-                PermissionAttribute.stringValue(league.getVisibility().name()));
-        return attrs;
     }
 }

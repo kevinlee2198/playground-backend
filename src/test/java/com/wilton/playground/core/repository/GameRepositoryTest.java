@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
@@ -33,6 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameRepositoryTest extends AbstractDataJpaTest {
 
@@ -42,6 +44,9 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
     @Autowired
     private GameRepository gameRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private EntityManager entityManager;
@@ -67,10 +72,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                         + " sport_type, game_defaults) VALUES (:groupId, 'FREQ=WEEKLY;BYDAY=MO',"
                         + " NOW(), 90, 'BASKETBALL', '{}'::jsonb) RETURNING id")
                 .setParameter("groupId", groupId));
-        orgId = id(entityManager
-                .createNativeQuery("INSERT INTO organization (slug, name, created_by_id) "
-                        + "VALUES ('game-repo-org', 'Org', :userId) RETURNING id")
-                .setParameter("userId", USER_ID));
+        orgId = new CommunityRows(jdbc).organization(USER_ID, "Org");
         leagueId = insertLeague("game-repo-league");
     }
 
@@ -493,27 +495,12 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                 .setParameter("ownerId", ownerId));
     }
 
-    private Long insertLeague(String slug) {
-        return id(entityManager
-                .createNativeQuery(
-                        "INSERT INTO league (organization_id, slug, name, sport_type, timezone, created_by_id) "
-                                + "VALUES (:orgId, :slug, 'League', 'BASKETBALL', 'UTC', :userId) RETURNING id")
-                .setParameter("orgId", orgId)
-                .setParameter("slug", slug)
-                .setParameter("userId", USER_ID));
+    private Long insertLeague(String name) {
+        return new CommunityRows(jdbc).league(orgId, USER_ID, name);
     }
 
-    private Long insertGroup(String slug) {
-        Long chatRoomId = id(entityManager
-                .createNativeQuery(
-                        "INSERT INTO chat_room (name, room_type, last_message_date) VALUES (:name, 'GROUP', now()) RETURNING id")
-                .setParameter("name", slug));
-        return id(entityManager
-                .createNativeQuery("INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "
-                        + "VALUES (:slug, 'Group', 'UTC', :chatRoomId, :userId) RETURNING id")
-                .setParameter("slug", slug)
-                .setParameter("chatRoomId", chatRoomId)
-                .setParameter("userId", USER_ID));
+    private Long insertGroup(String name) {
+        return new CommunityRows(jdbc).group(USER_ID, name);
     }
 
     private Long insertSeriesGame(Instant startDate, String status) {

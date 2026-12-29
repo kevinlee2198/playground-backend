@@ -167,7 +167,7 @@ class ParentScopedLookupIntegrationTest extends AbstractIntegrationTest {
 
     private static String groupSeriesQuery(String groupId, String seriesId) {
         return """
-                query { group(idOrSlug: "%s") { series(id: "%s") { id name } } }
+                query { group(id: "%s") { series(id: "%s") { id name } } }
                 """.formatted(groupId, seriesId);
     }
 

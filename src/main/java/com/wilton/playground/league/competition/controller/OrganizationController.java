@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.competition.controller.dto.AddOrganizationAdminInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.AddOrganizationAdminResponseGraphQLDto;
@@ -29,6 +30,7 @@ import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRe
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.validation.Valid;
@@ -70,8 +72,8 @@ class OrganizationController {
     }
 
     @QueryMapping
-    public OrganizationGraphQLDto organization(@Argument String idOrSlug) {
-        return organizationService.resolveByIdOrSlug(idOrSlug).map(this::toDto).orElse(null);
+    public OrganizationGraphQLDto organization(@Argument Long id) {
+        return organizationService.findById(id).map(this::toDto).orElse(null);
     }
 
     @QueryMapping
@@ -108,6 +110,9 @@ class OrganizationController {
         try {
             organization = organizationService.createOrganization(request, principal);
         } catch (DataIntegrityViolationException e) {
+            if (!UniqueIndexes.isViolated(Communities.REQUEST_INDEX, e)) {
+                throw e;
+            }
             organization = organizationService
                     .findCreatedOrganization(request, principal)
                     .orElseThrow(() -> e);

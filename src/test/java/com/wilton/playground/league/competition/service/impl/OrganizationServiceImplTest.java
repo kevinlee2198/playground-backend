@@ -26,8 +26,8 @@ import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.service.SlugGenerationService;
-import jakarta.persistence.EntityManager;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.league.shared.service.Communities;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -55,16 +55,16 @@ class OrganizationServiceImplTest {
     private OrganizationAdminRepository organizationAdminRepository;
 
     @Mock
-    private SlugGenerationService slugGenerationService;
-
-    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
     private GameEventPublisher gameEventPublisher;
 
     @Mock
-    private EntityManager entityManager;
+    private Communities communities;
+
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
 
     private OrganizationServiceImpl service;
 
@@ -74,10 +74,10 @@ class OrganizationServiceImplTest {
         service = new OrganizationServiceImpl(
                 organizationRepository,
                 organizationAdminRepository,
-                slugGenerationService,
                 permissionContext,
                 gameEventPublisher,
-                entityManager);
+                communities,
+                ownerArchiveGate);
         when(organizationRepository.save(any(Organization.class))).thenAnswer(inv -> inv.getArgument(0));
         when(organizationRepository.saveAndFlush(any(Organization.class))).thenAnswer(inv -> {
             Organization org = inv.getArgument(0);
@@ -87,7 +87,6 @@ class OrganizationServiceImplTest {
             return org;
         });
         when(organizationAdminRepository.save(any(OrganizationAdmin.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-org");
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
 
@@ -112,7 +111,6 @@ class OrganizationServiceImplTest {
             Organization result = service.createOrganization(
                     new CreateOrganizationRequest(UUID.randomUUID(), "My Org", null), principal());
 
-            assertThat(result.getSlug()).isEqualTo("my-org");
             assertThat(result.getCreatedByUserId()).isEqualTo(CREATOR_ID);
 
             ArgumentCaptor<OrganizationAdmin> adminCaptor = ArgumentCaptor.forClass(OrganizationAdmin.class);
@@ -132,7 +130,6 @@ class OrganizationServiceImplTest {
         private Organization stubOrganization(Instant archivedAt) {
             Organization org = new Organization();
             org.setId(ORG_ID);
-            org.setSlug("my-org");
             org.setName("My Org");
             org.setCreatedByUserId(CREATOR_ID);
             org.setArchivedAt(archivedAt);
@@ -186,7 +183,6 @@ class OrganizationServiceImplTest {
             Organization result = service.updateOrganization(request, principal());
 
             assertThat(result.getName()).isEqualTo("Renamed");
-            assertThat(result.getSlug()).isEqualTo("my-org");
             verify(organizationRepository).save(result);
         }
     }
@@ -206,23 +202,23 @@ class OrganizationServiceImplTest {
         @Test
         void addOrganizationAdmin_archived_admin_throwsOrganizationArchived_lockAfterAdd() {
             stubOrganization();
-            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
+            when(ownerArchiveGate.lockArchived(ORG_ID)).thenReturn(true);
 
             assertThatThrownBy(() -> service.addOrganizationAdmin(
                             new AddOrganizationAdminRequest(ORG_ID, TARGET_USER_ID, null), principal()))
                     .isInstanceOf(OrganizationArchivedException.class)
                     .hasMessage("Organization 5 is archived");
 
-            InOrder order = inOrder(permissionContext, organizationRepository);
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
-            order.verify(organizationRepository).lockArchivedForShare(ORG_ID);
+            order.verify(ownerArchiveGate).lockArchived(ORG_ID);
             verify(organizationAdminRepository, never()).save(any());
         }
 
         @Test
         void addOrganizationAdmin_archived_nonAdmin_throwsAccessDenied_lockNeverTaken() {
             stubOrganization();
-            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
+            when(ownerArchiveGate.lockArchived(ORG_ID)).thenReturn(true);
             doThrow(new AccessDeniedException("nope"))
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
@@ -231,18 +227,18 @@ class OrganizationServiceImplTest {
                             new AddOrganizationAdminRequest(ORG_ID, TARGET_USER_ID, null), principal()))
                     .isInstanceOf(AccessDeniedException.class);
 
-            verify(organizationRepository, never()).lockArchivedForShare(any());
+            verify(ownerArchiveGate, never()).lockArchived(any());
         }
 
         @Test
         void addOrganizationAdmin_active_addsAdminAfterLock() {
             stubOrganization();
-            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(false));
+            when(ownerArchiveGate.lockArchived(ORG_ID)).thenReturn(false);
 
             service.addOrganizationAdmin(new AddOrganizationAdminRequest(ORG_ID, TARGET_USER_ID, null), principal());
 
-            InOrder order = inOrder(organizationRepository, organizationAdminRepository);
-            order.verify(organizationRepository).lockArchivedForShare(ORG_ID);
+            InOrder order = inOrder(ownerArchiveGate, organizationAdminRepository);
+            order.verify(ownerArchiveGate).lockArchived(ORG_ID);
             order.verify(organizationAdminRepository).save(any(OrganizationAdmin.class));
         }
     }
@@ -283,43 +279,6 @@ class OrganizationServiceImplTest {
 
             assertThatThrownBy(() -> service.removeOrganizationAdmin(1L, 42L, principal()))
                     .isInstanceOf(LastAdminException.class);
-        }
-    }
-
-    @Nested
-    class ResolveByIdOrSlug {
-
-        @Test
-        void archived_byId_isReturned() {
-            Organization org = archivedOrganization();
-            when(organizationRepository.findById(5L)).thenReturn(Optional.of(org));
-
-            assertThat(service.resolveByIdOrSlug("5")).contains(org);
-        }
-
-        @Test
-        void archived_bySlug_isReturned() {
-            Organization org = archivedOrganization();
-            when(organizationRepository.findBySlug("metro")).thenReturn(Optional.of(org));
-
-            assertThat(service.resolveByIdOrSlug("metro")).contains(org);
-        }
-
-        @Test
-        void unknown_isEmpty() {
-            when(organizationRepository.findById(anyLong())).thenReturn(Optional.empty());
-            when(organizationRepository.findBySlug(any())).thenReturn(Optional.empty());
-
-            assertThat(service.resolveByIdOrSlug("999")).isEmpty();
-            assertThat(service.resolveByIdOrSlug("nowhere")).isEmpty();
-        }
-
-        private Organization archivedOrganization() {
-            Organization org = new Organization();
-            org.setId(5L);
-            org.setSlug("metro");
-            org.setArchivedAt(Instant.now());
-            return org;
         }
     }
 

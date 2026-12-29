@@ -33,7 +33,6 @@ import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.rrule.RecurrenceField;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
@@ -543,12 +542,10 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             group.setId(GROUP_ID);
             GroupGraphQLDto groupDto = new GroupGraphQLDto();
             groupDto.setId(GROUP_ID);
-            groupDto.setSlug("hoops");
             groupDto.setName("Hoops");
-            groupDto.setVisibility(GroupVisibility.UNLISTED);
             groupDto.setStatus(GroupStatus.ACTIVE);
             groupDto.setTimezone("America/New_York");
-            when(groupService.resolveByIdOrSlug(eq("99"), any())).thenReturn(Optional.of(group));
+            when(groupService.findReadable(eq(99L), any())).thenReturn(Optional.of(group));
             when(conversionService.convert(any(Group.class), eq(GroupGraphQLDto.class)))
                     .thenReturn(groupDto);
             when(gameSeriesService.findForGroup(eq(GROUP_ID), any(), any(Scrollable.class), any()))
@@ -560,7 +557,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             graphQlTester
                     .document("""
                             query {
-                              group(idOrSlug: "99") {
+                              group(id: "99") {
                                 gameSeries(first: 10) { edges { node { id name } } }
                               }
                             }
@@ -597,7 +594,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             graphQlTester
                     .document("""
                             query {
-                              group(idOrSlug: "99") {
+                              group(id: "99") {
                                 gameSeries(first: 10) {
                                   edges { node {
                                     upcomingOccurrences(from: "2026-04-21", to: "2026-04-28") {
@@ -630,7 +627,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             graphQlTester
                     .document("""
                             query {
-                              group(idOrSlug: "99") {
+                              group(id: "99") {
                                 gameSeries(first: 10) {
                                   edges { node { upcomingOccurrences(from: "2026-05-01", to: "2026-04-01") { isSkipped } } }
                                 }
@@ -652,7 +649,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             graphQlTester
                     .document("""
                             query {
-                              group(idOrSlug: "99") {
+                              group(id: "99") {
                                 gameSeries(first: 10) { edges { node { group { id } } } }
                               }
                             }

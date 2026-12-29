@@ -1,5 +1,6 @@
 package com.wilton.playground.league.ical.controller;
 
+import com.wilton.playground.common.util.Ids;
 import com.wilton.playground.league.ical.IcalFeedPaths;
 import com.wilton.playground.league.ical.service.IcalFeedService;
 import com.wilton.playground.league.ical.service.IcalSerializer;
@@ -37,16 +38,18 @@ class IcalFeedController {
 
     @GetMapping(IcalFeedPaths.LEAGUE)
     public ResponseEntity<String> leagueFeed(
-            @PathVariable String orgSlug,
-            @PathVariable String leagueSlug,
-            @RequestParam(required = false) String token) {
-        return calendar(icalFeedService.leagueFeed(token, orgSlug, leagueSlug));
+            @PathVariable String leagueId, @RequestParam(required = false) String token) {
+        return calendar(Ids.parse(leagueId)
+                .map(id -> icalFeedService.leagueFeed(token, id))
+                .orElseGet(IcalCalendar::empty));
     }
 
     @GetMapping(IcalFeedPaths.GROUP)
     public ResponseEntity<String> groupFeed(
-            @PathVariable String groupSlug, @RequestParam(required = false) String token) {
-        return calendar(icalFeedService.groupFeed(token, groupSlug));
+            @PathVariable String groupId, @RequestParam(required = false) String token) {
+        return calendar(Ids.parse(groupId)
+                .map(id -> icalFeedService.groupFeed(token, id))
+                .orElseGet(IcalCalendar::empty));
     }
 
     // No `produces`: an unusual Accept header from a calendar client must not turn into a 406.

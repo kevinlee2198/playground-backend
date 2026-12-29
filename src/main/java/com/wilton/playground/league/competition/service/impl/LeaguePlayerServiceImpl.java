@@ -2,7 +2,6 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.League;
@@ -36,9 +35,9 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,7 +85,11 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
     public LeaguePlayer createPlaceholder(CreateLeaguePlaceholderPlayerRequest request, PlaygroundPrincipal principal) {
         League league = requireLeague(request.leagueId());
         assertLeagueAllowed(
-                principal, playerResource(null, attrsFor(league)), league.getId(), PlaygroundResourceAction.CREATE);
+                principal,
+                playerResource(null, league),
+                league,
+                PlaygroundResourceAction.CREATE,
+                () -> new LeagueNotFoundException(league.getId()));
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         LeaguePlayer player = new LeaguePlayer();
@@ -106,9 +109,10 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         League league = requireLeague(player.getLeagueId());
         assertLeagueAllowed(
                 principal,
-                playerResource(player.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.UPDATE);
+                playerResource(player.getId(), league),
+                league,
+                PlaygroundResourceAction.UPDATE,
+                () -> new LeaguePlayerNotFoundException(player.getId()));
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getUserId() != null) {
@@ -128,9 +132,10 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         League league = requireLeague(player.getLeagueId());
         assertLeagueAllowed(
                 principal,
-                playerResource(player.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.DELETE);
+                playerResource(player.getId(), league),
+                league,
+                PlaygroundResourceAction.DELETE,
+                () -> new LeaguePlayerNotFoundException(playerId));
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getUserId() != null) {
@@ -152,9 +157,10 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
                 principal,
-                teamResource(team.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.UPDATE);
+                teamResource(team.getId(), league),
+                league,
+                PlaygroundResourceAction.UPDATE,
+                () -> new LeagueTeamNotFoundException(teamId));
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
         requireTeamNotArchived(team);
 
@@ -185,9 +191,10 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
                 principal,
-                teamResource(team.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.UPDATE);
+                teamResource(team.getId(), league),
+                league,
+                PlaygroundResourceAction.UPDATE,
+                () -> new LeagueTeamNotFoundException(teamId));
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
         requireTeamNotArchived(team);
 
@@ -212,9 +219,10 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
                 principal,
-                teamResource(team.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.UPDATE);
+                teamResource(team.getId(), league),
+                league,
+                PlaygroundResourceAction.UPDATE,
+                () -> new LeagueTeamNotFoundException(teamId));
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
         requireTeamNotArchived(team);
 
@@ -246,9 +254,10 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         League league = requireLeague(player.getLeagueId());
         assertLeagueAllowed(
                 principal,
-                playerResource(player.getId(), attrsFor(league)),
-                league.getId(),
-                PlaygroundResourceAction.REMOVE);
+                playerResource(player.getId(), league),
+                league,
+                PlaygroundResourceAction.REMOVE,
+                () -> new LeaguePlayerNotFoundException(playerId));
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getStatus() == PlayerStatus.REMOVED) {
@@ -334,38 +343,30 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
     private void assertLeagueAllowed(
             PlaygroundPrincipal principal,
             PermissionResource resource,
-            Long leagueId,
-            PlaygroundResourceAction action) {
+            League league,
+            PlaygroundResourceAction action,
+            Supplier<? extends RuntimeException> notFound) {
         try {
             permissionContext.assertAllowed(principal, resource, action);
         } catch (AccessDeniedException e) {
-            throw new InsufficientLeagueRoleException(leagueId, "LEAGUE_ADMIN");
+            permissionContext.requireReadable(principal, permissionContext.leagueResource(league), notFound);
+            throw new InsufficientLeagueRoleException(league.getId(), "LEAGUE_ADMIN");
         }
     }
 
-    private PermissionResource resource(String kind, Long id, Map<String, PermissionAttribute> attrs) {
+    private PermissionResource resource(String kind, Long id, League league) {
         return PermissionResource.builder()
                 .kind(kind)
                 .id(id == null ? null : id.toString())
-                .attributes(attrs)
+                .attributes(LeaguePermissionContext.leagueAttributes(league))
                 .build();
     }
 
-    private PermissionResource playerResource(Long id, Map<String, PermissionAttribute> attrs) {
-        return resource(LEAGUE_PLAYER_RESOURCE_KIND, id, attrs);
+    private PermissionResource playerResource(Long id, League league) {
+        return resource(LEAGUE_PLAYER_RESOURCE_KIND, id, league);
     }
 
-    private PermissionResource teamResource(Long id, Map<String, PermissionAttribute> attrs) {
-        return resource(LEAGUE_TEAM_RESOURCE_KIND, id, attrs);
-    }
-
-    private Map<String, PermissionAttribute> attrsFor(League league) {
-        return Map.of(
-                "leagueId", PermissionAttribute.stringValue(league.getId().toString()),
-                "organizationId",
-                        PermissionAttribute.stringValue(
-                                league.getOrganizationId().toString()),
-                "leagueVisibility",
-                        PermissionAttribute.stringValue(league.getVisibility().name()));
+    private PermissionResource teamResource(Long id, League league) {
+        return resource(LEAGUE_TEAM_RESOURCE_KIND, id, league);
     }
 }

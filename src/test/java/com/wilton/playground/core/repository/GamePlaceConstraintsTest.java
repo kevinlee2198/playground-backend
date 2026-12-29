@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.repository.CommunityRows;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -33,16 +34,12 @@ class GamePlaceConstraintsTest extends AbstractDataJpaTest {
                 + " VALUES ('Rec Center', 'Test City', 'US', ST_Point(-74, 40.7, 4326)::geography)");
         jdbc.update("INSERT INTO game (sport_type, game_status, start_date, time_zone)"
                 + " VALUES ('TENNIS', 'SCHEDULED', now(), 'UTC')");
+        Long personId = jdbc.queryForObject("""
+                INSERT INTO playground_user (keycloak_sub, username, first_name, last_name, locale)
+                VALUES ('place-sub', 'placeuser', 'Test', 'User', 'en') RETURNING id""", Long.class);
         jdbc.update("""
-                WITH person AS (
-                    INSERT INTO playground_user (keycloak_sub, username, first_name, last_name, locale)
-                    VALUES ('place-sub', 'placeuser', 'Test', 'User', 'en') RETURNING id
-                ), its_group AS (
-                    INSERT INTO casual_group (slug, name, timezone, created_by_id)
-                    SELECT 'place-group', 'Place Group', 'UTC', id FROM person RETURNING id
-                )
                 INSERT INTO game_series (group_id, rrule, dtstart, duration_minutes, sport_type, game_defaults)
-                SELECT id, 'FREQ=WEEKLY', now(), 90, 'TENNIS', '{}' FROM its_group""");
+                VALUES (?, 'FREQ=WEEKLY', now(), 90, 'TENNIS', '{}')""", new CommunityRows(jdbc).group(personId, "Place Group"));
     }
 
     private static Stream<Arguments> placesTheDatabaseRefuses() {

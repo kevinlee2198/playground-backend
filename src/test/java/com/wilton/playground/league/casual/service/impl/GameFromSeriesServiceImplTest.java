@@ -27,7 +27,6 @@ import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
@@ -116,7 +115,6 @@ class GameFromSeriesServiceImplTest {
 
         Group group = new Group();
         group.setId(GROUP_ID);
-        group.setStatus(GroupStatus.ACTIVE);
         group.setTimezone("America/New_York");
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
 
