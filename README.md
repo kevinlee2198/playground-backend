@@ -40,6 +40,7 @@ A Java 21 Spring Boot application serving a GraphQL API, secured by Keycloak.
     export PLAYGROUND_HIDDENUSER_HANDLEHMACKEY="$(openssl rand -base64 48)"  # hidden-user handle HMAC key (≥ 32 bytes); the dev profile has no committed key
     export PLAYGROUND_SECURITY_CLIENT_ID="playground-web-client"  # the Client ID from step 3; the dev and prod profiles do not start without it
     export PLAYGROUND_MAPSEARCH_APIKEY="..."  # optional: a Geoapify API key; without it nobody can search the map, and a place picked on it does not become a venue
+    export PLAYGROUND_SIGNINSERVER_CLIENTSECRET="..."  # optional: the secret of the Keycloak client `playground-server`, see "Let the server remove accounts"; without it a deleted account stays at Keycloak
     ./gradlew bootRun --args='--spring.profiles.active=dev'
     ```
    Due to the `org.springframework.boot:spring-boot-docker-compose` dependency this will trigger docker to spin up the deps
@@ -148,6 +149,16 @@ The places a search finds on the map, and the names, addresses and points of ven
 ## Keycloak
 ### Enable User Registration
 Realm Settings -> Login -> Enable User Registration
+
+### Let the server remove accounts
+Create a second client in the realm:
+- Client ID: `playground-server`
+- Client Authentication: On
+- Authentication flow: only Service accounts roles
+- Service accounts roles -> Assign role: only `manage-users` of `realm-management`
+- Client scopes -> Add client scope: `kc-admin-api`, as Default; without it Keycloak refuses the client's tokens
+
+Its secret is under Credentials. `e2e/e2e-realm.json` holds the same client.
 
 ## Claude
 

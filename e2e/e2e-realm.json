@@ -23,6 +23,25 @@
       "publicClient": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true
+    },
+    {
+      "clientId": "playground-server",
+      "publicClient": false,
+      "secret": "e2e-throwaway-client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["basic", "roles", "kc-admin-api"]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-playground-server",
+      "enabled": true,
+      "serviceAccountClientId": "playground-server",
+      "clientRoles": {
+        "realm-management": ["manage-users"]
+      }
     }
   ]
 }
