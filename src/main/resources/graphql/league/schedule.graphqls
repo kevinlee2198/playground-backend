@@ -32,7 +32,8 @@ extend type Mutation {
 
   """
   Re-copies the current LeagueTeam name + color + active roster onto a Game's
-  TeamInstance. A player who already plays for the other side of that Game stays there. Use when a team renames mid-season so freshly-rendered Games
+  TeamInstance. A player who already plays for the other side of that Game
+  stays there. Use when a team renames mid-season so freshly-rendered Games
   reflect the change without rewriting historical Games. League admins only.
   Returns LeagueArchivedError once the League is archived.
   """
