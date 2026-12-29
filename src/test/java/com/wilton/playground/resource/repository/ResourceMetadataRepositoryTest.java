@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -51,15 +52,20 @@ class ResourceMetadataRepositoryTest extends AbstractDataJpaTest {
     }
 
     private Long insertResource(String purpose, Long ownerEntityId, String status, String key) {
+        return insertResource(purpose, ownerEntityId, status, key, "PNG");
+    }
+
+    private Long insertResource(String purpose, Long ownerEntityId, String status, String key, String format) {
         return ((Number) entityManager
                         .createNativeQuery("INSERT INTO resource_metadata (purpose, owner_entity_id, user_id,"
-                                + " key, size, mime_type, resource_status)"
-                                + " VALUES (:purpose, :ownerEntityId, 1, :key, 1024, 'image/png', :status)"
+                                + " key, size, format, resource_status)"
+                                + " VALUES (:purpose, :ownerEntityId, 1, :key, 1024, :format, :status)"
                                 + " RETURNING id")
                         .setParameter("purpose", purpose)
                         .setParameter("ownerEntityId", ownerEntityId)
                         .setParameter("status", status)
                         .setParameter("key", key)
+                        .setParameter("format", format)
                         .getSingleResult())
                 .longValue();
     }
@@ -126,6 +132,24 @@ class ResourceMetadataRepositoryTest extends AbstractDataJpaTest {
         void statusCheck_acceptsEveryEnumValue(ResourceStatus status) {
             assertThatCode(() -> {
                         insertResource("GAME_MEDIA", 1L, status.name(), "uploads/" + status.name());
+                        entityManager.flush();
+                    })
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void formatCheck_rejectsUnknownValue() {
+            assertThatThrownBy(
+                            () -> insertResource("GAME_MEDIA", 1L, "REQUESTED", "uploads/type.bin", "application/pdf"))
+                    .isInstanceOf(PersistenceException.class)
+                    .hasMessageContaining("resource_metadata_format_chk");
+        }
+
+        @ParameterizedTest
+        @EnumSource(FileFormat.class)
+        void formatCheck_acceptsEveryEnumValue(FileFormat format) {
+            assertThatCode(() -> {
+                        insertResource("GAME_MEDIA", 1L, "REQUESTED", "uploads/" + format.name(), format.name());
                         entityManager.flush();
                     })
                     .doesNotThrowAnyException();

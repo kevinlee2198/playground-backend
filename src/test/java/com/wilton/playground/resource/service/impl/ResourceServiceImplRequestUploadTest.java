@@ -22,6 +22,7 @@ import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
@@ -316,15 +317,15 @@ class ResourceServiceImplRequestUploadTest {
         void aliasMime_isStoredAndSignedAsCanonical() {
             ResourceMetadata saved = upload("image/jpg");
 
-            assertThat(saved.getMimeType()).isEqualTo("image/jpeg");
+            assertThat(saved.getFormat()).isEqualTo(FileFormat.JPEG);
             verify(s3StorageClient).presignUpload("incoming/" + saved.getKey(), "image/jpeg", 1024L);
         }
 
         @Test
-        void storedMimeAndSignedMime_areCanonical() {
+        void storedFormatAndSignedMime_areTheDeclaredOnes() {
             ResourceMetadata saved = upload("image/png");
 
-            assertThat(saved.getMimeType()).isEqualTo("image/png");
+            assertThat(saved.getFormat()).isEqualTo(FileFormat.PNG);
             verify(s3StorageClient).presignUpload("incoming/" + saved.getKey(), "image/png", 1024L);
         }
     }

@@ -15,7 +15,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
 @Entity
@@ -54,9 +53,10 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
     @Column(name = "size")
     private long size;
 
-    @NotEmpty
-    @Column(name = "mime_type")
-    private String mimeType;
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(name = "format")
+    private FileFormat format;
 
     @NotNull
     @Enumerated(value = EnumType.STRING)
@@ -119,12 +119,12 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
         this.size = size;
     }
 
-    public String getMimeType() {
-        return mimeType;
+    public FileFormat getFormat() {
+        return format;
     }
 
-    public void setMimeType(String mimeType) {
-        this.mimeType = mimeType;
+    public void setFormat(FileFormat format) {
+        this.format = format;
     }
 
     public ResourceStatus getResourceStatus() {

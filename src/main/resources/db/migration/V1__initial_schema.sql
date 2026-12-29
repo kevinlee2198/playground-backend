@@ -1283,7 +1283,7 @@ CREATE TABLE resource_metadata
     user_id            BIGINT      NOT NULL REFERENCES playground_user (id),
     key                TEXT        NOT NULL,
     size               BIGINT      NOT NULL DEFAULT 0,
-    mime_type          TEXT        NOT NULL,
+    format             TEXT        NOT NULL,
     resource_status    TEXT        NOT NULL,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
@@ -1293,6 +1293,8 @@ CREATE TABLE resource_metadata
     CONSTRAINT resource_metadata_key_uq UNIQUE (key),
     CONSTRAINT resource_metadata_purpose_chk CHECK (purpose IN
         ('USER_PROFILE_PICTURE','GAME_MEDIA','CHAT_MEDIA','LEAGUE_LOGO','GROUP_LOGO','ORGANIZATION_LOGO')),
+    CONSTRAINT resource_metadata_format_chk CHECK (format IN
+        ('JPEG','PNG','WEBP','GIF','MP4','QUICKTIME','WEBM')),
     CONSTRAINT resource_metadata_status_chk CHECK (resource_status IN ('REQUESTED','PERMANENT'))
 );
 

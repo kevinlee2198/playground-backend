@@ -103,7 +103,7 @@ class ResourceServiceImpl implements ResourceService {
         resourceMetadata.setOwnerEntityId(request.targetId());
         resourceMetadata.setKey(key);
         resourceMetadata.setSize(request.size());
-        resourceMetadata.setMimeType(format.mimeType());
+        resourceMetadata.setFormat(format);
         resourceMetadata.setUser(playgroundUserRepository.getReferenceById(principal.id()));
         resourceMetadata.setResourceStatus(ResourceStatus.REQUESTED);
         resourceMetadata = resourceMetadataRepository.save(resourceMetadata);
@@ -203,7 +203,7 @@ class ResourceServiceImpl implements ResourceService {
             replaceCurrent(pending, Objects.requireNonNullElse(linkOwnerEntityId, pending.getOwnerEntityId()));
         }
 
-        pending.setMimeType(upload.format().mimeType());
+        pending.setFormat(upload.format());
         pending.setSize(upload.size());
         pending.setResourceStatus(ResourceStatus.PERMANENT);
         if (linkOwnerEntityId != null) {
@@ -239,8 +239,7 @@ class ResourceServiceImpl implements ResourceService {
                 .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
-        FileFormat format = FileFormat.fromMime(resourceMetadata.getMimeType())
-                .orElseThrow(() -> new IllegalStateException("Stored resource has a non-canonical MIME type"));
+        FileFormat format = resourceMetadata.getFormat();
         return s3StorageClient.generatePresignedDownloadUrl(
                 resourceMetadata.getKey(), format.mimeType(), "inline; filename=\"" + format.filename() + "\"");
     }

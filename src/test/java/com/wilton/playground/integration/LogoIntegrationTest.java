@@ -320,7 +320,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         LeagueSetup setup = leagueSetup("lg-conf-seeded-member", "PUBLIC");
         HttpGraphQlTester member = leagueMember(setup, "lg-conf-seeded-member-m");
         String resourceId = fixtures.seedPendingUpload(
-                "LEAGUE_LOGO", Long.valueOf(setup.leagueId()), getCurrentUserId(member), PNG);
+                "LEAGUE_LOGO", Long.valueOf(setup.leagueId()), getCurrentUserId(member), FileFormat.PNG);
 
         assertThat(confirm(member, resourceId)).isEqualTo("RefusedError");
 
@@ -332,7 +332,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         GroupSetup group = groupSetup("lg-conf-seeded-stranger");
         HttpGraphQlTester stranger = provisioned("lg-conf-seeded-stranger-s");
         String resourceId = fixtures.seedPendingUpload(
-                "GROUP_LOGO", Long.valueOf(group.groupId()), getCurrentUserId(stranger), PNG);
+                "GROUP_LOGO", Long.valueOf(group.groupId()), getCurrentUserId(stranger), FileFormat.PNG);
 
         assertThat(confirm(stranger, resourceId)).isEqualTo("RefusedError");
 

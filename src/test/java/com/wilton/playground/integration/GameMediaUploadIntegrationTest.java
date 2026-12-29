@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.List;
 import java.util.UUID;
@@ -231,9 +232,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
 
         assertThat(mediaTypenames(player, gameId)).containsExactly("VideoMedia");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select mime_type from resource_metadata where id = ?", String.class, Long.valueOf(resourceId)))
-                .isEqualTo("video/quicktime");
+        assertThat(fixtures.format(resourceId)).isEqualTo("QUICKTIME");
     }
 
     @Test
@@ -311,7 +310,8 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String seedGameUpload(HttpGraphQlTester uploader, String gameId) {
-        return fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(uploader), MIME);
+        return fixtures.seedPendingUpload(
+                "GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(uploader), FileFormat.PNG);
     }
 
     private String deleteGameMedia(HttpGraphQlTester tester, String gameMediaId) {

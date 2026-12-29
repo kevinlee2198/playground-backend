@@ -52,12 +52,12 @@ class UploadVerifierTest {
         verifier = new UploadVerifier(s3, new FormatSniffer());
     }
 
-    private ResourceMetadata pending(UploadPurpose purpose, String mimeType, long size) {
+    private ResourceMetadata pending(UploadPurpose purpose, FileFormat format, long size) {
         ResourceMetadata pending = new ResourceMetadata();
         pending.setId(10L);
         pending.setPurpose(purpose);
         pending.setKey(KEY);
-        pending.setMimeType(mimeType);
+        pending.setFormat(format);
         pending.setSize(size);
         return pending;
     }
@@ -74,15 +74,15 @@ class UploadVerifierTest {
                 .download(eq(INCOMING), eq(ETAG), any());
     }
 
-    private ResourceMetadata pendingFor(UploadPurpose purpose, String mimeType, byte[] bytes) {
-        return pending(purpose, mimeType, bytes.length);
+    private ResourceMetadata pendingFor(UploadPurpose purpose, FileFormat format, byte[] bytes) {
+        return pending(purpose, format, bytes.length);
     }
 
     @Test
     void missingObject_isNotUploaded_deletesNothing() {
         when(s3.head(INCOMING)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> verifier.clean(pending(UploadPurpose.GAME_MEDIA, "image/png", 10)))
+        assertThatThrownBy(() -> verifier.clean(pending(UploadPurpose.GAME_MEDIA, FileFormat.PNG, 10)))
                 .isInstanceOf(UploadNotArrivedException.class);
 
         verify(s3, never()).deleteRejectedObject(any());
@@ -99,7 +99,7 @@ class UploadVerifierTest {
                 .when(s3)
                 .store(eq(KEY), eq("image/png"), any());
 
-        CleanUpload result = verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, "image/png", png));
+        CleanUpload result = verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.PNG, png));
 
         assertThat(result).isEqualTo(new CleanUpload(10L, FileFormat.PNG, clean.length));
         assertThat(storedFiles).containsExactly(clean);
@@ -111,12 +111,12 @@ class UploadVerifierTest {
         when(s3.head(KEY)).thenReturn(Optional.of(new StoredObject(700, "\"e2\"")));
 
         stored(PhotoFixtures.ofSize(FileFormat.PNG, 1024));
-        assertThat(verifier.clean(pending(UploadPurpose.GAME_MEDIA, "image/png", 1024)))
+        assertThat(verifier.clean(pending(UploadPurpose.GAME_MEDIA, FileFormat.PNG, 1024)))
                 .isEqualTo(new CleanUpload(10L, FileFormat.PNG, 700));
 
         byte[] video = SniffFixtures.ftyp("isom", "isom");
         stored(video);
-        assertThat(verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, "video/mp4", video)))
+        assertThat(verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.MP4, video)))
                 .isEqualTo(new CleanUpload(10L, FileFormat.MP4, 700));
 
         verify(s3, never()).download(any(), any(), any());
@@ -130,7 +130,7 @@ class UploadVerifierTest {
         storedPhoto(png);
 
         List<ILoggingEvent> events =
-                logsDuring(() -> verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, "image/png", png)));
+                logsDuring(() -> verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.PNG, png)));
 
         assertThat(warnings(events, "upload_rejected"))
                 .containsExactly(
@@ -144,7 +144,7 @@ class UploadVerifierTest {
         byte[] png = PhotoFixtures.plain(FileFormat.PNG);
         storedPhoto(png);
 
-        CleanUpload result = verifier.clean(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, "image/jpeg", png));
+        CleanUpload result = verifier.clean(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, FileFormat.JPEG, png));
 
         assertThat(result.format()).isEqualTo(FileFormat.PNG);
         verify(s3, never()).deleteRejectedObject(any());
@@ -155,7 +155,7 @@ class UploadVerifierTest {
         byte[] apng = PhotoFixtures.animatedPng();
         storedPhoto(apng);
 
-        CleanUpload result = verifier.clean(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, "image/png", apng));
+        CleanUpload result = verifier.clean(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, FileFormat.PNG, apng));
 
         assertThat(result.format()).isEqualTo(FileFormat.PNG);
     }
@@ -165,7 +165,7 @@ class UploadVerifierTest {
         byte[] mov = SniffFixtures.ftyp("qt  ", "qt  ");
         stored(mov);
 
-        CleanUpload result = verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, "video/mp4", mov));
+        CleanUpload result = verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.MP4, mov));
 
         assertThat(result).isEqualTo(new CleanUpload(10L, FileFormat.QUICKTIME, mov.length));
         verify(s3).copy(INCOMING, ETAG, KEY);
@@ -177,7 +177,7 @@ class UploadVerifierTest {
         byte[] html = SniffFixtures.html();
         stored(html);
 
-        assertContentMismatch(pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html));
+        assertContentMismatch(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.JPEG, html));
 
         verify(s3).deleteRejectedObject(INCOMING);
     }
@@ -187,7 +187,7 @@ class UploadVerifierTest {
         byte[] heic = SniffFixtures.heic();
         stored(heic);
 
-        assertContentMismatch(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, "image/jpeg", heic));
+        assertContentMismatch(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, FileFormat.JPEG, heic));
 
         verify(s3).deleteRejectedObject(INCOMING);
     }
@@ -197,7 +197,7 @@ class UploadVerifierTest {
         byte[] gif = SniffFixtures.gif();
         stored(gif);
 
-        assertContentMismatch(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, "image/jpeg", gif));
+        assertContentMismatch(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, FileFormat.JPEG, gif));
 
         verify(s3).deleteRejectedObject(INCOMING);
     }
@@ -207,7 +207,7 @@ class UploadVerifierTest {
         byte[] mp4 = SniffFixtures.ftyp("isom", "isom");
         stored(mp4);
 
-        assertContentMismatch(pendingFor(UploadPurpose.GAME_MEDIA, "image/png", mp4));
+        assertContentMismatch(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.PNG, mp4));
 
         verify(s3).deleteRejectedObject(INCOMING);
     }
@@ -217,7 +217,7 @@ class UploadVerifierTest {
         byte[] png = SniffFixtures.png();
         when(s3.head(INCOMING)).thenReturn(Optional.of(new StoredObject(png.length, ETAG)));
 
-        assertContentMismatch(pending(UploadPurpose.GAME_MEDIA, "image/png", png.length + 1L));
+        assertContentMismatch(pending(UploadPurpose.GAME_MEDIA, FileFormat.PNG, png.length + 1L));
 
         verify(s3).deleteRejectedObject(INCOMING);
         verify(s3, never()).readPrefix(anyString(), anyString(), anyInt());
@@ -229,7 +229,7 @@ class UploadVerifierTest {
         stored(html);
         doThrow(SdkClientException.create("timeout")).when(s3).deleteRejectedObject(INCOMING);
 
-        assertContentMismatch(pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html));
+        assertContentMismatch(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.JPEG, html));
     }
 
     @Test
@@ -237,7 +237,7 @@ class UploadVerifierTest {
         byte[] png = PhotoFixtures.plain(FileFormat.PNG);
         storedPhoto(png);
 
-        verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, "image/png", png));
+        verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.PNG, png));
 
         verify(s3).readPrefix(INCOMING, ETAG, 8192);
     }
@@ -246,7 +246,7 @@ class UploadVerifierTest {
     void notUploaded_leavesTheLoggingToTheThrownException() {
         when(s3.head(INCOMING)).thenReturn(Optional.empty());
 
-        assertThat(logsDuring(() -> verifier.clean(pending(UploadPurpose.GAME_MEDIA, "image/png", 10))))
+        assertThat(logsDuring(() -> verifier.clean(pending(UploadPurpose.GAME_MEDIA, FileFormat.PNG, 10))))
                 .isEmpty();
     }
 
@@ -256,7 +256,7 @@ class UploadVerifierTest {
         stored(html);
 
         List<ILoggingEvent> events =
-                logsDuring(() -> verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html)));
+                logsDuring(() -> verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.JPEG, html)));
 
         assertThat(warnings(events, "upload_rejected"))
                 .containsExactly("upload_rejected purpose=GAME_MEDIA reason=CONTENT_MISMATCH"
@@ -269,7 +269,7 @@ class UploadVerifierTest {
         stored(gif);
 
         List<ILoggingEvent> events =
-                logsDuring(() -> verifier.clean(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, "image/jpeg", gif)));
+                logsDuring(() -> verifier.clean(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, FileFormat.JPEG, gif)));
 
         assertThat(warnings(events, "upload_rejected"))
                 .containsExactly("upload_rejected purpose=USER_PROFILE_PICTURE"
@@ -282,7 +282,7 @@ class UploadVerifierTest {
         when(s3.head(INCOMING)).thenReturn(Optional.of(new StoredObject(png.length, ETAG)));
 
         List<ILoggingEvent> events =
-                logsDuring(() -> verifier.clean(pending(UploadPurpose.GAME_MEDIA, "image/png", png.length + 1L)));
+                logsDuring(() -> verifier.clean(pending(UploadPurpose.GAME_MEDIA, FileFormat.PNG, png.length + 1L)));
 
         assertThat(events)
                 .filteredOn(event -> event.getLevel() == Level.ERROR)
@@ -300,7 +300,7 @@ class UploadVerifierTest {
         doThrow(SdkClientException.create("timeout")).when(s3).deleteRejectedObject(INCOMING);
 
         List<ILoggingEvent> events =
-                logsDuring(() -> verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html)));
+                logsDuring(() -> verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.JPEG, html)));
 
         assertThat(warnings(events, "orphaned_object")).containsExactly("orphaned_object reason=SdkClientException");
         assertThat(warnings(events, "upload_rejected")).hasSize(1);
@@ -310,7 +310,7 @@ class UploadVerifierTest {
     void noLoggedMessageContainsTheKey() {
         byte[] html = SniffFixtures.html();
         stored(html);
-        ResourceMetadata pending = pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html);
+        ResourceMetadata pending = pendingFor(UploadPurpose.GAME_MEDIA, FileFormat.JPEG, html);
         doThrow(SdkClientException.create("timeout " + KEY)).when(s3).deleteRejectedObject(INCOMING);
 
         List<ILoggingEvent> events = logsDuring(() -> verifier.clean(pending));

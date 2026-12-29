@@ -267,17 +267,17 @@ final class UploadTestFixtures {
                 .get();
     }
 
-    String seedPendingUpload(String purpose, Long ownerEntityId, Long uploaderId, String mimeType) {
+    String seedPendingUpload(String purpose, Long ownerEntityId, Long uploaderId, FileFormat format) {
         String key = UUID.randomUUID().toString();
         awaited.add(incoming(key));
         Long id = jdbcTemplate.queryForObject(
                 """
                 insert into resource_metadata
-                    (purpose, owner_entity_id, user_id, created_by, key, size, mime_type, resource_status,
+                    (purpose, owner_entity_id, user_id, created_by, key, size, format, resource_status,
                      created_date)
                 values (?, ?, ?, ?, ?, 1024, ?, 'REQUESTED', now())
                 returning id
-                """, Long.class, purpose, ownerEntityId, uploaderId, uploaderId, key, mimeType);
+                """, Long.class, purpose, ownerEntityId, uploaderId, uploaderId, key, format.name());
         return String.valueOf(id);
     }
 
@@ -309,6 +309,10 @@ final class UploadTestFixtures {
 
     Long ownerEntityId(String resourceId) {
         return column("owner_entity_id", resourceId, Long.class);
+    }
+
+    String format(String resourceId) {
+        return column("format", resourceId, String.class);
     }
 
     String key(String resourceId) {

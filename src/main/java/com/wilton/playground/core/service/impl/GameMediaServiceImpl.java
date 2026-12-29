@@ -32,7 +32,6 @@ import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.CleanUpload;
@@ -151,7 +150,11 @@ class GameMediaServiceImpl implements GameMediaService {
         requireMayAddMedia(game, principal);
         ResourceMetadata resource = resourceService.promote(pending, upload, null);
 
-        MediaType type = determineMediaTypeFromMime(resource.getMimeType());
+        MediaType type =
+                switch (resource.getFormat().category()) {
+                    case IMAGE -> MediaType.IMAGE;
+                    case VIDEO -> MediaType.VIDEO;
+                };
 
         GameMedia gameMedia = new GameMedia();
         gameMedia.setGame(game);
@@ -254,11 +257,5 @@ class GameMediaServiceImpl implements GameMediaService {
 
     private void requireMayAddMedia(Game game, PlaygroundPrincipal principal) {
         gameActions.require(GameQuestion.ofGame(game.getId(), Action.ADD_MEDIA), game, principal);
-    }
-
-    private MediaType determineMediaTypeFromMime(String mimeType) {
-        FileFormat format = FileFormat.fromMime(mimeType)
-                .orElseThrow(() -> new IllegalStateException("Stored resource has a non-canonical MIME type"));
-        return format.category() == FileFormat.Category.VIDEO ? MediaType.VIDEO : MediaType.IMAGE;
     }
 }
