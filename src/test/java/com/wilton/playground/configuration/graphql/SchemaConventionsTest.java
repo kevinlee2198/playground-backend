@@ -1084,6 +1084,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                             "CreateGroupInput",
                             "CreateOrganizationInput",
                             "CreateSeasonInput",
+                            "CreateGameInput",
+                            "LogGameInput",
                             "AddSideInput",
                             "AddAthleteInput"))
                     .allSatisfy(name -> {
