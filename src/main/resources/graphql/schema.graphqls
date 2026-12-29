@@ -74,6 +74,11 @@ type Venue implements Node {
   name: String!
   address: Address!
   coordinates: Coordinates!
+  """
+  The sports of the games here that Query.games lists for the viewer with this venueId alone. Empty when it lists none,
+  whether there are no games or only games the viewer may not see.
+  """
+  sports: [SportType!]!
 }
 
 type Address {
@@ -198,6 +203,10 @@ type Query {
     last: Int
     before: String
   ): UserConnection!
+  """
+  One venue. Open to visitors. Null when there is no such venue.
+  """
+  venue(id: ID!): Venue
   """
   Find a place to play at by what somebody types. Open to visitors. First up to 3 places of the viewer's own latest
   games, then up to 5 venues with a game the viewer may see, the nearest first, then up to 5 places from the map in the

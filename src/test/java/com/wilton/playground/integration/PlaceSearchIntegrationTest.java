@@ -438,16 +438,6 @@ class PlaceSearchIntegrationTest extends AbstractVenueIntegrationTest {
         return List.of(PITCH);
     }
 
-    private void addPlayer(String gameId, Account player) {
-        change(
-                owner,
-                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, player.id()));
-    }
-
-    private static String at(String venueId) {
-        return "place: { venueId: " + venueId + " }";
-    }
-
     private static String own(String name, String street, String city) {
         return "place: { own: { name: \"%s\", address: { street: \"%s\", city: \"%s\", country: \"US\" } } }"
                 .formatted(name, street, city);

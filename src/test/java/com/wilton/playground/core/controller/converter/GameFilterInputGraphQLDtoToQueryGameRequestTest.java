@@ -45,8 +45,8 @@ class GameFilterInputGraphQLDtoToQueryGameRequestTest {
         @Test
         void convert_nearLocationFieldsAreMappedCorrectly() {
             NearLocationInputGraphQLDto nearLocation = new NearLocationInputGraphQLDto(37.7749, -122.4194, 5000.0);
-            GameFilterInputGraphQLDto input =
-                    new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null, nearLocation);
+            GameFilterInputGraphQLDto input = new GameFilterInputGraphQLDto(
+                    null, null, null, null, null, null, null, null, null, nearLocation, null);
 
             QueryGameRequest result = converter.convert(input);
 
@@ -91,7 +91,8 @@ class GameFilterInputGraphQLDtoToQueryGameRequestTest {
                     null,
                     null,
                     null,
-                    new NearLocationInputGraphQLDto(latitude, longitude, radiusMeters));
+                    new NearLocationInputGraphQLDto(latitude, longitude, radiusMeters),
+                    null);
             try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
                 return factory.getValidator().validate(input).stream()
                         .map(violation -> violation.getPropertyPath().toString())

@@ -20,6 +20,7 @@ public class QueryGameRequest {
     private Boolean myGames;
     private Long viewerUserId;
     private NearLocation nearLocation;
+    private Long venueId;
 
     public Long getUserId() {
         return userId;
@@ -107,5 +108,13 @@ public class QueryGameRequest {
 
     public void setNearLocation(NearLocation nearLocation) {
         this.nearLocation = nearLocation;
+    }
+
+    public Long getVenueId() {
+        return venueId;
+    }
+
+    public void setVenueId(Long venueId) {
+        this.venueId = venueId;
     }
 }

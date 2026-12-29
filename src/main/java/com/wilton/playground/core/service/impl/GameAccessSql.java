@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.queryplan.SqlAttributeMapping;
 import com.wilton.playground.common.security.queryplan.SqlFragment;
@@ -105,6 +106,16 @@ class GameAccessSql {
 
     SqlQueryPlanResult readableBy(PlaygroundPrincipal principal) {
         return allowed(principal, "read", ATTRIBUTES);
+    }
+
+    SqlFragment readableOutsideBlocksBy(PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        SqlFragment readable = readableBy(principal).condition();
+        SqlFragment outsideBlocks = GameQueryBuilder.outsideBlocks(
+                principal == null ? null : principal.id(),
+                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
+        Map<String, Object> parameters = new HashMap<>(readable.parameters());
+        parameters.putAll(outsideBlocks.parameters());
+        return new SqlFragment(readable.sql() + " AND " + outsideBlocks.sql(), parameters);
     }
 
     SqlQueryPlanResult readableWithEveryLinkBy(PlaygroundPrincipal principal) {

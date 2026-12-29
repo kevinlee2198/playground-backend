@@ -64,12 +64,8 @@ class KnownPlaces {
     @Transactional(readOnly = true)
     public List<PlaceDetails> venues(
             String text, Point near, PlaygroundPrincipal viewer, BlockedUserContext blockedUserContext) {
-        SqlFragment readable = gameAccessSql.readableBy(viewer).condition();
-        SqlFragment outsideBlocks = GameQueryBuilder.outsideBlocks(
-                viewer == null ? null : viewer.id(),
-                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
-        Map<String, Object> parameters = new HashMap<>(readable.parameters());
-        parameters.putAll(outsideBlocks.parameters());
+        SqlFragment shown = gameAccessSql.readableOutsideBlocksBy(viewer, blockedUserContext);
+        Map<String, Object> parameters = new HashMap<>(shown.parameters());
         parameters.put("text", text);
         String rank = "v.name";
         if (near != null) {
@@ -84,10 +80,10 @@ class KnownPlaces {
                       CROSS JOIN venue v
                       WHERE v.search_name LIKE typed.beginnings[1] AND v.search_name LIKE ALL (typed.beginnings)
                       ORDER BY rank, v.id) named
-                WHERE EXISTS (SELECT 1 FROM game g WHERE g.venue_id = named.id AND %s AND %s)
+                WHERE EXISTS (SELECT 1 FROM game g WHERE g.venue_id = named.id AND %s)
                 ORDER BY named.rank, named.id
                 LIMIT 5
-                """.formatted(rank, TYPED, readable.sql(), outsideBlocks.sql());
+                """.formatted(rank, TYPED, shown.sql());
         List<Place> found = idsOf(sql, parameters).stream().map(Place::atVenue).toList();
         Map<Place, PlaceDetails> details = venues.detailsOf(found);
         return found.stream().map(details::get).toList();

@@ -571,6 +571,8 @@ input GameFilterInput {
   (see Game.place).
   """
   nearLocation: NearLocationInput
+  """Only games at this venue. No games when there is no such venue."""
+  venueId: ID
 }
 
 """

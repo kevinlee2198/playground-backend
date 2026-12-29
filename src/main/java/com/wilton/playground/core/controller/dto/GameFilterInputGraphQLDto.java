@@ -16,9 +16,10 @@ public record GameFilterInputGraphQLDto(
         Boolean organizedByMe,
         Boolean invitedToMe,
         Boolean myGames,
-        @Valid NearLocationInputGraphQLDto nearLocation) {
+        @Valid NearLocationInputGraphQLDto nearLocation,
+        Long venueId) {
 
     public static GameFilterInputGraphQLDto empty() {
-        return new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null, null);
+        return new GameFilterInputGraphQLDto(null, null, null, null, null, null, null, null, null, null, null);
     }
 }
