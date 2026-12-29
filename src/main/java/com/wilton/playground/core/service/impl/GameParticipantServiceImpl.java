@@ -347,9 +347,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public GameSide removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
-        authorizeRemovalUnlocked(teamInstanceId, List.of(userId), principal);
-        GameSide teamInstance = lockTeamForRemoval(teamInstanceId, List.of(userId), principal);
-        return removeLocked(teamInstance, userId, principal);
+        return removeUsersFromTeamInstance(teamInstanceId, Set.of(userId), principal);
     }
 
     @Override
@@ -362,7 +360,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         Long userId = hiddenUsers
                 .accountFor(hiddenUserId, teamInstance.getGame().getId(), savedUserIds, principal)
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", hiddenUserId));
-        return removeLocked(teamInstance, userId, principal);
+        return removeLocked(teamInstance, Set.of(userId), principal);
     }
 
     private static List<Long> userIdsIn(List<SideRosterRow> rows) {
@@ -372,12 +370,12 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .toList();
     }
 
-    private GameSide removeLocked(GameSide locked, Long userId, PlaygroundPrincipal principal) {
+    private GameSide removeLocked(GameSide locked, Set<Long> userIds, PlaygroundPrincipal principal) {
         Long teamInstanceId = locked.getId();
         Game game = locked.getGame();
         Set<Long> before = accountsBefore(game);
 
-        gamePlayerRepository.deleteBySideIdAndUserIdIn(teamInstanceId, Set.of(userId));
+        gamePlayerRepository.deleteBySideIdAndUserIdIn(teamInstanceId, userIds);
         recordLeaves(game, before, principal);
 
         gameEventPublisher.pushGameChanged(game.getId());
@@ -400,14 +398,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         authorizeRemovalUnlocked(teamInstanceId, userIds, principal);
         GameSide teamInstance = lockTeamForRemoval(teamInstanceId, userIds, principal);
-        Game game = teamInstance.getGame();
-        Set<Long> before = accountsBefore(game);
-
-        gamePlayerRepository.deleteBySideIdAndUserIdIn(teamInstanceId, userIds);
-        recordLeaves(game, before, principal);
-
-        gameEventPublisher.pushGameChanged(game.getId());
-        return getSideStrict(teamInstanceId);
+        return removeLocked(teamInstance, userIds, principal);
     }
 
     @Override
