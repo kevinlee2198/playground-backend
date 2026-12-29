@@ -26,8 +26,7 @@ import org.mockito.MockitoAnnotations;
 class NotificationRecipientsTest {
 
     private static final Long GAME_ID = 200L;
-    private static final Long LEAGUE_ID = 10L;
-    private static final Long GROUP_ID = 11L;
+    private static final Long COMMUNITY_ID = 10L;
 
     @Mock
     private GameParticipantUserIdResolver participants;
@@ -86,33 +85,18 @@ class NotificationRecipientsTest {
     class Memberships {
 
         @Test
-        void leagueMembers() {
-            when(membershipRepository.findUserIds(LEAGUE_ID)).thenReturn(Set.of(1L, 2L));
+        void communityMembers() {
+            when(membershipRepository.findUserIds(COMMUNITY_ID)).thenReturn(Set.of(1L, 2L));
 
-            assertThat(recipients.leagueMembers(LEAGUE_ID)).containsExactlyInAnyOrder(1L, 2L);
+            assertThat(recipients.communityMembers(COMMUNITY_ID)).containsExactlyInAnyOrder(1L, 2L);
         }
 
         @Test
-        void leagueAdmins() {
-            when(membershipRepository.findUserIdsByRole(LEAGUE_ID, MembershipRole.ADMIN))
+        void communityAdmins() {
+            when(membershipRepository.findUserIdsByRole(COMMUNITY_ID, MembershipRole.ADMIN))
                     .thenReturn(Set.of(1L));
 
-            assertThat(recipients.leagueAdmins(LEAGUE_ID)).containsExactly(1L);
-        }
-
-        @Test
-        void groupMembers() {
-            when(membershipRepository.findUserIds(GROUP_ID)).thenReturn(Set.of(3L, 4L));
-
-            assertThat(recipients.groupMembers(GROUP_ID)).containsExactlyInAnyOrder(3L, 4L);
-        }
-
-        @Test
-        void groupAdmins() {
-            when(membershipRepository.findUserIdsByRole(GROUP_ID, MembershipRole.ADMIN))
-                    .thenReturn(Set.of(4L));
-
-            assertThat(recipients.groupAdmins(GROUP_ID)).containsExactly(4L);
+            assertThat(recipients.communityAdmins(COMMUNITY_ID)).containsExactly(1L);
         }
 
         @Test

@@ -52,20 +52,12 @@ public class NotificationRecipients {
                 .collect(Collectors.toSet());
     }
 
-    public Set<Long> leagueMembers(Long leagueId) {
-        return membershipRepository.findUserIds(leagueId);
+    public Set<Long> communityMembers(Long communityId) {
+        return membershipRepository.findUserIds(communityId);
     }
 
-    public Set<Long> leagueAdmins(Long leagueId) {
-        return membershipRepository.findUserIdsByRole(leagueId, MembershipRole.ADMIN);
-    }
-
-    public Set<Long> groupMembers(Long groupId) {
-        return membershipRepository.findUserIds(groupId);
-    }
-
-    public Set<Long> groupAdmins(Long groupId) {
-        return membershipRepository.findUserIdsByRole(groupId, MembershipRole.ADMIN);
+    public Set<Long> communityAdmins(Long communityId) {
+        return membershipRepository.findUserIdsByRole(communityId, MembershipRole.ADMIN);
     }
 
     public Set<Long> gameManagers(Long gameId) {

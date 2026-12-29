@@ -127,7 +127,7 @@ class LeagueNotificationFanoutListener {
                 requests(
                         event.eventId(),
                         NotificationTemplate.LEAGUE_ARCHIVED,
-                        recipients.leagueMembers(event.leagueId()),
+                        recipients.communityMembers(event.leagueId()),
                         event.archivedById(),
                         tokens));
     }
@@ -139,7 +139,7 @@ class LeagueNotificationFanoutListener {
                 requests(
                         event.eventId(),
                         NotificationTemplate.SEASON_STATUS_CHANGED,
-                        recipients.leagueMembers(event.leagueId()),
+                        recipients.communityMembers(event.leagueId()),
                         event.changedById(),
                         Map.of(
                                 "seasonId", event.seasonId(),
@@ -177,9 +177,9 @@ class LeagueNotificationFanoutListener {
     public void on(GameIssueReportedEvent event) {
         Set<Long> recipientIds = new HashSet<>(recipients.gameManagers(event.gameId()));
         if (event.leagueId() != null) {
-            recipientIds.addAll(recipients.leagueAdmins(event.leagueId()));
+            recipientIds.addAll(recipients.communityAdmins(event.leagueId()));
         } else if (event.groupId() != null) {
-            recipientIds.addAll(recipients.groupAdmins(event.groupId()));
+            recipientIds.addAll(recipients.communityAdmins(event.groupId()));
         }
         Map<String, Object> tokens = new HashMap<>();
         tokens.put("gameId", event.gameId());
@@ -213,7 +213,7 @@ class LeagueNotificationFanoutListener {
     @ApplicationModuleListener
     public void on(GameResultConfirmedEvent event) {
         Set<Long> recipientIds = new HashSet<>(recipients.gameRosters(event.gameId()));
-        recipientIds.addAll(recipients.leagueAdmins(event.leagueId()));
+        recipientIds.addAll(recipients.communityAdmins(event.leagueId()));
         publish(
                 "game " + event.gameId(),
                 requests(
@@ -226,7 +226,7 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(GameResultDisputedEvent event) {
-        Set<Long> recipientIds = new HashSet<>(recipients.leagueAdmins(event.leagueId()));
+        Set<Long> recipientIds = new HashSet<>(recipients.communityAdmins(event.leagueId()));
         recipientIds.add(event.reportedById());
         Map<String, Object> tokens = new HashMap<>();
         tokens.put("gameId", event.gameId());
