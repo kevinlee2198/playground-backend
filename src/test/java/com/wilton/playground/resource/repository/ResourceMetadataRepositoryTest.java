@@ -250,14 +250,14 @@ class ResourceMetadataRepositoryTest extends AbstractDataJpaTest {
             setCreatedDate(promoted, threshold.minus(1, ChronoUnit.DAYS));
 
             Window<ResourceMetadata> window =
-                    resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
+                    resourceMetadataRepository.findWithLockByResourceStatusAndUploadIdIsNullAndCreatedDateBefore(
                             ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(10), Sort.by("id"));
 
             assertThat(window.getContent()).extracting(ResourceMetadata::getId).containsExactly(stale);
             assertThat(entityManager.getLockMode(window.getContent().getFirst()))
                     .isEqualTo(LockModeType.PESSIMISTIC_WRITE);
             Method finder = ResourceMetadataRepository.class.getMethod(
-                    "findWithLockByResourceStatusAndCreatedDateBefore",
+                    "findWithLockByResourceStatusAndUploadIdIsNullAndCreatedDateBefore",
                     ResourceStatus.class,
                     Instant.class,
                     ScrollPosition.class,

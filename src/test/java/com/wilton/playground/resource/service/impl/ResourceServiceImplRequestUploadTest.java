@@ -22,6 +22,7 @@ import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -103,6 +104,7 @@ class ResourceServiceImplRequestUploadTest {
                 uploadRateLimiter,
                 uploadVerifier,
                 applicationEventPublisher,
+                new PlaygroundConfigurationProperties(),
                 mock(PlatformTransactionManager.class));
         principal = TestConstants.principal(1L);
         request = new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, MIME, 1024L);

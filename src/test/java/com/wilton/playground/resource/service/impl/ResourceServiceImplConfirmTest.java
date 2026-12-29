@@ -20,6 +20,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
@@ -104,6 +105,7 @@ class ResourceServiceImplConfirmTest {
                 uploadRateLimiter,
                 uploadVerifier,
                 applicationEventPublisher,
+                new PlaygroundConfigurationProperties(),
                 transactionManager);
         principal = TestConstants.principal(1L);
         allowConfirm(true);

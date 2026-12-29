@@ -20,6 +20,7 @@ import graphql.schema.GraphQLEnumValueDefinition;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLFieldsContainer;
 import graphql.schema.GraphQLImplementingType;
+import graphql.schema.GraphQLInputObjectField;
 import graphql.schema.GraphQLInputObjectType;
 import graphql.schema.GraphQLInterfaceType;
 import graphql.schema.GraphQLNamedType;
@@ -995,7 +996,21 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
             assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
                     .containsExactlyInAnyOrder(
-                            "RequestUploadResponse", "RefusedError", "InputError", "RateLimitedError");
+                            "RequestUploadResponse",
+                            "RequestVideoUploadResponse",
+                            "RefusedError",
+                            "InputError",
+                            "RateLimitedError");
+        }
+
+        @Test
+        void onlyAPartAndTheCompletionOfAVideoUploadCanBeSigned() {
+            GraphQLInputObjectType input =
+                    (GraphQLInputObjectType) graphQlSource.schema().getType("SignVideoUploadInput");
+
+            assertThat(input.getFieldDefinitions().stream().map(GraphQLInputObjectField::getName))
+                    .as("An address that throws parts away must not exist: a page being left would use it")
+                    .containsExactlyInAnyOrder("part", "completion");
         }
 
         @Test

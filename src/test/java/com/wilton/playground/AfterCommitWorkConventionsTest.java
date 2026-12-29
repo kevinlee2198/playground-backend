@@ -89,6 +89,9 @@ class AfterCommitWorkConventionsTest {
         reasons.put(
                 "StoredFileRemovalListener(StoredFileRemovedEvent)",
                 "removing a file that is gone succeeds, and a key is never used again");
+        reasons.put(
+                "StoredFileRemovalListener(UnfinishedUploadRemovedEvent)",
+                "aborting an upload that is over succeeds, and so does removing a file that is gone");
         return Map.copyOf(reasons);
     }
 

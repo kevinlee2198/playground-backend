@@ -54,6 +54,13 @@ public interface ResourceMetadataRepository extends JpaRepository<ResourceMetada
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
-    Window<ResourceMetadata> findWithLockByResourceStatusAndCreatedDateBefore(
+    Window<ResourceMetadata> findWithLockByResourceStatusAndUploadIdIsNullAndCreatedDateBefore(
             ResourceStatus status, Instant threshold, ScrollPosition position, Limit limit, Sort sort);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
+    List<ResourceMetadata> findWithLockByResourceStatusAndUploadIdIsNotNullAndCreatedDateBefore(
+            ResourceStatus status, Instant threshold);
+
+    List<ResourceMetadata> findByResourceStatusAndLastModifiedDateBefore(ResourceStatus status, Instant threshold);
 }

@@ -19,6 +19,7 @@ import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -103,6 +104,7 @@ class ResourceServiceImplDeleteTest {
                 uploadRateLimiter,
                 uploadVerifier,
                 applicationEventPublisher,
+                new PlaygroundConfigurationProperties(),
                 mock(PlatformTransactionManager.class));
         principal = TestConstants.principal(OWNER);
 
@@ -264,7 +266,7 @@ class ResourceServiceImplDeleteTest {
     void cleanupStaleResources_deletesObjectsThenRows() {
         Instant threshold = Instant.parse("2026-01-01T00:00:00Z");
         Window<ResourceMetadata> batch = Window.from(List.of(row), _ -> ScrollPosition.keyset(), false);
-        when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
+        when(resourceMetadataRepository.findWithLockByResourceStatusAndUploadIdIsNullAndCreatedDateBefore(
                         ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(500), Sort.by("id")))
                 .thenReturn(batch);
         when(s3StorageClient.deleteObjects(List.of("incoming/" + KEY, KEY)))
@@ -282,7 +284,7 @@ class ResourceServiceImplDeleteTest {
     void cleanupStaleResources_allKeysFailed_deletesNoRows() {
         Instant threshold = Instant.parse("2026-01-01T00:00:00Z");
         Window<ResourceMetadata> batch = Window.from(List.of(row), _ -> ScrollPosition.keyset(), false);
-        when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
+        when(resourceMetadataRepository.findWithLockByResourceStatusAndUploadIdIsNullAndCreatedDateBefore(
                         ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(500), Sort.by("id")))
                 .thenReturn(batch);
         when(s3StorageClient.deleteObjects(List.of("incoming/" + KEY, KEY)))
@@ -298,7 +300,7 @@ class ResourceServiceImplDeleteTest {
     void cleanupStaleResources_failedKeys_areLoggedByCountAndCodeWithoutKeys() {
         Instant threshold = Instant.parse("2026-01-01T00:00:00Z");
         Window<ResourceMetadata> batch = Window.from(List.of(row), _ -> ScrollPosition.keyset(), false);
-        when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
+        when(resourceMetadataRepository.findWithLockByResourceStatusAndUploadIdIsNullAndCreatedDateBefore(
                         ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(500), Sort.by("id")))
                 .thenReturn(batch);
         when(s3StorageClient.deleteObjects(List.of("incoming/" + KEY, KEY)))

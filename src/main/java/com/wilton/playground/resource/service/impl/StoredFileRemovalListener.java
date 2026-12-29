@@ -18,8 +18,21 @@ class StoredFileRemovalListener {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onStoredFileRemoved(StoredFileRemovedEvent event) {
-        try {
+        remove(() -> s3StorageClient.deleteObject(event.key()));
+    }
+
+    /** Aborts first: the upload may just have been completed, and then the whole file is there to delete. */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void onUnfinishedUploadRemoved(UnfinishedUploadRemovedEvent event) {
+        remove(() -> {
+            s3StorageClient.abortUploadInParts(event.key(), event.uploadId());
             s3StorageClient.deleteObject(event.key());
+        });
+    }
+
+    private static void remove(Runnable removal) {
+        try {
+            removal.run();
         } catch (RuntimeException e) {
             // Without the cause: Spring logs what a listener throws, and the storage client's message can hold the key.
             throw new IllegalStateException(
