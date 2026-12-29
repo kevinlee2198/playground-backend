@@ -1566,7 +1566,7 @@ CREATE TABLE league (
     CONSTRAINT league_kind CHECK (kind = 'LEAGUE'),
     CONSTRAINT league_is_a_community FOREIGN KEY (id, kind) REFERENCES community(id, kind) ON DELETE CASCADE
 );
-CREATE INDEX league_organization_idx ON league(organization_id);
+CREATE INDEX league_organization_idx ON league(organization_id, id);
 CREATE INDEX league_sport_idx ON league(sport_type);
 
 CREATE TABLE league_membership (
