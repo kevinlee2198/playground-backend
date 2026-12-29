@@ -13,6 +13,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.sun.net.httpserver.HttpServer;
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Points;
+import com.wilton.playground.common.http.OutgoingRequests;
 import com.wilton.playground.core.exception.MapSearchFailedException;
 import com.wilton.playground.core.service.dto.MapPlace;
 import io.github.bucket4j.TimeMeter;
@@ -643,7 +644,7 @@ class MapSearchImplTest {
             return MapSearchImpl.client(RestClient.builder()
                     .baseUrl("http://" + InetAddress.getLoopbackAddress().getHostAddress() + ":"
                             + server.getAddress().getPort())
-                    .requestFactory(MapSearchImpl.answeringWithin(limit)));
+                    .requestFactory(OutgoingRequests.answeringWithin(limit)));
         }
 
         private static void awaitQuietly(CountDownLatch over) {
