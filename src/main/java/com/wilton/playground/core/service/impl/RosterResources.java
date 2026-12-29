@@ -18,22 +18,24 @@ import org.springframework.util.CollectionUtils;
 
 final class RosterResources {
 
+    static final String GAME_SIDE = "game_side";
+
     private RosterResources() {}
 
     record RosterCheck(Long entityId, ResourceAttributeEnricher enricher) {}
 
-    static ResourceAttributeEnricher teamInstance(
+    static ResourceAttributeEnricher side(
             GameAuthScope scope,
             GameOwnership ownership,
             GameInvitees invitees,
-            List<Long> rosterUserIds,
+            List<Long> memberUserIds,
             Long targetUserId) {
         return ResourceAttributeEnrichers.withGameScope(
-                ResourceAttributeEnrichers.teamInstanceContext(
+                ResourceAttributeEnrichers.gameSideContext(
                         ownership.ownerId(),
                         ownership.editorIds(),
                         scope.visibility(),
-                        rosterUserIds,
+                        memberUserIds,
                         invitees.pendingInviteeIds(),
                         invitees.acceptedInviteeIds(),
                         scope.status().name(),
@@ -43,37 +45,26 @@ final class RosterResources {
                 scope.leagueId());
     }
 
-    static List<RosterCheck> teamInstancePerTarget(
-            Long teamInstanceId,
+    static ResourceAttributeEnricher singlesPlace(
+            GameAuthScope scope, GameOwnership ownership, GameInvitees invitees, Long userId) {
+        List<Long> memberUserIds = userId == null ? List.of() : List.of(userId);
+        return side(scope, ownership, invitees, memberUserIds, userId);
+    }
+
+    static List<RosterCheck> sidePerTarget(
+            Long sideId,
             GameAuthScope scope,
             GameOwnership ownership,
             GameInvitees invitees,
-            List<Long> rosterUserIds,
+            List<Long> memberUserIds,
             Collection<Long> targetUserIds) {
         if (CollectionUtils.isEmpty(targetUserIds)) {
-            return List.of(
-                    new RosterCheck(teamInstanceId, teamInstance(scope, ownership, invitees, rosterUserIds, null)));
+            return List.of(new RosterCheck(sideId, side(scope, ownership, invitees, memberUserIds, null)));
         }
         return targetUserIds.stream()
-                .map(targetUserId -> new RosterCheck(
-                        teamInstanceId, teamInstance(scope, ownership, invitees, rosterUserIds, targetUserId)))
+                .map(targetUserId ->
+                        new RosterCheck(sideId, side(scope, ownership, invitees, memberUserIds, targetUserId)))
                 .toList();
-    }
-
-    static ResourceAttributeEnricher individualParticipant(
-            GameAuthScope scope, GameOwnership ownership, GameInvitees invitees, Long participantUserId) {
-        return ResourceAttributeEnrichers.withGameScope(
-                ResourceAttributeEnrichers.individualParticipantContext(
-                        ownership.ownerId(),
-                        ownership.editorIds(),
-                        scope.visibility(),
-                        participantUserId,
-                        invitees.pendingInviteeIds(),
-                        invitees.acceptedInviteeIds(),
-                        scope.status().name(),
-                        scope.recorded()),
-                scope.groupId(),
-                scope.leagueId());
     }
 
     static void assertAllPermitted(

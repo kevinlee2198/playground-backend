@@ -71,7 +71,6 @@ import org.springframework.util.StringUtils;
 class GameParticipantServiceImpl implements GameParticipantService {
 
     private static final String TEAM_INSTANCE_RESOURCE_NAME = "team-instance";
-    private static final String INDIVIDUAL_PARTICIPANT_RESOURCE_NAME = "individual-participant";
 
     private final TeamInstanceRepository teamInstanceRepository;
     private final IndividualParticipantRepository individualParticipantRepository;
@@ -310,16 +309,12 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal) {
-        Optional<RosterCheck> unlockedCheck = participantDeleteCheck(id);
-        if (unlockedCheck.isEmpty()) {
+        Optional<PlaceRemoval> unlockedRemoval = placeRemoval(id);
+        if (unlockedRemoval.isEmpty()) {
             return Optional.empty();
         }
-        authorizeChecks(
-                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
-                PlaygroundResourceAction.DELETE,
-                List.of(unlockedCheck.get()),
-                actionDenied(PlaygroundResourceAction.DELETE, INDIVIDUAL_PARTICIPANT_RESOURCE_NAME),
-                principal);
+        authorizeSide(
+                unlockedRemoval.get().action(), List.of(unlockedRemoval.get().check()), principal);
         Optional<LockedGame> lockedGame = individualParticipantRepository.findGameIdsByIdIn(List.of(id)).stream()
                 .findFirst()
                 .flatMap(gameWriteGate::lockForWrite);
@@ -343,10 +338,10 @@ class GameParticipantServiceImpl implements GameParticipantService {
             canUserPerformActionStrict(
                     permissionService,
                     gamePermissionPrincipals.build(principal),
-                    INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
+                    RosterResources.GAME_SIDE,
                     participant,
-                    PlaygroundResourceAction.DELETE,
-                    RosterResources.individualParticipant(GameAuthScope.of(game), ownership, invitees, userId));
+                    removalOf(participant.getVacatedAt()),
+                    RosterResources.singlesPlace(GameAuthScope.of(game), ownership, invitees, userId));
             locked.requireWritable(GameWriteKind.ROSTER);
         }
         Set<Long> before = accountsBefore(game);
@@ -379,12 +374,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         if (unlockedCheck.isEmpty()) {
             return Optional.empty();
         }
-        authorizeChecks(
-                TEAM_INSTANCE_RESOURCE_NAME,
-                PlaygroundResourceAction.DELETE,
-                List.of(unlockedCheck.get()),
-                actionDenied(PlaygroundResourceAction.DELETE, TEAM_INSTANCE_RESOURCE_NAME),
-                principal);
+        authorizeSide(PlaygroundResourceAction.DELETE, List.of(unlockedCheck.get()), principal);
         Optional<LockedTeam> lockedTeam =
                 teamInstanceRepository.findGameIdById(id).flatMap(gameId -> findLockedTeam(id, gameId));
         if (lockedTeam.isEmpty()) {
@@ -399,10 +389,10 @@ class GameParticipantServiceImpl implements GameParticipantService {
         canUserPerformActionStrict(
                 permissionService,
                 gamePermissionPrincipals.build(principal),
-                TEAM_INSTANCE_RESOURCE_NAME,
+                RosterResources.GAME_SIDE,
                 teamInstance,
                 PlaygroundResourceAction.DELETE,
-                RosterResources.teamInstance(GameAuthScope.of(game), ownership, invitees, null, null));
+                RosterResources.side(GameAuthScope.of(game), ownership, invitees, null, null));
         locked.requireWritable(GameWriteKind.ROSTER);
         if (game.getGameStatus() == GameStatus.FORFEITED) {
             throw new WrongStateException();
@@ -564,14 +554,11 @@ class GameParticipantServiceImpl implements GameParticipantService {
         var invitees = gameInviteeResolver.resolve(game.getId());
         List<Long> rosterUserIds =
                 teamInstance.getRoster().stream().map(PlaygroundUser::getId).toList();
-        RosterResources.assertAllPermitted(
-                permissionService,
-                gamePermissionPrincipals.build(principal),
-                TEAM_INSTANCE_RESOURCE_NAME,
+        authorizeSide(
                 PlaygroundResourceAction.REMOVE_USER,
-                RosterResources.teamInstancePerTarget(
+                RosterResources.sidePerTarget(
                         teamInstanceId, GameAuthScope.of(game), ownership, invitees, rosterUserIds, targetUserIds),
-                removalDenied());
+                principal);
         locked.lockedGame().requireWritable(GameWriteKind.ROSTER);
         return teamInstance;
     }
@@ -617,23 +604,29 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .map(TeamRosterRow::getUserId)
                 .filter(Objects::nonNull)
                 .toList();
-        authorizeChecks(
-                TEAM_INSTANCE_RESOURCE_NAME,
+        authorizeSide(
                 PlaygroundResourceAction.REMOVE_USER,
-                RosterResources.teamInstancePerTarget(
+                RosterResources.sidePerTarget(
                         teamInstanceId, game.scope(), game.ownership(), game.invitees(), rosterUserIds, targetUserIds),
-                removalDenied(),
                 principal);
     }
 
-    private Optional<RosterCheck> participantDeleteCheck(Long id) {
+    private record PlaceRemoval(PlaygroundResourceAction action, RosterCheck check) {}
+
+    private Optional<PlaceRemoval> placeRemoval(Long id) {
         return individualParticipantRepository
                 .findAuthRowById(id)
                 .flatMap(row -> unlockedGameAccess(row.getGameId())
-                        .map(game -> new RosterCheck(
-                                id,
-                                RosterResources.individualParticipant(
-                                        game.scope(), game.ownership(), game.invitees(), row.getUserId()))));
+                        .map(game -> new PlaceRemoval(
+                                removalOf(row.getVacatedAt()),
+                                new RosterCheck(
+                                        id,
+                                        RosterResources.singlesPlace(
+                                                game.scope(), game.ownership(), game.invitees(), row.getUserId())))));
+    }
+
+    private static PlaygroundResourceAction removalOf(Instant vacatedAt) {
+        return vacatedAt == null ? PlaygroundResourceAction.REMOVE_USER : PlaygroundResourceAction.DELETE;
     }
 
     private Optional<RosterCheck> teamDeleteCheck(Long id) {
@@ -641,7 +634,13 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .findGameIdById(id)
                 .flatMap(this::unlockedGameAccess)
                 .map(game -> new RosterCheck(
-                        id, RosterResources.teamInstance(game.scope(), game.ownership(), game.invitees(), null, null)));
+                        id, RosterResources.side(game.scope(), game.ownership(), game.invitees(), null, null)));
+    }
+
+    private void authorizeSide(
+            PlaygroundResourceAction action, List<RosterCheck> checks, PlaygroundPrincipal principal) {
+        authorizeChecks(
+                RosterResources.GAME_SIDE, action, checks, actionDenied(action, RosterResources.GAME_SIDE), principal);
     }
 
     private void authorizeChecks(
@@ -672,7 +671,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             GameInviteeResolver.GameInvitees invitees) {}
 
     private static String removalDenied() {
-        return actionDenied(PlaygroundResourceAction.REMOVE_USER, TEAM_INSTANCE_RESOURCE_NAME);
+        return actionDenied(PlaygroundResourceAction.REMOVE_USER, RosterResources.GAME_SIDE);
     }
 
     private static String actionDenied(PlaygroundResourceAction action, String kind) {

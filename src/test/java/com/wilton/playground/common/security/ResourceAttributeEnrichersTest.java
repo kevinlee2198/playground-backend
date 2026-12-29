@@ -152,41 +152,8 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
-    void individualParticipantContext_returnsAllKeysWhenUserIdPresent() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.individualParticipantContext(
-                1L, List.of(), GameVisibility.PROTECTED, 5L, List.of(), List.of(), "IN_PROGRESS", false);
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertEquals(8, attrs.size());
-        assertTrue(attrs.containsKey("game_owner_id"));
-        assertTrue(attrs.containsKey("game_editor_ids"));
-        assertTrue(attrs.containsKey("game_visibility"));
-        assertTrue(attrs.containsKey("participant_user_id"));
-        assertTrue(attrs.containsKey("game_pending_invitee_ids"));
-        assertTrue(attrs.containsKey("game_accepted_invitee_ids"));
-        assertTrue(attrs.containsKey("game_status"));
-    }
-
-    @Test
-    void individualParticipantContext_omitsParticipantUserIdWhenNull() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.individualParticipantContext(
-                1L, List.of(), GameVisibility.PUBLIC, null, List.of(), List.of(), "SCHEDULED", false);
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertEquals(7, attrs.size());
-        assertTrue(attrs.containsKey("game_owner_id"));
-        assertTrue(attrs.containsKey("game_editor_ids"));
-        assertTrue(attrs.containsKey("game_visibility"));
-        assertTrue(attrs.containsKey("game_pending_invitee_ids"));
-        assertTrue(attrs.containsKey("game_accepted_invitee_ids"));
-        assertTrue(attrs.containsKey("game_status"));
-    }
-
-    @Test
-    void teamInstanceContext_returnsAllKeysWhenMemberIdsPresent() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamInstanceContext(
+    void gameSideContext_returnsAllKeysWhenMemberIdsPresent() {
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameSideContext(
                 1L,
                 List.of(2L),
                 GameVisibility.PUBLIC,
@@ -203,15 +170,15 @@ class ResourceAttributeEnrichersTest {
         assertTrue(attrs.containsKey("game_owner_id"));
         assertTrue(attrs.containsKey("game_editor_ids"));
         assertTrue(attrs.containsKey("game_visibility"));
-        assertTrue(attrs.containsKey("team_member_ids"));
+        assertTrue(attrs.containsKey("side_member_ids"));
         assertTrue(attrs.containsKey("game_pending_invitee_ids"));
         assertTrue(attrs.containsKey("game_accepted_invitee_ids"));
         assertTrue(attrs.containsKey("game_status"));
     }
 
     @Test
-    void teamInstanceContext_omitsTeamMemberIdsWhenNull() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamInstanceContext(
+    void gameSideContext_omitsMemberIdsWhenNull() {
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameSideContext(
                 1L, List.of(), GameVisibility.PROTECTED, null, List.of(), List.of(), "FINALIZED", null, false);
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
@@ -226,8 +193,8 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
-    void teamInstanceContext_includesTargetUserIdWhenGiven() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamInstanceContext(
+    void gameSideContext_includesTargetUserIdWhenGiven() {
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameSideContext(
                 1L,
                 List.of(2L),
                 GameVisibility.PUBLIC,
@@ -247,23 +214,10 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
-    void teamInstanceContext_writesGameRecorded() {
+    void gameSideContext_writesGameRecorded() {
         for (boolean recorded : new boolean[] {true, false}) {
-            Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.teamInstanceContext(
+            Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.gameSideContext(
                             1L, List.of(), GameVisibility.PRIVATE, null, List.of(), List.of(), "COMPLETE", 7L, recorded)
-                    .enrich();
-
-            assertEquals(
-                    recorded,
-                    attrs.get("game_recorded").getAttributeValue().toValue().getBoolValue());
-        }
-    }
-
-    @Test
-    void individualParticipantContext_writesGameRecorded() {
-        for (boolean recorded : new boolean[] {true, false}) {
-            Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.individualParticipantContext(
-                            1L, List.of(), GameVisibility.PRIVATE, 7L, List.of(), List.of(), "COMPLETE", recorded)
                     .enrich();
 
             assertEquals(

@@ -261,13 +261,13 @@ class GameRulesTest {
                     Arguments.of(Action.UNFINALIZE_RESULTS, "game", PlaygroundResourceAction.UPDATE),
                     Arguments.of(Action.MANAGE_EDITORS, "game", PlaygroundResourceAction.MANAGE_EDITORS),
                     Arguments.of(Action.INVITE, "game", PlaygroundResourceAction.SEND_INVITATION),
-                    Arguments.of(Action.ADD_PARTICIPANTS, "team-instance", PlaygroundResourceAction.CREATE),
-                    Arguments.of(Action.ADD_TEAM, "team-instance", PlaygroundResourceAction.CREATE),
+                    Arguments.of(Action.ADD_PARTICIPANTS, "game_side", PlaygroundResourceAction.CREATE),
+                    Arguments.of(Action.ADD_TEAM, "game_side", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.ENTER_STATS, "player_stats", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.ENTER_OWN_STATS, "player_stats", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.ADD_MEDIA, "game_media", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.MODERATE_MEDIA, "game_media", PlaygroundResourceAction.DELETE),
-                    Arguments.of(Action.LEAVE, "team-instance", PlaygroundResourceAction.REMOVE_USER));
+                    Arguments.of(Action.LEAVE, "game_side", PlaygroundResourceAction.REMOVE_USER));
         }
 
         @ParameterizedTest
@@ -281,7 +281,7 @@ class GameRulesTest {
             PermissionActionsOnResource request = assertAsks(
                     GameQuestion.ofTeam(GAME_ID, TEAM_ID, Action.JOIN),
                     TEAM_GAME,
-                    "team-instance",
+                    "game_side",
                     PlaygroundResourceAction.ADD_USER);
 
             assertThat(attribute(request, "target_user_id")).isEqualTo(VIEWER_ID.toString());
@@ -292,28 +292,30 @@ class GameRulesTest {
             GameState singles = scheduledSinglesGame();
 
             PermissionActionsOnResource join = assertAsks(
-                    GameQuestion.ofGame(GAME_ID, Action.JOIN),
-                    singles,
-                    "individual-participant",
-                    PlaygroundResourceAction.CREATE);
+                    GameQuestion.ofGame(GAME_ID, Action.JOIN), singles, "game_side", PlaygroundResourceAction.ADD_USER);
             PermissionActionsOnResource leave = assertAsks(
                     GameQuestion.ofGame(GAME_ID, Action.LEAVE),
                     singles,
-                    "individual-participant",
-                    PlaygroundResourceAction.DELETE);
+                    "game_side",
+                    PlaygroundResourceAction.REMOVE_USER);
 
-            assertThat(attribute(join, "participant_user_id")).isEqualTo(VIEWER_ID.toString());
-            assertThat(attribute(leave, "participant_user_id")).isEqualTo(VIEWER_ID.toString());
+            assertThat(attribute(join, "target_user_id")).isEqualTo(VIEWER_ID.toString());
+            assertThat(attribute(leave, "target_user_id")).isEqualTo(VIEWER_ID.toString());
         }
 
-        @Test
-        void leavingATeam_asksAsAMemberWhoRemovesThemselves() {
-            PermissionActionsOnResource request = ask(GameQuestion.ofGame(GAME_ID, Action.LEAVE), TEAM_GAME);
+        static Stream<GameState> teamsAndSingles() {
+            return Stream.of(TEAM_GAME, scheduledSinglesGame(VIEWER_ID));
+        }
+
+        @ParameterizedTest
+        @MethodSource("teamsAndSingles")
+        void leaving_asksAsAMemberWhoRemovesThemselves(GameState game) {
+            PermissionActionsOnResource request = ask(GameQuestion.ofGame(GAME_ID, Action.LEAVE), game);
 
             assertThat(attribute(request, "target_user_id")).isEqualTo(VIEWER_ID.toString());
             assertThat(request.getResource()
                             .getAttributes()
-                            .get("team_member_ids")
+                            .get("side_member_ids")
                             .getAttributeValue()
                             .toValue()
                             .getListValue()

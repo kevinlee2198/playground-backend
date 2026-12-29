@@ -56,6 +56,30 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void findAuthRowById_onlyAPlaceItsPlayerLeftIsVacated() {
+        insertUser();
+        long gameId = insertGame();
+        long playerRow = insertRow(gameId, "user_id", USER_ID);
+        long guestRow = insertRow(gameId, "guest_participant_id", insertGuest("Dave"));
+        long vacatedRow = insertVacatedRow(gameId);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(individualParticipantRepository.findAuthRowById(playerRow))
+                .get()
+                .extracting(ParticipantAuthRow::getVacatedAt)
+                .isNull();
+        assertThat(individualParticipantRepository.findAuthRowById(guestRow))
+                .get()
+                .extracting(ParticipantAuthRow::getVacatedAt)
+                .isNull();
+        assertThat(individualParticipantRepository.findAuthRowById(vacatedRow))
+                .get()
+                .extracting(ParticipantAuthRow::getVacatedAt)
+                .isNotNull();
+    }
+
+    @Test
     void vacatedRow_countsInCountByGame_Id_notInFindUserIdsByGameId() {
         insertUser();
         long gameId = insertGame();
@@ -106,12 +130,13 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
                 .longValue();
     }
 
-    private void insertVacatedRow(long gameId) {
-        entityManager
-                .createNativeQuery("INSERT INTO individual_participant (game_id, side_number, vacated_at)"
-                        + " VALUES (:gameId, 1 + (SELECT count(*) FROM individual_participant"
-                        + " WHERE game_id = :gameId), NOW())")
-                .setParameter("gameId", gameId)
-                .executeUpdate();
+    private long insertVacatedRow(long gameId) {
+        return ((Number) entityManager
+                        .createNativeQuery("INSERT INTO individual_participant (game_id, side_number, vacated_at)"
+                                + " VALUES (:gameId, 1 + (SELECT count(*) FROM individual_participant"
+                                + " WHERE game_id = :gameId), NOW()) RETURNING id")
+                        .setParameter("gameId", gameId)
+                        .getSingleResult())
+                .longValue();
     }
 }

@@ -86,7 +86,7 @@ class PermissionServiceImplPlanResourcesTest {
                     .roles(Set.of("user"))
                     .build();
 
-            permissionService.planResources(principal, "team-instance", "read");
+            permissionService.planResources(principal, "game_side", "read");
 
             verify(cerbosBlockingClient).plan(any(Principal.class), any(Resource.class), eq("read"));
         }
@@ -124,7 +124,7 @@ class PermissionServiceImplPlanResourcesTest {
                                     PermissionAttribute.stringValue("user-blocked-2"))))
                     .build();
 
-            permissionService.planResources(principal, "team-instance", "read");
+            permissionService.planResources(principal, "game_side", "read");
 
             verify(cerbosBlockingClient).plan(any(Principal.class), any(Resource.class), eq("read"));
 

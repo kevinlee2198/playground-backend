@@ -105,6 +105,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class GameParticipantServiceImplTest {
 
     private static final GameQuestion ADDING = GameQuestion.ofGame(1L, Action.ADD_PARTICIPANTS);
+    private static final Instant VACATED_AT = Instant.parse("2025-06-02T09:00:00Z");
 
     private final Map<Long, Game> games = new HashMap<>();
 
@@ -166,7 +167,7 @@ class GameParticipantServiceImplTest {
         when(teamInstanceRepository.findRosterRowsByIdIn(anyCollection()))
                 .thenAnswer(inv -> emptyTeamRows(1L, inv.getArgument(0)));
         when(individualParticipantRepository.findAuthRowById(any()))
-                .thenReturn(Optional.of(new ParticipantRow(1L, 10L)));
+                .thenReturn(Optional.of(new ParticipantRow(1L, 10L, null)));
         when(gameRepository.findAuthRowsByIdIn(anyCollection())).thenAnswer(inv -> authRows(inv.getArgument(0)));
         service = new GameParticipantServiceImpl(
                 teamInstanceRepository,
@@ -672,7 +673,7 @@ class GameParticipantServiceImplTest {
             IndividualParticipant ip = createIndividualParticipant(100L, game, 10L);
             when(individualParticipantRepository.findWithLockById(100L)).thenReturn(Optional.of(ip));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
 
             Optional<IndividualParticipant> result =
                     service.deleteIndividualParticipant(100L, TestConstants.principal(1L));
@@ -682,12 +683,68 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
+        void aPlayersPlace_asksToRemoveThem_beforeAndAfterTheLock() {
+            List<PermissionActionsOnResource> asked = askedToEmptyThePlaceOf(10L, null);
+
+            assertThat(asked).hasSize(2).allSatisfy(check -> {
+                assertThat(check.getResource().getKind()).isEqualTo("game_side");
+                assertThat(check.getResourceActions()).containsExactly(PlaygroundResourceAction.REMOVE_USER);
+                assertThat(stringAttribute(check.getResource(), "target_user_id"))
+                        .isEqualTo("10");
+                assertThat(stringListAttribute(check.getResource(), "side_member_ids"))
+                        .containsExactly("10");
+            });
+        }
+
+        @Test
+        void aGuestsPlace_asksToRemoveSomebodyWithoutAnAccount() {
+            List<PermissionActionsOnResource> asked = askedToEmptyThePlaceOf(null, null);
+
+            assertThat(asked).hasSize(2).allSatisfy(check -> {
+                assertThat(check.getResourceActions()).containsExactly(PlaygroundResourceAction.REMOVE_USER);
+                assertThat(check.getResource().getAttributes()).doesNotContainKey("target_user_id");
+                assertThat(stringListAttribute(check.getResource(), "side_member_ids"))
+                        .isEmpty();
+            });
+        }
+
+        @Test
+        void aPlaceItsPlayerLeft_asksToDeleteTheWholeSide() {
+            List<PermissionActionsOnResource> asked = askedToEmptyThePlaceOf(null, VACATED_AT);
+
+            assertThat(asked).hasSize(2).allSatisfy(check -> {
+                assertThat(check.getResource().getKind()).isEqualTo("game_side");
+                assertThat(check.getResourceActions()).containsExactly(PlaygroundResourceAction.DELETE);
+                assertThat(check.getResource().getAttributes()).doesNotContainKey("target_user_id");
+            });
+        }
+
+        private List<PermissionActionsOnResource> askedToEmptyThePlaceOf(Long userId, Instant vacatedAt) {
+            Game game = createGame(1L, 1L);
+            IndividualParticipant participant = createIndividualParticipant(100L, game, userId);
+            participant.setVacatedAt(vacatedAt);
+            when(individualParticipantRepository.findAuthRowById(100L))
+                    .thenReturn(Optional.of(new ParticipantRow(1L, userId, vacatedAt)));
+            when(individualParticipantRepository.findWithLockById(100L)).thenReturn(Optional.of(participant));
+            stubOwnershipResolve(1L, 1L);
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
+                    .thenReturn(
+                            Map.of(PlaygroundResourceAction.REMOVE_USER, true, PlaygroundResourceAction.DELETE, true));
+
+            service.deleteIndividualParticipant(100L, TestConstants.principal(1L));
+
+            return captor.getAllValues();
+        }
+
+        @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
             IndividualParticipant ip = createIndividualParticipant(100L, game, 10L);
             when(individualParticipantRepository.findWithLockById(100L)).thenReturn(Optional.of(ip));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.DELETE);
+            stubPermissionDenied(PlaygroundResourceAction.REMOVE_USER);
 
             assertThrows(
                     AccessDeniedException.class,
@@ -709,7 +766,7 @@ class GameParticipantServiceImplTest {
         void deleteIndividualParticipant_locksTheParentBeforeTheLoad() {
             Game game = createGame(1L, 1L);
             stubParticipant(game);
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
 
             service.deleteIndividualParticipant(100L, TestConstants.principal(1L));
 
@@ -724,7 +781,7 @@ class GameParticipantServiceImplTest {
             Game game = leagueGame(1L, 7L);
             stubParticipant(game);
             stubReadOnlyLock(game);
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
 
             assertReadOnly(() -> service.deleteIndividualParticipant(100L, TestConstants.principal(1L)));
             verify(individualParticipantRepository, never()).delete(any());
@@ -735,7 +792,7 @@ class GameParticipantServiceImplTest {
             Game game = leagueGame(1L, 7L);
             stubParticipant(game);
             stubReadOnlyLock(game);
-            stubPermissionDenied(PlaygroundResourceAction.DELETE);
+            stubPermissionDenied(PlaygroundResourceAction.REMOVE_USER);
 
             assertThrows(
                     AccessDeniedException.class,
@@ -946,7 +1003,7 @@ class GameParticipantServiceImplTest {
         void aSinglesPlayer_asksForLeavingOrAdding_afterTheLocks() {
             IndividualParticipant participant = createIndividualParticipant(100L, game, 20L);
             when(individualParticipantRepository.findWithLockById(100L)).thenReturn(Optional.of(participant));
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
 
             service.deleteIndividualParticipant(100L, TestConstants.principal(20L));
 
@@ -963,7 +1020,6 @@ class GameParticipantServiceImplTest {
 
             service.removeUserFromTeamInstance(10L, 21L, TestConstants.principal(20L));
             service.removeUsersFromTeamInstance(10L, Set.of(20L, 21L), TestConstants.principal(20L));
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
             service.deleteIndividualParticipant(100L, TestConstants.principal(20L));
 
             verifyNoInteractions(gameActions);
@@ -1017,7 +1073,7 @@ class GameParticipantServiceImplTest {
             assertThat(captor.getValue().getResourceActions()).containsExactly(PlaygroundResourceAction.REMOVE_USER);
             assertThat(resource.getId()).isEqualTo("10");
             assertThat(stringAttribute(resource, "target_user_id")).isEqualTo("20");
-            assertThat(stringListAttribute(resource, "team_member_ids")).containsExactlyInAnyOrder("5", "20");
+            assertThat(stringListAttribute(resource, "side_member_ids")).containsExactlyInAnyOrder("5", "20");
         }
 
         @Test
@@ -1071,7 +1127,7 @@ class GameParticipantServiceImplTest {
 
             assertThatThrownBy(() -> service.removeHiddenUserFromTeamInstance(10L, HANDLE, TestConstants.principal(5L)))
                     .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage("User cannot REMOVE_USER on team-instance");
+                    .hasMessage("User cannot REMOVE_USER on game_side");
             verifyNoInteractions(hiddenUsers);
             verify(gameWriteGate, never()).lockForWrite(anyLong());
             verify(teamInstanceRepository, never()).removeUserFromTeamInstance(any(), any());
@@ -1203,7 +1259,7 @@ class GameParticipantServiceImplTest {
 
             assertThatThrownBy(() -> service.removeUsersFromTeamInstance(10L, Set.of(), principal))
                     .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage("User cannot " + PlaygroundResourceAction.REMOVE_USER + " on team-instance");
+                    .hasMessage("User cannot " + PlaygroundResourceAction.REMOVE_USER + " on game_side");
             verifyNoInteractions(gameWriteGate, permissionService, gameEventPublisher);
             verify(teamInstanceRepository, never()).findWithLockById(any());
             verify(ti, never()).getRoster();
@@ -1252,7 +1308,7 @@ class GameParticipantServiceImplTest {
                     .containsExactlyInAnyOrder("20", "21", "20", "21");
             assertThat(checks).allSatisfy(check -> {
                 assertThat(check.getResourceActions()).containsExactly(PlaygroundResourceAction.REMOVE_USER);
-                assertThat(stringListAttribute(check.getResource(), "team_member_ids"))
+                assertThat(stringListAttribute(check.getResource(), "side_member_ids"))
                         .containsExactlyInAnyOrder("20", "21");
             });
             verify(permissionService, never())
@@ -1272,7 +1328,7 @@ class GameParticipantServiceImplTest {
 
             assertThatThrownBy(() -> service.removeUsersFromTeamInstance(10L, targets, TestConstants.principal(20L)))
                     .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage("User cannot REMOVE_USER on team-instance");
+                    .hasMessage("User cannot REMOVE_USER on game_side");
             assertThat(checks)
                     .extracting(check -> stringAttribute(check.getResource(), "target_user_id"))
                     .containsExactly("20", "21");
@@ -1338,7 +1394,7 @@ class GameParticipantServiceImplTest {
             PermissionResource unlocked = captor.getAllValues().getFirst().getResource();
             assertThat(unlocked.getId()).isEqualTo("10");
             assertThat(stringAttribute(unlocked, "target_user_id")).isEqualTo("20");
-            assertThat(stringListAttribute(unlocked, "team_member_ids")).containsExactlyInAnyOrder("5", "20");
+            assertThat(stringListAttribute(unlocked, "side_member_ids")).containsExactlyInAnyOrder("5", "20");
         }
 
         @Test
@@ -1349,7 +1405,7 @@ class GameParticipantServiceImplTest {
 
             assertThatThrownBy(() -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(5L)))
                     .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage("User cannot REMOVE_USER on team-instance");
+                    .hasMessage("User cannot REMOVE_USER on game_side");
             verify(gameWriteGate, never()).lockForWrite(anyLong());
             verify(teamInstanceRepository, never()).findWithLockById(any());
             verify(teamInstanceRepository, never()).removeUserFromTeamInstance(any(), any());
@@ -1365,7 +1421,7 @@ class GameParticipantServiceImplTest {
 
             assertThatThrownBy(() -> service.removeUsersFromTeamInstance(10L, targets, TestConstants.principal(20L)))
                     .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage("User cannot REMOVE_USER on team-instance");
+                    .hasMessage("User cannot REMOVE_USER on game_side");
             assertThat(checks).hasSize(2);
             verify(gameWriteGate, never()).lockForWrite(anyLong());
             verify(teamInstanceRepository, never()).findWithLockById(any());
@@ -1386,11 +1442,11 @@ class GameParticipantServiceImplTest {
         @Test
         void deleteIndividualParticipant_unauthorized_sameMessage_noParentLockNoLoad() {
             stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.DELETE);
+            stubPermissionDenied(PlaygroundResourceAction.REMOVE_USER);
 
             assertThatThrownBy(() -> service.deleteIndividualParticipant(100L, TestConstants.principal(3L)))
                     .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage("User cannot DELETE on individual-participant");
+                    .hasMessage("User cannot REMOVE_USER on game_side");
             verify(gameWriteGate, never()).lockForWrite(anyLong());
             verify(individualParticipantRepository, never()).findWithLockById(any());
             verify(individualParticipantRepository, never()).delete(any());
@@ -1416,7 +1472,7 @@ class GameParticipantServiceImplTest {
 
             assertThatThrownBy(() -> service.deleteTeamInstance(10L, TestConstants.principal(3L)))
                     .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage("User cannot DELETE on team-instance");
+                    .hasMessage("User cannot DELETE on game_side");
             verify(gameWriteGate, never()).lockForWrite(anyLong());
             verify(teamInstanceRepository, never()).findWithLockById(any());
             verify(teamInstanceRepository, never()).deleteById(any());
@@ -1484,7 +1540,7 @@ class GameParticipantServiceImplTest {
             when(individualParticipantRepository.findWithLockById(100L))
                     .thenReturn(Optional.of(createIndividualParticipant(100L, game, 10L)));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
 
             service.deleteIndividualParticipant(100L, TestConstants.principal(1L));
 
@@ -1628,7 +1684,10 @@ class GameParticipantServiceImplTest {
         @Test
         void deleteIndividualParticipant_vacatedRow_byTheOwner_deletesIt_leftNotCalled() {
             IndividualParticipant participant = stubSinglesRow(recordedSingles(), null);
-            participant.setVacatedAt(Instant.parse("2025-06-02T09:00:00Z"));
+            participant.setVacatedAt(VACATED_AT);
+            when(individualParticipantRepository.findAuthRowById(100L))
+                    .thenReturn(Optional.of(new ParticipantRow(GAME_ID, null, VACATED_AT)));
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
             stubAccountsOn(Set.of(OTHER_ID), Set.of(OTHER_ID));
 
             service.deleteIndividualParticipant(100L, TestConstants.principal(OWNER_ID));
@@ -1715,7 +1774,7 @@ class GameParticipantServiceImplTest {
             when(individualParticipantRepository.findWithLockById(100L)).thenReturn(Optional.of(participant));
             when(individualParticipantRepository.save(participant)).thenReturn(participant);
             stubOwnershipResolve(GAME_ID, OWNER_ID);
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
             return participant;
         }
     }
@@ -1851,7 +1910,7 @@ class GameParticipantServiceImplTest {
 
     private record RosterRow(Long getTeamInstanceId, Long getGameId, Long getUserId) implements TeamRosterRow {}
 
-    private record ParticipantRow(Long getGameId, Long getUserId) implements ParticipantAuthRow {}
+    private record ParticipantRow(Long getGameId, Long getUserId, Instant getVacatedAt) implements ParticipantAuthRow {}
 
     private record AuthRow(
             Long getId,

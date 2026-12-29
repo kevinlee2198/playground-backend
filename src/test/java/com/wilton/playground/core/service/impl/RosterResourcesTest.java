@@ -25,9 +25,9 @@ import org.springframework.security.access.AccessDeniedException;
 
 class RosterResourcesTest {
 
-    private static final String KIND = "individual-participant";
+    private static final String KIND = "game_side";
     private static final PlaygroundResourceAction ACTION = PlaygroundResourceAction.CREATE;
-    private static final String DENIED = "User cannot CREATE on individual-participant";
+    private static final String DENIED = "User cannot CREATE on game_side";
 
     @Mock
     private PermissionService permissionService;

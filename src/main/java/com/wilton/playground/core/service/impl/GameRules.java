@@ -34,8 +34,6 @@ import java.util.function.Predicate;
 final class GameRules {
 
     private static final String GAME = "game";
-    private static final String TEAM_INSTANCE = "team-instance";
-    private static final String INDIVIDUAL_PARTICIPANT = "individual-participant";
     private static final String GAME_MEDIA = "game_media";
     private static final String PLAYER_STATS = "player_stats";
 
@@ -52,12 +50,8 @@ final class GameRules {
             rule(Action.UNFINALIZE_RESULTS, game(PlaygroundResourceAction.UPDATE), UNFINALIZE, during(FINALIZED)),
             rule(Action.MANAGE_EDITORS, game(PlaygroundResourceAction.MANAGE_EDITORS), EDITORS, always()),
             rule(Action.INVITE, game(PlaygroundResourceAction.SEND_INVITATION), INVITE, during(SCHEDULED, IN_PROGRESS)),
-            rule(Action.ADD_PARTICIPANTS, GameRules::createTeamInstance, ROSTER, notCalledOff()),
-            rule(
-                    Action.ADD_TEAM,
-                    GameRules::createTeamInstance,
-                    ROSTER,
-                    notCalledOff().and(when(GameState::hasRoomForATeam))),
+            rule(Action.ADD_PARTICIPANTS, GameRules::createSide, ROSTER, notCalledOff()),
+            rule(Action.ADD_TEAM, GameRules::createSide, ROSTER, notCalledOff().and(when(GameState::hasRoomForATeam))),
             rule(Action.ENTER_STATS, GameRules::enterAnyStats, STATS, always()),
             rule(Action.ENTER_OWN_STATS, GameRules::enterOwnStats, STATS, when(GameState::viewerPlays)),
             rule(
@@ -66,16 +60,12 @@ final class GameRules {
                     MEDIA,
                     during(IN_PROGRESS, COMPLETE, FINALIZED)),
             rule(Action.MODERATE_MEDIA, media(PlaygroundResourceAction.DELETE), MEDIA, always()),
-            rule(
-                    Action.JOIN,
-                    individualParticipant(PlaygroundResourceAction.CREATE),
-                    ROSTER,
-                    openToTheViewer().and(when(GameState::hasRoomForSingles))),
+            rule(Action.JOIN, GameRules::join, ROSTER, openToTheViewer().and(when(GameState::hasRoomForSingles))),
             rule(Action.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
 
     static final Map<Action, GameRule> TEAM_RULES = Map.ofEntries(rule(
             Action.JOIN,
-            GameRules::joinTeamInstance,
+            GameRules::join,
             ROSTER,
             openToTheViewer().and((question, state) -> state.hasRoomOn(question.teamInstanceId()))));
 
@@ -149,58 +139,38 @@ final class GameRules {
                         facts.ownership().ownerId(), facts.ownership().editorIds(), state.playerIds()));
     }
 
-    private static PolicyOf individualParticipant(PlaygroundResourceAction action) {
-        return (question, facts, state) -> ask(
-                question,
-                INDIVIDUAL_PARTICIPANT,
-                action,
-                RosterResources.individualParticipant(
-                        facts.scope(), facts.ownership(), facts.invitees(), state.viewerId()));
-    }
-
     private static PermissionActionsOnResource readWholePlace(
             GameQuestion question, PolicyFacts facts, GameState state) {
         return ask(
                 question,
                 GAME,
                 PlaygroundResourceAction.READ_WHOLE_PLACE,
-                RosterResources.individualParticipant(
-                        facts.scope(), facts.ownership(), facts.invitees(), state.viewerId()));
+                RosterResources.side(facts.scope(), facts.ownership(), facts.invitees(), List.of(), state.viewerId()));
     }
 
-    private static PermissionActionsOnResource createTeamInstance(
-            GameQuestion question, PolicyFacts facts, GameState state) {
-        return teamInstance(question, PlaygroundResourceAction.CREATE, facts, List.of(), null);
+    private static PermissionActionsOnResource createSide(GameQuestion question, PolicyFacts facts, GameState state) {
+        return side(question, PlaygroundResourceAction.CREATE, facts, List.of(), null);
     }
 
-    private static PermissionActionsOnResource joinTeamInstance(
-            GameQuestion question, PolicyFacts facts, GameState state) {
-        return teamInstance(question, PlaygroundResourceAction.ADD_USER, facts, List.of(), state.viewerId());
+    private static PermissionActionsOnResource join(GameQuestion question, PolicyFacts facts, GameState state) {
+        return side(question, PlaygroundResourceAction.ADD_USER, facts, List.of(), state.viewerId());
     }
 
     private static PermissionActionsOnResource leave(GameQuestion question, PolicyFacts facts, GameState state) {
-        return state.isSingles()
-                ? individualParticipant(PlaygroundResourceAction.DELETE).of(question, facts, state)
-                : teamInstance(
-                        question,
-                        PlaygroundResourceAction.REMOVE_USER,
-                        facts,
-                        List.of(state.viewerId()),
-                        state.viewerId());
+        return side(question, PlaygroundResourceAction.REMOVE_USER, facts, List.of(state.viewerId()), state.viewerId());
     }
 
-    private static PermissionActionsOnResource teamInstance(
+    private static PermissionActionsOnResource side(
             GameQuestion question,
             PlaygroundResourceAction action,
             PolicyFacts facts,
-            List<Long> rosterUserIds,
+            List<Long> memberUserIds,
             Long targetUserId) {
         return ask(
                 question,
-                TEAM_INSTANCE,
+                RosterResources.GAME_SIDE,
                 action,
-                RosterResources.teamInstance(
-                        facts.scope(), facts.ownership(), facts.invitees(), rosterUserIds, targetUserId));
+                RosterResources.side(facts.scope(), facts.ownership(), facts.invitees(), memberUserIds, targetUserId));
     }
 
     private static PermissionActionsOnResource enterAnyStats(

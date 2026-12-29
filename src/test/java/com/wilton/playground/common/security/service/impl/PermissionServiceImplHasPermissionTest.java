@@ -66,7 +66,7 @@ class PermissionServiceImplHasPermissionTest {
                             "groupAdminIds", PermissionAttribute.listValue(PermissionAttribute.stringValue("42"))))
                     .build();
             PermissionResource resource = PermissionResource.builder()
-                    .kind("team-instance")
+                    .kind("game_side")
                     .id("7")
                     .attributes(Map.of())
                     .build();
@@ -104,7 +104,7 @@ class PermissionServiceImplHasPermissionTest {
             List<PermissionActionsOnResource> requests = new ArrayList<>();
             for (int i = 0; i < 120; i++) {
                 PermissionResource resource = PermissionResource.builder()
-                        .kind("team-instance")
+                        .kind("game_side")
                         .id(String.valueOf(i))
                         .attributes(Map.of())
                         .build();

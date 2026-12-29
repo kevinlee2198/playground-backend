@@ -34,8 +34,7 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_PARTICIPANT_IDS = "game_participant_ids";
     static final String GAME_PENDING_INVITEE_IDS = "game_pending_invitee_ids";
     static final String GAME_ACCEPTED_INVITEE_IDS = "game_accepted_invitee_ids";
-    static final String PARTICIPANT_USER_ID = "participant_user_id";
-    static final String TEAM_MEMBER_IDS = "team_member_ids";
+    static final String SIDE_MEMBER_IDS = "side_member_ids";
     static final String GAME_STATUS = "game_status";
     static final String RESULT_REPORTED = "game_result_reported";
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
@@ -141,66 +140,23 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, participant_user_id,
-     * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, and game_recorded attributes.
-     * Used for individual participant resources where authorization may depend on whether
-     * the acting user is the participant themselves or an invitee.
-     *
-     * @param ownerUserId            user ID of the game owner
-     * @param editorUserIds          user IDs of game editors
-     * @param visibility             the game's visibility setting
-     * @param participantUserId      the user ID of the participant's user, or null
-     * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
-     * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
-     * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
-     * @param gameRecorded           whether the game's result was entered after it was played
-     */
-    public static ResourceAttributeEnricher individualParticipantContext(
-            Long ownerUserId,
-            List<Long> editorUserIds,
-            GameVisibility visibility,
-            Long participantUserId,
-            List<Long> pendingInviteeUserIds,
-            List<Long> acceptedInviteeUserIds,
-            String gameStatus,
-            boolean gameRecorded) {
-        PermissionAttribute editors = toUserIdList(editorUserIds);
-        PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
-        PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
-        return () -> {
-            Map<String, PermissionAttribute> attrs = new HashMap<>();
-            attrs.put(GAME_OWNER_ID, toUserIdAttribute(ownerUserId));
-            attrs.put(GAME_EDITOR_IDS, editors);
-            attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
-            if (participantUserId != null) {
-                attrs.put(PARTICIPANT_USER_ID, toUserIdAttribute(participantUserId));
-            }
-            attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
-            attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
-            attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
-            attrs.put(GAME_RECORDED, PermissionAttribute.boolValue(gameRecorded));
-            return attrs;
-        };
-    }
-
-    /**
-     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, team_member_ids,
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, side_member_ids,
      * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, target_user_id, and game_recorded attributes.
-     * Used for team instance resources where authorization may depend on whether
-     * the acting user is a member of the team or an invitee, and on whether the account being
+     * Used for a side of a game, a team or a single player's place, where authorization may depend on whether
+     * the acting user is on that side or an invitee, and on whether the account being
      * added or removed is the acting user.
      *
      * @param ownerUserId            user ID of the game owner
      * @param editorUserIds          user IDs of game editors
      * @param visibility             the game's visibility setting
-     * @param memberUserIds          user IDs of all members on the team, or null
+     * @param memberUserIds          user IDs of everybody on the side, or null
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
      * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
      * @param targetUserId           the account being added or removed, or null
      * @param gameRecorded           whether the game's result was entered after it was played
      */
-    public static ResourceAttributeEnricher teamInstanceContext(
+    public static ResourceAttributeEnricher gameSideContext(
             Long ownerUserId,
             List<Long> editorUserIds,
             GameVisibility visibility,
@@ -219,7 +175,7 @@ public final class ResourceAttributeEnrichers {
             attrs.put(GAME_EDITOR_IDS, editors);
             attrs.put(GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()));
             if (memberUserIds != null) {
-                attrs.put(TEAM_MEMBER_IDS, toUserIdList(memberUserIds));
+                attrs.put(SIDE_MEMBER_IDS, toUserIdList(memberUserIds));
             }
             attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
             attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);

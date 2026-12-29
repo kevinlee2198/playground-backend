@@ -414,7 +414,7 @@ class GameActionsImplTest {
                 .containsEntry("game_owner_id", "1")
                 .containsEntry("game_editor_ids", "2")
                 .containsEntry("game_participant_ids", "8");
-        assertThat(told("team-instance"))
+        assertThat(told("game_side"))
                 .containsEntry("game_owner_id", "1")
                 .containsEntry("game_editor_ids", "2")
                 .containsEntry("game_pending_invitee_ids", "3")

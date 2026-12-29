@@ -74,7 +74,6 @@ Derived roles are computed per-request based on the relationship between the aut
 | `game_pending_invitee`  | The user has a PENDING invitation to the game (`principal.id in game_pending_invitee_ids`)             |
 | `game_accepted_invitee` | The user has an ACCEPTED invitation to the game (`principal.id in game_accepted_invitee_ids`)          |
 | `invitation_invitee`\*  | The user is the invitee on a specific game invitation (`principal.id == invitee_id`)                   |
-| `team_member`           | The user's player is on the specific team instance                                                     |
 | `chat_room_owner`       | The user has the OWNER role in the chat room                                                           |
 | `chat_room_admin`       | The user has the ADMIN role in the chat room                                                           |
 | `chat_room_member`      | The user has any role (OWNER, ADMIN, or MEMBER) in the chat room                                       |
@@ -261,6 +260,8 @@ The game owner is the user whose `GameMember` record has role `OWNER`. Ownership
 
 Game participants are either **TeamInstance** (team sports) or **IndividualParticipant** (individual sports). The participant type is determined by the game's sport subtype.
 
+Both are a side of the game, and one policy file, `cerbos/policies/game_side.yaml`, holds the rules for both. `create` and `delete` make and remove a whole side, and only the owner, editors and admins may do that. `add_user` and `remove_user` put a person on a side and take one off. The person concerned is the target: whoever is the target themselves joins or leaves, and to leave they must also be on the side. A guest has no account and so no target, which leaves guests to the owner, editors and admins. When somebody left a singles game that was logged after it was played, their empty side stays, and removing it is `delete`.
+
 ### Team Instance
 
 | Operation | Who Can Do It               | GraphQL                 |
@@ -273,14 +274,15 @@ A team cannot be created in a cancelled or forfeited game or in one that has no 
 
 ### Individual Participant
 
-| Operation            | Who Can Do It               | Condition                                   | GraphQL                 |
-| -------------------- | --------------------------- | ------------------------------------------- | ----------------------- |
-| Read                 | Any user or anonymous       |                                             | via `game.participants` |
-| Create (add anyone)  | Game owner, editor or admin | Game is not cancelled or forfeited; a side is free | `addGameParticipant` |
-| Create (self-join)   | Any authenticated user      | Game visibility is `PUBLIC`                 | `addGameParticipant`    |
-| Create (self-join)   | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE` | `addGameParticipant`    |
-| Delete (remove)      | Game owner, editor or admin | Any status                                  | `removeGameParticipant` |
-| Delete (self-remove) | The participant themselves  | Game is not finalized                       | `removeGameParticipant` |
+| Operation              | Who Can Do It               | Condition                                          | GraphQL                 |
+| ---------------------- | --------------------------- | -------------------------------------------------- | ----------------------- |
+| Read                   | Any user or anonymous       |                                                    | via `game.participants` |
+| Add player             | Game owner, editor or admin | Game is not cancelled or forfeited; a side is free | `addGameParticipant`    |
+| Add player (self-join) | Any authenticated user      | Game visibility is `PUBLIC`                        | `addGameParticipant`    |
+| Add player (self-join) | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE`        | `addGameParticipant`    |
+| Remove player          | Game owner, editor or admin | Any status                                         | `removeGameParticipant` |
+| Remove player (self)   | The player themselves       | Game is not finalized                              | `removeGameParticipant` |
+| Delete an empty side   | Game owner, editor or admin | Any status                                         | `removeGameParticipant` |
 
 **Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, you play on no other team of the game, and no block stands between you and one of its organizers. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
 

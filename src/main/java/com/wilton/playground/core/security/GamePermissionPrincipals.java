@@ -14,7 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Builds the Cerbos principal for {@code game} / {@code team-instance} checks. On top of the base
+ * Builds the Cerbos principal for {@code game} / {@code game_side} checks. On top of the base
  * principal it attaches {@value #GROUP_MEMBER_IDS} and {@value #GROUP_ADMIN_IDS}, which the
  * {@code game_group_member} / {@code game_group_admin} derived roles match against the game's
  * {@code game_group_id} — giving members of a casual group read access to the group's PRIVATE
