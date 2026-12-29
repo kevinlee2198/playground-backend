@@ -2,6 +2,8 @@ package com.wilton.playground.user.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.wilton.playground.common.http.OutgoingRequests;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,10 +80,11 @@ class SignInAccounts {
     private String token() {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "client_credentials");
-        form.add("client_id", CLIENT_ID);
-        form.add("client_secret", clientSecret);
         return client.post()
                 .uri(tokenAddress)
+                // Spring logs a form with its values at DEBUG, but no headers. Keycloak decodes the secret.
+                .headers(headers ->
+                        headers.setBasicAuth(CLIENT_ID, URLEncoder.encode(clientSecret, StandardCharsets.UTF_8)))
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .body(form)
                 .retrieve()

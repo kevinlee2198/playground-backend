@@ -35,6 +35,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
@@ -59,6 +61,7 @@ class SignInRemoverTest extends AbstractDataJpaTest {
     private static final String USERS_ADDRESS = "https://" + HOST + "/admin/realms/play/users/";
     private static final String SECRET = "a secret&for=tests";
     private static final String TOKEN = "token-for-tests";
+    private static final String SPRINGS_CLIENT = "org.springframework.web.client";
     private static final Instant NOW = Instant.parse("2026-05-01T18:00:00Z");
 
     @Autowired
@@ -87,11 +90,10 @@ class SignInRemoverTest extends AbstractDataJpaTest {
         signInServer
                 .expect(once(), requestTo(TOKEN_ADDRESS))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content()
-                        .formDataContains(Map.of(
-                                "grant_type", "client_credentials",
-                                "client_id", "playground-server",
-                                "client_secret", SECRET)))
+                .andExpect(header(
+                        HttpHeaders.AUTHORIZATION,
+                        "Basic " + HttpHeaders.encodeBasicAuth("playground-server", "a+secret%26for%3Dtests", null)))
+                .andExpect(content().formDataContains(Map.of("grant_type", "client_credentials")))
                 .andRespond(aToken());
         expectOneDelete(withStatus(HttpStatus.NO_CONTENT));
 
@@ -165,9 +167,16 @@ class SignInRemoverTest extends AbstractDataJpaTest {
         removals.saveAll(List.of(new SignInRemoval(SUBJECT), new SignInRemoval(OTHER_SUBJECT)));
         failure.happenAt(this);
 
-        runAt(NOW);
+        LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+        logging.setLogLevel(SPRINGS_CLIENT, LogLevel.DEBUG);
+        try {
+            runAt(NOW);
+        } finally {
+            logging.setLogLevel(SPRINGS_CLIENT, null);
+        }
 
         assertThat(output.getAll())
+                .contains("Writing [")
                 .containsOnlyOnce("2 account(s) could not be removed at the sign-in server")
                 .contains(failure.logged)
                 .doesNotContain(SUBJECT, OTHER_SUBJECT, HOST, SECRET, TOKEN);
