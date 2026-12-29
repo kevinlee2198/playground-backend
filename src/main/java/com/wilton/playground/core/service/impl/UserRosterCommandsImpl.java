@@ -29,6 +29,7 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.UserRosterCommands;
+import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
@@ -172,6 +173,35 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                 game, () -> gameParticipantService.addUserToTeamInstance(teamInstanceId, userId, principal), principal);
     }
 
+    @Override
+    @Transactional
+    public GameSide addAthlete(AddAthleteRequest request, PlaygroundPrincipal principal) {
+        Long gameId = request.gameId();
+        assertMayAddAthlete(gameAccess(gameId), request.userId(), principal);
+        LockedGame locked = lockedGame(gameId);
+        Optional<GameSide> added = gameSideRepository.findSideOfAthleteAddedWith(gameId, request.requestId());
+        if (added.isPresent()) {
+            return added.get();
+        }
+        boolean singles = ruleOf(locked.game()).isSingles();
+        if (singles != (request.sideId() == null)) {
+            throw new InvalidRequestException();
+        }
+        if (request.userId() != null) {
+            refuseMissingOrBlocked(List.of(request.userId()), principal);
+            Optional<GameSide> there = gameSideRepository
+                    .findSideOfUser(gameId, request.userId())
+                    .filter(side -> singles || side.getId().equals(request.sideId()));
+            if (there.isPresent()) {
+                return there.get();
+            }
+            if (locked.game().isRecorded()) {
+                refuseSelfRemoved(gameId, Set.of(request.userId()), principal);
+            }
+        }
+        return joining(locked.game(), () -> gameParticipantService.addAthlete(locked, request, principal), principal);
+    }
+
     private <T> T joining(Game game, Supplier<T> write, PlaygroundPrincipal principal) {
         if (!game.isRecorded()) {
             return write.get();
@@ -298,6 +328,15 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                 PlaygroundResourceAction.ADD_USER,
                 RosterResources.sidePerTarget(
                         null, game.scope(), game.ownership(), game.invitees(), List.of(), List.of(userId)),
+                principal);
+    }
+
+    private void assertMayAddAthlete(GameAccess game, Long userId, PlaygroundPrincipal principal) {
+        authorize(
+                PlaygroundResourceAction.ADD_USER,
+                List.of(new RosterCheck(
+                        null,
+                        RosterResources.side(game.scope(), game.ownership(), game.invitees(), List.of(), userId))),
                 principal);
     }
 

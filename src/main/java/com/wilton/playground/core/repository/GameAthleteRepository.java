@@ -32,6 +32,10 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
     @EntityGraph(attributePaths = "person")
     List<GameAthlete> findBySide_IdInOrderByIdAsc(Collection<Long> sideIds);
 
+    @Query("select p.side.id as sideId, p.game.id as gameId, p.id as playerId, p.person.userId as userId"
+            + " from GameAthlete p where p.id in :ids")
+    List<SideRosterRow> findRosterRowsByIdIn(@Param("ids") Collection<Long> ids);
+
     boolean existsBySide_IdAndPerson_UserId(Long sideId, Long userId);
 
     long countBySide_Id(Long sideId);

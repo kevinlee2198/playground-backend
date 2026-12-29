@@ -6,10 +6,14 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.controller.dto.AddAthleteInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.AddAthleteResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGuestToTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGuestToTeamInstanceResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.AddSideInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.AddSideResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddUserToTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddUserToTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameAthleteGraphQLDto;
@@ -18,10 +22,14 @@ import com.wilton.playground.core.controller.dto.GameParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
+import com.wilton.playground.core.controller.dto.RemoveAthletesInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.RemoveAthletesResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveGameParticipantInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveHiddenUserFromTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveHiddenUserFromTeamInstanceResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.RemoveSideInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.RemoveSideResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveUserFromTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveUserFromTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceInputGraphQLDto;
@@ -34,6 +42,7 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.UserRosterCommands;
+import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
@@ -180,6 +189,52 @@ class GameParticipantController {
         IndividualParticipantGraphQLDto dto = conversionService.convert(side, IndividualParticipantGraphQLDto.class);
         dto.setSportType(sportType);
         return dto;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object addSide(
+            @Argument @Valid AddSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        CreateTeamInstanceRequest request = new CreateTeamInstanceRequest();
+        request.setRequestId(input.requestId());
+        request.setGameId(input.gameId());
+        request.setName(input.name());
+        request.setDescription(input.description());
+        request.setUserIds(input.userIds());
+        return new AddSideResponseGraphQLDto(shown(userRosterCommands.createTeamInstance(request, principal)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object addAthlete(
+            @Argument AddAthleteInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        AddAthleteRequest request = new AddAthleteRequest(
+                input.requestId(),
+                input.gameId(),
+                input.sideId(),
+                input.athlete().userId(),
+                input.athlete().guestName());
+        return new AddAthleteResponseGraphQLDto(shown(userRosterCommands.addAthlete(request, principal)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object removeAthletes(
+            @Argument @Valid RemoveAthletesInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        gameParticipantService.removeAthletes(input.gameId(), input.athleteIds(), principal);
+        return new RemoveAthletesResponseGraphQLDto(input.gameId());
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object removeSide(
+            @Argument RemoveSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new RemoveSideResponseGraphQLDto(gameParticipantService.removeSide(input.id(), principal));
+    }
+
+    private static GameSideGraphQLDto shown(GameSide side) {
+        return GameSideGraphQLDto.of(side, side.getGame().getSportType());
     }
 
     @PreAuthorize("isAuthenticated()")

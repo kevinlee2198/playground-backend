@@ -12,6 +12,7 @@ class RosterTestFixtures {
 
     static final String SIDES = "game_side";
     static final String TEAM_LOCK = "from " + SIDES;
+    static final Long NO_PLACE = 999_999_999L;
 
     private final JdbcTemplate jdbc;
 
@@ -64,6 +65,41 @@ class RosterTestFixtures {
                 SELECT gp.side_id FROM game_athlete gp JOIN person p ON p.id = gp.person_id
                 WHERE gp.game_id = ? AND p.user_id = ?
                 """, Long.class, gameId, userId));
+    }
+
+    /** The call that adds this account to this team, for a test that holds only the team. */
+    String addToTeam(Object teamId, Object userId) {
+        return RosterMutations.addToTeam(gameOfTeam(idOf(teamId)), teamId, userId);
+    }
+
+    String addGuestToTeam(Object teamId, String name) {
+        return RosterMutations.addGuestToTeam(gameOfTeam(idOf(teamId)), teamId, name);
+    }
+
+    /** The call that takes these accounts off this side; one who is not on it is asked for with an id nobody has. */
+    String takeOff(Object sideId, Object... userIds) {
+        return RosterMutations.removeAthletes(
+                gameOfTeam(idOf(sideId)),
+                Arrays.stream(userIds)
+                        .map(userId -> placeOn(idOf(sideId), idOf(userId)))
+                        .toArray());
+    }
+
+    Long placeOn(Long sideId, Long userId) {
+        return jdbc
+                .queryForList(
+                        "SELECT gp.id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
+                                + " WHERE gp.side_id = ? AND p.user_id = ?",
+                        Long.class,
+                        sideId,
+                        userId)
+                .stream()
+                .findFirst()
+                .orElse(NO_PLACE);
+    }
+
+    private static Long idOf(Object id) {
+        return Long.valueOf(id.toString());
     }
 
     Long singlesSideOfTheGuest(Long gameId) {

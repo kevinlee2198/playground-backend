@@ -5,6 +5,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -25,6 +26,25 @@ public interface GameParticipantService {
     Map<Long, List<Person>> getGuestsBySideId(Set<Long> sideIds);
 
     GameSide createTeamInstance(LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
+
+    GameSide addAthlete(LockedGame locked, AddAthleteRequest request, PlaygroundPrincipal principal);
+
+    /**
+     * Takes these athletes off the game, all of them or none. In a singles game the side goes with its athlete; only
+     * someone who leaves a recorded game by themselves leaves the side and its score behind. For a caller who may take
+     * others off, a place that is gone already counts as removed.
+     *
+     * @throws ResourceNotFoundException if the game does not exist, or one of the places is in another game
+     */
+    void removeAthletes(Long gameId, Set<Long> athleteIds, PlaygroundPrincipal principal);
+
+    /**
+     * Removes a side of any kind, with its athletes and its score.
+     *
+     * @return the id of its game
+     * @throws ResourceNotFoundException if the side does not exist
+     */
+    Long removeSide(Long id, PlaygroundPrincipal principal);
 
     Optional<GameSide> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal);
 

@@ -640,6 +640,63 @@ input GameSortInput {
   direction: SortDirection = ASC
 }
 
+"""A new team, of accounts only. Guests are added with addAthlete."""
+input AddSideInput {
+  """Made by the app when the form opens. Sending it again returns the team that was added the first time."""
+  requestId: ID!
+  gameId: ID!
+  name: String!
+  description: String
+  """At most 100 ids; more is rejected with a BAD_REQUEST error. An id given twice counts once."""
+  userIds: [ID!]
+}
+
+type AddSideResponse {
+  side: GameSide!
+}
+
+input AddAthleteInput {
+  """
+  Made by the app when the form opens, or for one tap. Sending it again returns the athlete's side and adds nobody, for
+  as long as the athlete is in the game.
+  """
+  requestId: ID!
+  gameId: ID!
+  """The team. Needed in a team game, refused in a singles game, where the athlete gets a side of their own."""
+  sideId: ID
+  athlete: NewAthleteInput!
+}
+
+"""Who is added to a game."""
+input NewAthleteInput @oneOf {
+  userId: ID
+  """A guest, someone without an account, by name: 1 to 50 characters, stored trimmed and not only spaces."""
+  guestName: String
+}
+
+type AddAthleteResponse {
+  """The side the athlete is on."""
+  side: GameSide!
+}
+
+input RemoveAthletesInput {
+  gameId: ID!
+  """GameAthlete.id. At most 100 ids; more is rejected with a BAD_REQUEST error. An id given twice counts once."""
+  athleteIds: [ID!]!
+}
+
+type RemoveAthletesResponse {
+  gameId: ID!
+}
+
+input RemoveSideInput {
+  id: ID!
+}
+
+type RemoveSideResponse {
+  gameId: ID!
+}
+
 """
 Add a team instance to a game.
 Use for team sports (5v5 basketball, doubles tennis, football).
@@ -1102,6 +1159,10 @@ union EndGameResult = EndGameResponse | RefusedError
 union FinalizeGameResultsResult = FinalizeGameResultsResponse | RefusedError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | RefusedError
 union CancelGameResult = CancelGameResponse | RefusedError
+union AddSideResult = AddSideResponse | RefusedError | InputError
+union AddAthleteResult = AddAthleteResponse | RefusedError | InputError
+union RemoveAthletesResult = RemoveAthletesResponse | RefusedError
+union RemoveSideResult = RemoveSideResponse | RefusedError
 union AddGameParticipantResult = AddGameParticipantResponse | RefusedError | InputError
 union RemoveGameParticipantResult = RemoveGameParticipantResponse | RefusedError
 union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | RefusedError | InputError

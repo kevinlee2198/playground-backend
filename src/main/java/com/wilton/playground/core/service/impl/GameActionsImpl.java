@@ -22,6 +22,7 @@ import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.impl.GameState.SideAthletes;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -150,20 +151,30 @@ class GameActionsImpl implements GameActions {
     }
 
     private GameState stateOf(Game game, Long viewerId) {
-        Map<Long, Set<Long>> playersBySide = new HashMap<>();
-        for (SideRosterRow row : gameSideRepository.findRosterRowsByGameId(game.getId())) {
-            Set<Long> players = playersBySide.computeIfAbsent(row.getSideId(), _ -> new HashSet<>());
-            if (row.getUserId() != null) {
-                players.add(row.getUserId());
-            }
-        }
+        Map<Long, SideAthletes> athletesBySide = gameSideRepository.findRosterRowsByGameId(game.getId()).stream()
+                .collect(Collectors.groupingBy(
+                        SideRosterRow::getSideId,
+                        Collectors.collectingAndThen(Collectors.toList(), GameActionsImpl::athletesIn)));
         return new GameState(
                 game.getGameStatus(),
                 game.isRecorded(),
                 OpenPlaces.isOpen(game, Instant.now()),
                 ParticipationRule.of(gameMetadataService.getGameMetadata(game)),
-                playersBySide,
+                athletesBySide,
                 viewerId);
+    }
+
+    private static SideAthletes athletesIn(List<SideRosterRow> rowsOfOneSide) {
+        Set<Long> userIds = new HashSet<>();
+        int guests = 0;
+        for (SideRosterRow row : rowsOfOneSide) {
+            if (row.getUserId() != null) {
+                userIds.add(row.getUserId());
+            } else if (row.getPlayerId() != null) {
+                guests++;
+            }
+        }
+        return new SideAthletes(userIds, guests);
     }
 
     private static Set<GameQuestion> possibleNow(Set<GameQuestion> questions, Map<Long, GameState> states) {

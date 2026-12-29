@@ -13,6 +13,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import java.util.UUID;
 
 @Entity
 @Table(name = "game_athlete")
@@ -38,12 +39,20 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "person_id")
     private Person person;
 
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
+
     protected GameAthlete() {}
 
     public GameAthlete(GameSide side, Person person) {
+        this(side, person, null);
+    }
+
+    public GameAthlete(GameSide side, Person person, UUID requestId) {
         this.game = side.getGame();
         this.side = side;
         this.person = person;
+        this.requestId = requestId;
     }
 
     public Long getId() {
@@ -60,5 +69,9 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
 
     public Person getPerson() {
         return person;
+    }
+
+    public UUID getRequestId() {
+        return requestId;
     }
 }

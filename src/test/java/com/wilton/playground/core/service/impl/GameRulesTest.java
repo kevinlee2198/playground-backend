@@ -16,6 +16,7 @@ import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.impl.GameState.SideAthletes;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -198,6 +199,21 @@ class GameRulesTest {
             assertThat(teamCanBeJoined(scheduledTeamGame(null, thisTeamFull)))
                     .as("without a maximum")
                     .isTrue();
+        }
+
+        @Test
+        void aGuest_takesAPlaceOnTheirTeam() {
+            ParticipationRule doubles = new ParticipationRule(ParticipationType.TEAM, 2);
+            Set<Long> onePlayer = Set.of(OTHER_PLAYER_ID);
+
+            assertThat(teamCanBeJoined(scheduledGameWith(doubles, new SideAthletes(onePlayer, 0))))
+                    .isTrue();
+            assertThat(teamCanBeJoined(scheduledGameWith(doubles, new SideAthletes(onePlayer, 1))))
+                    .isFalse();
+        }
+
+        private static GameState scheduledGameWith(ParticipationRule rule, SideAthletes team) {
+            return new GameState(GameStatus.SCHEDULED, false, true, rule, Map.of(TEAM_ID, team), VIEWER_ID);
         }
 
         @Test
@@ -416,12 +432,12 @@ class GameRulesTest {
     private static GameState teamGame(
             GameStatus status, boolean recorded, Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.TEAM, maxTeamSize);
-        return new GameState(status, recorded, true, rule, playersByTeam, VIEWER_ID);
+        return new GameState(status, recorded, true, rule, withoutGuests(playersByTeam), VIEWER_ID);
     }
 
     private static GameState withClosedPlace(GameState state) {
         return new GameState(
-                state.status(), state.recorded(), false, state.rule(), state.playersBySide(), state.viewerId());
+                state.status(), state.recorded(), false, state.rule(), state.athletesBySide(), state.viewerId());
     }
 
     private static GameState scheduledTeamGame(Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
@@ -440,6 +456,11 @@ class GameRulesTest {
 
     private static GameState singlesGame(GameStatus status, boolean recorded, Map<Long, Set<Long>> playersBySide) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.INDIVIDUAL, null);
-        return new GameState(status, recorded, true, rule, playersBySide, VIEWER_ID);
+        return new GameState(status, recorded, true, rule, withoutGuests(playersBySide), VIEWER_ID);
+    }
+
+    private static Map<Long, SideAthletes> withoutGuests(Map<Long, Set<Long>> playersBySide) {
+        return playersBySide.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, side -> new SideAthletes(side.getValue(), 0)));
     }
 }

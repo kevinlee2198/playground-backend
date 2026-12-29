@@ -25,6 +25,9 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     @Query("select p.side from GameAthlete p where p.game.id = :gameId and p.person.userId = :userId")
     Optional<GameSide> findSideOfUser(@Param("gameId") Long gameId, @Param("userId") Long userId);
 
+    @Query("select p.side from GameAthlete p where p.game.id = :gameId and p.requestId = :requestId")
+    Optional<GameSide> findSideOfAthleteAddedWith(@Param("gameId") Long gameId, @Param("requestId") UUID requestId);
+
     @Query("select s.game.id from GameSide s where s.id = :id")
     Optional<Long> findGameIdById(@Param("id") Long id);
 
@@ -51,6 +54,10 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     /** Locks the side. Read its players afterwards: read before, they can be older than a change the lock waited for. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameSide> findWithLockById(Long id);
+
+    /** Like {@link #findWithLockById}, for a side of this game only. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<GameSide> findWithLockByIdAndGame_Id(Long id, Long gameId);
 
     /** Locks all sides of a game like {@link #findWithLockById}, in ascending id order. Read their players afterwards. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

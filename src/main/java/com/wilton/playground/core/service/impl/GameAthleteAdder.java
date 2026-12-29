@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -33,21 +34,30 @@ class GameAthleteAdder {
     }
 
     void add(GameSide side, Collection<Person> persons) {
-        if (persons.isEmpty()) {
-            return;
-        }
-        List<Person> players = new ArrayList<>(
-                gameAthleteRepository.findPersonsByGameId(side.getGame().getId()));
-        players.addAll(persons);
-        if (isAnyTwice(players, Person::getId) || isAnyTwice(players, Person::getUserId)) {
-            throw new DuplicateException();
-        }
-        gameAthleteRepository.saveAll(
+        addAll(
+                side,
                 persons.stream().map(person -> new GameAthlete(side, person)).toList());
     }
 
-    private static boolean isAnyTwice(List<Person> players, Function<Person, Long> id) {
+    void add(GameSide side, Person person, UUID requestId) {
+        addAll(side, List.of(new GameAthlete(side, person, requestId)));
+    }
+
+    private void addAll(GameSide side, List<GameAthlete> athletes) {
+        if (athletes.isEmpty()) {
+            return;
+        }
+        List<Person> persons = new ArrayList<>(
+                gameAthleteRepository.findPersonsByGameId(side.getGame().getId()));
+        athletes.forEach(athlete -> persons.add(athlete.getPerson()));
+        if (isAnyTwice(persons, Person::getId) || isAnyTwice(persons, Person::getUserId)) {
+            throw new DuplicateException();
+        }
+        gameAthleteRepository.saveAll(athletes);
+    }
+
+    private static boolean isAnyTwice(List<Person> persons, Function<Person, Long> id) {
         Set<Long> seen = new HashSet<>();
-        return !players.stream().map(id).filter(Objects::nonNull).allMatch(seen::add);
+        return !persons.stream().map(id).filter(Objects::nonNull).allMatch(seen::add);
     }
 }

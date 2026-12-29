@@ -306,9 +306,4 @@ class GameSidesReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private static Map<String, Object> gameFor(Account viewer, String gameId, String selection) {
         return field(body(viewer, "query { game(id: %s) { %s } }".formatted(gameId, selection)), "game");
     }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> listOf(Object value) {
-        return (List<Map<String, Object>>) value;
-    }
 }
