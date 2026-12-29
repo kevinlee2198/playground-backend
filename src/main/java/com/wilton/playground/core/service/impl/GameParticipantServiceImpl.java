@@ -37,10 +37,10 @@ import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
-import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.PersonDisplay;
 import com.wilton.playground.user.service.PersonService;
 import java.util.Collection;
 import java.util.Collections;
@@ -80,7 +80,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private final GameWriteGate gameWriteGate;
     private final GameService gameService;
     private final RecordedGamePlayers recordedGamePlayers;
-    private final HiddenUsers hiddenUsers;
+    private final PersonDisplay personDisplay;
     private final GameActions gameActions;
 
     @Autowired
@@ -100,7 +100,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             GameWriteGate gameWriteGate,
             GameService gameService,
             RecordedGamePlayers recordedGamePlayers,
-            HiddenUsers hiddenUsers,
+            PersonDisplay personDisplay,
             GameActions gameActions) {
         this.gameSideRepository = gameSideRepository;
         this.gamePlayerRepository = gamePlayerRepository;
@@ -117,7 +117,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         this.gameWriteGate = gameWriteGate;
         this.gameService = gameService;
         this.recordedGamePlayers = recordedGamePlayers;
-        this.hiddenUsers = hiddenUsers;
+        this.personDisplay = personDisplay;
         this.gameActions = gameActions;
     }
 
@@ -357,7 +357,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         authorizeRemovalUnlocked(teamInstanceId, List.of(), principal);
         GameSide teamInstance = lockTeamForRemoval(teamInstanceId, List.of(), principal);
         List<Long> savedUserIds = userIdsIn(gameSideRepository.findRosterRowsByIdIn(List.of(teamInstanceId)));
-        Long userId = hiddenUsers
+        Long userId = personDisplay
                 .accountFor(hiddenUserId, teamInstance.getGame().getId(), savedUserIds, principal)
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", hiddenUserId));
         return removeLocked(teamInstance, Set.of(userId), principal);

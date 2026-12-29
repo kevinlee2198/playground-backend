@@ -1,17 +1,18 @@
 package com.wilton.playground.user.controller.dto;
 
 import static com.wilton.playground.common.test.TestConstants.principal;
+import static com.wilton.playground.user.service.impl.TestPersonDisplayConfiguration.personDisplayWithKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.user.config.HiddenUserProperties;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContextImpl;
+import com.wilton.playground.user.service.PersonDisplay;
 import java.lang.reflect.RecordComponent;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -53,12 +54,14 @@ class HiddenUsersTest {
     @Mock
     private UserBlockRepository userBlockRepository;
 
+    private PersonDisplay personDisplay;
     private HiddenUsers hiddenUsers;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        hiddenUsers = new HiddenUsers(new HiddenUserProperties(KEY_32));
+        personDisplay = personDisplayWithKey(KEY_32);
+        hiddenUsers = new HiddenUsers(personDisplay);
     }
 
     @Nested
@@ -68,17 +71,17 @@ class HiddenUsersTest {
         void blockedEitherWay_hidden() {
             BlockedUserContext context = contextOf(VIEWER_ID, block(VIEWER_ID, X_ID), block(Y_ID, VIEWER_ID));
 
-            assertThat(HiddenUsers.hides(X_ID, context)).isTrue();
-            assertThat(HiddenUsers.hides(Y_ID, context)).isTrue();
-            assertThat(HiddenUsers.hides(A_ID, context)).isFalse();
+            assertThat(PersonDisplay.hides(X_ID, context)).isTrue();
+            assertThat(PersonDisplay.hides(Y_ID, context)).isTrue();
+            assertThat(PersonDisplay.hides(A_ID, context)).isFalse();
         }
 
         @Test
         void nullContext_hidesNoOne() {
             UserGraphQLDto x = user(X_ID);
 
-            assertThat(HiddenUsers.hides(X_ID, null)).isFalse();
-            assertThat(HiddenUsers.shown(List.of(X_ID, A_ID), null)).containsExactly(X_ID, A_ID);
+            assertThat(PersonDisplay.hides(X_ID, null)).isFalse();
+            assertThat(PersonDisplay.shown(List.of(X_ID, A_ID), null)).containsExactly(X_ID, A_ID);
             assertThat(hiddenUsers.onGame(x, GAME_ID, null, null)).isSameAs(x);
             assertThat(hiddenUsers.playersOnGame(List.of(x), GAME_ID, null, null))
                     .singleElement()
@@ -89,7 +92,7 @@ class HiddenUsersTest {
         void shown_keepsOrder_dropsHidden() {
             BlockedUserContext context = contextOf(VIEWER_ID, block(VIEWER_ID, X_ID), block(Y_ID, VIEWER_ID));
 
-            assertThat(HiddenUsers.shown(List.of(B_ID, X_ID, A_ID, Y_ID, 5L), context))
+            assertThat(PersonDisplay.shown(List.of(B_ID, X_ID, A_ID, Y_ID, 5L), context))
                     .containsExactly(B_ID, A_ID, 5L);
         }
     }
@@ -217,7 +220,7 @@ class HiddenUsersTest {
 
         @Test
         void anotherKey_anotherHandle() {
-            HiddenUsers underAnotherKey = new HiddenUsers(new HiddenUserProperties(OTHER_KEY_32));
+            HiddenUsers underAnotherKey = new HiddenUsers(personDisplayWithKey(OTHER_KEY_32));
 
             assertThat(handle(underAnotherKey, VIEWER_ID, GAME_ID, X_ID))
                     .matches(HANDLE_PATTERN)
@@ -272,7 +275,7 @@ class HiddenUsersTest {
         void matchingHandle_returnsThatCandidate() {
             String handle = handle(hiddenUsers, VIEWER_ID, GAME_ID, X_ID);
 
-            assertThat(hiddenUsers.accountFor(handle, GAME_ID, List.of(A_ID, X_ID, B_ID), principal(VIEWER_ID)))
+            assertThat(personDisplay.accountFor(handle, GAME_ID, List.of(A_ID, X_ID, B_ID), principal(VIEWER_ID)))
                     .contains(X_ID);
         }
 
@@ -280,7 +283,7 @@ class HiddenUsersTest {
         void handleFromAnotherGame_empty() {
             String handle = handle(hiddenUsers, VIEWER_ID, OTHER_GAME_ID, X_ID);
 
-            assertThat(hiddenUsers.accountFor(handle, GAME_ID, List.of(X_ID, A_ID), principal(VIEWER_ID)))
+            assertThat(personDisplay.accountFor(handle, GAME_ID, List.of(X_ID, A_ID), principal(VIEWER_ID)))
                     .isEmpty();
         }
 
@@ -288,7 +291,7 @@ class HiddenUsersTest {
         void handleOfAnotherViewer_empty() {
             String handle = handle(hiddenUsers, OTHER_VIEWER_ID, GAME_ID, X_ID);
 
-            assertThat(hiddenUsers.accountFor(handle, GAME_ID, List.of(X_ID, A_ID), principal(VIEWER_ID)))
+            assertThat(personDisplay.accountFor(handle, GAME_ID, List.of(X_ID, A_ID), principal(VIEWER_ID)))
                     .isEmpty();
         }
 
@@ -299,7 +302,7 @@ class HiddenUsersTest {
             PlaygroundPrincipal viewer = principal(VIEWER_ID);
 
             for (String malformed : List.of("", "not base64!", handle.substring(0, 21), String.valueOf(X_ID))) {
-                assertThat(hiddenUsers.accountFor(malformed, GAME_ID, candidates, viewer))
+                assertThat(personDisplay.accountFor(malformed, GAME_ID, candidates, viewer))
                         .as("a malformed handle matches no one")
                         .isEmpty();
             }
@@ -309,7 +312,7 @@ class HiddenUsersTest {
         void personNotAmongCandidates_empty() {
             String handle = handle(hiddenUsers, VIEWER_ID, GAME_ID, X_ID);
 
-            assertThat(hiddenUsers.accountFor(handle, GAME_ID, List.of(A_ID, B_ID), principal(VIEWER_ID)))
+            assertThat(personDisplay.accountFor(handle, GAME_ID, List.of(A_ID, B_ID), principal(VIEWER_ID)))
                     .isEmpty();
         }
 
@@ -317,7 +320,7 @@ class HiddenUsersTest {
         void viewersOwnId_neverMatched() {
             String ownHandle = handle(hiddenUsers, VIEWER_ID, GAME_ID, VIEWER_ID);
 
-            assertThat(hiddenUsers.accountFor(ownHandle, GAME_ID, List.of(VIEWER_ID, A_ID), principal(VIEWER_ID)))
+            assertThat(personDisplay.accountFor(ownHandle, GAME_ID, List.of(VIEWER_ID, A_ID), principal(VIEWER_ID)))
                     .isEmpty();
         }
     }

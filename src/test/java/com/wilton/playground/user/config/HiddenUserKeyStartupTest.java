@@ -1,12 +1,14 @@
 package com.wilton.playground.user.config;
 
 import static com.wilton.playground.common.test.TestConstants.principal;
+import static com.wilton.playground.user.service.impl.TestPersonDisplayConfiguration.personDisplayWithKey;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.user.controller.dto.HiddenUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.service.impl.TestPersonDisplayConfiguration;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.BindException;
@@ -23,15 +25,16 @@ class HiddenUserKeyStartupTest {
     private static final Long GAME_ID = 500L;
     private static final Long ACCOUNT_ID = 20L;
 
-    private final ApplicationContextRunner runner =
-            new ApplicationContextRunner().withUserConfiguration(HiddenUserConfiguration.class, HiddenUsers.class);
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withUserConfiguration(
+                    HiddenUserConfiguration.class, TestPersonDisplayConfiguration.class, HiddenUsers.class);
 
     @Test
     void validKey_starts() {
         withKey(KEY_32).run(context -> {
             assertStarts(context);
             assertThat(handle(context.getBean(HiddenUsers.class)))
-                    .isEqualTo(handle(new HiddenUsers(new HiddenUserProperties(KEY_32))));
+                    .isEqualTo(handle(new HiddenUsers(personDisplayWithKey(KEY_32))));
         });
     }
 

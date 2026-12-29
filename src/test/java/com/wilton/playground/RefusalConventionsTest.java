@@ -145,9 +145,11 @@ class RefusalConventionsTest {
                     "UserIcalTokenServiceImpl.getOrCreateIcalToken creates IllegalStateException",
                     "a token is stored right before it is read"),
             entry(
-                    "HiddenUsers.<init> creates IllegalStateException",
+                    "PersonDisplayImpl.<init> creates IllegalStateException",
                     "the server does not start: the key for the handles is too short"),
-            entry("HiddenUsers.handle creates IllegalStateException", "every Java has the algorithm for the handles"));
+            entry(
+                    "PersonDisplayImpl.handle creates IllegalStateException",
+                    "every Java has the algorithm for the handles"));
 
     private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(
             GameParentLockMismatchException.class,

@@ -19,9 +19,9 @@ import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PersonDisplay;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.HashMap;
 import java.util.List;
@@ -147,7 +147,7 @@ class GameMediaController {
         GameMedia gameMedia = gameMediaService.addGameMediaLink(resolution, input.gameId(), principal);
         GameMediaGraphQLDto dto = conversionService.convert(gameMedia, GameMediaGraphQLDto.class);
         return new AddGameMediaLinkResponseGraphQLDto(
-                HiddenUsers.hides(dto.getUserId(), blockedUserContext) ? null : dto);
+                PersonDisplay.hides(dto.getUserId(), blockedUserContext) ? null : dto);
     }
 
     @PreAuthorize("isAuthenticated()")
