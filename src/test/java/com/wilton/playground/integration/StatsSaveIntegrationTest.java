@@ -408,6 +408,16 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     .containsEntry("fieldGoalsAttempted", null)
                     .containsEntry("fieldGoalPercentage", null)
                     .containsEntry("freeThrowPercentage", null);
+            assertThat(saved(
+                            owner,
+                            StatsMutation.BASKETBALL,
+                            gameId,
+                            derived,
+                            "twoPointersMade: 5, threePointersMade: 1, threePointersAttempted: 4"))
+                    .containsEntry("points", 13)
+                    .containsEntry("fieldGoalsMade", 6)
+                    .containsEntry("fieldGoalsAttempted", null)
+                    .containsEntry("fieldGoalPercentage", null);
         }
 
         @Test

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -68,6 +69,35 @@ class StatisticRecalculateTest {
                         assertThat(shots.getAttempted()).isNull();
                         assertThat(shots.getPercentage()).isNull();
                     });
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "5,  , 1, 4, 6,  ,",
+            "3,  , 1, 4, 4,  ,",
+            "1,  , 1, 10, 2,  ,",
+            "3,  ,  ,  , 3,  ,",
+            " , 5,  ,  ,  , 5,",
+            " , 5, 2, 4,  , 9,",
+            "0, 5,  ,  , 0, 5, 0",
+            " ,  , 1, 4, 1, 4, 0.25",
+        })
+        void fieldGoals_areMissingWhereAPartWasNotEntered(
+                Integer twoPointersMade,
+                Integer twoPointersAttempted,
+                Integer threePointersMade,
+                Integer threePointersAttempted,
+                Integer made,
+                Integer attempted,
+                Float percentage) {
+            BasketballStats stats = new BasketballStats();
+            stats.setTwoPointers(new GenericShotGroup(twoPointersMade, twoPointersAttempted));
+            stats.setThreePointers(new GenericShotGroup(threePointersMade, threePointersAttempted));
+            stats.recalculate();
+
+            assertThat(stats.getFieldGoals().getPercentage()).isEqualTo(percentage);
+            assertThat(stats.getFieldGoals().getMade()).isEqualTo(made);
+            assertThat(stats.getFieldGoals().getAttempted()).isEqualTo(attempted);
         }
 
         static Stream<Arguments> shotGroups() {

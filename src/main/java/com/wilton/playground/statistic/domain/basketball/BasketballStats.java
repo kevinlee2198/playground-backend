@@ -17,6 +17,7 @@ import jakarta.persistence.UniqueConstraint;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 @Entity
 @Table(name = "basketball_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
@@ -264,19 +265,19 @@ public class BasketballStats extends AbstractStatistic {
     }
 
     private void calculateFieldGoals() {
-        if (getTwoPointers().getMade() == null
-                && getThreePointers().getMade() == null
-                && getTwoPointers().getAttempted() == null
-                && getThreePointers().getAttempted() == null) {
-            this.fieldGoals = new GenericShotGroup();
-            return;
+        List<GenericShotGroup> enteredShots = Stream.of(getTwoPointers(), getThreePointers())
+                .filter(shots -> shots.getMade() != null || shots.getAttempted() != null)
+                .toList();
+        this.fieldGoals = new GenericShotGroup(
+                totalIfAllEntered(enteredShots, GenericShotGroup::getMade),
+                totalIfAllEntered(enteredShots, GenericShotGroup::getAttempted));
+    }
+
+    private static Integer totalIfAllEntered(
+            List<GenericShotGroup> enteredShots, Function<GenericShotGroup, Integer> count) {
+        if (enteredShots.isEmpty() || enteredShots.stream().map(count).anyMatch(Objects::isNull)) {
+            return null;
         }
-
-        int fieldGoalsMade = Objects.requireNonNullElse(getTwoPointers().getMade(), 0)
-                + Objects.requireNonNullElse(getThreePointers().getMade(), 0);
-        int fieldGoalsAttempted = Objects.requireNonNullElse(getTwoPointers().getAttempted(), 0)
-                + Objects.requireNonNullElse(getThreePointers().getAttempted(), 0);
-
-        this.fieldGoals = new GenericShotGroup(fieldGoalsMade, fieldGoalsAttempted);
+        return enteredShots.stream().mapToInt(count::apply).sum();
     }
 }
