@@ -2,9 +2,9 @@ package com.wilton.playground.resource.controller.converter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
+import com.wilton.playground.resource.controller.dto.VideoResourceGraphQLDto;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,9 +31,9 @@ class ResourceMetadataToResourceGraphQLDtoTest {
 
     @ParameterizedTest
     @CsvSource({"MP4, video/mp4", "QUICKTIME, video/quicktime", "WEBM, video/webm"})
-    void video_isFileResource_withItsMimeType(FileFormat format, String mimeType) {
+    void video_isVideoResource_withItsMimeType(FileFormat format, String mimeType) {
         assertThat(convert(format))
-                .isInstanceOf(FileResourceGraphQLDto.class)
+                .isInstanceOf(VideoResourceGraphQLDto.class)
                 .extracting(ResourceGraphQLDto::getMimeType)
                 .isEqualTo(mimeType);
     }

@@ -56,8 +56,8 @@ type TextChatMessage implements UserChatMessage & ChatMessage & Node & HasUser {
 }
 
 """
-A chat message with an attached file or image.
-The resource's concrete type (ImageResource vs FileResource) indicates
+A chat message with an attached photo or video.
+The resource's concrete type (ImageResource vs VideoResource) indicates
 the kind of media. Use inline fragments on the resource field:
 
 ```graphql

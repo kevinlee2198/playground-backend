@@ -40,9 +40,9 @@ type ImageResource implements Resource & Node {
 }
 
 """
-A non-image file resource, such as a video.
+An uploaded video.
 """
-type FileResource implements Resource & Node {
+type VideoResource implements Resource & Node {
   id: ID!
   size: Long!
   mimeType: String!
@@ -64,7 +64,7 @@ input UploadContextInput @oneOf {
   """
   gameMedia: GameMediaUploadContextInput
   """
-  Upload a file/image to a chat room. The resource is linked to the
+  Upload a photo or video to a chat room. The resource is linked to the
   chat message when sendChatMessage is called with the resourceId.
   For chat media, sendChatMessage is the confirmation step — do NOT
   call confirmUpload separately.
