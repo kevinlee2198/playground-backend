@@ -1,8 +1,6 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
 
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
@@ -20,7 +18,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -40,8 +37,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.Disposable;
 import reactor.core.Disposables;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.annotation.JsonNaming;
@@ -804,27 +799,17 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         uploads.stubObjectPresent();
         String resourceId =
                 uploads.requestUpload(sam.tester(), "chatMedia: { chatRoomId: %d }".formatted(room), "image/png");
-        CountDownLatch checking = new CountDownLatch(1);
-        CountDownLatch checked = new CountDownLatch(1);
-        doAnswer(_ -> {
-                    checking.countDown();
-                    checked.await(10, TimeUnit.SECONDS);
-                    return HeadObjectResponse.builder()
-                            .contentLength(1024L)
-                            .eTag("\"e1\"")
-                            .build();
-                })
-                .when(s3Client)
-                .headObject(any(HeadObjectRequest.class));
-
-        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate resource = GameRowLockGate.forResourceMetadata(
+                        transactionManager, jdbcTemplate, Long.valueOf(resourceId))) {
+            resource.hold();
             Future<Message> sending = pool.submit(() -> send(
                     sam,
                     "mediaMessage: { requestId: \"%s\", chatRoomId: %d, resourceId: %s }"
                             .formatted(UUID.randomUUID(), room, resourceId)));
-            assertThat(checking.await(10, TimeUnit.SECONDS)).isTrue();
+            resource.awaitWaiterOn("resource_metadata");
             meanwhile.run();
-            checked.countDown();
+            resource.release();
             return sending.get(10, TimeUnit.SECONDS);
         }
     }

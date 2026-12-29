@@ -13,6 +13,7 @@ import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,6 +39,7 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
@@ -156,7 +158,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     void aFileWithOtherContents_isInput() {
         HttpGraphQlTester user = authenticatedTester("rc-html");
         String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
-        String key = fixtures.key(resourceId);
+        String key = UploadTestFixtures.incoming(fixtures.key(resourceId));
         fixtures.stubStoredObject(SniffFixtures.html(), 1024);
 
         assertThat(confirm(user, resourceId)).isEqualTo("InputError");
@@ -176,9 +178,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "select mime_type from resource_metadata where id = ?", String.class, Long.valueOf(resourceId)))
                 .isEqualTo("image/png");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select filename from resource_metadata where id = ?", String.class, Long.valueOf(resourceId)))
-                .isEqualTo("f.png");
     }
 
     @Test
@@ -215,9 +214,12 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         String newId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
         // When S3 is called, read on another thread, hence another connection: it sees the row gone only after commit.
         List<Integer> oldRowsVisibleAtDelete = new CopyOnWriteArrayList<>();
+        awaitEventPublicationsDrained();
         doAnswer(invocation -> {
-                    oldRowsVisibleAtDelete.add(
-                            CompletableFuture.supplyAsync(() -> rowCount(oldId)).get(5, TimeUnit.SECONDS));
+                    if (UploadTestFixtures.removesAStoredFile(invocation.getArgument(0))) {
+                        oldRowsVisibleAtDelete.add(CompletableFuture.supplyAsync(() -> rowCount(oldId))
+                                .get(5, TimeUnit.SECONDS));
+                    }
                     return DeleteObjectResponse.builder().build();
                 })
                 .when(s3Client)
@@ -250,7 +252,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         String gone = permanent.contains(a) ? b : a;
         verify(s3Client)
                 .deleteObject(argThat((DeleteObjectRequest r) -> keys.get(gone).equals(r.key())));
-        verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, times(1)).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test
@@ -277,7 +279,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
                     .deleteObject(
                             argThat((DeleteObjectRequest r) -> keys.get(id).equals(r.key())));
         }
-        verify(s3Client, times(2)).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, times(2)).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test
@@ -299,16 +301,17 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"headObject", "getObjectAsBytes"})
+    @ValueSource(strings = {"headObject", "getObjectAsBytes", "getObject", "putObject"})
     void s3FaultWhileVerifying_isTopLevelUnavailable_deletesNothing_rowStaysRequested(String failingCall) {
         HttpGraphQlTester user = authenticatedTester("rc-s3-fault-" + failingCall);
         String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
         S3Exception fault = (S3Exception)
                 S3Exception.builder().statusCode(500).message("boom").build();
-        if ("headObject".equals(failingCall)) {
-            doThrow(fault).when(s3Client).headObject(any(HeadObjectRequest.class));
-        } else {
-            doThrow(fault).when(s3Client).getObjectAsBytes(any(GetObjectRequest.class));
+        switch (failingCall) {
+            case "headObject" -> doThrow(fault).when(s3Client).headObject(any(HeadObjectRequest.class));
+            case "getObjectAsBytes" -> doThrow(fault).when(s3Client).getObjectAsBytes(any(GetObjectRequest.class));
+            case "getObject" -> doThrow(fault).when(s3Client).getObject(any(GetObjectRequest.class), any(Path.class));
+            default -> doThrow(fault).when(s3Client).putObject(any(PutObjectRequest.class), any(Path.class));
         }
 
         user.document("mutation { confirmUpload(input: { resourceId: %s }) { __typename } }".formatted(resourceId))
@@ -329,6 +332,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         String oldId = confirmedProfilePicture(user);
         String oldKey = fixtures.key(oldId);
         String newId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        awaitEventPublicationsDrained();
         doThrow(SdkClientException.builder().message("unavailable").build())
                 .when(s3Client)
                 .deleteObject(any(DeleteObjectRequest.class));
@@ -368,7 +372,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(typename).isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         awaitEventPublicationsDrained();
-        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, never()).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test
@@ -401,7 +405,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(typenames).containsExactly("ConfirmUploadResponse", "RefusedError");
         assertThat(permanentProfilePictureIds(userId)).containsExactly(a);
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
-        verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, times(1)).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test
@@ -422,7 +426,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(typenames).containsExactly("DeleteResourceResponse", "ConfirmUploadResponse");
         assertThat(permanentProfilePictureIds(userId)).containsExactly(a);
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
-        verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, times(1)).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test
@@ -442,7 +446,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(typenames).containsExactly("DeleteResourceResponse", "RefusedError");
         assertThat(permanentProfilePictureIds(userId)).isEmpty();
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
-        verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, times(1)).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     private String confirm(HttpGraphQlTester user, String resourceId) {

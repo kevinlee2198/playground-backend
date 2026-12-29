@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -47,6 +48,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ResourceServiceImplDeleteTest {
 
@@ -100,7 +102,8 @@ class ResourceServiceImplDeleteTest {
                 uploadTargetGuards,
                 uploadRateLimiter,
                 uploadVerifier,
-                applicationEventPublisher);
+                applicationEventPublisher,
+                mock(PlatformTransactionManager.class));
         principal = TestConstants.principal(OWNER);
 
         row = new ResourceMetadata();
@@ -262,15 +265,16 @@ class ResourceServiceImplDeleteTest {
         Instant threshold = Instant.parse("2026-01-01T00:00:00Z");
         Window<ResourceMetadata> batch = Window.from(List.of(row), _ -> ScrollPosition.keyset(), false);
         when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
-                        ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(1_000), Sort.by("id")))
+                        ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(500), Sort.by("id")))
                 .thenReturn(batch);
-        when(s3StorageClient.deleteObjects(List.of(KEY))).thenReturn(new DeleteOutcome(Set.of(), Set.of()));
+        when(s3StorageClient.deleteObjects(List.of("incoming/" + KEY, KEY)))
+                .thenReturn(new DeleteOutcome(Set.of(), Set.of()));
 
         int deleted = service.cleanupStaleResources(threshold);
 
         assertThat(deleted).isEqualTo(1);
         InOrder inOrder = inOrder(s3StorageClient, resourceMetadataRepository);
-        inOrder.verify(s3StorageClient).deleteObjects(List.of(KEY));
+        inOrder.verify(s3StorageClient).deleteObjects(List.of("incoming/" + KEY, KEY));
         inOrder.verify(resourceMetadataRepository).deleteAll(List.of(row));
     }
 
@@ -279,9 +283,9 @@ class ResourceServiceImplDeleteTest {
         Instant threshold = Instant.parse("2026-01-01T00:00:00Z");
         Window<ResourceMetadata> batch = Window.from(List.of(row), _ -> ScrollPosition.keyset(), false);
         when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
-                        ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(1_000), Sort.by("id")))
+                        ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(500), Sort.by("id")))
                 .thenReturn(batch);
-        when(s3StorageClient.deleteObjects(List.of(KEY)))
+        when(s3StorageClient.deleteObjects(List.of("incoming/" + KEY, KEY)))
                 .thenReturn(new DeleteOutcome(Set.of(KEY), Set.of("AccessDenied")));
 
         int deleted = service.cleanupStaleResources(threshold);
@@ -295,9 +299,9 @@ class ResourceServiceImplDeleteTest {
         Instant threshold = Instant.parse("2026-01-01T00:00:00Z");
         Window<ResourceMetadata> batch = Window.from(List.of(row), _ -> ScrollPosition.keyset(), false);
         when(resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
-                        ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(1_000), Sort.by("id")))
+                        ResourceStatus.REQUESTED, threshold, ScrollPosition.keyset(), Limit.of(500), Sort.by("id")))
                 .thenReturn(batch);
-        when(s3StorageClient.deleteObjects(List.of(KEY)))
+        when(s3StorageClient.deleteObjects(List.of("incoming/" + KEY, KEY)))
                 .thenReturn(new DeleteOutcome(Set.of(KEY), Set.of("AccessDenied")));
 
         Logger logger = (Logger) LoggerFactory.getLogger(ResourceServiceImpl.class);

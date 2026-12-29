@@ -10,8 +10,11 @@ import static org.mockito.Mockito.verify;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -245,15 +248,15 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(resourceRows()).isZero();
     }
 
-    @Test
-    void filenameWithNulByte_isStoredSanitized_notInternalError() {
-        String gameId = gameWithPlayer();
-        startGame(owner, gameId);
+    static Stream<String> names() {
+        return Stream.of(null, "", " ", "a\u0000b.png", "a".repeat(300) + ".png");
+    }
 
-        Map<String, Object> result = request(player, gameMedia(gameId), "a\u0000b.png", "image/png", 1024L);
-
-        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
-        assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("ab.png");
+    @ParameterizedTest
+    @MethodSource("names")
+    void anyNameOrNone_isAccepted(String name) {
+        assertThat(request(player, PROFILE_PICTURE, name, "image/png", 1024L))
+                .containsEntry("__typename", "RequestUploadResponse");
     }
 
     @Test
@@ -268,22 +271,6 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(request(player, PROFILE_PICTURE, "f.png", " ", 1024L)).isEqualTo(INPUT);
 
         assertThat(resourceRows()).isZero();
-    }
-
-    @Test
-    void overLongFilename_isStoredShortened() {
-        Map<String, Object> result = request(player, PROFILE_PICTURE, "a".repeat(300) + ".png", "image/png", 1024L);
-
-        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
-        assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("a".repeat(255));
-    }
-
-    @Test
-    void blankFilename_isStoredAsUpload() {
-        Map<String, Object> result = request(player, PROFILE_PICTURE, " ", "image/png", 1024L);
-
-        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
-        assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("upload.png");
     }
 
     @Test
@@ -305,7 +292,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
     private Map<String, Object> request(
             HttpGraphQlTester tester, String contextLiteral, String filename, String mimeType, long size) {
         return tester.document("""
-                        mutation($filename: String!, $mimeType: String!, $size: Long!) {
+                        mutation($filename: String, $mimeType: String!, $size: Long!) {
                           requestUpload(input: {
                             filename: $filename, mimeType: $mimeType, size: $size, context: { %s }
                           }) {

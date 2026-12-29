@@ -4,11 +4,12 @@ A stored file. Concrete types carry format-specific metadata.
 interface Resource implements Node {
   id: ID!
   """
-  The display name. When verification detects a different format than declared, its extension is the detected one.
+  What the file is, such as photo.jpg or video.mp4, with the extension of its verified type. The name it had on the
+  uploader's device is not stored.
   """
   filename: String!
   """
-  The stored file's size in bytes, measured when the upload was confirmed.
+  The stored file's size in bytes, measured when the upload was confirmed. For a photo, the size after it was cleaned.
   """
   size: Long!
   """
@@ -121,7 +122,10 @@ input OrganizationLogoUploadContextInput {
 }
 
 input RequestUploadInput {
-  filename: String!
+  """
+  Ignored: the file's name is neither stored nor shown.
+  """
+  filename: String
   mimeType: String!
   size: Long!
   context: UploadContextInput!

@@ -41,8 +41,10 @@ import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.notification.service.dto.SendMediaChatMessageRequest;
 import com.wilton.playground.notification.service.dto.SendTextChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateTextChatMessageRequest;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -150,6 +152,7 @@ class ChatMessageServiceImplTest {
             private static final Long SENDER_ID = 30L;
             private static final Long RESOURCE_ID = 99L;
             private static final Long MESSAGE_ID = 100L;
+            private static final CleanUpload UPLOAD = new CleanUpload(RESOURCE_ID, FileFormat.JPEG, 1024L);
 
             private final PlaygroundPrincipal principal = TestConstants.principal(SENDER_ID);
             private GroupChatRoom chatRoom;
@@ -179,7 +182,7 @@ class ChatMessageServiceImplTest {
                 inOrder.verify(chatMessageRepository).saveAndFlush(any(MediaChatMessage.class));
                 inOrder.verify(resourceService)
                         .lockPendingUpload(RESOURCE_ID, UploadPurpose.CHAT_MEDIA, ROOM_ID, principal);
-                inOrder.verify(resourceService).verifyAndPromote(pending, MESSAGE_ID);
+                inOrder.verify(resourceService).promote(pending, UPLOAD, MESSAGE_ID);
             }
 
             @Test
@@ -204,7 +207,7 @@ class ChatMessageServiceImplTest {
                 assertThatThrownBy(() -> chatMessageService.sendChatMessage(mediaRequest(), principal))
                         .isInstanceOf(ResourceNotFoundException.class);
 
-                verify(resourceService, never()).verifyAndPromote(any(), any());
+                verify(resourceService, never()).promote(any(), any(), any());
                 verifyNoInteractions(chatEventPublisher);
             }
 
@@ -212,7 +215,7 @@ class ChatMessageServiceImplTest {
                 SendMediaChatMessageRequest request = new SendMediaChatMessageRequest();
                 request.setRequestId(UUID.randomUUID());
                 request.setChatRoomId(ROOM_ID);
-                request.setResourceId(RESOURCE_ID);
+                request.setUpload(UPLOAD);
                 request.setCaption("A photo");
                 return request;
             }

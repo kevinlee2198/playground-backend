@@ -871,6 +871,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 3. **Phase 2**: Client confirms with the `resourceId` to mark it permanent: `confirmUpload` for profile pictures, `confirmGameMediaUpload` for game media
   - **Exception**: Chat media is confirmed automatically when `sendChatMessage` is called — skip the confirm call
   - Each confirm path accepts only its own purpose, and only from the user who requested the upload; anyone else gets `RefusedError`
+  - Before the file can be opened by anybody, the server removes from a photo what is not needed to show it: where, when and with what it was taken. A photo that cannot be cleaned is deleted and answered with `InputError`. A video is kept as it was sent
 
 ### Upload Contexts
 

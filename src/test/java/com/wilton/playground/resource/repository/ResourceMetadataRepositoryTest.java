@@ -53,8 +53,8 @@ class ResourceMetadataRepositoryTest extends AbstractDataJpaTest {
     private Long insertResource(String purpose, Long ownerEntityId, String status, String key) {
         return ((Number) entityManager
                         .createNativeQuery("INSERT INTO resource_metadata (purpose, owner_entity_id, user_id,"
-                                + " filename, key, size, mime_type, resource_status)"
-                                + " VALUES (:purpose, :ownerEntityId, 1, 'f.bin', :key, 1024, 'image/png', :status)"
+                                + " key, size, mime_type, resource_status)"
+                                + " VALUES (:purpose, :ownerEntityId, 1, :key, 1024, 'image/png', :status)"
                                 + " RETURNING id")
                         .setParameter("purpose", purpose)
                         .setParameter("ownerEntityId", ownerEntityId)

@@ -11,14 +11,13 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.resource.domain.ContentDispositions;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceKeyGenerator;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
-import com.wilton.playground.resource.domain.UploadFilenameSanitizer;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
@@ -35,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,8 +44,10 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class ResourceServiceImpl implements ResourceService {
@@ -61,6 +63,7 @@ class ResourceServiceImpl implements ResourceService {
     private final UploadRateLimiter uploadRateLimiter;
     private final UploadVerifier uploadVerifier;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final TransactionTemplate transaction;
 
     @Autowired
     ResourceServiceImpl(
@@ -72,7 +75,8 @@ class ResourceServiceImpl implements ResourceService {
             UploadTargetGuards uploadTargetGuards,
             UploadRateLimiter uploadRateLimiter,
             UploadVerifier uploadVerifier,
-            ApplicationEventPublisher applicationEventPublisher) {
+            ApplicationEventPublisher applicationEventPublisher,
+            PlatformTransactionManager transactionManager) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.advisoryLock = advisoryLock;
         this.s3StorageClient = s3StorageClient;
@@ -82,6 +86,7 @@ class ResourceServiceImpl implements ResourceService {
         this.uploadRateLimiter = uploadRateLimiter;
         this.uploadVerifier = uploadVerifier;
         this.applicationEventPublisher = applicationEventPublisher;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     @Override
@@ -96,7 +101,6 @@ class ResourceServiceImpl implements ResourceService {
         ResourceMetadata resourceMetadata = new ResourceMetadata();
         resourceMetadata.setPurpose(request.purpose());
         resourceMetadata.setOwnerEntityId(request.targetId());
-        resourceMetadata.setFilename(UploadFilenameSanitizer.sanitize(request.filename(), format));
         resourceMetadata.setKey(key);
         resourceMetadata.setSize(request.size());
         resourceMetadata.setMimeType(format.mimeType());
@@ -104,7 +108,8 @@ class ResourceServiceImpl implements ResourceService {
         resourceMetadata.setResourceStatus(ResourceStatus.REQUESTED);
         resourceMetadata = resourceMetadataRepository.save(resourceMetadata);
 
-        PresignedUpload upload = s3StorageClient.presignUpload(key, format.mimeType(), request.size());
+        PresignedUpload upload =
+                s3StorageClient.presignUpload(resourceMetadata.incomingKey(), format.mimeType(), request.size());
         return new PresignedUrlResponse(upload.url(), upload.headers(), key, resourceMetadata.getId());
     }
 
@@ -123,12 +128,26 @@ class ResourceServiceImpl implements ResourceService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public CleanUpload cleanUpload(Long resourceId, PlaygroundPrincipal principal) {
+        ResourceMetadata pending = transaction.execute(_ -> {
+            ResourceMetadata row = resourceMetadataRepository
+                    .findByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
+                    .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+            requireUploader(row, principal);
+            authorizeTarget(row.getPurpose(), row.getOwnerEntityId(), principal);
+            return row;
+        });
+        return uploadVerifier.clean(pending);
+    }
+
+    @Override
     @Transactional
-    public ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal) {
+    public ResourceMetadata confirmUpload(CleanUpload upload, PlaygroundPrincipal principal) {
         ResourceMetadata pending =
-                lockPending(resourceId, row -> row.getPurpose().confirmedGenerically(), principal);
+                lockPending(upload.resourceId(), row -> row.getPurpose().confirmedGenerically(), principal);
         authorizeTarget(pending.getPurpose(), pending.getOwnerEntityId(), principal);
-        return verifyAndPromote(pending, null);
+        return promote(pending, upload, null);
     }
 
     private void authorizeTarget(UploadPurpose purpose, Long targetId, PlaygroundPrincipal principal) {
@@ -159,7 +178,11 @@ class ResourceServiceImpl implements ResourceService {
         if (!inContext.test(pending)) {
             throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
         }
+        requireUploader(pending, principal);
+        return pending;
+    }
 
+    private void requireUploader(ResourceMetadata pending, PlaygroundPrincipal principal) {
         if (!SecurityUtil.canUserPerformAction(
                 permissionService,
                 principal,
@@ -168,31 +191,25 @@ class ResourceServiceImpl implements ResourceService {
                 PlaygroundResourceAction.CONFIRM,
                 resourceOwnerEnricher(pending))) {
             SecurityUtil.logDenied(
-                    log, principal, RESOURCE_NAME, resourceId, PlaygroundResourceAction.CONFIRM, "NOT_FOUND");
-            throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
+                    log, principal, RESOURCE_NAME, pending.getId(), PlaygroundResourceAction.CONFIRM, "NOT_FOUND");
+            throw new ResourceNotFoundException(RESOURCE_NAME, "id", pending.getId());
         }
-        return pending;
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId) {
-        FileFormat declared = FileFormat.fromMime(pending.getMimeType())
-                .orElseThrow(() -> new IllegalStateException("Pending upload has a non-canonical MIME type"));
-        UploadVerifier.VerifiedUpload verified = uploadVerifier.verify(pending);
+    public ResourceMetadata promote(ResourceMetadata pending, CleanUpload upload, Long linkOwnerEntityId) {
         if (pending.getPurpose().single()) {
             replaceCurrent(pending, Objects.requireNonNullElse(linkOwnerEntityId, pending.getOwnerEntityId()));
         }
 
-        if (verified.format() != declared) {
-            pending.setFilename(UploadFilenameSanitizer.withExtension(pending.getFilename(), verified.format()));
-        }
-        pending.setMimeType(verified.format().mimeType());
-        pending.setSize(verified.size());
+        pending.setMimeType(upload.format().mimeType());
+        pending.setSize(upload.size());
         pending.setResourceStatus(ResourceStatus.PERMANENT);
         if (linkOwnerEntityId != null) {
             pending.setOwnerEntityId(linkOwnerEntityId);
         }
+        deleteAfterCommit(pending.incomingKey());
         return resourceMetadataRepository.save(pending);
     }
 
@@ -212,7 +229,7 @@ class ResourceServiceImpl implements ResourceService {
             return;
         }
         resourceMetadataRepository.deleteAllInBatch(previous);
-        previous.forEach(this::deleteBackingFileAfterCommit);
+        previous.forEach(resource -> deleteAfterCommit(resource.getKey()));
     }
 
     @Override
@@ -225,9 +242,7 @@ class ResourceServiceImpl implements ResourceService {
         FileFormat format = FileFormat.fromMime(resourceMetadata.getMimeType())
                 .orElseThrow(() -> new IllegalStateException("Stored resource has a non-canonical MIME type"));
         return s3StorageClient.generatePresignedDownloadUrl(
-                resourceMetadata.getKey(),
-                format.mimeType(),
-                ContentDispositions.inline(resourceMetadata.getFilename()));
+                resourceMetadata.getKey(), format.mimeType(), "inline; filename=\"" + format.filename() + "\"");
     }
 
     @Override
@@ -258,7 +273,7 @@ class ResourceServiceImpl implements ResourceService {
         }
 
         resourceMetadataRepository.delete(resourceMetadata);
-        deleteBackingFileAfterCommit(resourceMetadata);
+        deleteAfterCommit(resourceMetadata.getKey());
     }
 
     @Override
@@ -269,11 +284,11 @@ class ResourceServiceImpl implements ResourceService {
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
         resourceMetadataRepository.delete(resourceMetadata);
-        deleteBackingFileAfterCommit(resourceMetadata);
+        deleteAfterCommit(resourceMetadata.getKey());
     }
 
-    private void deleteBackingFileAfterCommit(ResourceMetadata resource) {
-        applicationEventPublisher.publishEvent(new StoredFileRemovedEvent(resource.getKey()));
+    private void deleteAfterCommit(String key) {
+        applicationEventPublisher.publishEvent(new StoredFileRemovedEvent(key));
     }
 
     @Override
@@ -323,7 +338,7 @@ class ResourceServiceImpl implements ResourceService {
     @Transactional
     public int cleanupStaleResources(Instant threshold) {
         ScrollPosition scrollPosition = ScrollPosition.keyset();
-        Limit limit = Limit.of(1_000);
+        Limit limit = Limit.of(S3StorageClient.MAX_KEYS_PER_DELETE / 2);
         Sort sort = Sort.by("id");
         int numDeleted = 0;
 
@@ -334,7 +349,7 @@ class ResourceServiceImpl implements ResourceService {
             DeleteOutcome outcome = deleteBackingFiles(batch);
             Set<String> failedKeys = outcome.failedKeys();
             List<ResourceMetadata> deletable = batch.stream()
-                    .filter(resource -> !failedKeys.contains(resource.getKey()))
+                    .filter(resource -> keysOf(resource).noneMatch(failedKeys::contains))
                     .toList();
             resourceMetadataRepository.deleteAll(deletable);
             numDeleted += deletable.size();
@@ -360,7 +375,12 @@ class ResourceServiceImpl implements ResourceService {
     }
 
     private DeleteOutcome deleteBackingFiles(Window<ResourceMetadata> resources) {
-        List<String> s3Keys = resources.stream().map(ResourceMetadata::getKey).toList();
+        List<String> s3Keys =
+                resources.stream().flatMap(ResourceServiceImpl::keysOf).toList();
         return s3StorageClient.deleteObjects(s3Keys);
+    }
+
+    private static Stream<String> keysOf(ResourceMetadata pending) {
+        return Stream.of(pending.incomingKey(), pending.getKey());
     }
 }

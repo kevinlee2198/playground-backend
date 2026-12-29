@@ -29,6 +29,12 @@ class ResourceMetadataToResourceGraphQLDtoTest {
     }
 
     @Test
+    void theNameSaysWhatTheFileIs() {
+        assertThat(convert("image/jpeg").getFilename()).isEqualTo("photo.jpg");
+        assertThat(convert("video/quicktime").getFilename()).isEqualTo("video.mov");
+    }
+
+    @Test
     void nullType_isFileResource() {
         assertThat(convert(null)).isInstanceOf(FileResourceGraphQLDto.class);
     }

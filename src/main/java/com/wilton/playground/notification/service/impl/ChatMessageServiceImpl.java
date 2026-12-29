@@ -36,6 +36,7 @@ import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent
 import com.wilton.playground.notification.service.dto.event.ChatMessageUpdatedEvent;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
@@ -165,9 +166,10 @@ class ChatMessageServiceImpl implements ChatMessageService {
                 chatMessageRepository.saveAndFlush(convertSendMessageRequestToChatMessage(request, principal));
 
         if (request instanceof SendMediaChatMessageRequest mediaRequest) {
+            CleanUpload upload = mediaRequest.getUpload();
             ResourceMetadata pendingResource = resourceService.lockPendingUpload(
-                    mediaRequest.getResourceId(), UploadPurpose.CHAT_MEDIA, chatRoomId, principal);
-            resourceService.verifyAndPromote(pendingResource, savedMessage.getId());
+                    upload.resourceId(), UploadPurpose.CHAT_MEDIA, chatRoomId, principal);
+            resourceService.promote(pendingResource, upload, savedMessage.getId());
         }
 
         chatRoomRepository.lock(chatRoomId);

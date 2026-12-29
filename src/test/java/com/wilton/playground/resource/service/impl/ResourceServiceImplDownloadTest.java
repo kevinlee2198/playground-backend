@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ResourceServiceImplDownloadTest {
 
@@ -68,11 +70,11 @@ class ResourceServiceImplDownloadTest {
                 uploadTargetGuards,
                 uploadRateLimiter,
                 uploadVerifier,
-                applicationEventPublisher);
+                applicationEventPublisher,
+                mock(PlatformTransactionManager.class));
         row = new ResourceMetadata();
         row.setId(RESOURCE_ID);
         row.setKey(KEY);
-        row.setFilename("résumé.png");
         row.setMimeType("image/png");
         when(resourceMetadataRepository.findByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.PERMANENT))
                 .thenReturn(Optional.of(row));
@@ -80,16 +82,13 @@ class ResourceServiceImplDownloadTest {
 
     @Test
     void generateDownloadUrl_passesStoredTypeAndInlineDisposition() {
-        when(s3StorageClient.generatePresignedDownloadUrl(
-                        KEY, "image/png", "inline; filename=\"r_sum_.png\"; filename*=UTF-8''r%C3%A9sum%C3%A9.png"))
+        when(s3StorageClient.generatePresignedDownloadUrl(KEY, "image/png", "inline; filename=\"photo.png\""))
                 .thenReturn("https://signed.test/get");
 
         String url = service.generateDownloadUrl(RESOURCE_ID);
 
         assertThat(url).isEqualTo("https://signed.test/get");
-        verify(s3StorageClient)
-                .generatePresignedDownloadUrl(
-                        KEY, "image/png", "inline; filename=\"r_sum_.png\"; filename*=UTF-8''r%C3%A9sum%C3%A9.png");
+        verify(s3StorageClient).generatePresignedDownloadUrl(KEY, "image/png", "inline; filename=\"photo.png\"");
     }
 
     @Test

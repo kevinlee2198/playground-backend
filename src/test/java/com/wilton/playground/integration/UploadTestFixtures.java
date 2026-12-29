@@ -1,28 +1,48 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.resource.service.impl.SniffFixtures;
+import com.wilton.playground.resource.domain.FileFormat;
+import com.wilton.playground.resource.service.impl.PhotoFixtures;
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
@@ -38,9 +58,18 @@ final class UploadTestFixtures {
             Map.of("__typename", "RefusedError", "message", "This can't be done now");
     static final Map<String, Object> INPUT = Map.of("__typename", "InputError", "message", "Check what you entered");
 
+    private static final String INCOMING = "incoming/";
+    private static final String BUCKET_URL = "https://bucket.test/";
+    private static final String E_TAG = "\"e1\"";
+
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final JdbcTemplate jdbcTemplate;
+    private final Map<String, byte[]> stored = new ConcurrentHashMap<>();
+    private final Set<String> awaited = ConcurrentHashMap.newKeySet();
+    private final List<String> callsInsideATransaction = new CopyOnWriteArrayList<>();
+    private volatile byte[] arriving;
+    private boolean storageStubbed;
 
     UploadTestFixtures(S3Client s3Client, S3Presigner s3Presigner, JdbcTemplate jdbcTemplate) {
         this.s3Client = s3Client;
@@ -52,6 +81,7 @@ final class UploadTestFixtures {
         when(s3Presigner.presignPutObject(any(PutObjectPresignRequest.class))).thenAnswer(invocation -> {
             PutObjectRequest put =
                     invocation.<PutObjectPresignRequest>getArgument(0).putObjectRequest();
+            awaited.add(put.key());
             PresignedPutObjectRequest presigned = mock(PresignedPutObjectRequest.class);
             try {
                 when(presigned.url())
@@ -70,38 +100,179 @@ final class UploadTestFixtures {
     }
 
     void stubObjectPresent() {
-        stubStoredObject(SniffFixtures.png(), 1024);
+        stubPhoto(FileFormat.PNG, 1024);
     }
 
-    /**
-     * HEAD reports {@code size} bytes with a fixed ETag and the ranged GET returns {@code prefix}. Uses
-     * {@code doReturn} so it can replace a throwing stub.
-     */
-    void stubStoredObject(byte[] prefix, long size) {
-        doReturn(HeadObjectResponse.builder().contentLength(size).eTag("\"e1\"").build())
-                .when(s3Client)
-                .headObject(any(HeadObjectRequest.class));
-        doReturn(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), prefix))
-                .when(s3Client)
-                .getObjectAsBytes(any(GetObjectRequest.class));
+    void stubPhoto(FileFormat format, long size) {
+        stubArrivingFile(PhotoFixtures.ofSize(format, size));
+    }
+
+    void stubStoredObject(byte[] start, int size) {
+        stubArrivingFile(Arrays.copyOf(start, size));
     }
 
     void stubObjectMissing() {
-        doThrow(NoSuchKeyException.builder().statusCode(404).message("missing").build())
+        stubArrivingFile(null);
+    }
+
+    /**
+     * Storage in memory. Every requested upload has the content {@code file}, or has not arrived if it is null. Stubs
+     * the storage only once: a deletion after a commit may be calling it from another thread, which breaks a stubbing
+     * in progress.
+     */
+    void stubArrivingFile(byte[] file) {
+        arriving = file;
+        if (!storageStubbed) {
+            storageStubbed = true;
+            stubStorage();
+        }
+    }
+
+    private void stubStorage() {
+        doAnswer(invocation -> {
+                    byte[] object = object(
+                            "head", invocation.<HeadObjectRequest>getArgument(0).key());
+                    return HeadObjectResponse.builder()
+                            .contentLength((long) object.length)
+                            .eTag(E_TAG)
+                            .build();
+                })
                 .when(s3Client)
                 .headObject(any(HeadObjectRequest.class));
+        doAnswer(invocation -> {
+                    GetObjectRequest get = invocation.getArgument(0);
+                    assertThat(get.ifMatch()).isEqualTo(E_TAG);
+                    byte[] object = object("read the start", get.key());
+                    return ResponseBytes.fromByteArray(
+                            GetObjectResponse.builder().build(),
+                            Arrays.copyOf(object, Math.min(object.length, 8 * 1024)));
+                })
+                .when(s3Client)
+                .getObjectAsBytes(any(GetObjectRequest.class));
+        doAnswer(invocation -> {
+                    GetObjectRequest get = invocation.getArgument(0);
+                    assertThat(get.ifMatch()).isEqualTo(E_TAG);
+                    Files.write(
+                            invocation.<Path>getArgument(1), object("read", get.key()), StandardOpenOption.CREATE_NEW);
+                    return GetObjectResponse.builder().build();
+                })
+                .when(s3Client)
+                .getObject(any(GetObjectRequest.class), any(Path.class));
+        stubStoring();
+        doAnswer(invocation -> {
+                    CopyObjectRequest copy = invocation.getArgument(0);
+                    assertThat(copy.copySourceIfMatch()).isEqualTo(E_TAG);
+                    stored.put(copy.destinationKey(), object("copy", copy.sourceKey()));
+                    return CopyObjectResponse.builder().build();
+                })
+                .when(s3Client)
+                .copyObject(any(CopyObjectRequest.class));
+        doAnswer(invocation -> {
+                    String key = invocation.<DeleteObjectRequest>getArgument(0).key();
+                    stored.remove(key);
+                    awaited.remove(key);
+                    return DeleteObjectResponse.builder().build();
+                })
+                .when(s3Client)
+                .deleteObject(any(DeleteObjectRequest.class));
+        when(s3Presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenAnswer(invocation -> {
+            GetObjectRequest get =
+                    invocation.<GetObjectPresignRequest>getArgument(0).getObjectRequest();
+            PresignedGetObjectRequest presigned = mock(PresignedGetObjectRequest.class);
+            when(presigned.url())
+                    .thenReturn(URI.create(BUCKET_URL + get.key() + "?name="
+                                    + URLEncoder.encode(get.responseContentDisposition(), StandardCharsets.UTF_8))
+                            .toURL());
+            return presigned;
+        });
+    }
+
+    void stubStoring() {
+        doAnswer(invocation -> {
+                    noteTransaction("store");
+                    stored.put(
+                            invocation.<PutObjectRequest>getArgument(0).key(),
+                            Files.readAllBytes(invocation.<Path>getArgument(1)));
+                    return PutObjectResponse.builder().build();
+                })
+                .when(s3Client)
+                .putObject(any(PutObjectRequest.class), any(Path.class));
+    }
+
+    private byte[] object(String call, String key) {
+        noteTransaction(call);
+        byte[] object = stored.get(key);
+        if (object == null && awaited.contains(key)) {
+            object = arriving;
+        }
+        if (object == null) {
+            throw NoSuchKeyException.builder()
+                    .statusCode(404)
+                    .message("missing")
+                    .build();
+        }
+        return object;
+    }
+
+    private void noteTransaction(String call) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            callsInsideATransaction.add(call);
+        }
+    }
+
+    List<String> callsInsideATransaction() {
+        return callsInsideATransaction;
+    }
+
+    Set<String> storedKeys() {
+        Set<String> keys = new HashSet<>(stored.keySet());
+        if (arriving != null) {
+            keys.addAll(awaited);
+        }
+        return keys;
+    }
+
+    byte[] open(String link) {
+        assertThat(link).startsWith(BUCKET_URL);
+        return object("open", link.substring(BUCKET_URL.length(), link.indexOf('?')));
+    }
+
+    static String incoming(String key) {
+        return INCOMING + key;
+    }
+
+    static DeleteObjectRequest aStoredFile() {
+        return argThat((DeleteObjectRequest request) -> removesAStoredFile(request));
+    }
+
+    static boolean removesAStoredFile(DeleteObjectRequest request) {
+        return !request.key().startsWith(INCOMING);
     }
 
     String requestUpload(HttpGraphQlTester t, String contextLiteral, String mimeType) {
+        return requestUpload(t, contextLiteral, mimeType, 1024);
+    }
+
+    String requestUpload(HttpGraphQlTester t, String contextLiteral, String mimeType, int size) {
+        return requestUploadOf(
+                t,
+                contextLiteral,
+                "filename: \"%s.bin\", mimeType: \"%s\"".formatted(PhotoFixtures.PLACE, mimeType),
+                size);
+    }
+
+    String requestUploadWithoutAName(HttpGraphQlTester t, String contextLiteral, String mimeType) {
+        return requestUploadOf(t, contextLiteral, "mimeType: \"%s\"".formatted(mimeType), 1024);
+    }
+
+    private static String requestUploadOf(HttpGraphQlTester t, String contextLiteral, String file, int size) {
         return t.document("""
                         mutation {
-                          requestUpload(input: {
-                            filename: "f.bin", mimeType: "%s", size: 1024, context: { %s }
-                          }) {
+                          requestUpload(input: { %s, size: %d, context: { %s } }) {
                             ... on RequestUploadResponse { resourceId }
                           }
                         }
-                        """.formatted(mimeType, contextLiteral))
+                        """.formatted(file, size, contextLiteral))
                 .execute()
                 .path("requestUpload.resourceId")
                 .entity(String.class)
@@ -109,21 +280,16 @@ final class UploadTestFixtures {
     }
 
     String seedPendingUpload(String purpose, Long ownerEntityId, Long uploaderId, String mimeType) {
+        String key = UUID.randomUUID().toString();
+        awaited.add(incoming(key));
         Long id = jdbcTemplate.queryForObject(
                 """
                 insert into resource_metadata
-                    (purpose, owner_entity_id, user_id, created_by, filename, key, size, mime_type, resource_status,
+                    (purpose, owner_entity_id, user_id, created_by, key, size, mime_type, resource_status,
                      created_date)
-                values (?, ?, ?, ?, 'f.png', ?, 1024, ?, 'REQUESTED', now())
+                values (?, ?, ?, ?, ?, 1024, ?, 'REQUESTED', now())
                 returning id
-                """,
-                Long.class,
-                purpose,
-                ownerEntityId,
-                uploaderId,
-                uploaderId,
-                UUID.randomUUID().toString(),
-                mimeType);
+                """, Long.class, purpose, ownerEntityId, uploaderId, uploaderId, key, mimeType);
         return String.valueOf(id);
     }
 
@@ -159,10 +325,6 @@ final class UploadTestFixtures {
 
     String key(String resourceId) {
         return column("key", resourceId, String.class);
-    }
-
-    String filename(String resourceId) {
-        return column("filename", resourceId, String.class);
     }
 
     private <T> T column(String column, String resourceId, Class<T> type) {

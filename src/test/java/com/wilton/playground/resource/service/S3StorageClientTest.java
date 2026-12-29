@@ -3,13 +3,13 @@ package com.wilton.playground.resource.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
-import com.wilton.playground.resource.domain.ContentDispositions;
 import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.StoredObject;
@@ -17,6 +17,7 @@ import com.wilton.playground.resource.service.dto.UploadHeader;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,6 +39,7 @@ import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
@@ -46,6 +48,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -204,25 +207,12 @@ class S3StorageClientTest {
         @Test
         void downloadUrl_signsResponseContentTypeAndDisposition() {
             String url = realClient.generatePresignedDownloadUrl(
-                    "game/1/a.png", "image/png", ContentDispositions.inline("a.png"));
+                    "game/1/a.png", "image/png", "inline; filename=\"photo.png\"");
 
             Map<String, String> params = query(url);
             assertThat(params).containsEntry("response-content-type", "image/png");
-            assertThat(params).containsKey("response-content-disposition");
+            assertThat(params).containsEntry("response-content-disposition", "inline; filename=\"photo.png\"");
             assertThat(params).containsEntry("X-Amz-SignedHeaders", "host");
-        }
-
-        @Test
-        void downloadUrl_withHostileFilename_carriesTheEncodedDispositionVerbatim() {
-            String disposition = ContentDispositions.inline("a\"b;é\r\n😀.png");
-
-            String url = realClient.generatePresignedDownloadUrl("game/1/a.png", "image/png", disposition);
-
-            String carried = query(url).get("response-content-disposition");
-            assertThat(carried).isEqualTo(disposition).matches("^[\\x20-\\x7E]*$");
-            assertThat(carried)
-                    .isEqualTo("inline; filename=\"a_b;____.png\"; "
-                            + "filename*=UTF-8''a%22b%3B%C3%A9%0D%0A%F0%9F%98%80.png");
         }
     }
 
@@ -279,6 +269,43 @@ class S3StorageClientTest {
             assertThat(captor.getValue().range()).isEqualTo("bytes=0-8191");
             assertThat(captor.getValue().ifMatch()).isEqualTo("\"e1\"");
             assertThat(bytes).containsExactly(1, 2);
+        }
+    }
+
+    @Nested
+    class Moves {
+
+        private static final Path FILE = Path.of("photo");
+
+        @Test
+        void download_readsTheVerifiedFile() {
+            client.download("incoming/k", "\"e1\"", FILE);
+
+            ArgumentCaptor<GetObjectRequest> captor = ArgumentCaptor.forClass(GetObjectRequest.class);
+            verify(s3Client).getObject(captor.capture(), eq(FILE));
+            assertThat(captor.getValue().key()).isEqualTo("incoming/k");
+            assertThat(captor.getValue().ifMatch()).isEqualTo("\"e1\"");
+        }
+
+        @Test
+        void store_keepsTheType() {
+            client.store("k", "image/png", FILE);
+
+            ArgumentCaptor<PutObjectRequest> captor = ArgumentCaptor.forClass(PutObjectRequest.class);
+            verify(s3Client).putObject(captor.capture(), eq(FILE));
+            assertThat(captor.getValue().key()).isEqualTo("k");
+            assertThat(captor.getValue().contentType()).isEqualTo("image/png");
+        }
+
+        @Test
+        void copy_copiesTheVerifiedFile() {
+            client.copy("incoming/k", "\"e1\"", "k");
+
+            ArgumentCaptor<CopyObjectRequest> captor = ArgumentCaptor.forClass(CopyObjectRequest.class);
+            verify(s3Client).copyObject(captor.capture());
+            assertThat(captor.getValue().sourceKey()).isEqualTo("incoming/k");
+            assertThat(captor.getValue().copySourceIfMatch()).isEqualTo("\"e1\"");
+            assertThat(captor.getValue().destinationKey()).isEqualTo("k");
         }
     }
 

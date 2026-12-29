@@ -40,6 +40,14 @@ public enum FileFormat {
         return category;
     }
 
+    /** What a stored file is called when it is shown or saved. The name it had on the uploader's device is not kept. */
+    public String filename() {
+        return switch (category) {
+            case IMAGE -> "photo." + extension;
+            case VIDEO -> "video." + extension;
+        };
+    }
+
     /**
      * Matches a declared MIME type case-insensitively, ignoring parameters and surrounding whitespace, and accepts
      * the aliases {@code image/jpg} (JPEG) and {@code video/x-m4v} (MP4). Aliases are safe because the PUT's

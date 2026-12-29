@@ -10,8 +10,10 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
@@ -168,7 +170,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
         ResourceMetadata resourceMetadata = new ResourceMetadata();
         resourceMetadata.setId(10L);
-        resourceMetadata.setFilename("photo.jpg");
 
         ImageResourceGraphQLDto imageDto = new ImageResourceGraphQLDto();
         imageDto.setId(10L);
@@ -176,7 +177,9 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
         imageDto.setWidth(1920);
         imageDto.setHeight(1080);
 
-        when(resourceService.confirmUpload(eq(10L), eq(principal))).thenReturn(resourceMetadata);
+        CleanUpload upload = new CleanUpload(10L, FileFormat.JPEG, 1024L);
+        when(resourceService.cleanUpload(10L, principal)).thenReturn(upload);
+        when(resourceService.confirmUpload(upload, principal)).thenReturn(resourceMetadata);
         when(conversionService.convert(
                         resourceMetadata, com.wilton.playground.resource.controller.dto.ResourceGraphQLDto.class))
                 .thenReturn(imageDto);

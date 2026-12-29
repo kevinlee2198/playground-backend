@@ -35,6 +35,7 @@ import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
@@ -143,12 +144,12 @@ class GameMediaServiceImpl implements GameMediaService {
 
     @Override
     @Transactional
-    public GameMedia confirmUploadedMedia(Long resourceId, PlaygroundPrincipal principal) {
+    public GameMedia confirmUploadedMedia(CleanUpload upload, PlaygroundPrincipal principal) {
         ResourceMetadata pending =
-                resourceService.lockPendingUpload(resourceId, UploadPurpose.GAME_MEDIA, null, principal);
+                resourceService.lockPendingUpload(upload.resourceId(), UploadPurpose.GAME_MEDIA, null, principal);
         Game game = requireReadableGame(pending.getOwnerEntityId(), principal);
         requireMayAddMedia(game, principal);
-        ResourceMetadata resource = resourceService.verifyAndPromote(pending, null);
+        ResourceMetadata resource = resourceService.promote(pending, upload, null);
 
         MediaType type = determineMediaTypeFromMime(resource.getMimeType());
 

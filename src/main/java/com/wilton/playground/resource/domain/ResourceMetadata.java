@@ -48,10 +48,6 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
     private PlaygroundUser user;
 
     @NotNull
-    @Column(name = "filename")
-    private String filename;
-
-    @NotNull
     @Column(name = "key")
     private String key;
 
@@ -99,20 +95,20 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
         this.user = user;
     }
 
-    public String getFilename() {
-        return filename;
-    }
-
-    public void setFilename(String filename) {
-        this.filename = filename;
-    }
-
     public String getKey() {
         return key;
     }
 
     public void setKey(String key) {
         this.key = key;
+    }
+
+    /**
+     * Where the uploader's browser puts the file, which may still say where a photo was taken. No download link may
+     * point here; {@link #getKey()} holds only what the server stored itself. A storage rule expires this prefix.
+     */
+    public String incomingKey() {
+        return "incoming/" + key;
     }
 
     public long getSize() {

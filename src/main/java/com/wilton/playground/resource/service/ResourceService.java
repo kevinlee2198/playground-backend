@@ -16,7 +16,24 @@ public interface ResourceService {
 
     PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal);
 
-    ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal);
+    /**
+     * Makes the file of a pending upload fit to be shown: verifies the bytes that arrived, takes everything out of a
+     * photo that is not needed to draw it, and stores the result where download links point. A video is stored as it
+     * was sent. The row stays REQUESTED: hand the result to the confirming call that promotes it.
+     *
+     * <p>The file is transferred here, so this must not run inside a transaction. Every caller confirms the same way:
+     * first this, then one transaction. Calling it again for the same upload gives the same result, without another
+     * transfer once the result is stored.
+     *
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the row is missing, not REQUESTED,
+     *         the caller is not the uploader, or may not upload to its target now
+     * @throws UploadNotArrivedException if nothing has arrived yet
+     * @throws InputNotAcceptedException if the bytes are not an allowed format of the declared kind, or a photo that
+     *         cannot be cleaned (the file is deleted)
+     */
+    CleanUpload cleanUpload(Long resourceId, PlaygroundPrincipal principal);
+
+    ResourceMetadata confirmUpload(CleanUpload upload, PlaygroundPrincipal principal);
 
     /**
      * Load and lock a pending (REQUESTED) upload and check that it belongs to the expected context.
@@ -40,23 +57,19 @@ public interface ResourceService {
             Long resourceId, UploadPurpose expectedPurpose, Long expectedOwnerEntityId, PlaygroundPrincipal principal);
 
     /**
-     * Verify the bytes S3 stored for a pending upload, then promote it to PERMANENT, optionally re-linking
-     * it to {@code linkOwnerEntityId}. The stored type and size replace the declared ones, and the display
-     * filename takes the detected extension when the detected format differs from the declared one. Must run
-     * inside the transaction that locked {@code pending} via {@link #lockPendingUpload}; on failure the row
-     * stays REQUESTED.
+     * Promote a pending upload to PERMANENT, optionally re-linking it to {@code linkOwnerEntityId}. The stored type
+     * and size replace the declared ones. The file as it was sent is deleted after commit. Must run inside the
+     * transaction that locked {@code pending} via {@link #lockPendingUpload}.
      *
      * <p>For a {@link UploadPurpose#single() single-file} purpose, the owner's current file is replaced: its row is
      * deleted under the owner's slot lock, and its object after commit.
      *
      * @param pending           the row returned by {@link #lockPendingUpload}
+     * @param upload            what {@link #cleanUpload} returned for this upload
      * @param linkOwnerEntityId the new owner entity ID (e.g. a chat message ID), or {@code null} to keep it
      * @return the promoted resource metadata
-     * @throws UploadNotArrivedException if nothing is stored yet
-     * @throws InputNotAcceptedException if the stored bytes are not an allowed format of the declared kind
-     *         (the object is deleted)
      */
-    ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId);
+    ResourceMetadata promote(ResourceMetadata pending, CleanUpload upload, Long linkOwnerEntityId);
 
     /**
      * Generate a presigned GET URL for downloading a PERMANENT resource.
