@@ -3,9 +3,12 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -52,11 +55,7 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
         for (HttpGraphQlTester caller : List.of(stranger, member)) {
             for (String call : List.of(
                     "updateLeague(input: { leagueId: %s, name: \"Hijacked\" })", "archiveLeague(leagueId: %s)")) {
-                caller.document("mutation { answer: " + call.formatted(unlistedLeagueId) + " { __typename } }")
-                        .execute()
-                        .path("answer.__typename")
-                        .entity(String.class)
-                        .isEqualTo("RefusedError");
+                assertThat(typename(caller, call.formatted(unlistedLeagueId))).isEqualTo("RefusedError");
             }
         }
 
@@ -64,6 +63,41 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
                         "select name, status from league where id = ?", Long.valueOf(unlistedLeagueId)))
                 .containsEntry("name", "Hidden")
                 .containsEntry("status", "ACTIVE");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLIC", "UNLISTED"})
+    void theSeasonsOfALeague_areChangedByItsAdmin_notByAStrangerOrAMember(String visibility) {
+        String leagueId = fixtures.createLeague(fixtures.createOrganization("Uptown"), "Hoops", visibility);
+        String seasonId = fixtures.createSeason(leagueId, "Spring");
+        fixtures.addMember(leagueId, member, getCurrentUserId(member));
+        List<String> calls = List.of(
+                "createSeason(input: { requestId: \"%s\", leagueId: %s, name: \"Fall\" })"
+                        .formatted(UUID.randomUUID(), leagueId),
+                "updateSeason(input: { seasonId: %s, name: \"Hijacked\" })".formatted(seasonId),
+                "setSeasonStatus(input: { seasonId: %s, status: COMPLETED })".formatted(seasonId),
+                "deleteSeason(seasonId: %s)".formatted(seasonId));
+
+        for (HttpGraphQlTester caller : List.of(stranger, member)) {
+            for (String call : calls) {
+                assertThat(typename(caller, call)).as(call).isEqualTo("RefusedError");
+            }
+        }
+
+        assertThat(jdbcTemplate.queryForList(
+                        "select name, status from season where league_id = ?", Long.valueOf(leagueId)))
+                .containsExactly(Map.of("name", "Spring", "status", "ACTIVE"));
+        for (String call : calls) {
+            assertThat(typename(admin, call)).as(call).endsWith("Response");
+        }
+    }
+
+    private static String typename(HttpGraphQlTester caller, String call) {
+        return caller.document("mutation { answer: " + call + " { __typename } }")
+                .execute()
+                .path("answer.__typename")
+                .entity(String.class)
+                .get();
     }
 
     @Test

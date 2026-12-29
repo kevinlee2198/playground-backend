@@ -52,6 +52,17 @@ class CommunityInputIntegrationTest extends AbstractFollowIntegrationTest {
                 .isEqualTo(INPUT);
     }
 
+    @Test
+    void anUnknownTimezoneInAnEdit_isAnswered_asSomethingToCorrect() {
+        String league = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        String group = new GroupTestFixtures(admin.tester()).createGroup("Pickup");
+
+        assertThat(answer("updateLeague(input: { leagueId: %s, timezone: \"Mars/Olympus\" })".formatted(league)))
+                .isEqualTo(INPUT);
+        assertThat(answer("updateGroup(input: { groupId: %s, timezone: \"Mars/Olympus\" })".formatted(group)))
+                .isEqualTo(INPUT);
+    }
+
     private String answer(String call) {
         return (String) mutation(admin, call, "").get("__typename");
     }
