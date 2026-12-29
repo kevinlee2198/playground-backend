@@ -38,7 +38,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
 
-class RecordedGamePlayersTest {
+class RecordedGameAthletesTest {
 
     private static final Long GAME_ID = 4L;
 
@@ -69,12 +69,12 @@ class RecordedGamePlayersTest {
     @Captor
     private ArgumentCaptor<List<GameAddNotice>> notices;
 
-    private RecordedGamePlayers players;
+    private RecordedGameAthletes players;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        players = new RecordedGamePlayers(
+        players = new RecordedGameAthletes(
                 gameTagRepository,
                 gameSelfRemovalRepository,
                 gameAddNoticeRepository,

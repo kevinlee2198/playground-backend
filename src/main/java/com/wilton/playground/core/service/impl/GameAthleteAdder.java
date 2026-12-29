@@ -1,9 +1,9 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.exception.DuplicateException;
-import com.wilton.playground.core.domain.GamePlayer;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
-import com.wilton.playground.core.repository.GamePlayerRepository;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
 import java.util.ArrayList;
@@ -17,14 +17,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-class GamePlayerAdder {
+class GameAthleteAdder {
 
-    private final GamePlayerRepository gamePlayerRepository;
+    private final GameAthleteRepository gameAthleteRepository;
     private final PersonService personService;
 
     @Autowired
-    GamePlayerAdder(GamePlayerRepository gamePlayerRepository, PersonService personService) {
-        this.gamePlayerRepository = gamePlayerRepository;
+    GameAthleteAdder(GameAthleteRepository gameAthleteRepository, PersonService personService) {
+        this.gameAthleteRepository = gameAthleteRepository;
         this.personService = personService;
     }
 
@@ -37,13 +37,13 @@ class GamePlayerAdder {
             return;
         }
         List<Person> players = new ArrayList<>(
-                gamePlayerRepository.findPersonsByGameId(side.getGame().getId()));
+                gameAthleteRepository.findPersonsByGameId(side.getGame().getId()));
         players.addAll(persons);
         if (isAnyTwice(players, Person::getId) || isAnyTwice(players, Person::getUserId)) {
             throw new DuplicateException();
         }
-        gamePlayerRepository.saveAll(
-                persons.stream().map(person -> new GamePlayer(side, person)).toList());
+        gameAthleteRepository.saveAll(
+                persons.stream().map(person -> new GameAthlete(side, person)).toList());
     }
 
     private static boolean isAnyTwice(List<Person> players, Function<Person, Long> id) {

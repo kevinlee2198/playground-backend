@@ -24,7 +24,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 @Component
-class RecordedGamePlayers {
+class RecordedGameAthletes {
 
     private final GameTagRepository gameTagRepository;
     private final GameSelfRemovalRepository gameSelfRemovalRepository;
@@ -34,7 +34,7 @@ class RecordedGamePlayers {
     private final List<GameParticipantRemovalHook> removalHooks;
 
     @Autowired
-    RecordedGamePlayers(
+    RecordedGameAthletes(
             GameTagRepository gameTagRepository,
             GameSelfRemovalRepository gameSelfRemovalRepository,
             GameAddNoticeRepository gameAddNoticeRepository,

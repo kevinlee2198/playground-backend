@@ -222,7 +222,7 @@ class GameQueryBuilderTest {
                     .orElseThrow();
 
             assertThat(result.sql())
-                    .contains("EXISTS (SELECT 1 FROM game_player gp JOIN person p ON p.id = gp.person_id"
+                    .contains("EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                             + " WHERE gp.game_id = g.id AND p.user_id = :userId)");
             assertThat(result.parameters()).containsEntry("userId", 42L);
         }
@@ -255,7 +255,7 @@ class GameQueryBuilderTest {
 
             assertThat(result.sql())
                     .contains(
-                            "EXISTS (SELECT 1 FROM game_player gp JOIN person p ON p.id = gp.person_id WHERE gp.game_id = g.id AND p.user_id = :viewerUserId)");
+                            "EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id WHERE gp.game_id = g.id AND p.user_id = :viewerUserId)");
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)");
@@ -343,7 +343,7 @@ class GameQueryBuilderTest {
             assertThat(result.sql())
                     .endsWith("\nWHERE NOT EXISTS (SELECT 1 FROM game_member gm"
                             + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
-                            + " AND NOT EXISTS (SELECT 1 FROM game_player gp JOIN person p ON p.id = gp.person_id"
+                            + " AND NOT EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                             + " WHERE gp.game_id = g.id AND p.user_id = :viewerUserId))"
                             + "\nAND g.origin = 'PLANNED'");
             assertThat(result.parameters())
@@ -362,7 +362,7 @@ class GameQueryBuilderTest {
             GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, nearby(request), Set.of(10L))
                     .orElseThrow();
 
-            assertThat(result.sql()).contains("AND NOT EXISTS (SELECT 1 FROM game_player gp JOIN person p");
+            assertThat(result.sql()).contains("AND NOT EXISTS (SELECT 1 FROM game_athlete gp JOIN person p");
             assertThat(result.parameters()).containsEntry("viewerUserId", 5L);
         }
 

@@ -26,7 +26,7 @@ class LeagueGameIndexCoverageTest extends AbstractDataJpaTest {
                   and c.conrelid in ('game'::regclass, 'game_result'::regclass, 'game_result_audit'::regclass,
                                      'resource_metadata'::regclass, 'game_media'::regclass,
                                      'stats_save_request'::regclass, 'game_side'::regclass,
-                                     'game_player'::regclass)
+                                     'game_athlete'::regclass)
                   and not exists (
                     select 1 from pg_index i
                     where i.indrelid = c.conrelid

@@ -145,7 +145,7 @@ class GameSideRepositoryTest extends AbstractDataJpaTest {
 
     private Long place(Long gameId, Long teamId, Long personId) {
         return jdbc.queryForObject(
-                "INSERT INTO game_player (game_id, side_id, person_id) VALUES (?, ?, ?) RETURNING id",
+                "INSERT INTO game_athlete (game_id, side_id, person_id) VALUES (?, ?, ?) RETURNING id",
                 Long.class,
                 gameId,
                 teamId,

@@ -12,8 +12,8 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameAuthRow;
-import com.wilton.playground.core.repository.GamePlayerRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
@@ -55,13 +55,13 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private final GameRepository gameRepository;
     private final GameWriteGate gameWriteGate;
     private final GameSideRepository gameSideRepository;
-    private final GamePlayerRepository gamePlayerRepository;
+    private final GameAthleteRepository gameAthleteRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final PermissionService permissionService;
     private final FollowService followService;
-    private final RecordedGamePlayers recordedGamePlayers;
+    private final RecordedGameAthletes recordedGameAthletes;
     private final GameMetadataService gameMetadataService;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final GameActions gameActions;
@@ -72,13 +72,13 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             GameRepository gameRepository,
             GameWriteGate gameWriteGate,
             GameSideRepository gameSideRepository,
-            GamePlayerRepository gamePlayerRepository,
+            GameAthleteRepository gameAthleteRepository,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             PermissionService permissionService,
             FollowService followService,
-            RecordedGamePlayers recordedGamePlayers,
+            RecordedGameAthletes recordedGameAthletes,
             GameMetadataService gameMetadataService,
             PlaygroundUserRepository playgroundUserRepository,
             GameActions gameActions) {
@@ -86,13 +86,13 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         this.gameRepository = gameRepository;
         this.gameWriteGate = gameWriteGate;
         this.gameSideRepository = gameSideRepository;
-        this.gamePlayerRepository = gamePlayerRepository;
+        this.gameAthleteRepository = gameAthleteRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.permissionService = permissionService;
         this.followService = followService;
-        this.recordedGamePlayers = recordedGamePlayers;
+        this.recordedGameAthletes = recordedGameAthletes;
         this.gameMetadataService = gameMetadataService;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameActions = gameActions;
@@ -177,15 +177,15 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             return write.get();
         }
         Long gameId = game.getId();
-        Set<Long> before = gamePlayerRepository.findUserIdsByGameId(gameId);
+        Set<Long> before = gameAthleteRepository.findUserIdsByGameId(gameId);
         T written = write.get();
         gameSideRepository.flush();
-        Set<Long> joined = new HashSet<>(gamePlayerRepository.findUserIdsByGameId(gameId));
+        Set<Long> joined = new HashSet<>(gameAthleteRepository.findUserIdsByGameId(gameId));
         joined.removeAll(before);
         if (joined.contains(principal.id())) {
-            recordedGamePlayers.rejoined(gameId, principal.id());
+            recordedGameAthletes.rejoined(gameId, principal.id());
         }
-        recordedGamePlayers.added(gameId, joined, principal.id());
+        recordedGameAthletes.added(gameId, joined, principal.id());
         return written;
     }
 
@@ -269,7 +269,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private void refuseSelfRemoved(Long gameId, Set<Long> newcomers, PlaygroundPrincipal principal) {
-        if (!recordedGamePlayers
+        if (!recordedGameAthletes
                 .selfRemoved(gameId, withoutCaller(newcomers, principal))
                 .isEmpty()) {
             throw new WrongStateException();

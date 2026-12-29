@@ -15,11 +15,11 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 
 @Entity
-@Table(name = "game_player")
-public class GamePlayer extends AbstractAuditingEntity<Long> {
+@Table(name = "game_athlete")
+public class GameAthlete extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "game_player_seq_gen")
-    @SequenceGenerator(name = "game_player_seq_gen", sequenceName = "game_player_seq", allocationSize = 50)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "game_athlete_seq_gen")
+    @SequenceGenerator(name = "game_athlete_seq_gen", sequenceName = "game_athlete_seq", allocationSize = 50)
     @Column(name = "id")
     private Long id;
 
@@ -38,9 +38,9 @@ public class GamePlayer extends AbstractAuditingEntity<Long> {
     @JoinColumn(name = "person_id")
     private Person person;
 
-    protected GamePlayer() {}
+    protected GameAthlete() {}
 
-    public GamePlayer(GameSide side, Person person) {
+    public GameAthlete(GameSide side, Person person) {
         this.game = side.getGame();
         this.side = side;
         this.person = person;

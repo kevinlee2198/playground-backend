@@ -11,9 +11,9 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.DuplicateException;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GamePlayer;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
-import com.wilton.playground.core.repository.GamePlayerRepository;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
 import java.util.List;
@@ -24,13 +24,13 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-class GamePlayerAdderTest {
+class GameAthleteAdderTest {
 
     private static final Long GAME_ID = 1L;
     private static final Long ACCOUNT_ID = 7L;
 
     @Mock
-    private GamePlayerRepository gamePlayerRepository;
+    private GameAthleteRepository gameAthleteRepository;
 
     @Mock
     private PersonService personService;
@@ -38,12 +38,12 @@ class GamePlayerAdderTest {
     private final GameSide side = new GameSide();
     private final Person account = person(70L, ACCOUNT_ID);
     private final Person guest = person(71L, null);
-    private GamePlayerAdder gamePlayerAdder;
+    private GameAthleteAdder gameAthleteAdder;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        gamePlayerAdder = new GamePlayerAdder(gamePlayerRepository, personService);
+        gameAthleteAdder = new GameAthleteAdder(gameAthleteRepository, personService);
         Game game = new Game();
         game.setId(GAME_ID);
         side.setGame(game);
@@ -52,13 +52,13 @@ class GamePlayerAdderTest {
     @Test
     void givesEachPersonAPlaceOnTheSide_inTheGameOfTheSide() {
         List<Person> playing = List.of(person(72L, null));
-        when(gamePlayerRepository.findPersonsByGameId(GAME_ID)).thenReturn(playing);
+        when(gameAthleteRepository.findPersonsByGameId(GAME_ID)).thenReturn(playing);
 
-        gamePlayerAdder.add(side, List.of(account, guest));
+        gameAthleteAdder.add(side, List.of(account, guest));
 
-        ArgumentCaptor<List<GamePlayer>> saved = ArgumentCaptor.captor();
-        verify(gamePlayerRepository).saveAll(saved.capture());
-        assertThat(saved.getValue()).extracting(GamePlayer::getPerson).containsExactly(account, guest);
+        ArgumentCaptor<List<GameAthlete>> saved = ArgumentCaptor.captor();
+        verify(gameAthleteRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).extracting(GameAthlete::getPerson).containsExactly(account, guest);
         assertThat(saved.getValue()).allSatisfy(player -> {
             assertThat(player.getSide()).isSameAs(side);
             assertThat(player.getGame()).isSameAs(side.getGame());
@@ -69,16 +69,16 @@ class GamePlayerAdderTest {
     void anAccountIsPlacedAsItsOwnPerson() {
         when(personService.getOwnPersons(Set.of(ACCOUNT_ID))).thenReturn(List.of(account));
 
-        gamePlayerAdder.addAccounts(side, Set.of(ACCOUNT_ID));
+        gameAthleteAdder.addAccounts(side, Set.of(ACCOUNT_ID));
 
-        ArgumentCaptor<List<GamePlayer>> saved = ArgumentCaptor.captor();
-        verify(gamePlayerRepository).saveAll(saved.capture());
-        assertThat(saved.getValue()).extracting(GamePlayer::getPerson).containsExactly(account);
+        ArgumentCaptor<List<GameAthlete>> saved = ArgumentCaptor.captor();
+        verify(gameAthleteRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).extracting(GameAthlete::getPerson).containsExactly(account);
     }
 
     @Test
     void aPersonWhoPlaysInTheGame_isRefused() {
-        when(gamePlayerRepository.findPersonsByGameId(GAME_ID)).thenReturn(List.of(guest));
+        when(gameAthleteRepository.findPersonsByGameId(GAME_ID)).thenReturn(List.of(guest));
 
         assertDuplicate(List.of(person(71L, null)));
     }
@@ -86,7 +86,7 @@ class GamePlayerAdderTest {
     @Test
     void anAccountThatPlaysInTheGameAsAnotherPerson_isRefused() {
         List<Person> playing = List.of(person(72L, ACCOUNT_ID));
-        when(gamePlayerRepository.findPersonsByGameId(GAME_ID)).thenReturn(playing);
+        when(gameAthleteRepository.findPersonsByGameId(GAME_ID)).thenReturn(playing);
 
         assertDuplicate(List.of(account));
     }
@@ -99,14 +99,14 @@ class GamePlayerAdderTest {
 
     @Test
     void nobodyToPlace_readsAndWritesNothing() {
-        gamePlayerAdder.add(side, List.of());
+        gameAthleteAdder.add(side, List.of());
 
-        verifyNoInteractions(gamePlayerRepository);
+        verifyNoInteractions(gameAthleteRepository);
     }
 
     private void assertDuplicate(List<Person> persons) {
-        assertThatThrownBy(() -> gamePlayerAdder.add(side, persons)).isInstanceOf(DuplicateException.class);
-        verify(gamePlayerRepository, never()).saveAll(any());
+        assertThatThrownBy(() -> gameAthleteAdder.add(side, persons)).isInstanceOf(DuplicateException.class);
+        verify(gameAthleteRepository, never()).saveAll(any());
     }
 
     private static Person person(Long id, Long userId) {

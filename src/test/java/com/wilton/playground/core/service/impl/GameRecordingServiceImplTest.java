@@ -54,7 +54,7 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.PlaceTimeZones;
-import com.wilton.playground.core.service.dto.GamePlayerRequest;
+import com.wilton.playground.core.service.dto.GameAthleteRequest;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
@@ -136,7 +136,7 @@ class GameRecordingServiceImplTest {
     private GameSideRepository gameSideRepository;
 
     @Mock
-    private GamePlayerAdder gamePlayerAdder;
+    private GameAthleteAdder gameAthleteAdder;
 
     @Mock
     private PersonService personService;
@@ -145,7 +145,7 @@ class GameRecordingServiceImplTest {
     private FollowService followService;
 
     @Mock
-    private RecordedGamePlayers recordedGamePlayers;
+    private RecordedGameAthletes recordedGameAthletes;
 
     private GameRecordingServiceImpl service;
     private final PlaygroundPrincipal caller = TestConstants.principal(CALLER_ID);
@@ -165,10 +165,10 @@ class GameRecordingServiceImplTest {
                 gameMetadataService,
                 gameScoreService,
                 gameSideRepository,
-                gamePlayerAdder,
+                gameAthleteAdder,
                 personService,
                 followService,
-                recordedGamePlayers,
+                recordedGameAthletes,
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
@@ -318,7 +318,7 @@ class GameRecordingServiceImplTest {
 
         @Test
         void basketballSideWith50Guests_isAccepted() {
-            GamePlayerRequest[] guests = new GamePlayerRequest[50];
+            GameAthleteRequest[] guests = new GameAthleteRequest[50];
             for (int i = 0; i < guests.length; i++) {
                 guests[i] = guest("Guest " + i);
             }
@@ -478,21 +478,21 @@ class GameRecordingServiceImplTest {
                     .containsExactly(CALLER_ID, FRIEND_ID);
             verify(playgroundUserRepository).findIdsByIdIn(Set.of(FRIEND_ID));
             verify(followService).blockedAmong(Set.of(FRIEND_ID), Set.of(CALLER_ID));
-            InOrder order = inOrder(gamePlayerAdder, recordedGamePlayers);
-            order.verify(gamePlayerAdder, times(2)).add(any(), any());
-            order.verify(recordedGamePlayers).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
-            verifyNoMoreInteractions(recordedGamePlayers);
+            InOrder order = inOrder(gameAthleteAdder, recordedGameAthletes);
+            order.verify(gameAthleteAdder, times(2)).add(any(), any());
+            order.verify(recordedGameAthletes).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
+            verifyNoMoreInteractions(recordedGameAthletes);
         }
 
         @Test
         void aPlayerWhoCannotHaveAPlace_isRefused_andNobodyIsToldOfTheGame() {
-            doThrow(new DuplicateException()).when(gamePlayerAdder).add(any(), any());
+            doThrow(new DuplicateException()).when(gameAthleteAdder).add(any(), any());
 
             assertThatThrownBy(() ->
                             service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller))
                     .isInstanceOf(DuplicateException.class);
 
-            verifyNoInteractions(recordedGamePlayers);
+            verifyNoInteractions(recordedGameAthletes);
         }
 
         @Test
@@ -509,7 +509,7 @@ class GameRecordingServiceImplTest {
 
             verify(playgroundUserRepository).findIdsByIdIn(Set.of(30L, 9L, 4L));
             verify(gameRepository, never()).saveAndFlush(any());
-            verifyNoInteractions(followService, recordedGamePlayers, gameMemberRepository, gameSideRepository);
+            verifyNoInteractions(followService, recordedGameAthletes, gameMemberRepository, gameSideRepository);
         }
 
         @Test
@@ -524,7 +524,7 @@ class GameRecordingServiceImplTest {
                             e -> assertThat(e.getResourceName()).isEqualTo("user"));
 
             verify(gameRepository, never()).saveAndFlush(any());
-            verifyNoInteractions(recordedGamePlayers, gameMemberRepository, gameSideRepository);
+            verifyNoInteractions(recordedGameAthletes, gameMemberRepository, gameSideRepository);
         }
 
         @Test
@@ -544,7 +544,7 @@ class GameRecordingServiceImplTest {
             service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
 
             verify(playgroundUserRepository, never()).findIdsByIdIn(any());
-            verifyNoInteractions(followService, recordedGamePlayers);
+            verifyNoInteractions(followService, recordedGameAthletes);
         }
 
         @Test
@@ -559,7 +559,7 @@ class GameRecordingServiceImplTest {
                     .isSameAs(saved);
 
             verify(playgroundUserRepository, never()).findIdsByIdIn(any());
-            verifyNoInteractions(followService, recordedGamePlayers);
+            verifyNoInteractions(followService, recordedGameAthletes);
         }
     }
 
@@ -583,7 +583,7 @@ class GameRecordingServiceImplTest {
             service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(3L))), caller);
 
             verify(followService).blockedAmong(Set.of(FRIEND_ID), Set.of(CALLER_ID));
-            verify(recordedGamePlayers).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
+            verify(recordedGameAthletes).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
         }
 
         @Test
@@ -606,7 +606,7 @@ class GameRecordingServiceImplTest {
                     ResourceNotFoundException.class);
 
             verify(personService, never()).addGuest(any(), any());
-            verifyNoInteractions(gameMemberRepository, gameMetadataService, gameSideRepository, recordedGamePlayers);
+            verifyNoInteractions(gameMemberRepository, gameMetadataService, gameSideRepository, recordedGameAthletes);
         }
 
         @Test
@@ -666,8 +666,8 @@ class GameRecordingServiceImplTest {
                     request(DOUBLES, side(null, me(), account(FRIEND_ID)), side(null, ownGuest(9L), guest("Ann"))),
                     caller);
 
-            verify(recordedGamePlayers).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
-            verifyNoMoreInteractions(recordedGamePlayers);
+            verify(recordedGameAthletes).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
+            verifyNoMoreInteractions(recordedGameAthletes);
         }
 
         private void stubOwnGuests(Person... guests) {
@@ -681,12 +681,12 @@ class GameRecordingServiceImplTest {
         }
     }
 
-    private static GamePlayerRequest account(Long userId) {
-        return new GamePlayerRequest(userId, null, null);
+    private static GameAthleteRequest account(Long userId) {
+        return new GameAthleteRequest(userId, null, null);
     }
 
-    private static GamePlayerRequest ownGuest(Long guestId) {
-        return new GamePlayerRequest(null, guestId, null);
+    private static GameAthleteRequest ownGuest(Long guestId) {
+        return new GameAthleteRequest(null, guestId, null);
     }
 
     @Nested
@@ -866,7 +866,7 @@ class GameRecordingServiceImplTest {
 
     private Collection<Person> playersOf(GameSide side) {
         ArgumentCaptor<Collection<Person>> players = ArgumentCaptor.captor();
-        verify(gamePlayerAdder).add(same(side), players.capture());
+        verify(gameAthleteAdder).add(same(side), players.capture());
         return players.getValue();
     }
 
@@ -887,7 +887,7 @@ class GameRecordingServiceImplTest {
                 GameVisibility.PRIVATE);
     }
 
-    private static LogGameSideRequest side(String name, GamePlayerRequest... players) {
+    private static LogGameSideRequest side(String name, GameAthleteRequest... players) {
         return new LogGameSideRequest(name, new ArrayList<>(List.of(players)), null);
     }
 
@@ -895,12 +895,12 @@ class GameRecordingServiceImplTest {
         return new LogGameSideRequest(side.name(), side.players(), score);
     }
 
-    private static GamePlayerRequest me() {
-        return new GamePlayerRequest(CALLER_ID, null, null);
+    private static GameAthleteRequest me() {
+        return new GameAthleteRequest(CALLER_ID, null, null);
     }
 
-    private static GamePlayerRequest guest(String name) {
-        return new GamePlayerRequest(null, null, name);
+    private static GameAthleteRequest guest(String name) {
+        return new GameAthleteRequest(null, null, name);
     }
 
     private static Object metadataEntityFor(GameMetadataRequest request) {

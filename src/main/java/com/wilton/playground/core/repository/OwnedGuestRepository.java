@@ -15,7 +15,7 @@ public interface OwnedGuestRepository extends Repository<Person, Long> {
                 SELECT g.id, g.name, g.added_by_user_id, lower(g.name) AS sort_name
                 FROM person g
                 CROSS JOIN LATERAL (
-                    SELECT 1 FROM game_player gp WHERE gp.person_id = g.id LIMIT 1
+                    SELECT 1 FROM game_athlete gp WHERE gp.person_id = g.id LIMIT 1
                 ) on_a_game
                 WHERE g.added_by_user_id = :ownerId
                   AND g.source = 'ORGANIZER'
@@ -31,7 +31,7 @@ public interface OwnedGuestRepository extends Repository<Person, Long> {
                 LIMIT :limit
             ) p
             CROSS JOIN LATERAL (
-                SELECT count(*) AS game_count FROM game_player gp WHERE gp.person_id = p.id
+                SELECT count(*) AS game_count FROM game_athlete gp WHERE gp.person_id = p.id
             ) c
             ORDER BY p.sort_name, p.id
             """;

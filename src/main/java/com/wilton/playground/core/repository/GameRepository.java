@@ -68,16 +68,16 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * the stronger lock of an edit or an archive) → game_series (group side) → season (whoever changes it) →
      * game (ascending id when several) → game_member → game_result → game_side (ascending id) → person
      * ({@code FOR KEY SHARE} of whoever is added; {@code FOR SHARE}, ascending id, of a guest who is used again, so that
-     * nobody is given that guest's account between the comparison by account and the commit) → game_player
+     * nobody is given that guest's account between the comparison by account and the commit) → game_athlete
      * (ascending id) → score rows ({@code points_score}, {@code sets_score}, {@code tennis_score} and their
      * sets) → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation → game_media →
      * membership of the league or group → chat_room (that of a league or group at commit) →
      * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
      * A score save locks the game's sides (ascending id) before loading them.
      * {@code logGame} locks the guests before it inserts its game, which nobody else can lock before it commits.
-     * A delete of a side locks its {@code game_side} row; its {@code game_player} rows go after it.
+     * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it.
      * {@code deleteGame} locks these rows right after the game, before its cascade loads them: game_side →
-     * game_invitation → game_media, each in ascending id order. The rows of {@code game_player} and of
+     * game_invitation → game_media, each in ascending id order. The rows of {@code game_athlete} and of
      * {@code game_member} go after them, with the cascade. Accepting, declining and cancelling a game
      * invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item locks
      * its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
@@ -161,7 +161,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     @Query(
             value = "SELECT gm.game_id FROM game_member gm WHERE gm.game_id IN (:ids) AND gm.user_id = :userId"
-                    + " UNION SELECT gp.game_id FROM game_player gp JOIN person p ON p.id = gp.person_id"
+                    + " UNION SELECT gp.game_id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                     + " WHERE gp.game_id IN (:ids) AND p.user_id = :userId",
             nativeQuery = true)
     List<Long> findMemberGameIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);

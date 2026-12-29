@@ -198,7 +198,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         assertReadsOf("game_result", ofTheActions, page);
         assertReadsOf(RosterTestFixtures.SIDES, ofTheActions + ofTheSides, page);
-        assertReadsOf("game_player", ofTheGame + ofTheirPlayersAndTheirGuests, page);
+        assertReadsOf("game_athlete", ofTheGame + ofTheirPlayersAndTheirGuests, page);
         assertReadsOf("game_member", ofTheGame + ofTheActions, page);
         assertThat(policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME);
     }

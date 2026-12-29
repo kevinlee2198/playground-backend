@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
-import com.wilton.playground.core.domain.GamePlayer;
+import com.wilton.playground.core.domain.GameAthlete;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -18,10 +18,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-class GamePlayerRepositoryTest extends AbstractDataJpaTest {
+class GameAthleteRepositoryTest extends AbstractDataJpaTest {
 
     @Autowired
-    private GamePlayerRepository gamePlayerRepository;
+    private GameAthleteRepository gameAthleteRepository;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -52,14 +52,14 @@ class GamePlayerRepositoryTest extends AbstractDataJpaTest {
             insertPlayer(gameId, sideId, alicePersonId);
             long otherSideId = insertSide(gameId);
 
-            assertViolates("game_player_game_person_uq", () -> insertPlayer(gameId, otherSideId, alicePersonId));
+            assertViolates("game_athlete_game_person_uq", () -> insertPlayer(gameId, otherSideId, alicePersonId));
         }
 
         @Test
         void aSideOfAnotherGame() {
             long sideOfAnotherGameId = insertSide(insertGame());
 
-            assertViolates("fk_game_player_side", () -> insertPlayer(gameId, sideOfAnotherGameId, alicePersonId));
+            assertViolates("fk_game_athlete_side", () -> insertPlayer(gameId, sideOfAnotherGameId, alicePersonId));
         }
 
         @Test
@@ -67,7 +67,7 @@ class GamePlayerRepositoryTest extends AbstractDataJpaTest {
             UUID requestId = UUID.randomUUID();
             insertPlayer(gameId, sideId, alicePersonId, requestId);
 
-            assertViolates("game_player_request_uidx", () -> insertPlayer(gameId, sideId, bobPersonId, requestId));
+            assertViolates("game_athlete_request_uidx", () -> insertPlayer(gameId, sideId, bobPersonId, requestId));
         }
 
         @Test
@@ -75,7 +75,7 @@ class GamePlayerRepositoryTest extends AbstractDataJpaTest {
             insertPlayer(gameId, sideId, alicePersonId);
 
             assertViolates(
-                    "fk_game_player_person", () -> jdbc.update("DELETE FROM person WHERE id = ?", alicePersonId));
+                    "fk_game_athlete_person", () -> jdbc.update("DELETE FROM person WHERE id = ?", alicePersonId));
         }
 
         private void assertViolates(String constraint, ThrowingCallable write) {
@@ -109,10 +109,10 @@ class GamePlayerRepositoryTest extends AbstractDataJpaTest {
         insertPlayer(gameId, insertSide(gameId), insertGuest("Bo", bobId));
         insertPlayer(gameId, sideId, insertGuest("Cy", null));
 
-        assertThat(gamePlayerRepository.findUserIdsByGameId(gameId)).containsExactlyInAnyOrder(aliceId, bobId);
-        assertThat(gamePlayerRepository.findUserIdsInGame(gameId, Set.of(bobId, 99L)))
+        assertThat(gameAthleteRepository.findUserIdsByGameId(gameId)).containsExactlyInAnyOrder(aliceId, bobId);
+        assertThat(gameAthleteRepository.findUserIdsInGame(gameId, Set.of(bobId, 99L)))
                 .containsExactly(bobId);
-        assertThat(gamePlayerRepository.findUserIdsByGameId(insertGame())).isEmpty();
+        assertThat(gameAthleteRepository.findUserIdsByGameId(insertGame())).isEmpty();
     }
 
     @Test
@@ -122,11 +122,11 @@ class GamePlayerRepositoryTest extends AbstractDataJpaTest {
         insertPlayer(gameId, sideId, alicePersonId);
         insertPlayer(gameId, sideId, insertGuest("Al", null));
 
-        assertThat(gamePlayerRepository.findAccountsBySideIdIn(List.of(sideId)))
+        assertThat(gameAthleteRepository.findAccountsBySideIdIn(List.of(sideId)))
                 .extracting(SideAccountRow::getSideId, row -> row.getUser().getId())
                 .containsExactly(tuple(sideId, bobId), tuple(sideId, aliceId));
-        assertThat(gamePlayerRepository.findBySide_IdInAndPerson_UserIdIsNullOrderByIdAsc(List.of(sideId)))
-                .extracting(GamePlayer::getPerson)
+        assertThat(gameAthleteRepository.findBySide_IdInAndPerson_UserIdIsNullOrderByIdAsc(List.of(sideId)))
+                .extracting(GameAthlete::getPerson)
                 .extracting(person -> person.getName())
                 .containsExactly("Cy", "Al");
     }
@@ -139,15 +139,15 @@ class GamePlayerRepositoryTest extends AbstractDataJpaTest {
         insertPlayer(gameId, sideId, insertGuest("Cy", null));
         insertPlayer(otherGameId, insertSide(otherGameId), alicePersonId);
 
-        gamePlayerRepository.deleteBySideIdAndUserIdIn(sideId, Set.of(aliceId, bobId));
+        gameAthleteRepository.deleteBySideIdAndUserIdIn(sideId, Set.of(aliceId, bobId));
 
-        assertThat(gamePlayerRepository.findUserIdsByGameId(gameId)).isEmpty();
-        assertThat(gamePlayerRepository.countBySide_Id(sideId)).isEqualTo(1);
-        assertThat(gamePlayerRepository.findUserIdsByGameId(otherGameId)).containsExactly(aliceId);
+        assertThat(gameAthleteRepository.findUserIdsByGameId(gameId)).isEmpty();
+        assertThat(gameAthleteRepository.countBySide_Id(sideId)).isEqualTo(1);
+        assertThat(gameAthleteRepository.findUserIdsByGameId(otherGameId)).containsExactly(aliceId);
     }
 
     private long countPlayers() {
-        return jdbc.queryForObject("SELECT count(*) FROM game_player", Long.class);
+        return jdbc.queryForObject("SELECT count(*) FROM game_athlete", Long.class);
     }
 
     private long insertUser(long id, String username) {
@@ -195,7 +195,7 @@ class GamePlayerRepositoryTest extends AbstractDataJpaTest {
 
     private void insertPlayer(long gameId, long sideId, long personId, UUID requestId) {
         jdbc.update(
-                "INSERT INTO game_player (game_id, side_id, person_id, request_id) VALUES (?, ?, ?, ?)",
+                "INSERT INTO game_athlete (game_id, side_id, person_id, request_id) VALUES (?, ?, ?, ?)",
                 gameId,
                 sideId,
                 personId,

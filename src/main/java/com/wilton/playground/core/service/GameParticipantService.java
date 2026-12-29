@@ -3,7 +3,7 @@ package com.wilton.playground.core.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.domain.GamePlayer;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.user.domain.Person;
@@ -36,7 +36,7 @@ public interface GameParticipantService {
     Map<Long, List<GameSide>> getSidesByGameIds(Set<Long> gameIds);
 
     /** The athletes of each side that has any, with their persons, in the order they were placed. */
-    Map<Long, List<GamePlayer>> getAthletesBySideId(Set<Long> sideIds);
+    Map<Long, List<GameAthlete>> getAthletesBySideId(Set<Long> sideIds);
 
     Map<Long, List<PlaygroundUser>> getRosterBySideId(Set<Long> sideIds, PlaygroundPrincipal principal);
 

@@ -28,7 +28,7 @@ import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceInpu
 import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GamePlayer;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -135,7 +135,7 @@ class GameParticipantController {
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> sideIds = sides.stream().map(GameSideGraphQLDto::id).collect(Collectors.toSet());
-        Map<Long, List<GamePlayer>> athletesBySideId = gameParticipantService.getAthletesBySideId(sideIds);
+        Map<Long, List<GameAthlete>> athletesBySideId = gameParticipantService.getAthletesBySideId(sideIds);
         List<Long> accountIds = athletesBySideId.values().stream()
                 .flatMap(List::stream)
                 .map(athlete -> athlete.getPerson().getUserId())
@@ -155,7 +155,7 @@ class GameParticipantController {
     }
 
     private List<GameAthleteGraphQLDto> athletesAsShown(
-            List<GamePlayer> athletes, Map<Long, UserGraphQLDto> accountsById, BlockedUserContext blockedUserContext) {
+            List<GameAthlete> athletes, Map<Long, UserGraphQLDto> accountsById, BlockedUserContext blockedUserContext) {
         List<GameAthleteGraphQLDto> asShown = new ArrayList<>(athletes.size());
         personDisplay
                 .inGame(athletes, athlete -> toShow(athlete.getPerson(), accountsById), blockedUserContext)

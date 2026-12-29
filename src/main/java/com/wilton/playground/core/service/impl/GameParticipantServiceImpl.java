@@ -15,10 +15,10 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GamePlayer;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
-import com.wilton.playground.core.repository.GamePlayerRepository;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideAccountRow;
@@ -66,8 +66,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private static final String TEAM_INSTANCE_RESOURCE_NAME = "team-instance";
 
     private final GameSideRepository gameSideRepository;
-    private final GamePlayerRepository gamePlayerRepository;
-    private final GamePlayerAdder gamePlayerAdder;
+    private final GameAthleteRepository gameAthleteRepository;
+    private final GameAthleteAdder gameAthleteAdder;
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
@@ -79,15 +79,15 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameWriteGate gameWriteGate;
     private final GameService gameService;
-    private final RecordedGamePlayers recordedGamePlayers;
+    private final RecordedGameAthletes recordedGameAthletes;
     private final PersonDisplay personDisplay;
     private final GameActions gameActions;
 
     @Autowired
     GameParticipantServiceImpl(
             GameSideRepository gameSideRepository,
-            GamePlayerRepository gamePlayerRepository,
-            GamePlayerAdder gamePlayerAdder,
+            GameAthleteRepository gameAthleteRepository,
+            GameAthleteAdder gameAthleteAdder,
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
@@ -99,12 +99,12 @@ class GameParticipantServiceImpl implements GameParticipantService {
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
             GameService gameService,
-            RecordedGamePlayers recordedGamePlayers,
+            RecordedGameAthletes recordedGameAthletes,
             PersonDisplay personDisplay,
             GameActions gameActions) {
         this.gameSideRepository = gameSideRepository;
-        this.gamePlayerRepository = gamePlayerRepository;
-        this.gamePlayerAdder = gamePlayerAdder;
+        this.gameAthleteRepository = gameAthleteRepository;
+        this.gameAthleteAdder = gameAthleteAdder;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
@@ -116,7 +116,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameWriteGate = gameWriteGate;
         this.gameService = gameService;
-        this.recordedGamePlayers = recordedGamePlayers;
+        this.recordedGameAthletes = recordedGameAthletes;
         this.personDisplay = personDisplay;
         this.gameActions = gameActions;
     }
@@ -132,7 +132,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal) {
-        Set<Long> presentUserIds = gamePlayerRepository.findUserIdsInGame(gameId, userIds);
+        Set<Long> presentUserIds = gameAthleteRepository.findUserIdsInGame(gameId, userIds);
         return userIds.stream().collect(Collectors.toMap(Function.identity(), presentUserIds::contains));
     }
 
@@ -155,7 +155,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     private GameSide saveNewSide(GameSide side, Set<Long> userIds) {
         GameSide saved = gameSideRepository.save(side);
-        gamePlayerAdder.addAccounts(saved, userIds);
+        gameAthleteAdder.addAccounts(saved, userIds);
         gameEventPublisher.pushGameChanged(side.getGame().getId());
         return saved;
     }
@@ -176,7 +176,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             requirePlaceForOneMore(teamInstance);
         }
 
-        gamePlayerAdder.add(teamInstance, List.of(personService.addGuest(displayName, principal.id())));
+        gameAthleteAdder.add(teamInstance, List.of(personService.addGuest(displayName, principal.id())));
 
         gameEventPublisher.pushGameChanged(game.getId());
         return getSideStrict(teamInstanceId);
@@ -185,14 +185,14 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, List<Person>> getGuestsBySideId(Set<Long> sideIds) {
-        return gamePlayerRepository.findBySide_IdInAndPerson_UserIdIsNullOrderByIdAsc(sideIds).stream()
+        return gameAthleteRepository.findBySide_IdInAndPerson_UserIdIsNullOrderByIdAsc(sideIds).stream()
                 .collect(Collectors.groupingBy(
                         player -> player.getSide().getId(),
-                        Collectors.mapping(GamePlayer::getPerson, Collectors.toList())));
+                        Collectors.mapping(GameAthlete::getPerson, Collectors.toList())));
     }
 
     private void requirePlaceForOneMore(GameSide team) {
-        long players = gamePlayerRepository.countBySide_Id(team.getId());
+        long players = gameAthleteRepository.countBySide_Id(team.getId());
         if (!ruleOf(team.getGame()).allowsTeamOf(players + 1)) {
             throw new FullException();
         }
@@ -266,7 +266,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         Set<Long> before = accountsBefore(game);
 
         if (game.isRecorded() && principal.id().equals(userId)) {
-            gamePlayerRepository.deleteBySideIdAndUserIdIn(id, Set.of(userId));
+            gameAthleteRepository.deleteBySideIdAndUserIdIn(id, Set.of(userId));
         } else {
             gameSideRepository.delete(side);
         }
@@ -328,15 +328,15 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, List<GamePlayer>> getAthletesBySideId(Set<Long> sideIds) {
-        return gamePlayerRepository.findBySide_IdInOrderByIdAsc(sideIds).stream()
+    public Map<Long, List<GameAthlete>> getAthletesBySideId(Set<Long> sideIds) {
+        return gameAthleteRepository.findBySide_IdInOrderByIdAsc(sideIds).stream()
                 .collect(Collectors.groupingBy(athlete -> athlete.getSide().getId()));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<Long, List<PlaygroundUser>> getRosterBySideId(Set<Long> sideIds, PlaygroundPrincipal principal) {
-        return gamePlayerRepository.findAccountsBySideIdIn(sideIds).stream()
+        return gameAthleteRepository.findAccountsBySideIdIn(sideIds).stream()
                 .collect(Collectors.groupingBy(
                         SideAccountRow::getSideId, Collectors.mapping(SideAccountRow::getUser, Collectors.toList())));
     }
@@ -345,14 +345,14 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public GameSide addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         LockedSide locked = lockTeam(teamInstanceId);
-        if (gamePlayerRepository.existsBySide_IdAndPerson_UserId(teamInstanceId, userId)) {
+        if (gameAthleteRepository.existsBySide_IdAndPerson_UserId(teamInstanceId, userId)) {
             return locked.side();
         }
         Long gameId = locked.lockedGame().game().getId();
         requireMayAdd(userId, GameQuestion.ofTeam(gameId, teamInstanceId, Action.JOIN), locked.lockedGame(), principal);
         validateUserExists(userId);
 
-        gamePlayerAdder.addAccounts(locked.side(), Set.of(userId));
+        gameAthleteAdder.addAccounts(locked.side(), Set.of(userId));
 
         gameEventPublisher.pushGameChanged(gameId);
         return getSideStrict(teamInstanceId);
@@ -389,7 +389,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         Game game = locked.getGame();
         Set<Long> before = accountsBefore(game);
 
-        gamePlayerRepository.deleteBySideIdAndUserIdIn(teamInstanceId, userIds);
+        gameAthleteRepository.deleteBySideIdAndUserIdIn(teamInstanceId, userIds);
         recordLeaves(game, before, principal);
 
         gameEventPublisher.pushGameChanged(game.getId());
@@ -418,7 +418,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, List<Long>> getSelfRemovedUserIds(Collection<Long> gameIds, PlaygroundPrincipal principal) {
-        return recordedGamePlayers.selfRemovedVisibleTo(gameIds, SecurityUtil.signedInId(principal));
+        return recordedGameAthletes.selfRemovedVisibleTo(gameIds, SecurityUtil.signedInId(principal));
     }
 
     private void validateUserExists(Long userId) {
@@ -485,7 +485,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private Set<Long> accountsBefore(Game game) {
-        return game.isRecorded() ? gamePlayerRepository.findUserIdsByGameId(game.getId()) : Set.of();
+        return game.isRecorded() ? gameAthleteRepository.findUserIdsByGameId(game.getId()) : Set.of();
     }
 
     private void recordLeaves(Game game, Set<Long> before, PlaygroundPrincipal principal) {
@@ -494,9 +494,9 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
         gameSideRepository.flush();
         Set<Long> left = new HashSet<>(before);
-        left.removeAll(gamePlayerRepository.findUserIdsByGameId(game.getId()));
+        left.removeAll(gameAthleteRepository.findUserIdsByGameId(game.getId()));
         if (!left.isEmpty()) {
-            recordedGamePlayers.left(game, left, principal.id());
+            recordedGameAthletes.left(game, left, principal.id());
         }
     }
 
