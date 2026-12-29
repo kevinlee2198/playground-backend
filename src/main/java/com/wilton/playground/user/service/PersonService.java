@@ -7,7 +7,8 @@ import java.util.List;
 public interface PersonService {
 
     /**
-     * Each account's own person, which was made with the account.
+     * Each account's own person, which was made with the account: one for each id, in the order of the ids. An id given
+     * twice gets its person twice, so that the caller can still see the repeat.
      *
      * @throws IllegalStateException if one of them has none
      */

@@ -9,7 +9,10 @@ import com.wilton.playground.user.service.PersonService;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -32,13 +35,14 @@ class PersonServiceImpl implements PersonService {
         if (userIds.isEmpty()) {
             return List.of();
         }
-        List<Person> persons = personRepository.findByUserIdInAndSourceIsNull(userIds);
+        Map<Long, Person> own = personRepository.findByUserIdInAndSourceIsNull(userIds).stream()
+                .collect(Collectors.toMap(Person::getUserId, Function.identity()));
         Set<Long> missing = new HashSet<>(userIds);
-        persons.forEach(person -> missing.remove(person.getUserId()));
+        missing.removeAll(own.keySet());
         if (!missing.isEmpty()) {
             throw new IllegalStateException("No person of their own for the accounts " + missing);
         }
-        return persons;
+        return userIds.stream().map(own::get).toList();
     }
 
     @Override

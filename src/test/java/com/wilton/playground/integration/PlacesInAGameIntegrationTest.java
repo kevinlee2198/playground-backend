@@ -165,6 +165,16 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
+    void aGameLoggedWithOneAccountTwiceOnASide_isRefused_andWithItOnceIsNot() {
+        String twice = basketballWith(named("Home", player(claimer), player(claimer)), guest("Dee"));
+        String once = basketballWith(player(claimer), guest("Dee"));
+
+        assertThat(logGameRaw(owner, twice)).containsEntry("__typename", "InputError");
+        assertThat(gameIds(claimer, "myGames: true")).isEmpty();
+        assertThat(logGameRaw(owner, once)).containsEntry("__typename", "LogGameResponse");
+    }
+
+    @Test
     void logGame_waitsForAnAccountThatIsJustGivenToTheGuest_andComparesAfterwards() throws Exception {
         logTennisSingles(owner, me(), guest("Cy"), false);
         Long guestId = rosters.guestNamed("Cy");

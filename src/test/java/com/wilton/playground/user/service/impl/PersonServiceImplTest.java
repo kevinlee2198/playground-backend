@@ -42,11 +42,13 @@ class PersonServiceImplTest {
     class GetOwnPersons {
 
         @Test
-        void oneForEachAccount() {
-            List<Person> own = List.of(Person.ofAccount(1L), Person.ofAccount(2L));
-            when(personRepository.findByUserIdInAndSourceIsNull(Set.of(1L, 2L))).thenReturn(own);
+        void oneForEachId_inTheirOrder_alsoForAnIdGivenTwice() {
+            List<Long> ids = List.of(2L, 1L, 2L);
+            Person first = Person.ofAccount(1L);
+            Person second = Person.ofAccount(2L);
+            when(personRepository.findByUserIdInAndSourceIsNull(ids)).thenReturn(List.of(first, second));
 
-            assertThat(service.getOwnPersons(Set.of(1L, 2L))).isEqualTo(own);
+            assertThat(service.getOwnPersons(ids)).containsExactly(second, first, second);
         }
 
         @Test
