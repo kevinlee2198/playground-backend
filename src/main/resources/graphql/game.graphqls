@@ -350,8 +350,7 @@ type GameSide {
   description: String
   """
   Who is on this side, in the order they were added; those without a name come last. Empty for a team nobody is on yet,
-  and where someone removed themselves from a recorded singles game: their side and its score stay (show
-  "Former athlete").
+  and where someone removed themselves from a recorded singles game: their side and its score stay (show "Athlete").
   """
   athletes: [GameAthlete!]!
   """Null until a score is entered."""
