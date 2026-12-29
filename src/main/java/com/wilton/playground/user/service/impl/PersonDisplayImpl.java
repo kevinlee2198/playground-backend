@@ -68,7 +68,15 @@ class PersonDisplayImpl implements PersonDisplay {
     public String hiddenUserId(Long accountId, Long gameId, PlaygroundPrincipal viewer) {
         Objects.requireNonNull(gameId, "gameId");
         Objects.requireNonNull(viewer, "viewer");
-        return handle(viewer.id(), gameId, accountId);
+        try {
+            Mac mac = Mac.getInstance(HMAC_ALGORITHM);
+            mac.init(key);
+            String message = "hidden-user|" + viewer.id() + "|" + gameId + "|" + accountId;
+            byte[] digest = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, HANDLE_BYTES));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("HMAC computation failed");
+        }
     }
 
     @Override
@@ -78,22 +86,10 @@ class PersonDisplayImpl implements PersonDisplay {
         for (Long candidate : candidates) {
             if (!candidate.equals(viewer.id())
                     && MessageDigest.isEqual(
-                            wanted, handle(viewer.id(), gameId, candidate).getBytes(StandardCharsets.US_ASCII))) {
+                            wanted, hiddenUserId(candidate, gameId, viewer).getBytes(StandardCharsets.US_ASCII))) {
                 return Optional.of(candidate);
             }
         }
         return Optional.empty();
-    }
-
-    private String handle(Long viewerId, Long gameId, Long userId) {
-        try {
-            Mac mac = Mac.getInstance(HMAC_ALGORITHM);
-            mac.init(key);
-            String message = "hidden-user|" + viewerId + "|" + gameId + "|" + userId;
-            byte[] digest = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, HANDLE_BYTES));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("HMAC computation failed");
-        }
     }
 }

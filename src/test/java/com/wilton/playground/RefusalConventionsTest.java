@@ -148,7 +148,7 @@ class RefusalConventionsTest {
                     "PersonDisplayImpl.<init> creates IllegalStateException",
                     "the server does not start: the key for the handles is too short"),
             entry(
-                    "PersonDisplayImpl.handle creates IllegalStateException",
+                    "PersonDisplayImpl.hiddenUserId creates IllegalStateException",
                     "every Java has the algorithm for the handles"));
 
     private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(
