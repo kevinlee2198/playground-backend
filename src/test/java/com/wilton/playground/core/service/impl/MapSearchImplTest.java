@@ -28,6 +28,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,9 +40,11 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.locationtech.jts.geom.Point;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ClassPathResource;
@@ -57,6 +62,8 @@ class MapSearchImplTest {
     private static final String KEY = "a-key-for-tests";
     private static final String ASKED_ID = "5135a1";
     private static final String BODY = "text-of-the-answer";
+    private static final String TEXT = "12 Private Lane";
+    private static final Point NEAR = Points.at(41.87811, -87.62981);
 
     private final ManualTime time = new ManualTime();
     private final ObservationRegistry observations = ObservationRegistry.create();
@@ -70,11 +77,15 @@ class MapSearchImplTest {
                 RestClient.builder().baseUrl(MapSearchImpl.BASE_URL).observationRegistry(observations);
         provider = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();
         places = MapSearchImpl.client(builder);
-        mapSearch = new MapSearchImpl(places, KEY, new MapRequestLimits(time));
+        mapSearch = new MapSearchImpl(places, places, KEY, new MapRequestLimits(time));
     }
 
     static ResponseCreator recorded(String line) {
         return withSuccess(new ClassPathResource("map-search/" + line + "-details.json"), MediaType.APPLICATION_JSON);
+    }
+
+    static ResponseCreator recordedSearch(String line) {
+        return withSuccess(new ClassPathResource("map-search/" + line + "-search.json"), MediaType.APPLICATION_JSON);
     }
 
     private void answerWith(ResponseCreator answer) {
@@ -186,6 +197,141 @@ class MapSearchImplTest {
         }
     }
 
+    @Nested
+    class Searches {
+
+        @Test
+        void aRecordedAnswer_isReadInItsOrder_withTheKindsAddressAndPointOfEachPlace() {
+            answerWith(recordedSearch("15"));
+
+            List<MapPlace> found = mapSearch.search(TEXT, NEAR, USER_ID);
+
+            assertThat(found)
+                    .extracting(MapPlace::name)
+                    .containsExactly(
+                            "Soldier Field & Field Museum",
+                            "Soldier Field",
+                            "Soldier Field",
+                            "Soldier Field Children's Garden",
+                            "Soldier Field Pick-up/Drop-off");
+            assertThat(found)
+                    .extracting(MapPlace::kinds)
+                    .containsExactly(
+                            List.of("public_transport.bus"),
+                            List.of("building.sport", "sport.stadium"),
+                            List.of("sport.stadium"),
+                            List.of("leisure.playground"),
+                            List.of());
+            assertThat(found)
+                    .extracting(MapPlace::mapPlaceId)
+                    .doesNotHaveDuplicates()
+                    .doesNotContainNull();
+            assertThat(found.getFirst().address())
+                    .isEqualTo(new Address("East McFetridge Drive", "Chicago", "Illinois", "60605", "United States"));
+            assertThat(found.getFirst().point().getX()).isBetween(-87.7, -87.6);
+            assertThat(found.getFirst().point().getY()).isBetween(41.8, 41.9);
+        }
+
+        @Test
+        void aStreetAddress_hasNoName() {
+            answerWith(recordedSearch("20"));
+
+            MapPlace address = mapSearch.search(TEXT, NEAR, USER_ID).getFirst();
+
+            assertThat(address.name()).isNull();
+            assertThat(address.address())
+                    .isEqualTo(
+                            new Address("121 North LaSalle Street", "Chicago", "Illinois", "60602", "United States"));
+        }
+
+        @Test
+        void nothingFound_isAnEmptyList() {
+            answerWith(recordedSearch("21"));
+
+            assertThat(mapSearch.search(TEXT, NEAR, USER_ID)).isEmpty();
+        }
+
+        @Test
+        void aPlaceThatIsMissingOrHalfThere_doesNotTakeTheOthersWithIt() {
+            answerWith(withSuccess(
+                    "{ \"results\": [null, {}, { \"category\": null, \"datasource\": null }, { \"name\": \"A hall\" }] }",
+                    MediaType.APPLICATION_JSON));
+
+            assertThat(mapSearch.search(TEXT, NEAR, USER_ID))
+                    .extracting(MapPlace::name)
+                    .containsExactly(null, null, "A hall");
+        }
+
+        @Test
+        void aPointThatIsNotOnTheEarth_isLeftOut() {
+            answerWith(withSuccess(
+                    "{ \"results\": [{ \"lat\": -90, \"lon\": 180 }, { \"lat\": 90.1, \"lon\": 0 }, { \"lat\": 0, \"lon\": -180.1 },"
+                            + " { \"lat\": \"NaN\", \"lon\": 0 }, { \"lat\": 0, \"lon\": 1e999 }] }",
+                    MediaType.APPLICATION_JSON));
+
+            assertThat(mapSearch.search(TEXT, NEAR, USER_ID))
+                    .extracting(MapPlace::point)
+                    .containsExactly(Points.at(-90.0, 180.0), null, null, null, null);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "41.87811, -87.62981, proximity%3A-87.63%2C41.88",
+            "-0.001, 179.999, proximity%3A180.00%2C0.00",
+        })
+        void thePoint_isSentToAboutAKilometre_andTheTextAsOneValue(double latitude, double longitude, String bias) {
+            provider.expect(requestTo("https://api.geoapify.com/v1/geocode/autocomplete?format=json&lang=en&limit=5"
+                            + "&text=a%26apiKey%3Db%20%7Bc%7D&bias=" + bias + "&apiKey=" + KEY))
+                    .andExpect(method(HttpMethod.GET))
+                    .andRespond(recordedSearch("04"));
+
+            assertThat(mapSearch.search("a&apiKey=b {c}", Points.at(latitude, longitude), USER_ID))
+                    .hasSize(5);
+            provider.verify();
+        }
+
+        @Test
+        void withoutAPoint_theMapPrefersNoCountry() {
+            provider.expect(requestTo("https://api.geoapify.com/v1/geocode/autocomplete?format=json&lang=en&limit=5"
+                            + "&text=courts&bias=countrycode%3Anone&apiKey=" + KEY))
+                    .andRespond(recordedSearch("04"));
+
+            assertThat(mapSearch.search("courts", null, null)).hasSize(5);
+            provider.verify();
+        }
+
+        @ParameterizedTest
+        @EnumSource(Failure.class)
+        void aFailure_saysOnlyThatTheMapCouldNotBeAsked_andIsLoggedWithoutTheTextThePointOrTheKey(
+                Failure failure, CapturedOutput output) {
+            answerWith(failure == Failure.OVER_THE_LIMIT ? recordedSearch("04") : failure.answer);
+            for (int before = 1; before < failure.requests; before++) {
+                mapSearch.search(TEXT, NEAR, USER_ID);
+            }
+
+            assertCannotBeAsked(output);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"null", "{}", "{ \"results\": null }", "[]"})
+        void anAnswerWithoutAList_isAFailure(String answer, CapturedOutput output) {
+            answerWith(withSuccess(answer, MediaType.APPLICATION_JSON));
+
+            assertCannotBeAsked(output);
+        }
+
+        private void assertCannotBeAsked(CapturedOutput output) {
+            assertThatThrownBy(() -> mapSearch.search(TEXT, NEAR, USER_ID))
+                    .isInstanceOf(MapSearchFailedException.class)
+                    .hasMessage(null)
+                    .hasNoCause();
+            assertThat(output.getAll().lines().filter(line -> line.contains(MapSearchImpl.class.getSimpleName())))
+                    .isNotEmpty();
+            assertThat(output.getAll())
+                    .doesNotContain(KEY, TEXT, "41.87", "41.88", "87.62", "87.63", "geoapify.com", BODY, "Lincoln");
+        }
+    }
+
     @Test
     void theId_isSentAsOneValue_whateverItHolds() {
         provider.expect(requestTo(
@@ -198,7 +344,7 @@ class MapSearchImplTest {
     }
 
     @Test
-    void aMeasurementAndATrace_holdNeitherTheIdNorTheKey() {
+    void aMeasurementAndATrace_holdNeitherWhatWasAskedNorTheKey() {
         List<String> values = new CopyOnWriteArrayList<>();
         observations.observationConfig().observationHandler(new ObservationHandler<>() {
             @Override
@@ -211,13 +357,18 @@ class MapSearchImplTest {
                 return true;
             }
         });
-        answerWith(recorded("04"));
+        provider.expect(anything()).andRespond(recorded("04"));
+        provider.expect(anything()).andRespond(recordedSearch("04"));
 
         mapSearch.findPlace(ASKED_ID, USER_ID);
+        mapSearch.search("somewhere", NEAR, USER_ID);
 
         assertThat(values)
-                .contains("/v2/place-details?id={id}&apiKey={apiKey}")
-                .noneMatch(value -> value.contains(KEY) || value.contains(ASKED_ID));
+                .contains(
+                        "/v2/place-details?id={id}&apiKey={apiKey}",
+                        "/v1/geocode/autocomplete?format=json&lang=en&limit=5&text={text}&bias={bias}&apiKey={apiKey}")
+                .noneMatch(value ->
+                        Stream.of(KEY, ASKED_ID, "somewhere", "41.8", "87.6").anyMatch(value::contains));
     }
 
     private enum Failure {
@@ -281,16 +432,17 @@ class MapSearchImplTest {
 
     @Test
     void withoutAKey_nobodyIsAsked_andTheStartWarnsOnce(CapturedOutput output) {
-        MapSearchImpl withoutKey = new MapSearchImpl(places, " ", new MapRequestLimits(time));
+        MapSearchImpl withoutKey = new MapSearchImpl(places, places, " ", new MapRequestLimits(time));
 
         for (int pick = 0; pick < 2; pick++) {
             assertThatThrownBy(() -> withoutKey.findPlace(ASKED_ID, USER_ID))
                     .isInstanceOf(MapSearchFailedException.class);
+            assertThatThrownBy(() -> withoutKey.search(TEXT, NEAR, null)).isInstanceOf(MapSearchFailedException.class);
         }
 
         assertThat(output.getAll())
                 .containsOnlyOnce("playground.map-search.api-key")
-                .doesNotContain(ASKED_ID);
+                .doesNotContain(ASKED_ID, TEXT, "41.87");
     }
 
     @Nested
@@ -340,6 +492,63 @@ class MapSearchImplTest {
             time.pass(Duration.ofDays(1));
             ask(USER_ID, 1);
         }
+
+        @Nested
+        class OfSearches {
+
+            @BeforeEach
+            void answerSearches() {
+                provider.reset();
+                answerWith(recordedSearch("04"));
+            }
+
+            private void searchFor(Long userId, int times) {
+                for (int i = 0; i < times; i++) {
+                    time.pass(Duration.ofMillis(200));
+                    assertThat(mapSearch.search(TEXT, NEAR, userId)).hasSize(5);
+                }
+            }
+
+            @Test
+            void aPerson_hasOneLimitForSearchingAndSaving() {
+                searchFor(USER_ID, 60);
+
+                assertThatThrownBy(() -> searchFor(USER_ID, 30)).isInstanceOf(MapSearchFailedException.class);
+                assertThatThrownBy(() -> mapSearch.findPlace(ASKED_ID, USER_ID))
+                        .isInstanceOf(MapSearchFailedException.class);
+                searchFor(8L, 1);
+            }
+
+            @Test
+            void allVisitorsTogether_searchSixtyTimesAMinute_andSomebodyWhoIsSignedInStillMay() {
+                searchFor(null, 60);
+
+                assertThatThrownBy(() -> searchFor(null, 30)).isInstanceOf(MapSearchFailedException.class);
+                searchFor(USER_ID, 1);
+
+                time.pass(Duration.ofMinutes(1));
+                searchFor(null, 1);
+            }
+
+            @Test
+            void allVisitorsTogether_searchAThousandTimesADay() {
+                for (int search = 0; search < 1000; search++) {
+                    time.pass(Duration.ofSeconds(1));
+                    assertThat(mapSearch.search(TEXT, NEAR, null)).isNotEmpty();
+                }
+
+                assertThatThrownBy(() -> {
+                            for (int search = 0; search < 50; search++) {
+                                time.pass(Duration.ofSeconds(1));
+                                mapSearch.search(TEXT, NEAR, null);
+                            }
+                        })
+                        .isInstanceOf(MapSearchFailedException.class);
+
+                time.pass(Duration.ofDays(1));
+                searchFor(null, 1);
+            }
+        }
     }
 
     @Nested
@@ -373,21 +582,46 @@ class MapSearchImplTest {
                     }));
         }
 
+        @Test
+        @Timeout(value = 60, unit = TimeUnit.SECONDS)
+        void aSearch_mayTakeLongerThanARequestById() throws Exception {
+            CountDownLatch idGivenUp = new CountDownLatch(1);
+            HttpServer server = started(created -> created.createContext("/", exchange -> {
+                awaitQuietly(idGivenUp);
+                byte[] answer = "{ \"results\": [] }".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", MediaType.APPLICATION_JSON_VALUE);
+                exchange.sendResponseHeaders(200, answer.length);
+                exchange.getResponseBody().write(answer);
+                exchange.close();
+            }));
+            try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+                MapSearchImpl patient = new MapSearchImpl(
+                        clientOf(server, SHORT),
+                        clientOf(server, Duration.ofSeconds(50)),
+                        KEY,
+                        new MapRequestLimits(time));
+                Future<List<MapPlace>> found = pool.submit(() -> patient.search(TEXT, NEAR, USER_ID));
+
+                assertThatThrownBy(() -> patient.findPlace(ASKED_ID, USER_ID))
+                        .isInstanceOf(MapSearchFailedException.class);
+                idGivenUp.countDown();
+
+                assertThat(found.get()).isEmpty();
+            } finally {
+                idGivenUp.countDown();
+                server.stop(0);
+            }
+        }
+
         private interface Setup {
             void on(HttpServer server);
         }
 
         private void assertGivenUp(CountDownLatch over, Setup setup) throws Exception {
-            HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-            server.setExecutor(task -> Thread.ofVirtual().start(task));
-            setup.on(server);
-            server.start();
+            HttpServer server = started(setup);
             try {
-                RestClient.Builder builder = RestClient.builder()
-                        .baseUrl("http://" + InetAddress.getLoopbackAddress().getHostAddress() + ":"
-                                + server.getAddress().getPort())
-                        .requestFactory(MapSearchImpl.answeringWithin(SHORT));
-                MapSearchImpl slow = new MapSearchImpl(MapSearchImpl.client(builder), KEY, new MapRequestLimits(time));
+                GeoapifyClient client = clientOf(server, SHORT);
+                MapSearchImpl slow = new MapSearchImpl(client, client, KEY, new MapRequestLimits(time));
 
                 assertThatThrownBy(() -> slow.findPlace(ASKED_ID, USER_ID))
                         .isInstanceOf(MapSearchFailedException.class);
@@ -395,6 +629,21 @@ class MapSearchImplTest {
                 over.countDown();
                 server.stop(0);
             }
+        }
+
+        private static HttpServer started(Setup setup) throws IOException {
+            HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+            server.setExecutor(task -> Thread.ofVirtual().start(task));
+            setup.on(server);
+            server.start();
+            return server;
+        }
+
+        private static GeoapifyClient clientOf(HttpServer server, Duration limit) {
+            return MapSearchImpl.client(RestClient.builder()
+                    .baseUrl("http://" + InetAddress.getLoopbackAddress().getHostAddress() + ":"
+                            + server.getAddress().getPort())
+                    .requestFactory(MapSearchImpl.answeringWithin(limit)));
         }
 
         private static void awaitQuietly(CountDownLatch over) {

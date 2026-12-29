@@ -23,8 +23,12 @@ final class VenueKinds {
     private VenueKinds() {}
 
     static boolean canBeVenue(MapPlace place) {
+        return place.openMapObject() != null && mayBeVenue(place);
+    }
+
+    /** For a place that a search found, which names no object: whether it is worth asking for the place by its id. */
+    static boolean mayBeVenue(MapPlace place) {
         return StringUtils.hasText(place.name())
-                && place.openMapObject() != null
                 && place.address() != null
                 && place.point() != null
                 && place.access().stream().noneMatch(NOBODY_MAY_ENTER::contains)

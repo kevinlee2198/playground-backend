@@ -11,13 +11,18 @@ import com.wilton.playground.core.service.impl.GeoapifyClient.Feature;
 import com.wilton.playground.core.service.impl.GeoapifyClient.OpenMapTags;
 import com.wilton.playground.core.service.impl.GeoapifyClient.PlaceDetailsAnswer;
 import com.wilton.playground.core.service.impl.GeoapifyClient.Properties;
+import com.wilton.playground.core.service.impl.GeoapifyClient.SearchAnswer;
 import io.micrometer.common.KeyValues;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.locationtech.jts.geom.Point;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,8 +48,10 @@ class MapSearchImpl implements MapSearch {
 
     private static final Duration CONNECT_TIME_LIMIT = Duration.ofSeconds(2);
     private static final Duration PLACE_TIME_LIMIT = Duration.ofSeconds(2);
+    private static final Duration SEARCH_TIME_LIMIT = Duration.ofSeconds(4);
 
     private final GeoapifyClient places;
+    private final GeoapifyClient searches;
     private final String apiKey;
     private final MapRequestLimits limits;
 
@@ -53,15 +60,22 @@ class MapSearchImpl implements MapSearch {
             RestClient.Builder builder,
             @Value("${playground.map-search.api-key:}") String apiKey,
             MapRequestLimits limits) {
-        this(client(builder.baseUrl(BASE_URL).requestFactory(answeringWithin(PLACE_TIME_LIMIT))), apiKey, limits);
+        this(
+                client(builder.clone().baseUrl(BASE_URL).requestFactory(answeringWithin(PLACE_TIME_LIMIT))),
+                client(builder.clone().baseUrl(BASE_URL).requestFactory(answeringWithin(SEARCH_TIME_LIMIT))),
+                apiKey,
+                limits);
     }
 
-    MapSearchImpl(GeoapifyClient places, String apiKey, MapRequestLimits limits) {
+    MapSearchImpl(GeoapifyClient places, GeoapifyClient searches, String apiKey, MapRequestLimits limits) {
         this.places = places;
+        this.searches = searches;
         this.apiKey = apiKey;
         this.limits = limits;
         if (!StringUtils.hasText(apiKey)) {
-            log.warn("playground.map-search.api-key is not set: a place picked on the map does not become a venue");
+            log.warn(
+                    "playground.map-search.api-key is not set: nobody can search the map, and a place picked on it does"
+                            + " not become a venue");
         }
     }
 
@@ -92,6 +106,45 @@ class MapSearchImpl implements MapSearch {
 
     @Override
     public Optional<MapPlace> findPlace(String mapPlaceId, Long userId) {
+        return Optional.ofNullable(ask(userId, () -> findDetails(mapPlaceId)))
+                .map(PlaceDetailsAnswer::features)
+                .filter(features -> !features.isEmpty())
+                .map(List::getFirst)
+                .map(Feature::properties)
+                .map(MapSearchImpl::toMapPlace);
+    }
+
+    private PlaceDetailsAnswer findDetails(String mapPlaceId) {
+        try {
+            return places.findPlace(mapPlaceId, apiKey);
+        } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.NotFound e) {
+            log.info(
+                    "The map knows no such place (status {})", e.getStatusCode().value());
+            return null;
+        }
+    }
+
+    @Override
+    public List<MapPlace> search(String text, Point near, Long userId) {
+        String bias = near == null
+                ? "countrycode:none"
+                : "proximity:" + toAboutAKilometre(near.getX()) + "," + toAboutAKilometre(near.getY());
+        SearchAnswer answer = ask(userId, () -> searches.search(text, bias, apiKey));
+        if (answer == null || answer.results() == null) {
+            log.warn("The map answered a search without a list of places");
+            throw new MapSearchFailedException();
+        }
+        return answer.results().stream()
+                .filter(Objects::nonNull)
+                .map(MapSearchImpl::toMapPlace)
+                .toList();
+    }
+
+    private static String toAboutAKilometre(double degrees) {
+        return BigDecimal.valueOf(degrees).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private <T> T ask(Long userId, Supplier<T> request) {
         if (!StringUtils.hasText(apiKey)) {
             throw new MapSearchFailedException();
         }
@@ -100,16 +153,7 @@ class MapSearchImpl implements MapSearch {
             throw new MapSearchFailedException();
         }
         try {
-            return Optional.ofNullable(places.findPlace(mapPlaceId, apiKey))
-                    .map(PlaceDetailsAnswer::features)
-                    .filter(features -> !features.isEmpty())
-                    .map(List::getFirst)
-                    .map(Feature::properties)
-                    .map(MapSearchImpl::toMapPlace);
-        } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.NotFound e) {
-            log.info(
-                    "The map knows no such place (status {})", e.getStatusCode().value());
-            return Optional.empty();
+            return request.get();
         } catch (RestClientException e) {
             log.warn("A request to the map failed{}", FailureLog.traceOf(e));
             throw new MapSearchFailedException();
@@ -122,9 +166,23 @@ class MapSearchImpl implements MapSearch {
                 openMapObject(place.datasource()),
                 place.name(),
                 address(place),
-                Points.at(place.lat(), place.lon()),
-                Objects.requireNonNullElse(place.categories(), List.of()),
+                isOnTheEarth(place) ? Points.at(place.lat(), place.lon()) : null,
+                kinds(place),
                 access(place));
+    }
+
+    private static boolean isOnTheEarth(Properties place) {
+        return place.lat() != null
+                && place.lon() != null
+                && Math.abs(place.lat()) <= 90
+                && Math.abs(place.lon()) <= 180;
+    }
+
+    private static List<String> kinds(Properties place) {
+        if (place.category() != null) {
+            return List.of(place.category().split(";"));
+        }
+        return Objects.requireNonNullElse(place.categories(), List.of());
     }
 
     private static String openMapObject(Datasource source) {

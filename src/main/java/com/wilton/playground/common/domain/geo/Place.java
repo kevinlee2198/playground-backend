@@ -30,6 +30,8 @@ public record Place(
 
         @Column(name = "court") String court) {
 
+    public static final int MAX_NAME_LENGTH = 200;
+
     /** A place of its own. */
     public Place(String name, Address address, Point geo, String court) {
         this(null, name, address, geo, court);

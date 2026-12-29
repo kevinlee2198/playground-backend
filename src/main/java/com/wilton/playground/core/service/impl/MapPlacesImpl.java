@@ -36,16 +36,8 @@ class MapPlacesImpl implements MapPlaces {
 
     @Override
     public Map<String, Long> venuesOf(Collection<String> mapPlaceIds, Long userId) {
-        Map<String, Long> venueIds = new HashMap<>();
-        if (mapPlaceIds.isEmpty()) {
-            return venueIds;
-        }
+        Map<String, Long> venueIds = knownVenuesOf(mapPlaceIds);
         Set<String> unknown = new LinkedHashSet<>(mapPlaceIds);
-        for (VenueMapPlace known : venueMapPlaceRepository.findAllById(unknown.stream()
-                .map(id -> new MapPlaceId(MapSource.GEOAPIFY, id))
-                .toList())) {
-            venueIds.put(known.getId().value(), known.getVenueId());
-        }
         unknown.removeAll(venueIds.keySet());
         try {
             for (String mapPlaceId : unknown) {
@@ -58,6 +50,21 @@ class MapPlacesImpl implements MapPlaces {
             // Asking for the others would only make the person wait for the same failure.
         } catch (RuntimeException e) {
             log.warn("A place on the map did not become a venue{}", FailureLog.traceOf(e));
+        }
+        return venueIds;
+    }
+
+    @Override
+    public Map<String, Long> knownVenuesOf(Collection<String> mapPlaceIds) {
+        Map<String, Long> venueIds = new HashMap<>();
+        if (mapPlaceIds.isEmpty()) {
+            return venueIds;
+        }
+        for (VenueMapPlace known : venueMapPlaceRepository.findAllById(mapPlaceIds.stream()
+                .distinct()
+                .map(id -> new MapPlaceId(MapSource.GEOAPIFY, id))
+                .toList())) {
+            venueIds.put(known.getId().value(), known.getVenueId());
         }
         return venueIds;
     }

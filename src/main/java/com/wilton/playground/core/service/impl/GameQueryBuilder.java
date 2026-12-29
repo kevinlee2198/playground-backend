@@ -37,6 +37,18 @@ final class GameQueryBuilder {
                 + unlessTheViewerPlays + ")";
     }
 
+    /** Leaves out games whose owner is in a block with the viewer, except those the viewer plays in. */
+    static SqlFragment outsideBlocks(Long viewerUserId, Set<Long> blockedUserIds) {
+        if (CollectionUtils.isEmpty(blockedUserIds)) {
+            return new SqlFragment("TRUE", Map.of());
+        }
+        return viewerUserId == null
+                ? new SqlFragment(OWNER_NOT_IN_A_BLOCK, Map.of("blockedUserIds", blockedUserIds))
+                : new SqlFragment(
+                        OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS,
+                        Map.of("blockedUserIds", blockedUserIds, "viewerUserId", viewerUserId));
+    }
+
     public static Optional<Result> build(
             QueryGameRequest request, SqlQueryPlanResult cerbosResult, SqlFragment nearby, Set<Long> blockedUserIds) {
 
@@ -52,8 +64,7 @@ final class GameQueryBuilder {
 
         boolean needsViewer = (Boolean.TRUE.equals(request.getOrganizedByMe())
                         || Boolean.TRUE.equals(request.getInvitedToMe())
-                        || Boolean.TRUE.equals(request.getMyGames())
-                        || hasBlockedUsers)
+                        || Boolean.TRUE.equals(request.getMyGames()))
                 && request.getViewerUserId() != null;
         if (needsViewer) {
             parameters.put("viewerUserId", request.getViewerUserId());
@@ -130,11 +141,9 @@ final class GameQueryBuilder {
         }
 
         if (hasBlockedUsers) {
-            whereClauses.add(
-                    request.getViewerUserId() == null
-                            ? OWNER_NOT_IN_A_BLOCK
-                            : OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS);
-            parameters.put("blockedUserIds", blockedUserIds);
+            SqlFragment outsideBlocks = outsideBlocks(request.getViewerUserId(), blockedUserIds);
+            whereClauses.add(outsideBlocks.sql());
+            parameters.putAll(outsideBlocks.parameters());
         }
 
         boolean personScoped = request.getViewerUserId() != null

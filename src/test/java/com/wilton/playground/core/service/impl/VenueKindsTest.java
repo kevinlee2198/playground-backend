@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.core.service.impl.MapSearchImplTest.recorded;
+import static com.wilton.playground.core.service.impl.MapSearchImplTest.recordedSearch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.anything;
 
@@ -14,6 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.locationtech.jts.geom.Point;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
 class VenueKindsTest {
@@ -52,6 +54,19 @@ class VenueKindsTest {
 
         assertThat(place.name()).isEqualTo(name);
         assertThat(VenueKinds.canBeVenue(place)).isEqualTo(venue);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "01", "02a", "02b", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16",
+                "17", "18", "19", "20", "22", "23"
+            })
+    void theFirstPlaceOfARecordedSearch_mayBeAVenue_whenTheSamePlaceByItsIdCanBeOne(String line) {
+        MapPlace found =
+                mapThatAnswers(recordedSearch(line)).search("a text", null, 1L).getFirst();
+
+        assertThat(VenueKinds.mayBeVenue(found)).isEqualTo(VenueKinds.canBeVenue(read(line)));
     }
 
     @ParameterizedTest
@@ -125,10 +140,13 @@ class VenueKindsTest {
     }
 
     private static MapPlace read(String line) {
+        return mapThatAnswers(recorded(line)).findPlace("an-id", 1L).orElseThrow();
+    }
+
+    private static MapSearchImpl mapThatAnswers(ResponseCreator answer) {
         RestClient.Builder builder = RestClient.builder().baseUrl(MapSearchImpl.BASE_URL);
-        MockRestServiceServer.bindTo(builder).build().expect(anything()).andRespond(recorded(line));
-        return new MapSearchImpl(MapSearchImpl.client(builder), "a-key-for-tests", new MapRequestLimits())
-                .findPlace("an-id", 1L)
-                .orElseThrow();
+        MockRestServiceServer.bindTo(builder).build().expect(anything()).andRespond(answer);
+        GeoapifyClient client = MapSearchImpl.client(builder);
+        return new MapSearchImpl(client, client, "a-key-for-tests", new MapRequestLimits());
     }
 }
