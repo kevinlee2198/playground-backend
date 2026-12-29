@@ -299,6 +299,29 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void guestOnASinglesSide_isNotDeleted() {
+        long guestId = insertGuest();
+        Map<String, Object> row = participantRow();
+        row.put("guest_id", guestId);
+        insertParticipant(row);
+
+        assertViolates(() -> deletePerson(guestId), "fk_individual_participant_guest");
+    }
+
+    @Test
+    void guestOnATeam_isNotDeleted() {
+        long guestId = insertGuest();
+        Map<String, Object> row = participantRow();
+        Long teamId = jdbc.queryForObject(
+                insertSql("team_instance", row) + " RETURNING id",
+                Long.class,
+                row.values().toArray());
+        jdbc.update("INSERT INTO team_instance_guests (team_instance_id, guest_id) VALUES (?, ?)", teamId, guestId);
+
+        assertViolates(() -> deletePerson(guestId), "fk_team_instance_guests_guest");
+    }
+
+    @Test
     void tag_selfTagged_violates_game_tag_not_self() {
         long gameId = insertLoggedGame();
         long taggedId = insertUser(74L, "tagged");
@@ -465,6 +488,10 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
                 "INSERT INTO person (name, added_by_user_id, source) VALUES ('Dave', ?, 'ORGANIZER') RETURNING id",
                 Long.class,
                 recorderId);
+    }
+
+    private int deletePerson(long personId) {
+        return jdbc.update("DELETE FROM person WHERE id = ?", personId);
     }
 
     private static String insertSql(String table, Map<String, Object> cols) {
