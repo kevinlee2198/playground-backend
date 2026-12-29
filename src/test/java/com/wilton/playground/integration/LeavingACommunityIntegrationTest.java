@@ -117,6 +117,22 @@ class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
+    void twoLastAdministratorsDemoteEachOtherAtOnce_oneStaysAdministrator() throws Exception {
+        String group = communityOfTwoAdministrators(Kind.GROUP);
+        String demote = "demoteFromGroupAdmin(input: { groupId: %s, userId: %d })";
+
+        List<String> answers = whileTheirRowsAreHeld(
+                group, founder, demote.formatted(group, other.id()), other, demote.formatted(group, founder.id()));
+
+        assertThat(answers).containsExactly("DemoteFromGroupAdminResponse", "InsufficientGroupRoleError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from membership where community_id = ? and role = 'ADMIN' and ended_at is null",
+                        Integer.class,
+                        Long.valueOf(group)))
+                .isOne();
+    }
+
+    @Test
     void endingAllMemberships_takesThePersonOutOfEverything_andOutOfTheChats() {
         String league = leagues.createLeague(null, "Hoops", "PUBLIC");
         leagues.addMember(league, other.tester(), other.id());
