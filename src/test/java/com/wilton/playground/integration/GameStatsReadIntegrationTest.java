@@ -186,7 +186,8 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private void assertActionsNeedOneLoad() {
         int ofTheGame = 1;
         int ofTheActions = 1;
-        int ofTheSidesTheirPlayersAndTheirGuests = 3;
+        int ofTheSides = 1;
+        int ofTheirPlayersAndTheirGuests = 2;
         clearInvocations(permissionService);
         Statements page = StatementCounter.preparedStatements(() -> authenticatedTester(OUTSIDER_SUB)
                 .document("query { game(id: %s) %s }".formatted(gameId, GAME_FIELDS))
@@ -196,7 +197,8 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .hasSize(2));
 
         assertReadsOf("game_result", ofTheActions, page);
-        assertReadsOf(RosterTestFixtures.SIDES, ofTheGame + ofTheActions + ofTheSidesTheirPlayersAndTheirGuests, page);
+        assertReadsOf(RosterTestFixtures.SIDES, ofTheActions + ofTheSides, page);
+        assertReadsOf("game_player", ofTheGame + ofTheirPlayersAndTheirGuests, page);
         assertReadsOf("game_member", ofTheGame + ofTheActions, page);
         assertThat(policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME);
     }
