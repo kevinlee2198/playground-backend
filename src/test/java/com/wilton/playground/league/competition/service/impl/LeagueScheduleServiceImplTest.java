@@ -653,7 +653,7 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
-        void sourceTeamNotFound_throwsLeagueTeamNotFound() {
+        void leagueTeamNotFound_throwsLeagueTeamNotFound() {
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal()))

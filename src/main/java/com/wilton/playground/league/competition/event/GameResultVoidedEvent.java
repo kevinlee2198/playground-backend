@@ -10,15 +10,10 @@ public record GameResultVoidedEvent(
         Long actorId,
         String reason,
         Long winnerSideId,
-        List<Long> sourceLeagueTeamIds) {
+        List<Long> leagueTeamIds) {
 
     public GameResultVoidedEvent(
-            Long gameId,
-            Long leagueId,
-            Long actorId,
-            String reason,
-            Long winnerSideId,
-            List<Long> sourceLeagueTeamIds) {
-        this(UUID.randomUUID(), gameId, leagueId, actorId, reason, winnerSideId, sourceLeagueTeamIds);
+            Long gameId, Long leagueId, Long actorId, String reason, Long winnerSideId, List<Long> leagueTeamIds) {
+        this(UUID.randomUUID(), gameId, leagueId, actorId, reason, winnerSideId, leagueTeamIds);
     }
 }

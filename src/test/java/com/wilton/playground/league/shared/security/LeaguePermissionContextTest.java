@@ -74,7 +74,7 @@ class LeaguePermissionContextTest {
     }
 
     @Test
-    void gameResultResource_skipsNullSourceTeamIdsWithoutThrowing() {
+    void gameResultResource_skipsNullLeagueTeamIdsWithoutThrowing() {
         League league = league(200L, 300L, LeagueVisibility.UNLISTED);
 
         assertThatCode(() -> permissionContext.gameResultResource(100L, league, Arrays.asList(400L, null, 401L)))
