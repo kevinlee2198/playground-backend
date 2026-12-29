@@ -153,6 +153,18 @@ class PlaceSearchIntegrationTest extends AbstractVenueIntegrationTest {
     }
 
     @Test
+    void aVenueWithOneGameOfSomebodyInABlockAndAPrivateGameOfSomebodyElse_isNotOffered() {
+        String hall = venue("Beach Hall", LATITUDE, LONGITUDE);
+        created(at(hall));
+        change(account("venue-third"), createCall(GameVisibility.PRIVATE).formatted(at(hall)));
+        assertThat(venuesFor(stranger.tester(), "beach")).containsExactly(hall);
+
+        block(stranger, owner);
+
+        assertThat(venuesFor(stranger.tester(), "beach")).isEmpty();
+    }
+
+    @Test
     void venues_comeNearestFirst_andFiveAtMost() {
         List<String> byDistance = new ArrayList<>();
         for (int hall : new int[] {5, 3, 0, 4, 2, 1}) {
