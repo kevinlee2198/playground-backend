@@ -77,7 +77,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .path("addLeagueMember.message")
                 .entity(String.class)
                 .isEqualTo("League " + leagueId + " is archived");
-        assertThat(memberRows("league_membership", "league_id", leagueId)).isZero();
+        assertThat(memberRows(leagueId)).isZero();
     }
 
     @Test
@@ -95,7 +95,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .path("addLeagueMember.leagueId")
                 .entity(String.class)
                 .isEqualTo(leagueId);
-        assertThat(memberRows("league_membership", "league_id", leagueId)).isZero();
+        assertThat(memberRows(leagueId)).isZero();
     }
 
     @Test
@@ -127,7 +127,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .path("addGroupMember.message")
                 .entity(String.class)
                 .isEqualTo("Group " + groupId + " is archived");
-        assertThat(memberRows("group_membership", "group_id", groupId)).isZero();
+        assertThat(memberRows(groupId)).isZero();
     }
 
     @Test
@@ -160,7 +160,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .path("addOrganizationAdmin.message")
                 .entity(String.class)
                 .isEqualTo("Organization " + orgId + " is archived");
-        assertThat(memberRows("organization_admin", "organization_id", orgId)).isZero();
+        assertThat(memberRows(orgId)).isZero();
     }
 
     @Test
@@ -326,7 +326,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("message", LEAGUE_ARCHIVED_COPY)
                 .containsEntry("ownerType", "LEAGUE");
         assertThat((String) answer.get("message")).doesNotContainPattern("\\d");
-        assertThat(memberRows("league_membership", "league_id", leagueId)).isZero();
+        assertThat(memberRows(leagueId)).isZero();
         assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
     }
 
@@ -358,11 +358,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(GROUP_ARCHIVED_COPY);
         assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from group_membership where group_id = ? and user_id = ?",
-                        Integer.class,
-                        Long.parseLong(groupId),
-                        getCurrentUserId(recipient)))
+        assertThat(membershipRows.all(Long.valueOf(groupId), getCurrentUserId(recipient)))
                 .isZero();
     }
 
@@ -393,8 +389,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("__typename", "InvitationOwnerArchivedError")
                 .containsEntry("message", LEAGUE_ARCHIVED_COPY)
                 .containsEntry("ownerType", "LEAGUE");
-        assertThat(memberRows("league_membership", "league_id", leagueId)).isZero();
-        assertThat(memberRows("league_player", "league_id", leagueId)).isZero();
+        assertThat(memberRows(leagueId)).isZero();
+        assertThat(leaguePlayers(leagueId)).isZero();
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from invite_link_redemption where user_id = ?", Integer.class, targetUserId))
                 .isZero();
@@ -471,20 +467,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(GROUP_ARCHIVED_COPY);
         assertThat(redemptionRows()).isEqualTo(redemptionsBefore);
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from group_membership"
-                                + " where group_id = ? and user_id = ? and departed_at is not null",
-                        Integer.class,
-                        Long.parseLong(groupId),
-                        targetUserId))
-                .isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from group_membership"
-                                + " where group_id = ? and user_id = ? and departed_at is null",
-                        Integer.class,
-                        Long.parseLong(groupId),
-                        targetUserId))
-                .isZero();
+        assertThat(membershipRows.ended(Long.valueOf(groupId), targetUserId)).isEqualTo(1);
+        assertThat(membershipRows.active(Long.valueOf(groupId), targetUserId)).isZero();
     }
 
     @Test
@@ -862,11 +846,15 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                         typename -> assertThat(typename).startsWith("Archive").endsWith("Response"));
     }
 
-    private int memberRows(String table, String column, String ownerId) {
+    private int memberRows(String communityId) {
+        return membershipRows.all(Long.valueOf(communityId), targetUserId);
+    }
+
+    private int leaguePlayers(String leagueId) {
         return jdbcTemplate.queryForObject(
-                "select count(*) from " + table + " where " + column + " = ? and user_id = ?",
+                "select count(*) from league_player where league_id = ? and user_id = ?",
                 Integer.class,
-                Long.parseLong(ownerId),
+                Long.valueOf(leagueId),
                 targetUserId);
     }
 

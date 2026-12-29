@@ -102,8 +102,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(joiner, "acceptInvitation(input: { invitationId: \"%d\" })".formatted(invitationId)));
 
         assertThat(answer).isEqualTo("InvitationOwnerArchivedError");
-        assertThat(userRows("league_membership", "league_id", leagueId, joiner)).isZero();
-        assertThat(userRows("league_player", "league_id", leagueId, joiner)).isZero();
+        assertThat(membershipRows.all(leagueId, joiner.id())).isZero();
+        assertThat(leaguePlayers(leagueId, joiner)).isZero();
         assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
     }
 
@@ -128,7 +128,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                         Integer.class,
                         link.get("id")))
                 .isZero();
-        assertThat(userRows("group_membership", "group_id", groupId, joiner)).isZero();
+        assertThat(membershipRows.all(groupId, joiner.id())).isZero();
     }
 
     @Test
@@ -147,7 +147,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                                 .formatted(leagueId, joiner.id())));
 
         assertThat(answer).isEqualTo("LeagueArchivedError");
-        assertThat(userRows("league_membership", "league_id", leagueId, joiner)).isZero();
+        assertThat(membershipRows.all(leagueId, joiner.id())).isZero();
     }
 
     @Test
@@ -223,8 +223,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                                 .formatted(orgId, joiner.id())));
 
         assertThat(answer).isEqualTo("OrganizationArchivedError");
-        assertThat(userRows("organization_admin", "organization_id", orgId, joiner))
-                .isZero();
+        assertThat(membershipRows.all(orgId, joiner.id())).isZero();
     }
 
     @Test
@@ -269,8 +268,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
         assertThat(isArchived(leagueId)).isTrue();
         assertThat(invitationStatus(accepted)).isEqualTo("ACCEPTED");
-        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
-                .isOne();
+        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
         assertThat(invitationStatus(pending)).isEqualTo("REVOKED");
         assertRevokedByArchive(link(token));
     }
@@ -290,7 +288,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answer).isEqualTo("ArchiveGroupResponse");
         assertThat(isArchived(groupId)).isTrue();
-        assertThat(activeRows("group_membership", "group_id", groupId, joiner)).isOne();
+        assertThat(membershipRows.active(groupId, joiner.id())).isOne();
         Map<String, Object> link = link(token);
         assertThat(link).containsEntry("uses_remaining", 4);
         assertRevokedByArchive(link);
@@ -339,8 +337,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
         assertThat(isArchived(leagueId)).isTrue();
-        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
-                .isOne();
+        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
     }
 
     @Test
@@ -377,8 +374,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, "archiveOrganization(organizationId: \"%d\")".formatted(orgId)));
 
         assertThat(answer).isEqualTo("ArchiveOrganizationResponse");
-        assertThat(userRows("organization_admin", "organization_id", orgId, joiner))
-                .isOne();
+        assertThat(membershipRows.all(orgId, joiner.id())).isOne();
         assertThat(isArchived(orgId)).isTrue();
     }
 
@@ -436,10 +432,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         }
 
         assertThat(archiveAnswer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
-                .isOne();
-        assertThat(activeRows("league_membership", "league_id", leagueId, second))
-                .isOne();
+        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
+        assertThat(membershipRows.active(leagueId, second.id())).isOne();
         assertRevokedByArchive(link(token));
     }
 
@@ -462,8 +456,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
             gate.release();
         }
 
-        assertThat(activeRows("group_membership", "group_id", groupId, joiner)).isOne();
-        assertThat(activeRows("group_membership", "group_id", groupId, second)).isOne();
+        assertThat(membershipRows.active(groupId, joiner.id())).isOne();
+        assertThat(membershipRows.active(groupId, second.id())).isOne();
     }
 
     @Test
@@ -484,7 +478,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 .containsExactlyInAnyOrder(1, 0);
 
         assertThat(typename(third, redeem(token))).isEqualTo("InviteLinkExhaustedError");
-        assertThat(userRows("league_membership", "league_id", leagueId, third)).isZero();
+        assertThat(membershipRows.all(leagueId, third.id())).isZero();
     }
 
     @Test
@@ -504,8 +498,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(answers)
                 .extracting(answer -> (Object) ((Map<?, ?>) answer.get("inviteLink")).get("usesRemaining"))
                 .containsExactly(2, 2);
-        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
-                .isOne();
+        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
     }
 
     private List<Map<String, Object>> redeemsQueuedOnLeague(Long leagueId, String token, Caller a, Caller b)
@@ -605,19 +598,11 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 ownerId);
     }
 
-    private int userRows(String table, String column, Long ownerId, Caller user) {
+    private int leaguePlayers(Long leagueId, Caller user) {
         return jdbcTemplate.queryForObject(
-                "select count(*) from " + table + " where " + column + " = ? and user_id = ?",
+                "select count(*) from league_player where league_id = ? and user_id = ?",
                 Integer.class,
-                ownerId,
-                user.id());
-    }
-
-    private int activeRows(String table, String column, Long ownerId, Caller user) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from " + table + " where " + column + " = ? and user_id = ? and departed_at is null",
-                Integer.class,
-                ownerId,
+                leagueId,
                 user.id());
     }
 

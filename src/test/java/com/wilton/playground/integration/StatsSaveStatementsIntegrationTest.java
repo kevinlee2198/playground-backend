@@ -57,8 +57,7 @@ class StatsSaveStatementsIntegrationTest extends AbstractGameRecordingIntegratio
     private static long roleLookups(Statements statements) {
         return statements.statements().stream()
                 .map(StatementCounter.Statement::sql)
-                .filter(sql -> sql.contains("group_membership")
-                        || sql.contains("league_membership")
+                .filter(sql -> sql.contains("membership")
                         || sql.contains("organization_admin")
                         || sql.contains("from game_member"))
                 .count();

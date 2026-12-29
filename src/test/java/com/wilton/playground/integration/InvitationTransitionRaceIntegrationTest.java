@@ -201,19 +201,11 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private int activeMemberships(Long leagueId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from league_membership where league_id = ? and user_id = ? and departed_at is null",
-                Integer.class,
-                leagueId,
-                invitee.id());
+        return membershipRows.active(leagueId, invitee.id());
     }
 
     private int memberships(Long leagueId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from league_membership where league_id = ? and user_id = ?",
-                Integer.class,
-                leagueId,
-                invitee.id());
+        return membershipRows.all(leagueId, invitee.id());
     }
 
     private void awaitEventPublicationsCompleted() {
