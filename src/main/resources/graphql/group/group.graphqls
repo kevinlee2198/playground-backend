@@ -3,7 +3,7 @@ Role within a Group membership row.
 
 - `ADMIN`: can manage the Group — invite/remove members, manage game series,
   archive the group, edit settings.
-- `MEMBER`: standard participant — can view, RSVP, chat.
+- `MEMBER`: standard participant — can view, chat.
 """
 enum GroupRole {
   ADMIN
@@ -386,9 +386,8 @@ extend type Mutation {
   editing, deleting, starting, ending, cancelling, finalizing and reopening
   them, score and stat edits, roster changes and new game invitations. Adding
   and removing game media, answering a game invitation and managing a game's
-  editors stay open. createGameSeries, createGameFromSeriesOccurrence and
-  withdrawFromOccurrence are refused too; leaving the Group and
-  removing a member stay open.
+  editors stay open. createGameSeries and createGameFromSeriesOccurrence are
+  refused too; leaving the Group and removing a member stay open.
   Archiving an archived Group changes nothing.
   """
   archiveGroup(groupId: ID!): ArchiveGroupResult!

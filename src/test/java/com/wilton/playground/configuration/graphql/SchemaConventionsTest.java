@@ -155,7 +155,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("Group.timezone", TextTreatment.SERVER_VALUE),
             shownText("LeaguePlayer.displayName"),
             shownText("GroupPlayer.displayName"),
-            shownText("OccurrenceRsvp.guestName"),
             shownText("GameIssueReportedNotification.note"),
             shownText("GameResultVoidedNotification.reason"),
             shownText("TextChatMessage.content"),
@@ -322,18 +321,15 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("MemberJoinedChatMessage.member"),
             shown("MemberLeftChatMessage.member"),
             shown("NewFollowerNotification.follower"),
-            shown("OccurrenceRsvp.user"),
             shown("Organization.createdBy"),
             shown("OrganizationAdmin.invitedBy"),
             shown("OrganizationAdmin.user"),
             statsUser("PickleballStats.user"),
             statsUser("SoccerStats.user"),
-            shown("StandingRsvp.user"),
             statsUser("TennisStats.user"),
             shown("TextChatMessage.user"),
             shown("UserChatMessage.user"),
-            statsUser("VolleyballStats.user"),
-            shown("WithdrawFromOccurrenceResponse.promotedUser"));
+            statsUser("VolleyballStats.user"));
 
     private static final Set<BlockTreatment> HIDING_TREATMENTS =
             Set.of(BlockTreatment.GAME_USER, BlockTreatment.NULL_WHEN_HIDDEN, BlockTreatment.LEFT_OUT_WHEN_HIDDEN);
@@ -397,9 +393,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
 
-    private static final String NOT_FOUND_SERIES_ACCESS =
-            "not-found: game_series.yaml read == act, SeriesAccess.lockAsMember -> GameSeriesNotFoundError";
-
     static final Map<String, String> SELF_SERVICE_MUTATIONS = Map.of(
             "leaveLeague", "identity rule userId == P.id; last-admin is a state error",
             "leaveGroup", "identity rule userId == P.id; last-admin is a state error",
@@ -407,12 +400,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "redeemInviteLink", "redeem is granted to any authenticated user with a valid token");
 
     static final Map<String, String> DENIAL_HANDLED_MUTATIONS = Map.of(
-            "upsertOccurrenceRsvp", NOT_FOUND_SERIES_ACCESS,
-            "removeOccurrenceRsvp", NOT_FOUND_SERIES_ACCESS,
-            "withdrawFromOccurrence", NOT_FOUND_SERIES_ACCESS,
-            "upsertStandingRsvp", NOT_FOUND_SERIES_ACCESS,
-            "removeStandingRsvp", NOT_FOUND_SERIES_ACCESS,
-            "createGameFromSeriesOccurrence", NOT_FOUND_SERIES_ACCESS,
+            "createGameFromSeriesOccurrence",
+                    "not-found: game_series.yaml read == act, SeriesAccess.lockAsMemberOfActiveGroup ->"
+                            + " GameSeriesNotFoundError",
             "reportGameIssue", "not-found: only a game read check, collapsed by GameIssueReportServiceImpl",
             "createScheduledGames",
                     "typed per row: each CreateScheduledGameResult row carries InsufficientLeagueRoleError");
@@ -827,8 +817,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     @Nested
     class Enums {
 
-        private static final Set<String> WITHOUT_A_JAVA_ENUM_OF_OUR_OWN =
-                Set.of("DayOfWeek", "RsvpAnswer", "SortDirection");
+        private static final Set<String> WITHOUT_A_JAVA_ENUM_OF_OUR_OWN = Set.of("DayOfWeek", "SortDirection");
 
         @Test
         void everyEnum_hasTheValuesOfTheJavaEnumOfItsName() {
@@ -1422,8 +1411,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
         @Test
         void groupGameWriteUnions_carryGroupArchivedError() {
-            List<String> unions = List.of(
-                    "CreateGameFromSeriesOccurrenceResult", "WithdrawFromOccurrenceResult", "CreateGameSeriesResult");
+            List<String> unions = List.of("CreateGameFromSeriesOccurrenceResult", "CreateGameSeriesResult");
 
             assertThat(unions)
                     .as("unions without GroupArchivedError")

@@ -2,10 +2,6 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.league.casual.service.OccurrenceNotificationService;
-import com.wilton.playground.league.casual.service.dto.OccurrenceNotificationUnit;
-import com.wilton.playground.league.casual.service.dto.OccurrenceNotificationUnit.Unmaterialized;
-import com.wilton.playground.league.shared.service.ReminderWindows;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -32,9 +28,6 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
     private static final String BEACH_HALL = placeInput("Beach Hall", 34.05, -118.24);
 
     private static final String END = "endGameSeries(seriesId: %s)";
-
-    @Autowired
-    private OccurrenceNotificationService occurrenceNotificationService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -80,19 +73,6 @@ class GameSeriesPlaceIntegrationTest extends AbstractGameRecordingIntegrationTes
                                 .format(start)
                         + "\r\n")
                 .contains("LOCATION:Beach Hall");
-        OccurrenceNotificationUnit reminder = new Unmaterialized(Long.valueOf(seriesId), date);
-        Instant firstReminder = start.minus(ReminderWindows.REMINDER_LEAD);
-        assertThat(occurrenceNotificationService.findDueReminders(firstReminder))
-                .contains(reminder);
-        assertThat(occurrenceNotificationService.findDueReminders(firstReminder.minusSeconds(1)))
-                .doesNotContain(reminder);
-        assertThat(occurrenceNotificationService.sendReminder(reminder, firstReminder))
-                .isTrue();
-        assertThat(mutationTypename(
-                        member,
-                        "upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: \"%s\", answer: YES })"
-                                .formatted(seriesId, date)))
-                .isEqualTo("UpsertOccurrenceRsvpResponse");
         assertThat(startOf(gameOn(seriesId, date))).isEqualTo(start.toString());
     }
 

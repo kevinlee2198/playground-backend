@@ -26,7 +26,6 @@ import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent.Rol
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupMembershipService.MembershipState;
-import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
@@ -72,9 +71,6 @@ class GroupMembershipServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private OccurrenceRsvpService occurrenceRsvpService;
-
-    @Mock
     private OwnerArchiveGate ownerArchiveGate;
 
     private GroupMembershipServiceImpl service;
@@ -83,12 +79,7 @@ class GroupMembershipServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new GroupMembershipServiceImpl(
-                membershipRepository,
-                groupRepository,
-                permissionContext,
-                occurrenceRsvpService,
-                ownerArchiveGate,
-                eventPublisher);
+                membershipRepository, groupRepository, permissionContext, ownerArchiveGate, eventPublisher);
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group()));
         when(membershipRepository.save(any(GroupMembership.class))).thenAnswer(inv -> {
             GroupMembership m = inv.getArgument(0);
@@ -372,9 +363,6 @@ class GroupMembershipServiceImplTest {
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(TARGET_USER_ID);
             assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(CALLER_ID);
-            InOrder order = inOrder(occurrenceRsvpService, eventPublisher);
-            order.verify(occurrenceRsvpService).dropRsvpsForDepartedMember(GROUP_ID, TARGET_USER_ID);
-            order.verify(eventPublisher).publishEvent(any(GroupMembershipChangedEvent.class));
         }
 
         @Test
@@ -386,7 +374,7 @@ class GroupMembershipServiceImplTest {
             assertThatThrownBy(() -> service.removeGroupMember(GROUP_ID, TARGET_USER_ID, principal()))
                     .isInstanceOf(LastAdminException.class);
             verify(membershipRepository, never()).save(any());
-            verifyNoInteractions(eventPublisher, occurrenceRsvpService);
+            verifyNoInteractions(eventPublisher);
         }
 
         @Test
@@ -404,7 +392,6 @@ class GroupMembershipServiceImplTest {
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(CALLER_ID);
             assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(CALLER_ID);
-            verify(occurrenceRsvpService).dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID);
         }
 
         @Test

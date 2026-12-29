@@ -23,9 +23,6 @@ public interface GameSeriesRepository extends JpaRepository<GameSeries, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameSeries> findByGroupIdAndStatusOrderByIdAsc(Long groupId, GameSeriesStatus status);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<GameSeries> findByGroupIdOrderByIdAsc(Long groupId);
-
     Window<GameSeries> findByGroupId(Long groupId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<GameSeries> findByGroupIdAndStatus(
@@ -42,6 +39,4 @@ public interface GameSeriesRepository extends JpaRepository<GameSeries, Long> {
      */
     @Query("select gs.groupId from GameSeries gs where gs.id = :id")
     Optional<Long> findGroupIdById(@Param("id") Long id);
-
-    List<GameSeries> findByStatus(GameSeriesStatus status);
 }

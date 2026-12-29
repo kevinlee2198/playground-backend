@@ -623,15 +623,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private GroupGame groupGame() {
         GroupSeries series = groupSeries();
-        member.document("""
-                        mutation { upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: YES }) {
-                          ... on UpsertOccurrenceRsvpResponse { rsvp { status } }
-                        } }
-                        """.formatted(series.seriesId(), series.occurrenceDate()))
-                .execute()
-                .path("upsertOccurrenceRsvp.rsvp.status")
-                .entity(String.class)
-                .isEqualTo("YES");
         String gameId = member.document("""
                         mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
                           ... on CreateGameFromSeriesOccurrenceResponse { game { id } }

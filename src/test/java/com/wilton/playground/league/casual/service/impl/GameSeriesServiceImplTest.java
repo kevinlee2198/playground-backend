@@ -35,18 +35,14 @@ import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.rrule.RecurrenceField;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
-import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
-import com.wilton.playground.league.casual.service.StandingRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
-import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
@@ -113,15 +109,6 @@ class GameSeriesServiceImplTest {
     private GameCommands gameCommands;
 
     @Mock
-    private GroupMembershipRepository membershipRepository;
-
-    @Mock
-    private OccurrenceRsvpService occurrenceRsvpService;
-
-    @Mock
-    private StandingRsvpService standingRsvpService;
-
-    @Mock
     private OwnerArchiveGate ownerArchiveGate;
 
     @Mock
@@ -138,14 +125,12 @@ class GameSeriesServiceImplTest {
                 gameSeriesRepository,
                 groupRepository,
                 permissionContext,
-                new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
+                new SeriesAccess(gameSeriesRepository, permissionContext, ownerArchiveGate),
                 new SeriesTimeZones(groupRepository, placeTimeZones),
                 rruleValidator,
                 new SeriesOccurrenceCalculator(rruleValidator, new WeeklyRruleExpander()),
                 gameRepository,
                 gameCommands,
-                occurrenceRsvpService,
-                standingRsvpService,
                 ownerArchiveGate);
         group = group();
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
@@ -266,7 +251,7 @@ class GameSeriesServiceImplTest {
                 .requireNotArchived(OwnerType.GROUP, GROUP_ID);
     }
 
-    private static UpdateGameSeriesRequest placeUpdate(Place place, String court, Integer maxParticipants) {
+    private static UpdateGameSeriesRequest placeUpdate(Place place, String court) {
         return new UpdateGameSeriesRequest(
                 SERIES_ID,
                 null,
@@ -277,7 +262,7 @@ class GameSeriesServiceImplTest {
                 ArgumentValue.ofNullable(place),
                 ArgumentValue.ofNullable(court),
                 null,
-                maxParticipants);
+                null);
     }
 
     private static UpdateGameSeriesRequest capUpdate(int maxParticipants) {
@@ -539,21 +524,19 @@ class GameSeriesServiceImplTest {
         }
 
         @Test
-        void aPlaceInAnotherZone_movesItsGames_afterTheSave_andBeforeAnswersArePromoted() {
+        void aPlaceInAnotherZone_movesItsGames_afterTheSave() {
             GameSeries existing = series();
             existing.setPlace(REC_CENTER);
-            existing.setMaxParticipants(4);
             stubSeries(existing);
             Place beachHall = new Place("Beach Hall", null, null, null);
             when(placeTimeZones.zoneOf(any())).thenReturn(Optional.of("Europe/Paris"));
 
-            service.updateGameSeries(placeUpdate(beachHall, "Court 4", 6), principal());
+            service.updateGameSeries(placeUpdate(beachHall, "Court 4"), principal());
 
-            InOrder order = inOrder(gameSeriesRepository, gameCommands, occurrenceRsvpService);
+            InOrder order = inOrder(gameSeriesRepository, gameCommands);
             order.verify(gameSeriesRepository).save(existing);
             order.verify(gameCommands)
                     .moveWithSeries(SERIES_ID, REC_CENTER, beachHall.withCourt("Court 4"), "Europe/Paris", CALLER_ID);
-            order.verify(occurrenceRsvpService).promoteUpToCapForFutureOccurrences(existing);
         }
 
         @Test
@@ -563,34 +546,19 @@ class GameSeriesServiceImplTest {
             stubSeries(existing);
             when(placeTimeZones.zoneOf(any())).thenReturn(Optional.of("Europe/Paris"));
 
-            service.updateGameSeries(placeUpdate(REC_CENTER, null, null), principal());
+            service.updateGameSeries(placeUpdate(REC_CENTER, null), principal());
 
             verify(gameCommands).moveWithSeries(SERIES_ID, null, REC_CENTER.withCourt(null), null, CALLER_ID);
         }
 
         @Test
-        void raisedCap_drainsFutureWaitlists_afterTheSave() {
+        void suppliedCap_isSaved() {
             GameSeries existing = series();
             existing.setMaxParticipants(4);
             stubSeries(existing);
 
-            service.updateGameSeries(capUpdate(6), principal());
-
-            InOrder order = inOrder(gameSeriesRepository, occurrenceRsvpService);
-            order.verify(gameSeriesRepository).save(existing);
-            order.verify(occurrenceRsvpService).promoteUpToCapForFutureOccurrences(existing);
-        }
-
-        @Test
-        void loweredOrUnchangedCap_doesNotPromote() {
-            GameSeries existing = series();
-            existing.setMaxParticipants(4);
-            stubSeries(existing);
-
-            service.updateGameSeries(capUpdate(3), principal());
-            service.updateGameSeries(updateRequest(null), principal());
-
-            verify(occurrenceRsvpService, never()).promoteUpToCapForFutureOccurrences(any());
+            assertThat(service.updateGameSeries(capUpdate(6), principal()).getMaxParticipants())
+                    .isEqualTo(6);
         }
 
         @Test
@@ -820,69 +788,6 @@ class GameSeriesServiceImplTest {
     }
 
     @Nested
-    class FindOccurrences {
-
-        @Test
-        void resolvesRuleOccurrencesAndMaterializedGames_dropsNonOccurrences() {
-            GameSeries existing = series();
-            existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
-            when(gameSeriesRepository.findAllById(any())).thenReturn(List.of(existing));
-            Game materialized = new Game();
-            materialized.setId(900L);
-            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
-            materialized.setStartDate(Instant.parse("2026-05-07T22:00:00Z"));
-            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
-                    .thenReturn(List.of(materialized));
-            SeriesDate ruleDate = new SeriesDate(SERIES_ID, LocalDate.of(2026, 4, 21));
-            SeriesDate skippedDate = new SeriesDate(SERIES_ID, LocalDate.of(2026, 4, 28));
-            SeriesDate materializedDate = new SeriesDate(SERIES_ID, LocalDate.of(2026, 5, 5));
-            SeriesDate wednesday = new SeriesDate(SERIES_ID, LocalDate.of(2026, 4, 22));
-
-            Map<SeriesDate, GameSeriesOccurrence> result =
-                    service.findOccurrences(Set.of(ruleDate, skippedDate, materializedDate, wednesday), principal());
-
-            assertThat(result).containsOnlyKeys(ruleDate, skippedDate, materializedDate);
-            assertThat(result.get(ruleDate).startInstant()).isEqualTo(Instant.parse("2026-04-21T23:00:00Z"));
-            assertThat(result.get(skippedDate).skipped()).isTrue();
-            assertThat(result.get(materializedDate).materializedGame()).isSameAs(materialized);
-            assertThat(result.get(materializedDate).startInstant()).isEqualTo(Instant.parse("2026-05-07T22:00:00Z"));
-        }
-
-        @Test
-        void materializedDateNoLongerOnTheRule_isStillResolved() {
-            GameSeries existing = series();
-            existing.setRrule("FREQ=WEEKLY;BYDAY=WE");
-            when(gameSeriesRepository.findAllById(any())).thenReturn(List.of(existing));
-            Game materialized = new Game();
-            materialized.setId(900L);
-            materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
-            materialized.setStartDate(Instant.parse("2026-05-05T23:00:00Z"));
-            when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(eq(SERIES_ID), any()))
-                    .thenReturn(List.of(materialized));
-            SeriesDate key = new SeriesDate(SERIES_ID, LocalDate.of(2026, 5, 5));
-
-            assertThat(service.findOccurrences(Set.of(key), principal())).containsOnlyKeys(key);
-        }
-
-        @Test
-        void nonMember_getsNothing() {
-            callerIsNonMember();
-            when(gameSeriesRepository.findAllById(any())).thenReturn(List.of(series()));
-
-            assertThat(service.findOccurrences(
-                            Set.of(new SeriesDate(SERIES_ID, LocalDate.of(2026, 4, 21))), principal()))
-                    .isEmpty();
-            verify(gameRepository, never()).findBySourceSeriesIdAndSourceOccurrenceDateIn(any(), any());
-        }
-
-        @Test
-        void emptyInput_returnsEmpty() {
-            assertThat(service.findOccurrences(Set.of(), principal())).isEmpty();
-            verify(gameSeriesRepository, never()).findAllById(any());
-        }
-    }
-
-    @Nested
     class ExpandAllSeriesInWindow {
 
         @Test
@@ -968,19 +873,6 @@ class GameSeriesServiceImplTest {
             assertThat(result)
                     .extracting(GameSeriesOccurrence::localOccurrenceDate)
                     .containsExactly(LocalDate.of(2026, 4, 21));
-        }
-    }
-
-    @Nested
-    class FindActiveSeriesIds {
-
-        @Test
-        void returnsIdsOfActiveSeries() {
-            GameSeries other = series();
-            other.setId(301L);
-            when(gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE)).thenReturn(List.of(series(), other));
-
-            assertThat(service.findActiveSeriesIds()).containsExactly(SERIES_ID, 301L);
         }
     }
 
@@ -1109,55 +1001,6 @@ class GameSeriesServiceImplTest {
                     .isInstanceOf(OccurrenceAlreadyMaterializedException.class);
             assertThat(existing.getSkipDates()).isEmpty();
             verify(gameSeriesRepository, never()).save(any());
-            verify(occurrenceRsvpService, never()).tombstoneOccurrence(any(), any());
-        }
-
-        @Test
-        void add_savesThenTombstonesTheOccurrence_withoutPromotion() {
-            GameSeries existing = series();
-            stubSeries(existing);
-
-            service.addGameSeriesSkipDate(SERIES_ID, date, principal());
-
-            InOrder order = inOrder(gameSeriesRepository, occurrenceRsvpService);
-            order.verify(gameSeriesRepository).save(existing);
-            order.verify(occurrenceRsvpService).tombstoneOccurrence(existing, date);
-            verify(occurrenceRsvpService, never()).untombstoneOccurrence(any(), any());
-        }
-
-        @Test
-        void add_existingDate_doesNotTombstoneAgain() {
-            GameSeries existing = series();
-            existing.setSkipDates(new LocalDate[] {date});
-            stubSeries(existing);
-
-            service.addGameSeriesSkipDate(SERIES_ID, date, principal());
-
-            verify(occurrenceRsvpService, never()).tombstoneOccurrence(any(), any());
-        }
-
-        @Test
-        void remove_savesThenUntombstonesThenSweepsStandings() {
-            GameSeries existing = series();
-            existing.setSkipDates(new LocalDate[] {date});
-            stubSeries(existing);
-
-            service.removeGameSeriesSkipDate(SERIES_ID, date, principal());
-
-            InOrder order = inOrder(gameSeriesRepository, occurrenceRsvpService, standingRsvpService);
-            order.verify(gameSeriesRepository).save(existing);
-            order.verify(occurrenceRsvpService).untombstoneOccurrence(existing, date);
-            order.verify(standingRsvpService).sweepForSeries(SERIES_ID);
-        }
-
-        @Test
-        void remove_absentDate_touchesNoRsvps() {
-            stubSeries(series());
-
-            service.removeGameSeriesSkipDate(SERIES_ID, date, principal());
-
-            verify(occurrenceRsvpService, never()).untombstoneOccurrence(any(), any());
-            verify(standingRsvpService, never()).sweepForSeries(any());
         }
 
         @Test

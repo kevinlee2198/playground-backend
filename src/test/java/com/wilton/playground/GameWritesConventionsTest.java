@@ -79,18 +79,7 @@ class GameWritesConventionsTest {
                     + " command of the core deletes a season's games",
             Set.of(
                     "SeasonServiceImpl.deleteSeason calls GameRepository.findWithLockBySeasonIdOrderByIdAsc",
-                    "SeasonServiceImpl.deleteSeason calls GameEventPublisher.pushGameChanged"),
-            "only locks, so that nobody joins or leaves the game while an answer to its date changes. Goes when answers"
-                    + " are rewritten",
-            Set.of(
-                    "OccurrenceRsvpServiceImpl.withdrawFromOccurrence calls"
-                            + " GameRepository.findWithLockBySourceSeriesIdAndSourceOccurrenceDate",
-                    "OccurrenceRsvpServiceImpl.withdrawFromOccurrence calls"
-                            + " IndividualParticipantRepository.findWithLockByGame_IdOrderByIdAsc",
-                    "OccurrenceRsvpServiceImpl.withdrawFromOpenGames calls"
-                            + " GameRepository.findWithLockByIdInOrderByIdAsc",
-                    "OccurrenceRsvpServiceImpl.withdrawFromOpenGames calls"
-                            + " IndividualParticipantRepository.findWithLockByGame_IdInOrderByIdAsc"));
+                    "SeasonServiceImpl.deleteSeason calls GameEventPublisher.pushGameChanged"));
 
     private static final Set<String> USE_THE_REPOSITORIES_UNTIL_A_SERVICE_ANSWERS = Set.of(
             "GameFromSeriesServiceImpl",
@@ -104,11 +93,8 @@ class GameWritesConventionsTest {
             "LeagueScheduleServiceImpl",
             "LeagueTeamServiceImpl",
             "NotificationRecipients",
-            "OccurrenceNotificationServiceImpl",
-            "OccurrenceRsvpServiceImpl",
             "OwnerArchiveGate",
-            "SeasonServiceImpl",
-            "StandingRsvpServiceImpl");
+            "SeasonServiceImpl");
 
     @Test
     void onlyTheCoreSavesDeletesOrLocksARowOfAGame() {

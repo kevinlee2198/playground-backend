@@ -256,15 +256,6 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void logGame_ownRsvpGuest_isRefused() {
-        Account logger = account("gr-rsvp");
-        Long rsvpGuestId = rosters.saveRsvpGuest("Lee", logger.id());
-
-        assertRefused(logger, singlesAgainst(logger, rsvpGuestId));
-        assertThat(recordedGameCount(logger)).isZero();
-    }
-
-    @Test
     void logGame_reusedGuest_nobodyNotified() {
         Account logger = account("gr-notify-logger");
         Account friend = account("gr-notify-friend");

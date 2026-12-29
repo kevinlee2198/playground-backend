@@ -1,11 +1,9 @@
 package com.wilton.playground.configuration;
 
 import com.wilton.playground.common.job.AfterCommitRetryJob;
-import com.wilton.playground.league.job.GameSeriesUpcomingNotificationJob;
 import com.wilton.playground.league.job.InvitationExpirySweepJob;
 import com.wilton.playground.league.job.PreGameReminderJob;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
-import com.wilton.playground.league.job.StandingRsvpMaterializationJob;
 import com.wilton.playground.resource.job.StaleResourceCleanupJob;
 import com.wilton.playground.user.job.PublicAccountFollowRequestApprovalJob;
 import java.util.TimeZone;
@@ -56,28 +54,6 @@ class QuartzConfiguration {
     @Bean
     public Trigger invitationExpirySweepTrigger(JobDetail invitationExpirySweepJobDetail) {
         return utcCronTrigger(invitationExpirySweepJobDetail, "invitationExpirySweepTrigger", "0 10 * * * ?");
-    }
-
-    @Bean
-    public JobDetail standingRsvpMaterializationJobDetail() {
-        return durableJob(StandingRsvpMaterializationJob.class, "standingRsvpMaterializationJob");
-    }
-
-    @Bean
-    public Trigger standingRsvpMaterializationTrigger(JobDetail standingRsvpMaterializationJobDetail) {
-        return utcCronTrigger(
-                standingRsvpMaterializationJobDetail, "standingRsvpMaterializationTrigger", "0 20 2 * * ?");
-    }
-
-    @Bean
-    public JobDetail gameSeriesUpcomingNotificationJobDetail() {
-        return durableJob(GameSeriesUpcomingNotificationJob.class, "gameSeriesUpcomingNotificationJob");
-    }
-
-    @Bean
-    public Trigger gameSeriesUpcomingNotificationTrigger(JobDetail gameSeriesUpcomingNotificationJobDetail) {
-        return utcCronTrigger(
-                gameSeriesUpcomingNotificationJobDetail, "gameSeriesUpcomingNotificationTrigger", "0 15 * * * ?");
     }
 
     @Bean

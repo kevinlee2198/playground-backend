@@ -5,7 +5,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -19,24 +18,16 @@ class SeriesAccess {
 
     private final GameSeriesRepository gameSeriesRepository;
     private final LeaguePermissionContext permissionContext;
-    private final GroupMembershipRepository membershipRepository;
     private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     SeriesAccess(
             GameSeriesRepository gameSeriesRepository,
             LeaguePermissionContext permissionContext,
-            GroupMembershipRepository membershipRepository,
             OwnerArchiveGate ownerArchiveGate) {
         this.gameSeriesRepository = gameSeriesRepository;
         this.permissionContext = permissionContext;
-        this.membershipRepository = membershipRepository;
         this.ownerArchiveGate = ownerArchiveGate;
-    }
-
-    GameSeries lockAsMember(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        authorizeMember(seriesId, action, principal);
-        return lock(seriesId);
     }
 
     GameSeries lockAsMemberOfActiveGroup(
@@ -46,30 +37,12 @@ class SeriesAccess {
         return lock(seriesId);
     }
 
-    GameSeries lockAsActiveMember(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        return requireActiveMember(lockAsMember(seriesId, action, principal), principal);
-    }
-
-    GameSeries lockAsActiveMemberOfActiveGroup(
-            Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        return requireActiveMember(lockAsMemberOfActiveGroup(seriesId, action, principal), principal);
-    }
-
     private Long authorizeMember(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         Long groupId = requireGroupId(seriesId);
         if (!permissionContext.isAllowed(principal, GameSeriesServiceImpl.resource(groupId, seriesId), action)) {
             throw new GameSeriesNotFoundException(seriesId);
         }
         return groupId;
-    }
-
-    private GameSeries requireActiveMember(GameSeries series, PlaygroundPrincipal principal) {
-        if (membershipRepository
-                .findByGroupIdAndUserIdAndDepartedAtIsNull(series.getGroupId(), principal.id())
-                .isEmpty()) {
-            throw new GameSeriesNotFoundException(series.getId());
-        }
-        return series;
     }
 
     GameSeries lockAsAdmin(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {

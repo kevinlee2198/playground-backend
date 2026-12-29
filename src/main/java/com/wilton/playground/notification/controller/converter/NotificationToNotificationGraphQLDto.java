@@ -14,8 +14,6 @@ import com.wilton.playground.notification.controller.dto.GameResultDisputedNotif
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
@@ -28,11 +26,9 @@ import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotifi
 import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.RsvpWaitlistPromotedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import java.time.Instant;
-import java.time.LocalDate;
 import org.springframework.core.convert.converter.Converter;
 
 public class NotificationToNotificationGraphQLDto implements Converter<Notification, NotificationGraphQLDto> {
@@ -183,36 +179,9 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 dto.setGameId(longOrNull(source, "gameId"));
                 yield dto;
             }
-            case GAME_SERIES_OCCURRENCE_UPCOMING -> {
-                GameSeriesOccurrenceUpcomingNotificationGraphQLDto dto =
-                        new GameSeriesOccurrenceUpcomingNotificationGraphQLDto();
-                setCommonFields(dto, source);
-                dto.setSeriesId(longOrNull(source, "seriesId"));
-                dto.setOccurrenceDate(dateOrNull(source, "occurrenceDate"));
-                dto.setGameId(longOrNull(source, "gameId"));
-                yield dto;
-            }
-            case GAME_SERIES_OCCURRENCE_REMINDER -> {
-                GameSeriesOccurrenceReminderNotificationGraphQLDto dto =
-                        new GameSeriesOccurrenceReminderNotificationGraphQLDto();
-                setCommonFields(dto, source);
-                dto.setSeriesId(longOrNull(source, "seriesId"));
-                dto.setOccurrenceDate(dateOrNull(source, "occurrenceDate"));
-                dto.setGameId(longOrNull(source, "gameId"));
-                yield dto;
-            }
             case GAME_REMINDER -> {
                 GameReminderNotificationGraphQLDto dto = new GameReminderNotificationGraphQLDto();
                 setCommonFields(dto, source);
-                dto.setGameId(longOrNull(source, "gameId"));
-                yield dto;
-            }
-            case RSVP_WAITLIST_PROMOTED -> {
-                RsvpWaitlistPromotedNotificationGraphQLDto dto = new RsvpWaitlistPromotedNotificationGraphQLDto();
-                setCommonFields(dto, source);
-                dto.setSeriesId(longOrNull(source, "seriesId"));
-                String occurrenceDate = stringOrNull(source, "occurrenceDate");
-                dto.setOccurrenceDate(occurrenceDate != null ? LocalDate.parse(occurrenceDate) : null);
                 dto.setGameId(longOrNull(source, "gameId"));
                 yield dto;
             }
@@ -267,11 +236,6 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
     private static String stringOrNull(Notification source, String key) {
         Object value = source.getTokenMap().get(key);
         return value != null ? value.toString() : null;
-    }
-
-    private static LocalDate dateOrNull(Notification source, String key) {
-        String value = stringOrNull(source, key);
-        return value != null ? LocalDate.parse(value) : null;
     }
 
     private static void setCommonFields(NotificationGraphQLDto dto, Notification source) {

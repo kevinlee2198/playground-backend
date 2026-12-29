@@ -277,6 +277,13 @@ type OccurrenceSkippedError implements Error {
   occurrenceDate: Date!
 }
 
+"""The occurrence already has a Game: cancel the Game instead of skipping the date."""
+type OccurrenceAlreadyMaterializedError implements Error {
+  message: String!
+  seriesId: ID!
+  occurrenceDate: Date!
+}
+
 """The date is not an occurrence of the series' rule (including past COUNT/UNTIL)."""
 type InvalidOccurrenceDateError implements Error {
   message: String!
@@ -347,31 +354,21 @@ extend type Mutation {
   Returns GroupArchivedError once the Group is archived.
   """
   createGameSeries(input: CreateGameSeriesInput!): CreateGameSeriesResult!
-  """
-  Update a series (group admin only). Optimistic concurrency via `expectedVersion`.
-  Raising `maxParticipants` promotes waitlisted parties on upcoming occurrences;
-  lowering it never demotes anyone — the lower cap applies as members drop out.
-  """
+  """Update a series (group admin only). Optimistic concurrency via `expectedVersion`."""
   updateGameSeries(input: UpdateGameSeriesInput!): UpdateGameSeriesResult!
   """End a series (group admin only). Idempotent."""
   endGameSeries(seriesId: ID!): EndGameSeriesResult!
   """
-  Mark an occurrence date as not played (group admin only). Idempotent. Its
-  RSVPs are set aside (not promoted) and come back if the date is restored. A
+  Mark an occurrence date as not played (group admin only). Idempotent. A
   materialized occurrence cannot be skipped — cancel its Game instead.
   """
   addGameSeriesSkipDate(input: GameSeriesSkipDateInput!): AddGameSeriesSkipDateResult!
-  """
-  Restore a skipped occurrence date (group admin only). Idempotent. Its RSVPs
-  return with their prior answers and queue positions, the waitlist is drained
-  up to the cap, and standing RSVPs are applied to it.
-  """
+  """Restore a skipped occurrence date (group admin only). Idempotent."""
   removeGameSeriesSkipDate(input: GameSeriesSkipDateInput!): RemoveGameSeriesSkipDateResult!
   """
   Turn one occurrence into a PRIVATE group Game (any group member). Idempotent:
-  a repeat call returns the existing game with `created: false`. Singles
-  formats promote YES RSVPs (and their guests) to participants; team formats
-  start participant-less and teams are formed on game day.
+  a repeat call returns the existing game with `created: false`. The game starts
+  without players, whatever its format.
   Returns GroupArchivedError once the Group is archived.
   """
   createGameFromSeriesOccurrence(

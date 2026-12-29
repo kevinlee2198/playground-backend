@@ -6,21 +6,16 @@ import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownGrou
 import static com.wilton.playground.integration.CalendarFeedUrls.withUserId;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.league.casual.service.GameSeriesService;
-import com.wilton.playground.league.casual.service.StandingRsvpService;
-import com.wilton.playground.league.job.StandingRsvpMaterializationJob;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
@@ -28,12 +23,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
     private static final DateTimeFormatter ICAL_UTC =
             DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
-
-    @Autowired
-    private GameSeriesService gameSeriesService;
-
-    @Autowired
-    private StandingRsvpService standingRsvpService;
 
     @Test
     void rick_runsALeagueAcrossTwoSeasons_andThePlayersCalendarFollows() {
@@ -183,8 +172,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester maya = provisionedTester("journey-maya");
         HttpGraphQlTester bob = provisionedTester("journey-bob");
         Long bobId = getCurrentUserId(bob);
-        HttpGraphQlTester carol = provisionedTester("journey-carol");
-        Long carolId = getCurrentUserId(carol);
 
         var group = maya.document("""
                         mutation {
@@ -199,7 +186,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         String groupSlug =
                 group.path("createGroup.group.slug").entity(String.class).get();
         inviteAndAccept(maya, "groupId: " + groupId, bob, bobId);
-        inviteAndAccept(maya, "groupId: " + groupId, carol, carolId);
 
         LocalDate next = LocalDate.now(NEW_YORK).plusDays(1);
         LocalDate following = next.plusWeeks(1);
@@ -219,38 +205,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
 
-        bob.document("""
-                        mutation { upsertStandingRsvp(input: { seriesId: %s, defaultStatus: YES }) { __typename } }
-                        """.formatted(seriesId))
-                .execute()
-                .path("upsertStandingRsvp.__typename")
-                .entity(String.class)
-                .isEqualTo("UpsertStandingRsvpResponse");
-        new StandingRsvpMaterializationJob(gameSeriesService, standingRsvpService).execute(null);
-        assertThat(myRsvps(bob, groupId, next, following))
-                .containsExactly("YES/STANDING_DERIVED", "YES/STANDING_DERIVED");
-
-        carol.document("""
-                        mutation {
-                          upsertOccurrenceRsvp(input: {
-                            seriesId: %s, occurrenceDate: "%s", answer: YES, guestName: "Dana"
-                          }) {
-                            __typename
-                            ... on UpsertOccurrenceRsvpResponse { rsvp { status guestName } }
-                          }
-                        }
-                        """.formatted(seriesId, next))
-                .execute()
-                .path("upsertOccurrenceRsvp.__typename")
-                .entity(String.class)
-                .isEqualTo("UpsertOccurrenceRsvpResponse")
-                .path("upsertOccurrenceRsvp.rsvp.status")
-                .entity(String.class)
-                .isEqualTo("YES")
-                .path("upsertOccurrenceRsvp.rsvp.guestName")
-                .entity(String.class)
-                .isEqualTo("Dana");
-
         String gameId = maya.document("""
                         mutation {
                           createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
@@ -269,8 +223,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .path("addGameSeriesSkipDate.__typename")
                 .entity(String.class)
                 .isEqualTo("AddGameSeriesSkipDateResponse");
-        assertThat(participantLabels(maya, gameId))
-                .containsExactlyInAnyOrder("user:" + bobId, "user:" + carolId, "guest:Dana");
 
         String bobFeedPath = groupFeedPath(bob, groupId);
         String bobFeed = http("GET", bobFeedPath).body();
@@ -384,49 +336,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .map(row -> (String) row.get("id"))
                 .findFirst()
                 .orElseThrow();
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<String> myRsvps(HttpGraphQlTester tester, String groupId, LocalDate from, LocalDate to) {
-        List<Map<String, Object>> occurrences = maps(tester.document("""
-                        query { group(idOrSlug: "%s") { gameSeries(first: 1) { edges { node {
-                          upcomingOccurrences(from: "%s", to: "%s") { myRsvp { status source } }
-                        } } } } }
-                        """.formatted(groupId, from, to))
-                .execute()
-                .path("group.gameSeries.edges[0].node.upcomingOccurrences")
-                .entityList(Map.class)
-                .get());
-        List<String> result = new ArrayList<>();
-        for (Map<String, Object> occurrence : occurrences) {
-            Map<String, Object> mine = (Map<String, Object>) occurrence.get("myRsvp");
-            result.add(mine == null ? "-" : mine.get("status") + "/" + mine.get("source"));
-        }
-        return result;
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<String> participantLabels(HttpGraphQlTester tester, String gameId) {
-        List<Map<String, Object>> nodes = maps(tester.document("""
-                        query { game(id: %s) { participants(first: 20) { edges { node {
-                          ... on IndividualParticipant {
-                            participant { __typename ... on User { id } ... on GuestParticipant { displayName } }
-                          }
-                        } } } } }
-                        """.formatted(gameId))
-                .execute()
-                .path("game.participants.edges[*].node")
-                .entityList(Map.class)
-                .get());
-        List<String> labels = new ArrayList<>();
-        for (Map<String, Object> node : nodes) {
-            Map<String, Object> participant = (Map<String, Object>) node.get("participant");
-            labels.add(
-                    "User".equals(participant.get("__typename"))
-                            ? "user:" + participant.get("id")
-                            : "guest:" + participant.get("displayName"));
-        }
-        return labels;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

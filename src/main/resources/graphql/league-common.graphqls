@@ -3,7 +3,7 @@ Membership role within a League or Group.
 
 - `ADMIN`: can manage the aggregate — invite/remove members, schedule games,
   archive the aggregate, edit settings.
-- `MEMBER`: standard participant — can view, RSVP, chat, be rostered.
+- `MEMBER`: standard participant — can view, chat, be rostered.
 
 Org-level admin rights are expressed separately (Org Admins implicitly hold
 League Admin on every League under the Org; enforced via Cerbos derived

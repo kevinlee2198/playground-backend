@@ -23,11 +23,8 @@ import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.SeriesOccurrenceCalculator;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.GameSeriesService;
-import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
-import com.wilton.playground.league.casual.service.StandingRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
-import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
@@ -81,8 +78,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
     private final SeriesOccurrenceCalculator occurrenceCalculator;
     private final GameRepository gameRepository;
     private final GameCommands gameCommands;
-    private final OccurrenceRsvpService occurrenceRsvpService;
-    private final StandingRsvpService standingRsvpService;
     private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
@@ -96,8 +91,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameRepository gameRepository,
             GameCommands gameCommands,
-            OccurrenceRsvpService occurrenceRsvpService,
-            StandingRsvpService standingRsvpService,
             OwnerArchiveGate ownerArchiveGate) {
         this.gameSeriesRepository = gameSeriesRepository;
         this.groupRepository = groupRepository;
@@ -108,8 +101,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
         this.occurrenceCalculator = occurrenceCalculator;
         this.gameRepository = gameRepository;
         this.gameCommands = gameCommands;
-        this.occurrenceRsvpService = occurrenceRsvpService;
-        this.standingRsvpService = standingRsvpService;
         this.ownerArchiveGate = ownerArchiveGate;
     }
 
@@ -138,35 +129,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
         return dates.stream()
                 .map(date -> toOccurrence(series, timezone, date, gamesByDate.get(date)))
                 .toList();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Map<SeriesDate, GameSeriesOccurrence> findOccurrences(
-            Collection<SeriesDate> keys, PlaygroundPrincipal principal) {
-        Map<SeriesDate, GameSeriesOccurrence> result = new HashMap<>();
-        Map<Long, List<LocalDate>> datesBySeriesId = new HashMap<>();
-        for (SeriesDate key : keys) {
-            datesBySeriesId
-                    .computeIfAbsent(key.seriesId(), _ -> new ArrayList<>())
-                    .add(key.date());
-        }
-        for (GameSeries series :
-                findReadableByIds(datesBySeriesId.keySet(), principal).values()) {
-            String timezone = seriesTimeZones.zoneOf(series);
-            List<LocalDate> dates = datesBySeriesId.get(series.getId());
-            Map<LocalDate, Game> gamesByDate = new HashMap<>();
-            for (Game game : gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(series.getId(), dates)) {
-                gamesByDate.put(game.getSourceOccurrenceDate(), game);
-            }
-            for (LocalDate date : dates) {
-                Game game = gamesByDate.get(date);
-                if (game != null || occurrenceCalculator.isOccurrence(series, date)) {
-                    result.put(new SeriesDate(series.getId(), date), toOccurrence(series, timezone, date, game));
-                }
-            }
-        }
-        return result;
     }
 
     @Override
@@ -213,14 +175,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
             }
         }
         return result;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Long> findActiveSeriesIds() {
-        return gameSeriesRepository.findByStatus(GameSeriesStatus.ACTIVE).stream()
-                .map(GameSeries::getId)
-                .toList();
     }
 
     @Override
@@ -335,7 +289,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
             requirePositive("durationMinutes", request.durationMinutes());
             series.setDurationMinutes(request.durationMinutes());
         }
-        Integer previousCap = series.getMaxParticipants();
         if (request.maxParticipants() != null) {
             requirePositive("maxParticipants", request.maxParticipants());
             series.setMaxParticipants(request.maxParticipants());
@@ -361,9 +314,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
                 saved.getPlace(),
                 timeZoneChanged ? seriesTimeZones.zoneOf(saved) : null,
                 principal.id());
-        if (previousCap != null && saved.getMaxParticipants() > previousCap) {
-            occurrenceRsvpService.promoteUpToCapForFutureOccurrences(saved);
-        }
         return saved;
     }
 
@@ -394,9 +344,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         series.setSkipDates(Stream.concat(Arrays.stream(series.getSkipDates()), Stream.of(date))
                 .sorted()
                 .toArray(LocalDate[]::new));
-        GameSeries saved = gameSeriesRepository.save(series);
-        occurrenceRsvpService.tombstoneOccurrence(saved, date);
-        return saved;
+        return gameSeriesRepository.save(series);
     }
 
     @Override
@@ -410,10 +358,7 @@ class GameSeriesServiceImpl implements GameSeriesService {
         series.setSkipDates(Arrays.stream(series.getSkipDates())
                 .filter(d -> !d.equals(date))
                 .toArray(LocalDate[]::new));
-        GameSeries saved = gameSeriesRepository.save(series);
-        occurrenceRsvpService.untombstoneOccurrence(saved, date);
-        standingRsvpService.sweepForSeries(seriesId);
-        return saved;
+        return gameSeriesRepository.save(series);
     }
 
     private void requireMayCreateIn(Long groupId, PlaygroundPrincipal principal) {

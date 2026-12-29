@@ -55,16 +55,16 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * season → games (id order), and then the season's {@code league_team} rows and their rosters, which its delete
      * cascades to. A league archive locks league → games (id order) → seasons, the inverse of
      * {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league share lock
-     * first. A group archive locks group → active series (id order) → games (id order), and leaving a group locks
-     * group (share) → every series of the group (id order) → games (id order). A change of a series locks group (share)
-     * → the series → its games ahead (id order), if its place changes → answers to its dates. Waits are bounded by
+     * first. A group archive locks group → active series (id order) → games (id order); leaving a group takes none of
+     * these locks. A change of a series locks group (share)
+     * → the series → its games ahead (id order), if its place changes. Waits are bounded by
      * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0: that
      * renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
      * <p>Lock order: parent (league or group, share) → game_series (group side) → season (whoever changes it) →
      * game (ascending id when several) → game_member → game_result → team_instance → team members and guests →
-     * individual_participant → occurrence_rsvp rows of the game → score rows ({@code points_score},
+     * individual_participant → score rows ({@code points_score},
      * {@code sets_score}, {@code tennis_score} and their sets) → stats rows → game_tag / game_self_removal /
      * game_add_notice → game_invitation → game_media → membership of the league or group → chat_room
      * (that of a league or group at commit) → chat_room_member → game_revision (last, at commit, ascending id,
@@ -77,12 +77,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * guests and of {@code game_member} go after them, with the cascade. Accepting, declining and cancelling a game
      * invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item locks
      * its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
-     * {@code resource_metadata} row in between. Withdrawing from an occurrence and leaving a group lock the game and
-     * then its {@code individual_participant} rows (ascending id) before they load that game's
-     * {@code occurrence_rsvp} rows, which a delete of the game or of an individual participant updates through their
-     * foreign keys. On a game with teams, both lock the person's team only after these rows; that is safe because
-     * everything that locks a team locks its game first. Leaving a group deletes the {@code occurrence_rsvp} rows that
-     * have no game last, so that it also finds those whose game was deleted while it waited.
+     * {@code resource_metadata} row in between.
      *
      * <p>Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
      * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks before the rows) →
@@ -195,16 +190,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     Optional<Game> findBySourceSeriesIdAndSourceOccurrenceDate(Long sourceSeriesId, LocalDate sourceOccurrenceDate);
 
-    /** Locks the occurrence's game like {@link #findWithLockById}. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Game> findWithLockBySourceSeriesIdAndSourceOccurrenceDate(
-            Long sourceSeriesId, LocalDate sourceOccurrenceDate);
-
     List<Game> findBySourceSeriesIdAndSourceOccurrenceDateIn(
             Long sourceSeriesId, Collection<LocalDate> sourceOccurrenceDates);
-
-    List<Game> findBySourceSeriesIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
-            GameStatus gameStatus, Instant after, Instant atOrBefore);
 
     List<Game> findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
             GameStatus gameStatus, Instant after, Instant atOrBefore);

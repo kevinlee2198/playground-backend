@@ -37,10 +37,7 @@ public enum PlaygroundResourceAction {
     VOID,
     MATERIALIZE,
     ADD_SKIP_DATE,
-    REMOVE_SKIP_DATE,
-    RSVP,
-    WITHDRAW_RSVP,
-    STANDING_RSVP;
+    REMOVE_SKIP_DATE;
 
     public static PlaygroundResourceAction fromStringIgnoreCase(String enumName) {
         return EnumUtil.valueOfIgnoreCase(PlaygroundResourceAction.class, enumName);

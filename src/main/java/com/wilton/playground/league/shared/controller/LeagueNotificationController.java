@@ -5,17 +5,10 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.GameSeriesOccurrenceGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
-import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.service.GameSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
-import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
-import com.wilton.playground.league.casual.service.dto.SeriesDate;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
@@ -37,8 +30,6 @@ import com.wilton.playground.notification.controller.dto.GameResultDisputedNotif
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceReminderNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GameSeriesOccurrenceUpcomingNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
@@ -48,16 +39,13 @@ import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotif
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.RsvpWaitlistPromotedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,7 +63,6 @@ class LeagueNotificationController {
     private final LeagueService leagueService;
     private final GroupService groupService;
     private final SeasonRepository seasonRepository;
-    private final GameSeriesService gameSeriesService;
     private final InvitationRepository invitationRepository;
     private final InviteLinkRepository inviteLinkRepository;
     private final ConversionService conversionService;
@@ -88,7 +75,6 @@ class LeagueNotificationController {
             LeagueService leagueService,
             GroupService groupService,
             SeasonRepository seasonRepository,
-            GameSeriesService gameSeriesService,
             InvitationRepository invitationRepository,
             InviteLinkRepository inviteLinkRepository,
             ConversionService conversionService) {
@@ -98,7 +84,6 @@ class LeagueNotificationController {
         this.leagueService = leagueService;
         this.groupService = groupService;
         this.seasonRepository = seasonRepository;
-        this.gameSeriesService = gameSeriesService;
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
         this.conversionService = conversionService;
@@ -287,77 +272,11 @@ class LeagueNotificationController {
         return games(notifications, GameForfeitedNotificationGraphQLDto::getGameId, principal);
     }
 
-    @BatchMapping(typeName = "GameSeriesOccurrenceUpcomingNotification", field = "series")
-    public Map<GameSeriesOccurrenceUpcomingNotificationGraphQLDto, GameSeriesGraphQLDto> occurrenceUpcomingSeries(
-            List<GameSeriesOccurrenceUpcomingNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return series(notifications, GameSeriesOccurrenceUpcomingNotificationGraphQLDto::getSeriesId, principal);
-    }
-
-    @BatchMapping(typeName = "GameSeriesOccurrenceUpcomingNotification", field = "game")
-    public Map<GameSeriesOccurrenceUpcomingNotificationGraphQLDto, GameGraphQLDto> occurrenceUpcomingGame(
-            List<GameSeriesOccurrenceUpcomingNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return games(notifications, GameSeriesOccurrenceUpcomingNotificationGraphQLDto::getGameId, principal);
-    }
-
-    @BatchMapping(typeName = "GameSeriesOccurrenceUpcomingNotification", field = "occurrence")
-    public Map<GameSeriesOccurrenceUpcomingNotificationGraphQLDto, GameSeriesOccurrenceGraphQLDto>
-            occurrenceUpcomingOccurrence(
-                    List<GameSeriesOccurrenceUpcomingNotificationGraphQLDto> notifications,
-                    @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return occurrences(
-                notifications,
-                GameSeriesOccurrenceUpcomingNotificationGraphQLDto::getSeriesId,
-                GameSeriesOccurrenceUpcomingNotificationGraphQLDto::getOccurrenceDate,
-                principal);
-    }
-
-    @BatchMapping(typeName = "GameSeriesOccurrenceReminderNotification", field = "series")
-    public Map<GameSeriesOccurrenceReminderNotificationGraphQLDto, GameSeriesGraphQLDto> occurrenceReminderSeries(
-            List<GameSeriesOccurrenceReminderNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return series(notifications, GameSeriesOccurrenceReminderNotificationGraphQLDto::getSeriesId, principal);
-    }
-
-    @BatchMapping(typeName = "GameSeriesOccurrenceReminderNotification", field = "game")
-    public Map<GameSeriesOccurrenceReminderNotificationGraphQLDto, GameGraphQLDto> occurrenceReminderGame(
-            List<GameSeriesOccurrenceReminderNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return games(notifications, GameSeriesOccurrenceReminderNotificationGraphQLDto::getGameId, principal);
-    }
-
-    @BatchMapping(typeName = "GameSeriesOccurrenceReminderNotification", field = "occurrence")
-    public Map<GameSeriesOccurrenceReminderNotificationGraphQLDto, GameSeriesOccurrenceGraphQLDto>
-            occurrenceReminderOccurrence(
-                    List<GameSeriesOccurrenceReminderNotificationGraphQLDto> notifications,
-                    @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return occurrences(
-                notifications,
-                GameSeriesOccurrenceReminderNotificationGraphQLDto::getSeriesId,
-                GameSeriesOccurrenceReminderNotificationGraphQLDto::getOccurrenceDate,
-                principal);
-    }
-
     @BatchMapping(typeName = "GameReminderNotification", field = "game")
     public Map<GameReminderNotificationGraphQLDto, GameGraphQLDto> gameReminderGame(
             List<GameReminderNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return games(notifications, GameReminderNotificationGraphQLDto::getGameId, principal);
-    }
-
-    @BatchMapping(typeName = "RsvpWaitlistPromotedNotification", field = "series")
-    public Map<RsvpWaitlistPromotedNotificationGraphQLDto, GameSeriesGraphQLDto> waitlistPromotedSeries(
-            List<RsvpWaitlistPromotedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return series(notifications, RsvpWaitlistPromotedNotificationGraphQLDto::getSeriesId, principal);
-    }
-
-    @BatchMapping(typeName = "RsvpWaitlistPromotedNotification", field = "game")
-    public Map<RsvpWaitlistPromotedNotificationGraphQLDto, GameGraphQLDto> waitlistPromotedGame(
-            List<RsvpWaitlistPromotedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return games(notifications, RsvpWaitlistPromotedNotificationGraphQLDto::getGameId, principal);
     }
 
     @BatchMapping(typeName = "GameIssueReportedNotification", field = "game")
@@ -500,51 +419,6 @@ class LeagueNotificationController {
 
     private <T> Map<T, String> groupNames(List<T> notifications, Function<T, Long> groupId) {
         return aggregates(notifications, groupId, groupService::findAllByIds, Group::getId, Group::getName);
-    }
-
-    private <T> Map<T, GameSeriesGraphQLDto> series(
-            List<T> notifications, Function<T, Long> seriesId, PlaygroundPrincipal principal) {
-        return aggregates(
-                notifications,
-                seriesId,
-                ids -> gameSeriesService.findReadableByIds(ids, principal).values(),
-                GameSeries::getId,
-                GameSeriesGraphQLDto.class);
-    }
-
-    private <T> Map<T, GameSeriesOccurrenceGraphQLDto> occurrences(
-            List<T> notifications,
-            Function<T, Long> seriesId,
-            Function<T, LocalDate> occurrenceDate,
-            PlaygroundPrincipal principal) {
-        Set<SeriesDate> keys = new HashSet<>();
-        for (T notification : notifications) {
-            keys.add(new SeriesDate(seriesId.apply(notification), occurrenceDate.apply(notification)));
-        }
-        keys.removeIf(key -> key.seriesId() == null || key.date() == null);
-        Map<SeriesDate, GameSeriesOccurrence> found = gameSeriesService.findOccurrences(keys, principal);
-        Map<Long, GameGraphQLDto> gamesById = gameGraphQLDtoFactory.createMap(found.values().stream()
-                .map(GameSeriesOccurrence::materializedGame)
-                .filter(Objects::nonNull)
-                .toList());
-        Map<T, GameSeriesOccurrenceGraphQLDto> result = new HashMap<>();
-        for (T notification : notifications) {
-            GameSeriesOccurrence occurrence =
-                    found.get(new SeriesDate(seriesId.apply(notification), occurrenceDate.apply(notification)));
-            result.put(notification, occurrence == null ? null : toOccurrenceDto(occurrence, gamesById));
-        }
-        return result;
-    }
-
-    private GameSeriesOccurrenceGraphQLDto toOccurrenceDto(
-            GameSeriesOccurrence occurrence, Map<Long, GameGraphQLDto> gamesById) {
-        Game game = occurrence.materializedGame();
-        return new GameSeriesOccurrenceGraphQLDto(
-                conversionService.convert(occurrence.series(), GameSeriesGraphQLDto.class),
-                occurrence.localOccurrenceDate(),
-                occurrence.startInstant(),
-                occurrence.skipped(),
-                game == null ? null : gamesById.get(game.getId()));
     }
 
     private <T> Map<T, InvitationGraphQLDto> invitations(List<T> notifications, Function<T, Long> invitationId) {
