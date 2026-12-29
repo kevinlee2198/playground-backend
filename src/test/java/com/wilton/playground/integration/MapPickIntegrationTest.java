@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -201,17 +202,21 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
     void twoPeopleWhoPickANewPlaceAtTheSameMoment_getOneVenue() throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             for (int round = 0; round < 10; round++) {
-                String id = "asked-in-round-" + round;
-                MapPlace place = courts("answered-in-round-" + round, "way/" + round);
+                String object = "way/" + round;
+                String ownersId = "asked-in-round-" + round;
+                String strangersId = round % 2 == 0 ? ownersId : "changed-in-round-" + round;
                 CyclicBarrier bothAsked = new CyclicBarrier(2);
-                when(mapSearch.findPlace(eq(id), any())).thenAnswer(_ -> {
-                    bothAsked.await(30, TimeUnit.SECONDS);
-                    return Optional.of(place);
-                });
+                doAnswer(asked -> {
+                            bothAsked.await(30, TimeUnit.SECONDS);
+                            return Optional.of(courts("answer-to-" + asked.getArgument(0), object));
+                        })
+                        .when(mapSearch)
+                        .findPlace(any(), any());
 
-                List<Future<String>> answers = List.of(owner, stranger).stream()
-                        .map(caller -> pool.submit(() -> mutationTypename(
-                                caller, createCall(GameVisibility.PUBLIC).formatted(pick(id)))))
+                List<Future<String>> answers = Map.of(owner, ownersId, stranger, strangersId).entrySet().stream()
+                        .map(picked -> pool.submit(() -> mutationTypename(
+                                picked.getKey(),
+                                createCall(GameVisibility.PUBLIC).formatted(pick(picked.getValue())))))
                         .toList();
 
                 for (Future<String> answer : answers) {
