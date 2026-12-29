@@ -8,6 +8,7 @@ import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.event.MembershipChanged;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
@@ -52,10 +53,9 @@ class LostRoleGameEventsListenerTest {
         verifyNoInteractions(gameEventPublisher);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = MembershipRole.class, names = "MEMBER")
-    void aMemberBecomesAnAdministrator_isNotTold(MembershipRole roleBefore) {
-        listener.on(changed(roleBefore, MembershipRole.ADMIN));
+    @Test
+    void aMemberBecomesAnAdministrator_isNotTold() {
+        listener.on(changed(MembershipRole.MEMBER, MembershipRole.ADMIN));
 
         verifyNoInteractions(gameEventPublisher);
     }
