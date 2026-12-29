@@ -353,6 +353,26 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
                     .entityList(Object.class)
                     .hasSize(0);
         }
+
+        @Test
+        void aPlayer_canNeitherAddATeam_norRemoveTheirOwn_andTheOwnerCan() {
+            Account owner = account("integ-participant-team-owner");
+            Account player = account("integ-participant-team-player");
+            String gameId = createBasketball5v5GameAndGetId(owner.tester());
+            String teamId = addTeamInstanceAndGetId(owner.tester(), gameId, "Home");
+            addUserToTeamInstance(owner.tester(), teamId, player.id().toString());
+            String addTeam =
+                    "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Away\" } })"
+                            .formatted(UUID.randomUUID(), gameId);
+            String removeTeam = "removeGameParticipant(input: { teamInstance: { id: %s } })".formatted(teamId);
+
+            assertThat(mutationTypename(player, addTeam)).isEqualTo("RefusedError");
+            assertThat(mutationTypename(player, removeTeam)).isEqualTo("RefusedError");
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).containsExactly(Long.valueOf(teamId));
+
+            assertThat(mutationTypename(owner, addTeam)).isEqualTo("AddGameParticipantResponse");
+            assertThat(mutationTypename(owner, removeTeam)).isEqualTo("RemoveGameParticipantResponse");
+        }
     }
 
     @Nested

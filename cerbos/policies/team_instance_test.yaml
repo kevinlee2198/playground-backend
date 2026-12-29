@@ -225,6 +225,121 @@ resources:
       target_user_id: "7"
 
 tests:
+  - name: pubNoTarget create and delete
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubNoTarget]
+      actions: [create, delete]
+    expected:
+      - principal: owner
+        resource: pubNoTarget
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: editor
+        resource: pubNoTarget
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubNoTarget
+        actions:
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: member
+        resource: pubNoTarget
+        actions:
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: invitee
+        resource: pubNoTarget
+        actions:
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: stranger
+        resource: pubNoTarget
+        actions:
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: system
+        resource: pubNoTarget
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+
+  - name: pubSelf9 create and delete
+    input:
+      principals: [owner, stranger]
+      resources: [pubSelf9]
+      actions: [create, delete]
+    expected:
+      - principal: owner
+        resource: pubSelf9
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: stranger
+        resource: pubSelf9
+        actions:
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+
+  - name: privSelf7 create and delete
+    input:
+      principals: [owner, invitee]
+      resources: [privSelf7]
+      actions: [create, delete]
+    expected:
+      - principal: owner
+        resource: privSelf7
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: invitee
+        resource: privSelf7
+        actions:
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+
+  - name: pubSelf5 create and delete
+    input:
+      principals: [owner, member]
+      resources: [pubSelf5]
+      actions: [create, delete]
+    expected:
+      - principal: owner
+        resource: pubSelf5
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: member
+        resource: pubSelf5
+        actions:
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+
+  - name: leagueOther6 create and delete
+    input:
+      principals: [leagueAdmin, member, stranger]
+      resources: [leagueOther6]
+      actions: [create, delete]
+    expected:
+      - principal: leagueAdmin
+        resource: leagueOther6
+        actions:
+          create: EFFECT_ALLOW
+          delete: EFFECT_ALLOW
+      - principal: member
+        resource: leagueOther6
+        actions:
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: stranger
+        resource: leagueOther6
+        actions:
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+
   - name: pubSelf9 add_user
     input:
       principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
