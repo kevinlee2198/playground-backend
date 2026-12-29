@@ -98,7 +98,8 @@ class PlayersOfAGameConventionsTest {
     @Test
     void nobodyElseDecidesByABlockHowAPersonIsShown() {
         assertThat(usersOf(access -> access.getTargetOwner().isAssignableTo(BlockedUserContext.class)
-                        && access.getName().equals("isBlocked")))
+                        && (access.getName().equals("isBlocked")
+                                || access.getName().equals("getBlockedUserIds") && isInAController(access))))
                 .as("Ask com.wilton.playground.user.service.PersonDisplay how a person is shown. Add a class here only"
                         + " if it asks about a block for another reason")
                 .containsExactlyInAnyOrderElementsOf(ASK_ABOUT_A_BLOCK_THEMSELVES.keySet());
@@ -106,6 +107,10 @@ class PlayersOfAGameConventionsTest {
                         && access.getName().equals("<init>")))
                 .as("HiddenUsers makes a HiddenUser from the answer of PersonDisplay")
                 .containsExactly("HiddenUsers");
+    }
+
+    private static boolean isInAController(JavaCodeUnitAccess<?> access) {
+        return access.getOriginOwner().getPackageName().contains(".controller");
     }
 
     private static Set<String> usersOf(Predicate<JavaCodeUnitAccess<?>> matches) {
