@@ -3,10 +3,10 @@ package com.wilton.playground.core.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.Collection;
 import java.util.List;
@@ -22,9 +22,7 @@ public interface GameParticipantService {
 
     TeamInstance addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal);
 
-    Map<Long, List<GuestParticipant>> getGuestsInTeamInstances(Set<Long> teamInstanceIds);
-
-    List<GuestParticipant> getGuestParticipants(Set<Long> guestParticipantIds);
+    Map<Long, List<Person>> getGuestsInTeamInstances(Set<Long> teamInstanceIds);
 
     TeamInstance createTeamInstance(
             LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal);

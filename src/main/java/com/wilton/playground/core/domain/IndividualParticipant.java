@@ -38,8 +38,8 @@ public class IndividualParticipant extends AbstractAuditingEntity<Long> {
     @Column(name = "user_id")
     private Long userId;
 
-    @Column(name = "guest_participant_id")
-    private Long guestParticipantId;
+    @Column(name = "guest_id")
+    private Long guestId;
 
     @Column(name = "vacated_at")
     private Instant vacatedAt;
@@ -76,12 +76,12 @@ public class IndividualParticipant extends AbstractAuditingEntity<Long> {
         this.userId = userId;
     }
 
-    public Long getGuestParticipantId() {
-        return guestParticipantId;
+    public Long getGuestId() {
+        return guestId;
     }
 
-    public void setGuestParticipantId(Long guestParticipantId) {
-        this.guestParticipantId = guestParticipantId;
+    public void setGuestId(Long guestId) {
+        this.guestId = guestId;
     }
 
     public Instant getVacatedAt() {

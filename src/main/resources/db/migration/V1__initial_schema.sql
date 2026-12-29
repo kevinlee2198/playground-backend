@@ -7,7 +7,7 @@ CREATE FUNCTION search_text(value TEXT) RETURNS TEXT
     RETURN trim(regexp_replace(replace(lower(unaccent('unaccent'::regdictionary, value)), '''', ''), '[^[:alnum:]]+', ' ', 'g'));
 
 CREATE SEQUENCE playground_user_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE guest_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE person_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE basketball_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE chat_room_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -81,21 +81,29 @@ CREATE TABLE playground_user
 CREATE INDEX playground_user_search_idx ON playground_user
     USING gin ((search_names || search_real_name) gin_trgm_ops);
 
-CREATE TABLE guest_participant (
-    id                 BIGINT      PRIMARY KEY DEFAULT nextval('guest_participant_seq'),
-    display_name       TEXT        NOT NULL,
-    added_by_user_id   BIGINT      NOT NULL,
-    source             TEXT        NOT NULL DEFAULT 'ORGANIZER',
+CREATE TABLE person (
+    id                 BIGINT      PRIMARY KEY DEFAULT nextval('person_seq'),
+    user_id            BIGINT,
+    name               TEXT,
+    added_by_user_id   BIGINT,
+    source             TEXT,
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
-    CONSTRAINT fk_guest_participant_added_by FOREIGN KEY (added_by_user_id)
-        REFERENCES playground_user (id) ON DELETE CASCADE,
-    CONSTRAINT guest_participant_source_chk CHECK (source IN ('ORGANIZER')),
-    CONSTRAINT guest_participant_display_name_len CHECK (char_length(display_name) BETWEEN 1 AND 50)
+    CONSTRAINT fk_person_user FOREIGN KEY (user_id) REFERENCES playground_user (id),
+    CONSTRAINT fk_person_added_by FOREIGN KEY (added_by_user_id) REFERENCES playground_user (id),
+    CONSTRAINT person_source_chk CHECK (source IN ('ORGANIZER', 'MEMBER')),
+    CONSTRAINT person_name_len CHECK (char_length(name) BETWEEN 1 AND 50),
+    CONSTRAINT person_account_or_name CHECK (user_id IS NOT NULL OR name IS NOT NULL),
+    CONSTRAINT person_own_row CHECK (
+        source IS NOT NULL OR (user_id IS NOT NULL AND name IS NULL AND added_by_user_id IS NULL)
+    ),
+    CONSTRAINT person_typed_in_by_somebody CHECK (source IS NULL OR added_by_user_id IS NOT NULL)
 );
-CREATE INDEX guest_participant_owner_name_idx ON guest_participant (added_by_user_id, source, lower(display_name), id);
+CREATE UNIQUE INDEX person_own_row_uq ON person (user_id) WHERE source IS NULL;
+CREATE INDEX person_user_id_idx ON person (user_id);
+CREATE INDEX person_added_by_name_idx ON person (added_by_user_id, source, lower(name), id);
 
 
 CREATE TABLE time_zone_area
@@ -479,51 +487,51 @@ CREATE TABLE team_instance_members (
 CREATE INDEX team_instance_members_user_id_idx ON team_instance_members (user_id);
 
 CREATE TABLE team_instance_guests (
-    team_instance_id     BIGINT      NOT NULL,
-    guest_participant_id BIGINT      NOT NULL,
-    added_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT team_instance_guests_pkey PRIMARY KEY (team_instance_id, guest_participant_id),
+    team_instance_id BIGINT      NOT NULL,
+    guest_id         BIGINT      NOT NULL,
+    added_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT team_instance_guests_pkey PRIMARY KEY (team_instance_id, guest_id),
     CONSTRAINT fk_team_instance_guests_team_instance
         FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
-    CONSTRAINT fk_team_instance_guests_guest_participant
-        FOREIGN KEY (guest_participant_id) REFERENCES guest_participant (id) ON DELETE CASCADE
+    CONSTRAINT fk_team_instance_guests_guest
+        FOREIGN KEY (guest_id) REFERENCES person (id)
 );
-CREATE INDEX team_instance_guests_guest_id_idx ON team_instance_guests (guest_participant_id);
+CREATE INDEX team_instance_guests_guest_id_idx ON team_instance_guests (guest_id);
 
 CREATE TABLE individual_participant
 (
-    id                   BIGINT PRIMARY KEY DEFAULT nextval('individual_participant_seq'),
-    game_id              BIGINT NOT NULL,
-    side_number          INTEGER NOT NULL,
-    user_id              BIGINT,
-    guest_participant_id BIGINT,
-    vacated_at           TIMESTAMPTZ,
-    created_by           BIGINT,
-    last_modified_by     BIGINT,
-    created_date         TIMESTAMPTZ,
-    last_modified_date   TIMESTAMPTZ,
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('individual_participant_seq'),
+    game_id            BIGINT NOT NULL,
+    side_number        INTEGER NOT NULL,
+    user_id            BIGINT,
+    guest_id           BIGINT,
+    vacated_at         TIMESTAMPTZ,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
 
     CONSTRAINT individual_participant_identity CHECK (
-        (user_id IS NOT NULL AND guest_participant_id IS NULL     AND vacated_at IS NULL)
-     OR (user_id IS NULL     AND guest_participant_id IS NOT NULL AND vacated_at IS NULL)
-     OR (user_id IS NULL     AND guest_participant_id IS NULL     AND vacated_at IS NOT NULL)
+        (user_id IS NOT NULL AND guest_id IS NULL     AND vacated_at IS NULL)
+     OR (user_id IS NULL     AND guest_id IS NOT NULL AND vacated_at IS NULL)
+     OR (user_id IS NULL     AND guest_id IS NULL     AND vacated_at IS NOT NULL)
     ),
     CONSTRAINT individual_participant_game_side_number_uq UNIQUE (game_id, side_number),
     CONSTRAINT fk_individual_participant_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_individual_participant_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
-    CONSTRAINT fk_individual_participant_guest_participant FOREIGN KEY (guest_participant_id) REFERENCES guest_participant (id) ON DELETE CASCADE
+    CONSTRAINT fk_individual_participant_guest FOREIGN KEY (guest_id) REFERENCES person (id)
 );
 
 CREATE UNIQUE INDEX individual_participant_game_user_uq
     ON individual_participant (game_id, user_id)
     WHERE user_id IS NOT NULL;
 CREATE UNIQUE INDEX individual_participant_game_guest_uq
-    ON individual_participant (game_id, guest_participant_id)
-    WHERE guest_participant_id IS NOT NULL;
+    ON individual_participant (game_id, guest_id)
+    WHERE guest_id IS NOT NULL;
 CREATE INDEX individual_participant_user_id_idx
     ON individual_participant (user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX individual_participant_guest_id_idx
-    ON individual_participant (guest_participant_id) WHERE guest_participant_id IS NOT NULL;
+    ON individual_participant (guest_id) WHERE guest_id IS NOT NULL;
 
 CREATE TABLE game_tag
 (

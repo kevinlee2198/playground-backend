@@ -35,8 +35,6 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
-import com.wilton.playground.core.domain.GuestParticipant;
-import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -48,7 +46,6 @@ import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.repository.VenueRepository;
@@ -69,9 +66,11 @@ import com.wilton.playground.core.service.dto.SideScoreRequest.Tennis;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.PersonService;
 import java.lang.reflect.Constructor;
 import java.time.Clock;
 import java.time.Duration;
@@ -141,7 +140,7 @@ class GameRecordingServiceImplTest {
     private IndividualParticipantRepository individualParticipantRepository;
 
     @Mock
-    private GuestParticipantRepository guestParticipantRepository;
+    private PersonService personService;
 
     @Mock
     private FollowService followService;
@@ -168,7 +167,7 @@ class GameRecordingServiceImplTest {
                 gameScoreService,
                 teamInstanceRepository,
                 individualParticipantRepository,
-                guestParticipantRepository,
+                personService,
                 followService,
                 recordedGamePlayers,
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -195,8 +194,8 @@ class GameRecordingServiceImplTest {
                     participant.setId(nextId.incrementAndGet());
                     return participant;
                 });
-        when(guestParticipantRepository.save(any(GuestParticipant.class))).thenAnswer(inv -> {
-            GuestParticipant guest = inv.getArgument(0);
+        when(personService.addGuest(any(), any())).thenAnswer(inv -> {
+            Person guest = Person.guest(inv.getArgument(0), inv.getArgument(1));
             guest.setId(nextId.incrementAndGet());
             return guest;
         });
@@ -222,7 +221,7 @@ class GameRecordingServiceImplTest {
                     gameMetadataService,
                     teamInstanceRepository,
                     individualParticipantRepository,
-                    guestParticipantRepository);
+                    personService);
         }
     }
 
@@ -339,7 +338,7 @@ class GameRecordingServiceImplTest {
             service.logGame(request(FIVE_ON_FIVE, side(null, me()), side(null, guests)), caller);
 
             assertThat(savedTeams().get(1).getGuests()).hasSize(50);
-            verify(guestParticipantRepository, times(50)).save(any(GuestParticipant.class));
+            verify(personService, times(50)).addGuest(any(), eq(CALLER_ID));
         }
 
         @Test
@@ -354,7 +353,7 @@ class GameRecordingServiceImplTest {
             verify(individualParticipantRepository, times(2)).save(participants.capture());
             assertThat(participants.getAllValues()).allSatisfy(participant -> {
                 assertThat(participant.getUserId()).isNull();
-                assertThat(participant.getGuestParticipantId()).isNotNull();
+                assertThat(participant.getGuestId()).isNotNull();
             });
         }
 
@@ -473,7 +472,7 @@ class GameRecordingServiceImplTest {
                     gameMetadataService,
                     teamInstanceRepository,
                     individualParticipantRepository,
-                    guestParticipantRepository);
+                    personService);
         }
     }
 
@@ -612,11 +611,7 @@ class GameRecordingServiceImplTest {
             verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
             verifyNoMoreInteractions(gameRepository);
             verifyNoInteractions(
-                    guestParticipantRepository,
-                    playgroundUserRepository,
-                    followService,
-                    recordedGamePlayers,
-                    gameMemberRepository);
+                    personService, playgroundUserRepository, followService, recordedGamePlayers, gameMemberRepository);
         }
 
         @Test
@@ -625,7 +620,7 @@ class GameRecordingServiceImplTest {
                     request(DOUBLES, side(null, me()), side(null, ownGuest(3L), ownGuest(3L))),
                     DuplicateException.class);
 
-            verifyNoInteractions(guestParticipantRepository);
+            verifyNoInteractions(personService);
         }
 
         @Test
@@ -637,33 +632,31 @@ class GameRecordingServiceImplTest {
             ArgumentCaptor<IndividualParticipant> participants = ArgumentCaptor.forClass(IndividualParticipant.class);
             verify(individualParticipantRepository, times(2)).save(participants.capture());
             assertThat(participants.getAllValues().get(0).getUserId()).isEqualTo(CALLER_ID);
-            assertThat(participants.getAllValues().get(1).getGuestParticipantId())
-                    .isEqualTo(CALLER_ID);
+            assertThat(participants.getAllValues().get(1).getGuestId()).isEqualTo(CALLER_ID);
         }
 
         @Test
         void ownGuest_team_loadedInstanceAttached_noNewGuestSaved() {
-            GuestParticipant loaded = ownedGuest(3L);
+            Person loaded = ownedGuest(3L);
             stubOwnGuests(loaded);
 
             service.logGame(request(FIVE_ON_FIVE, side(null, me()), side(null, ownGuest(3L))), caller);
 
             assertThat(savedTeams().get(1).getGuests()).singleElement().isSameAs(loaded);
-            verify(guestParticipantRepository, never()).save(any(GuestParticipant.class));
+            verify(personService, never()).addGuest(any(), any());
         }
 
         @Test
-        void ownGuest_singles_setsTheGuestParticipantId() {
+        void ownGuest_singles_setsTheGuestId() {
             stubOwnGuests(ownedGuest(3L));
 
             service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(3L))), caller);
 
             ArgumentCaptor<IndividualParticipant> participants = ArgumentCaptor.forClass(IndividualParticipant.class);
             verify(individualParticipantRepository, times(2)).save(participants.capture());
-            assertThat(participants.getAllValues().get(1).getGuestParticipantId())
-                    .isEqualTo(3L);
+            assertThat(participants.getAllValues().get(1).getGuestId()).isEqualTo(3L);
             assertThat(participants.getAllValues().get(1).getUserId()).isNull();
-            verify(guestParticipantRepository, never()).save(any(GuestParticipant.class));
+            verify(personService, never()).addGuest(any(), any());
         }
 
         @Test
@@ -674,7 +667,7 @@ class GameRecordingServiceImplTest {
                     request(FIVE_ON_FIVE, side(null, me(), ownGuest(5L)), side(null, ownGuest(2L), ownGuest(3L))),
                     ResourceNotFoundException.class);
 
-            verify(guestParticipantRepository, never()).save(any(GuestParticipant.class));
+            verify(personService, never()).addGuest(any(), any());
             verifyNoInteractions(
                     gameMemberRepository,
                     gameMetadataService,
@@ -691,25 +684,23 @@ class GameRecordingServiceImplTest {
                     request(DOUBLES, side(null, me(), account(FRIEND_ID)), side(null, ownGuest(3L), guest("Ann"))),
                     caller);
 
-            InOrder order =
-                    inOrder(gameRepository, guestParticipantRepository, playgroundUserRepository, followService);
+            InOrder order = inOrder(gameRepository, personService, playgroundUserRepository, followService);
             order.verify(gameRepository)
                     .countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any());
-            order.verify(guestParticipantRepository).findByIdInAndAddedByUserIdAndSource(any(), any(), any());
+            order.verify(personService).getOwnGuests(any(), any());
             order.verify(playgroundUserRepository).findIdsByIdIn(any());
             order.verify(followService).blockedAmong(any(), any());
             order.verify(gameRepository).saveAndFlush(any(Game.class));
         }
 
         @Test
-        void guestQuery_scopedToTheCallerAndOrganizer() {
+        void guestQuery_scopedToTheCaller() {
             stubOwnGuests(ownedGuest(3L), ownedGuest(5L));
 
             service.logGame(request(DOUBLES, side(null, me(), ownGuest(3L)), side(null, ownGuest(5L))), caller);
 
             ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.captor();
-            verify(guestParticipantRepository)
-                    .findByIdInAndAddedByUserIdAndSource(ids.capture(), eq(CALLER_ID), eq(GuestSource.ORGANIZER));
+            verify(personService).getOwnGuests(ids.capture(), eq(CALLER_ID));
             assertThat(ids.getValue()).containsExactlyInAnyOrder(3L, 5L);
         }
 
@@ -717,7 +708,7 @@ class GameRecordingServiceImplTest {
         void noGuestIds_noGuestQuery() {
             service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
 
-            verify(guestParticipantRepository, never()).findByIdInAndAddedByUserIdAndSource(any(), any(), any());
+            verify(personService, never()).getOwnGuests(any(), any());
         }
 
         @Test
@@ -731,7 +722,7 @@ class GameRecordingServiceImplTest {
             assertThat(service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(3L))), caller))
                     .isSameAs(saved);
 
-            verifyNoInteractions(guestParticipantRepository);
+            verifyNoInteractions(personService);
         }
 
         @Test
@@ -746,17 +737,13 @@ class GameRecordingServiceImplTest {
             verifyNoMoreInteractions(recordedGamePlayers);
         }
 
-        private void stubOwnGuests(GuestParticipant... guests) {
-            when(guestParticipantRepository.findByIdInAndAddedByUserIdAndSource(
-                            any(), eq(CALLER_ID), eq(GuestSource.ORGANIZER)))
-                    .thenReturn(List.of(guests));
+        private void stubOwnGuests(Person... guests) {
+            when(personService.getOwnGuests(any(), eq(CALLER_ID))).thenReturn(List.of(guests));
         }
 
-        private static GuestParticipant ownedGuest(Long id) {
-            GuestParticipant guest = new GuestParticipant();
+        private static Person ownedGuest(Long id) {
+            Person guest = Person.guest("Guest " + id, CALLER_ID);
             guest.setId(id);
-            guest.setAddedByUserId(CALLER_ID);
-            guest.setSource(GuestSource.ORGANIZER);
             return guest;
         }
     }
@@ -773,19 +760,17 @@ class GameRecordingServiceImplTest {
     class Names {
 
         @Test
-        void guests_areOrganizerGuests_ownedByTheCaller_nameStripped() {
+        void guests_areOwnedByTheCaller_nameStripped() {
+            Person dave = Person.guest("Dave", CALLER_ID);
+            dave.setId(77L);
+            when(personService.addGuest("Dave", CALLER_ID)).thenReturn(dave);
+
             service.logGame(request(SINGLES, side(null, me()), side(null, guest("  Dave 　"))), caller);
 
-            ArgumentCaptor<GuestParticipant> guest = ArgumentCaptor.forClass(GuestParticipant.class);
-            verify(guestParticipantRepository).save(guest.capture());
-            assertThat(guest.getValue().getDisplayName()).isEqualTo("Dave");
-            assertThat(guest.getValue().getAddedByUserId()).isEqualTo(CALLER_ID);
-            assertThat(guest.getValue().getSource()).isEqualTo(GuestSource.ORGANIZER);
             ArgumentCaptor<IndividualParticipant> participants = ArgumentCaptor.forClass(IndividualParticipant.class);
             verify(individualParticipantRepository, times(2)).save(participants.capture());
             assertThat(participants.getAllValues().get(0).getUserId()).isEqualTo(CALLER_ID);
-            assertThat(participants.getAllValues().get(1).getGuestParticipantId())
-                    .isEqualTo(guest.getValue().getId());
+            assertThat(participants.getAllValues().get(1).getGuestId()).isEqualTo(77L);
         }
 
         @Test
@@ -795,7 +780,7 @@ class GameRecordingServiceImplTest {
                         request(SINGLES, side(null, me()), side(null, guest(blank))), InputNotAcceptedException.class);
             }
 
-            verifyNoInteractions(guestParticipantRepository, individualParticipantRepository, gameMemberRepository);
+            verifyNoInteractions(personService, individualParticipantRepository, gameMemberRepository);
         }
 
         @Test
@@ -863,7 +848,7 @@ class GameRecordingServiceImplTest {
                     gameMetadataService,
                     teamInstanceRepository,
                     individualParticipantRepository,
-                    guestParticipantRepository);
+                    personService);
         }
 
         @Test

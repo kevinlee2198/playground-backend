@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.repository.GuestParticipantRepository;
+import com.wilton.playground.core.repository.OwnedGuestRepository;
 import com.wilton.playground.core.repository.OwnedGuestRow;
 import com.wilton.playground.core.service.GuestService;
 import com.wilton.playground.core.service.dto.OwnedGuest;
@@ -33,7 +33,7 @@ class GuestServiceImplTest {
     private final PlaygroundPrincipal principal = TestConstants.principal(OWNER_ID);
 
     @Mock
-    private GuestParticipantRepository guestParticipantRepository;
+    private OwnedGuestRepository ownedGuestRepository;
 
     private GuestService guestService;
 
@@ -47,7 +47,7 @@ class GuestServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        guestService = new GuestServiceImpl(guestParticipantRepository);
+        guestService = new GuestServiceImpl(ownedGuestRepository);
     }
 
     private void assertInvalidCursor(ScrollPosition position) {
@@ -61,17 +61,17 @@ class GuestServiceImplTest {
 
         @Test
         void firstPage_fetchesLimitPlusOne_ownerIsThePrincipal() {
-            when(guestParticipantRepository.findOwnedGuests(OWNER_ID, "", 11)).thenReturn(List.of());
+            when(ownedGuestRepository.findOwnedGuests(OWNER_ID, "", 11)).thenReturn(List.of());
 
             guestService.getOwnedGuests(null, ScrollPosition.keyset(), 10, principal);
 
-            verify(guestParticipantRepository).findOwnedGuests(OWNER_ID, "", 11);
-            verifyNoMoreInteractions(guestParticipantRepository);
+            verify(ownedGuestRepository).findOwnedGuests(OWNER_ID, "", 11);
+            verifyNoMoreInteractions(ownedGuestRepository);
         }
 
         @Test
         void moreThanLimit_hasNextTrue_extraRowDropped() {
-            when(guestParticipantRepository.findOwnedGuests(OWNER_ID, "", 3))
+            when(ownedGuestRepository.findOwnedGuests(OWNER_ID, "", 3))
                     .thenReturn(List.of(row(1L, "Ann"), row(2L, "Bob"), row(3L, "Cy")));
 
             Window<OwnedGuest> window = guestService.getOwnedGuests(null, ScrollPosition.keyset(), 2, principal);
@@ -82,7 +82,7 @@ class GuestServiceImplTest {
 
         @Test
         void exactlyLimit_hasNextFalse() {
-            when(guestParticipantRepository.findOwnedGuests(OWNER_ID, "", 3))
+            when(ownedGuestRepository.findOwnedGuests(OWNER_ID, "", 3))
                     .thenReturn(List.of(row(1L, "Ann"), row(2L, "Bob")));
 
             Window<OwnedGuest> window = guestService.getOwnedGuests(null, ScrollPosition.keyset(), 2, principal);
@@ -93,7 +93,7 @@ class GuestServiceImplTest {
 
         @Test
         void positions_areSortNameAndId() {
-            when(guestParticipantRepository.findOwnedGuests(OWNER_ID, "", 11))
+            when(ownedGuestRepository.findOwnedGuests(OWNER_ID, "", 11))
                     .thenReturn(List.of(
                             new Row(7L, "Sam", OWNER_ID, "sam-sort", 3L), new Row(9L, "Zoe", OWNER_ID, "zoe", 1L)));
 
@@ -114,15 +114,15 @@ class GuestServiceImplTest {
 
         @Test
         void afterCursor_usesTheAfterQuery_integerIdNormalisedToLong() {
-            when(guestParticipantRepository.findOwnedGuestsAfter(OWNER_ID, "", "sam", 7L, 11))
+            when(ownedGuestRepository.findOwnedGuestsAfter(OWNER_ID, "", "sam", 7L, 11))
                     .thenReturn(List.of(row(8L, "Sam")));
 
             Window<OwnedGuest> window = guestService.getOwnedGuests(
                     null, ScrollPosition.forward(Map.of("name", "sam", "id", 7)), 10, principal);
 
             assertThat(window.getContent()).extracting(OwnedGuest::id).containsExactly(8L);
-            verify(guestParticipantRepository).findOwnedGuestsAfter(OWNER_ID, "", "sam", 7L, 11);
-            verifyNoMoreInteractions(guestParticipantRepository);
+            verify(ownedGuestRepository).findOwnedGuestsAfter(OWNER_ID, "", "sam", 7L, 11);
+            verifyNoMoreInteractions(ownedGuestRepository);
         }
 
         @Test
@@ -130,7 +130,7 @@ class GuestServiceImplTest {
             assertInvalidCursor(ScrollPosition.forward(Map.of("name", "sam")));
             assertInvalidCursor(ScrollPosition.forward(Map.of("id", 7)));
 
-            verifyNoInteractions(guestParticipantRepository);
+            verifyNoInteractions(ownedGuestRepository);
         }
 
         @Test
@@ -139,21 +139,21 @@ class GuestServiceImplTest {
             assertInvalidCursor(ScrollPosition.forward(Map.of("name", 5, "id", 7)));
             assertInvalidCursor(ScrollPosition.forward(Map.of("name", "sam", "id", "7")));
 
-            verifyNoInteractions(guestParticipantRepository);
+            verifyNoInteractions(ownedGuestRepository);
         }
 
         @Test
         void cursorNameWithANul_invalidCursor_noQuery() {
             assertInvalidCursor(ScrollPosition.forward(Map.of("name", "s\u0000m", "id", 7)));
 
-            verifyNoInteractions(guestParticipantRepository);
+            verifyNoInteractions(ownedGuestRepository);
         }
 
         @Test
         void offsetPosition_invalidCursor_noQuery() {
             assertInvalidCursor(ScrollPosition.offset(5));
 
-            verifyNoInteractions(guestParticipantRepository);
+            verifyNoInteractions(ownedGuestRepository);
         }
 
         @Test
@@ -161,21 +161,21 @@ class GuestServiceImplTest {
             assertInvalidCursor(ScrollPosition.backward(Map.of("name", "sam", "id", 7)));
             assertInvalidCursor(ScrollPosition.keyset().backward());
 
-            verifyNoInteractions(guestParticipantRepository);
+            verifyNoInteractions(ownedGuestRepository);
         }
     }
 
     @Test
     void search_nullBecomesEmpty_otherwiseStripped() {
-        when(guestParticipantRepository.findOwnedGuests(OWNER_ID, "", 11)).thenReturn(List.of());
-        when(guestParticipantRepository.findOwnedGuests(OWNER_ID, "Sa", 11)).thenReturn(List.of());
+        when(ownedGuestRepository.findOwnedGuests(OWNER_ID, "", 11)).thenReturn(List.of());
+        when(ownedGuestRepository.findOwnedGuests(OWNER_ID, "Sa", 11)).thenReturn(List.of());
 
         guestService.getOwnedGuests(null, ScrollPosition.keyset(), 10, principal);
         guestService.getOwnedGuests("  Sa ", ScrollPosition.keyset(), 10, principal);
         guestService.getOwnedGuests("　Sa ", ScrollPosition.keyset(), 10, principal);
 
-        verify(guestParticipantRepository).findOwnedGuests(OWNER_ID, "", 11);
-        verify(guestParticipantRepository, times(2)).findOwnedGuests(OWNER_ID, "Sa", 11);
-        verifyNoMoreInteractions(guestParticipantRepository);
+        verify(ownedGuestRepository).findOwnedGuests(OWNER_ID, "", 11);
+        verify(ownedGuestRepository, times(2)).findOwnedGuests(OWNER_ID, "Sa", 11);
+        verifyNoMoreInteractions(ownedGuestRepository);
     }
 }

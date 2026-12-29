@@ -12,7 +12,9 @@ import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PersonRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UpdateAthleticProfileRequest;
@@ -45,6 +47,7 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
     private static final Logger log = LoggerFactory.getLogger(PlaygroundUserServiceImpl.class);
 
     private final PlaygroundUserRepository playgroundUserRepository;
+    private final PersonRepository personRepository;
     private final EntityManager entityManager;
     private final AdvisoryLock advisoryLock;
     private final ApplicationEventPublisher eventPublisher;
@@ -107,10 +110,12 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
     @Autowired
     PlaygroundUserServiceImpl(
             PlaygroundUserRepository playgroundUserRepository,
+            PersonRepository personRepository,
             EntityManager entityManager,
             AdvisoryLock advisoryLock,
             ApplicationEventPublisher eventPublisher) {
         this.playgroundUserRepository = playgroundUserRepository;
+        this.personRepository = personRepository;
         this.entityManager = entityManager;
         this.advisoryLock = advisoryLock;
         this.eventPublisher = eventPublisher;
@@ -202,6 +207,7 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
 
         releaseUsernameHeldByAnother(playgroundUser.getUsername(), jwt);
         PlaygroundUser saved = playgroundUserRepository.save(playgroundUser);
+        personRepository.save(Person.ofAccount(saved.getId()));
         eventPublisher.publishEvent(new UserCreatedApplicationEvent(saved.getId()));
         return saved;
     }

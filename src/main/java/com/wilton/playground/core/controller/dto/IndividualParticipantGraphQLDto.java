@@ -6,7 +6,7 @@ public class IndividualParticipantGraphQLDto implements GameParticipantGraphQLDt
     private Long id;
     private Long gameId;
     private Long userId;
-    private Long guestParticipantId;
+    private Long guestId;
     private SportType sportType;
 
     public Long getId() {
@@ -33,12 +33,12 @@ public class IndividualParticipantGraphQLDto implements GameParticipantGraphQLDt
         this.userId = userId;
     }
 
-    public Long getGuestParticipantId() {
-        return guestParticipantId;
+    public Long getGuestId() {
+        return guestId;
     }
 
-    public void setGuestParticipantId(Long guestParticipantId) {
-        this.guestParticipantId = guestParticipantId;
+    public void setGuestId(Long guestId) {
+        this.guestId = guestId;
     }
 
     public SportType getSportType() {

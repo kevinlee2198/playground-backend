@@ -35,6 +35,7 @@ class RosterTestFixtures {
                 username,
                 firstName,
                 lastName);
+        jdbc.update("INSERT INTO person (user_id) VALUES (?)", id);
     }
 
     List<Long> sidesOf(Long gameId) {
@@ -63,9 +64,7 @@ class RosterTestFixtures {
 
     Long singlesSideOfTheGuest(Long gameId) {
         return jdbc.queryForObject(
-                "SELECT id FROM individual_participant WHERE game_id = ? AND guest_participant_id IS NOT NULL",
-                Long.class,
-                gameId);
+                "SELECT id FROM individual_participant WHERE game_id = ? AND guest_id IS NOT NULL", Long.class, gameId);
     }
 
     int countSides() {
@@ -109,8 +108,8 @@ class RosterTestFixtures {
 
     List<String> guestNamesOnTeam(Long teamId) {
         return jdbc.queryForList("""
-                SELECT g.display_name FROM team_instance_guests tg
-                JOIN guest_participant g ON g.id = tg.guest_participant_id
+                SELECT g.name FROM team_instance_guests tg
+                JOIN person g ON g.id = tg.guest_id
                 WHERE tg.team_instance_id = ? ORDER BY g.id
                 """, String.class, teamId);
     }
@@ -130,22 +129,20 @@ class RosterTestFixtures {
     }
 
     List<String> guestNames() {
-        return jdbc.queryForList("SELECT display_name FROM guest_participant ORDER BY id", String.class);
+        return jdbc.queryForList("SELECT name FROM person WHERE source IS NOT NULL ORDER BY id", String.class);
     }
 
     List<String> guestNamesAddedBy(Long userId) {
         return jdbc.queryForList(
-                "SELECT display_name FROM guest_participant WHERE added_by_user_id = ? ORDER BY id",
-                String.class,
-                userId);
+                "SELECT name FROM person WHERE added_by_user_id = ? ORDER BY id", String.class, userId);
     }
 
     List<String> sourcesOfGuestsNamed(String name) {
-        return jdbc.queryForList("SELECT source FROM guest_participant WHERE display_name = ?", String.class, name);
+        return jdbc.queryForList("SELECT source FROM person WHERE name = ?", String.class, name);
     }
 
     Long guestIdThatNeverExisted() {
-        return jdbc.queryForObject("SELECT max(id) FROM guest_participant", Long.class) + 1000;
+        return jdbc.queryForObject("SELECT max(id) FROM person", Long.class) + 1000;
     }
 
     void enterPoints(Long teamId, int points) {
@@ -181,7 +178,7 @@ class RosterTestFixtures {
         return Stream.of(
                         "SELECT * FROM team_instance ORDER BY id",
                         "SELECT * FROM team_instance_members ORDER BY team_instance_id, user_id",
-                        "SELECT * FROM team_instance_guests ORDER BY team_instance_id, guest_participant_id",
+                        "SELECT * FROM team_instance_guests ORDER BY team_instance_id, guest_id",
                         "SELECT * FROM individual_participant ORDER BY id",
                         "SELECT * FROM points_score ORDER BY id",
                         "SELECT * FROM sets_score ORDER BY id",

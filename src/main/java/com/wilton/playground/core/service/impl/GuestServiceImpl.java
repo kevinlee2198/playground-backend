@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.repository.GuestParticipantRepository;
+import com.wilton.playground.core.repository.OwnedGuestRepository;
 import com.wilton.playground.core.repository.OwnedGuestRow;
 import com.wilton.playground.core.service.GuestService;
 import com.wilton.playground.core.service.dto.OwnedGuest;
@@ -20,11 +20,11 @@ class GuestServiceImpl implements GuestService {
     private static final String ID_KEY = "id";
     private static final String INVALID_CURSOR = "Invalid cursor.";
 
-    private final GuestParticipantRepository guestParticipantRepository;
+    private final OwnedGuestRepository ownedGuestRepository;
 
     @Autowired
-    GuestServiceImpl(GuestParticipantRepository guestParticipantRepository) {
-        this.guestParticipantRepository = guestParticipantRepository;
+    GuestServiceImpl(OwnedGuestRepository ownedGuestRepository) {
+        this.ownedGuestRepository = ownedGuestRepository;
     }
 
     @Override
@@ -51,7 +51,7 @@ class GuestServiceImpl implements GuestService {
         }
         Map<String, Object> keys = keyset.getKeys();
         if (keys.isEmpty()) {
-            return guestParticipantRepository.findOwnedGuests(ownerId, search, fetchSize);
+            return ownedGuestRepository.findOwnedGuests(ownerId, search, fetchSize);
         }
         if (keys.size() != 2
                 || !(keys.get(NAME_KEY) instanceof String afterName)
@@ -59,8 +59,7 @@ class GuestServiceImpl implements GuestService {
                 || !(keys.get(ID_KEY) instanceof Number afterId)) {
             throw new IllegalArgumentException(INVALID_CURSOR);
         }
-        return guestParticipantRepository.findOwnedGuestsAfter(
-                ownerId, search, afterName, afterId.longValue(), fetchSize);
+        return ownedGuestRepository.findOwnedGuestsAfter(ownerId, search, afterName, afterId.longValue(), fetchSize);
     }
 
     private static OwnedGuest toOwnedGuest(OwnedGuestRow row) {

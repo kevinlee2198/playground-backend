@@ -24,7 +24,7 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
         long otherGameId = insertGame();
         long emptyGameId = insertGame();
         insertRow(gameId, "user_id", USER_ID);
-        insertRow(gameId, "guest_participant_id", insertGuest("Dave"));
+        insertRow(gameId, "guest_id", insertGuest("Dave"));
         insertRow(otherGameId, "user_id", USER_ID);
         entityManager.flush();
         entityManager.clear();
@@ -40,7 +40,7 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
         long gameId = insertGame();
         long otherGameId = insertGame();
         long playerRow = insertRow(gameId, "user_id", USER_ID);
-        long guestRow = insertRow(otherGameId, "guest_participant_id", insertGuest("Dave"));
+        long guestRow = insertRow(otherGameId, "guest_id", insertGuest("Dave"));
         entityManager.flush();
         entityManager.clear();
 
@@ -60,7 +60,7 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
         insertUser();
         long gameId = insertGame();
         long playerRow = insertRow(gameId, "user_id", USER_ID);
-        long guestRow = insertRow(gameId, "guest_participant_id", insertGuest("Dave"));
+        long guestRow = insertRow(gameId, "guest_id", insertGuest("Dave"));
         long vacatedRow = insertVacatedRow(gameId);
         entityManager.flush();
         entityManager.clear();
@@ -111,8 +111,8 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
 
     private long insertGuest(String name) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO guest_participant (display_name, added_by_user_id) "
-                                + "VALUES (:name, :userId) RETURNING id")
+                        .createNativeQuery("INSERT INTO person (name, added_by_user_id, source) "
+                                + "VALUES (:name, :userId, 'ORGANIZER') RETURNING id")
                         .setParameter("name", name)
                         .setParameter("userId", USER_ID)
                         .getSingleResult())

@@ -87,6 +87,8 @@ class FirstRequestsIntegrationTest extends AbstractIntegrationTest {
                         assertThat(answer).succeedsWithin(Duration.ZERO).isEqualTo(accountId));
         assertThat(jdbcTemplate.queryForList("select user_id from user_preferences", Long.class))
                 .containsExactly(accountId);
+        assertThat(jdbcTemplate.queryForList("select user_id from person where source is null", Long.class))
+                .containsExactly(accountId);
     }
 
     private Long accountId(String keycloakSub) {

@@ -14,10 +14,8 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -249,71 +247,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void guestName_51CodePoints_violates_guest_participant_display_name_len() {
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES (?, ?)",
-                        "a".repeat(51),
-                        recorderId))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("guest_participant_display_name_len");
-    }
-
-    @Test
-    void guestName_50MultiByteCodePoints_accepted() {
-        assertThat(jdbc.update(
-                        "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES (?, ?)",
-                        "é".repeat(50),
-                        recorderId))
-                .isEqualTo(1);
-    }
-
-    @Test
-    void guestSource_other_violates_guest_participant_source_chk() {
-        assertThatThrownBy(() -> jdbc.update(
-                        "INSERT INTO guest_participant (display_name, added_by_user_id, source) VALUES (?, ?, ?)",
-                        "Dave",
-                        recorderId,
-                        "OTHER"))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("guest_participant_source_chk");
-    }
-
-    @Test
-    void ownerNameIndex_replacesTheOwnerIndex() {
-        List<String> indexNames = jdbc.queryForList(
-                "SELECT indexname FROM pg_indexes WHERE tablename = 'guest_participant'", String.class);
-        List<String> ownerNameDefs = jdbc.queryForList(
-                "SELECT indexdef FROM pg_indexes WHERE indexname = 'guest_participant_owner_name_idx'", String.class);
-
-        assertThat(ownerNameDefs)
-                .singleElement(InstanceOfAssertFactories.STRING)
-                .contains("(added_by_user_id, source, lower(display_name), id)");
-        assertThat(indexNames).doesNotContain("guest_participant_added_by_idx");
-    }
-
-    @Test
-    void guestParticipantForeignKey_hasALeadingIndex() {
-        List<String> unindexed = jdbc.queryForList("""
-                select c.conrelid::regclass || '.' || a.attname
-                from pg_constraint c
-                join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
-                where c.contype = 'f'
-                  and array_length(c.conkey, 1) = 1
-                  and c.conrelid = 'guest_participant'::regclass
-                  and not exists (
-                    select 1 from pg_index i
-                    where i.indrelid = c.conrelid
-                      and i.indkey[0] = c.conkey[1]
-                      and (i.indpred is null
-                           or pg_get_expr(i.indpred, i.indrelid) in (
-                               '(' || a.attname || ' IS NOT NULL)', a.attname || ' IS NOT NULL')))
-                order by 1
-                """, String.class);
-
-        assertThat(unindexed).as("foreign key columns without a leading index").isEmpty();
-    }
-
-    @Test
     void participant_userAndVacated_violates_individual_participant_identity() {
         Map<String, Object> row = participantRow();
         row.put("user_id", recorderId);
@@ -325,7 +258,7 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     @Test
     void participant_guestAndVacated_violates_individual_participant_identity() {
         Map<String, Object> row = participantRow();
-        row.put("guest_participant_id", insertGuest());
+        row.put("guest_id", insertGuest());
         row.put("vacated_at", RECORDED_AT);
 
         assertViolates(() -> insertParticipant(row), "individual_participant_identity");
@@ -363,6 +296,29 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         assertViolates(
                 () -> jdbc.update(insertSql("team_instance", row), row.values().toArray()),
                 "team_instance_game_side_number_uq");
+    }
+
+    @Test
+    void guestOnASinglesSide_isNotDeleted() {
+        long guestId = insertGuest();
+        Map<String, Object> row = participantRow();
+        row.put("guest_id", guestId);
+        insertParticipant(row);
+
+        assertViolates(() -> deletePerson(guestId), "fk_individual_participant_guest");
+    }
+
+    @Test
+    void guestOnATeam_isNotDeleted() {
+        long guestId = insertGuest();
+        Map<String, Object> row = participantRow();
+        Long teamId = jdbc.queryForObject(
+                insertSql("team_instance", row) + " RETURNING id",
+                Long.class,
+                row.values().toArray());
+        jdbc.update("INSERT INTO team_instance_guests (team_instance_id, guest_id) VALUES (?, ?)", teamId, guestId);
+
+        assertViolates(() -> deletePerson(guestId), "fk_team_instance_guests_guest");
     }
 
     @Test
@@ -529,9 +485,13 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
 
     private long insertGuest() {
         return jdbc.queryForObject(
-                "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES ('Dave', ?) RETURNING id",
+                "INSERT INTO person (name, added_by_user_id, source) VALUES ('Dave', ?, 'ORGANIZER') RETURNING id",
                 Long.class,
                 recorderId);
+    }
+
+    private int deletePerson(long personId) {
+        return jdbc.update("DELETE FROM person WHERE id = ?", personId);
     }
 
     private static String insertSql(String table, Map<String, Object> cols) {

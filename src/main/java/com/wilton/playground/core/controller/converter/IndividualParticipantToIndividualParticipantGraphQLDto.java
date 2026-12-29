@@ -13,7 +13,7 @@ public class IndividualParticipantToIndividualParticipantGraphQLDto
         destination.setId(source.getId());
         destination.setGameId(source.getGame().getId());
         destination.setUserId(source.getUserId());
-        destination.setGuestParticipantId(source.getGuestParticipantId());
+        destination.setGuestId(source.getGuestId());
         return destination;
     }
 }
