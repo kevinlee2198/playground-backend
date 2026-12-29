@@ -24,6 +24,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -68,6 +70,7 @@ final class UploadTestFixtures {
     private final Map<String, byte[]> stored = new ConcurrentHashMap<>();
     private final Set<String> awaited = ConcurrentHashMap.newKeySet();
     private final List<String> callsInsideATransaction = new CopyOnWriteArrayList<>();
+    private final AtomicReference<Runnable> beforeNextLook = new AtomicReference<>();
     private volatile byte[] arriving;
     private boolean storageStubbed;
 
@@ -128,8 +131,16 @@ final class UploadTestFixtures {
         }
     }
 
+    void beforeTheNextLookAtAFile(Runnable step) {
+        beforeNextLook.set(step);
+    }
+
     private void stubStorage() {
         doAnswer(invocation -> {
+                    Runnable step = beforeNextLook.getAndSet(null);
+                    if (step != null) {
+                        step.run();
+                    }
                     byte[] object = object(
                             "head", invocation.<HeadObjectRequest>getArgument(0).key());
                     return HeadObjectResponse.builder()
@@ -288,6 +299,34 @@ final class UploadTestFixtures {
                 .verify()
                 .path(field + ".__typename")
                 .entity(String.class)
+                .get();
+    }
+
+    Map<String, Object> confirmedPicture(HttpGraphQlTester t, String resourceId) {
+        return confirmation(
+                t,
+                "confirmUpload",
+                resourceId,
+                "ConfirmUploadResponse { resource { __typename id size mimeType downloadUrl createdDate } }");
+    }
+
+    Map<String, Object> confirmedGameMedia(HttpGraphQlTester t, String resourceId) {
+        return confirmation(
+                t,
+                "confirmGameMediaUpload",
+                resourceId,
+                "ConfirmGameMediaUploadResponse { gameMedia { __typename id url } }");
+    }
+
+    private static Map<String, Object> confirmation(
+            HttpGraphQlTester t, String field, String resourceId, String answer) {
+        return t.document("mutation { %s(input: { resourceId: %s }) { __typename ... on %s ... on Error { message } } }"
+                        .formatted(field, resourceId, answer))
+                .execute()
+                .errors()
+                .verify()
+                .path(field)
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .get();
     }
 

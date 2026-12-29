@@ -9,8 +9,8 @@ import java.util.Set;
  * target's file (upload, confirm or remove), without the resource module depending on that module.
  *
  * <p>Implementations run inside {@code requestUpload}'s transaction and, for generically confirmed purposes, also
- * inside {@code confirmUpload}'s and {@code deleteResource}'s. They load with repository {@code Optional} finders
- * and must not inject a service that depends on {@link ResourceService}.
+ * inside {@code confirmUpload}'s, {@code findConfirmedUpload}'s and {@code deleteResource}'s. They load with repository
+ * {@code Optional} finders and must not inject a service that depends on {@link ResourceService}.
  */
 public interface UploadTargetGuard {
 

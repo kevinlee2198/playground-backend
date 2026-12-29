@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.UploadTestFixtures.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -18,14 +19,17 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -180,15 +184,87 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void confirmUpload_twice_secondReturnsRefusedError() {
+    void repeatedConfirm_answersWithTheSamePicture() {
         HttpGraphQlTester user = authenticatedTester("rc-twice");
         String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
 
-        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
-                .isEqualTo("ConfirmUploadResponse");
-        assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
-                .isEqualTo("RefusedError");
-        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        Map<String, Object> first = fixtures.confirmedPicture(user, resourceId);
+        Map<String, Object> repeat = fixtures.confirmedPicture(user, resourceId);
+
+        assertThat(first).containsEntry("__typename", "ConfirmUploadResponse");
+        assertThat(repeat).isEqualTo(first);
+        assertThat(permanentProfilePictureIds(getCurrentUserId(user))).containsExactly(resourceId);
+        verify(s3Client, times(1)).putObject(any(PutObjectRequest.class), any(Path.class));
+        awaitEventPublicationsDrained();
+        verify(s3Client, never()).deleteObject(UploadTestFixtures.aStoredFile());
+    }
+
+    @Test
+    void repeatedConfirm_isOnlyForTheUploader_andOnlyForAPicture() {
+        HttpGraphQlTester user = authenticatedTester("rc-twice-own");
+        HttpGraphQlTester other = authenticatedTester("rc-twice-other");
+        provisionUser(other);
+        String resourceId = confirmedProfilePicture(user);
+
+        assertThat(fixtures.confirmedPicture(other, resourceId)).isEqualTo(REFUSED);
+        assertThat(fixtures.confirmedGameMedia(user, resourceId)).isEqualTo(REFUSED);
+    }
+
+    @Test
+    void repeatedConfirm_ofAReplacedPicture_isRefused_theNewOneStays() {
+        HttpGraphQlTester user = authenticatedTester("rc-twice-replaced");
+        String replaced = confirmedProfilePicture(user);
+        String current = confirmedProfilePicture(user);
+
+        assertThat(fixtures.confirmedPicture(user, replaced)).isEqualTo(REFUSED);
+
+        assertThat(currentProfilePictureId(user)).isEqualTo(current);
+    }
+
+    @Test
+    void repeatedConfirm_ofADeletedPicture_isRefused_andBringsNothingBack() {
+        HttpGraphQlTester user = authenticatedTester("rc-twice-deleted");
+        String resourceId = confirmedProfilePicture(user);
+        assertThat(remove(user, resourceId)).isEqualTo("DeleteResourceResponse");
+
+        assertThat(fixtures.confirmedPicture(user, resourceId)).isEqualTo(REFUSED);
+
+        assertThat(permanentProfilePictureIds(getCurrentUserId(user))).isEmpty();
+    }
+
+    @RepeatedTest(5)
+    void twoConfirmsOfOnePictureAtOnce_agree_andItIsCurrent() throws Exception {
+        HttpGraphQlTester user = authenticatedTester("rc-twice-race");
+        String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        Callable<String> confirm =
+                () -> fixtures.confirmedPicture(user, resourceId).toString();
+
+        List<String> answers;
+        try (GameRowLockGate gate =
+                GameRowLockGate.forResourceMetadata(transactionManager, jdbcTemplate, Long.valueOf(resourceId))) {
+            answers = gate.runInQueueOrder(confirm, confirm);
+        }
+
+        assertThat(answers).containsOnly(answers.getFirst());
+        assertThat(answers.getFirst()).contains("ConfirmUploadResponse");
+        assertThat(permanentProfilePictureIds(getCurrentUserId(user))).containsExactly(resourceId);
+    }
+
+    @Test
+    void aConfirmThatFindsTheSentFileGone_becauseAnotherJustFinished_answersWithTheSamePicture() {
+        HttpGraphQlTester user = authenticatedTester("rc-twice-gone");
+        String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+        AtomicReference<Map<String, Object>> first = new AtomicReference<>();
+        fixtures.beforeTheNextLookAtAFile(() -> {
+            first.set(fixtures.confirmedPicture(user, resourceId));
+            awaitEventPublicationsDrained();
+        });
+
+        Map<String, Object> second = fixtures.confirmedPicture(user, resourceId);
+
+        assertThat(second).containsEntry("__typename", "ConfirmUploadResponse");
+        assertThat(second).isEqualTo(first.get());
+        assertThat(currentProfilePictureId(user)).isEqualTo(resourceId);
     }
 
     @Test

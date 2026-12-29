@@ -42,6 +42,8 @@ public interface ResourceMetadataRepository extends JpaRepository<ResourceMetada
 
     Optional<ResourceMetadata> findByIdAndResourceStatus(Long id, ResourceStatus resourceStatus);
 
+    Optional<ResourceMetadata> findByIdAndUser_IdAndResourceStatus(Long id, Long userId, ResourceStatus resourceStatus);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<ResourceMetadata> findWithLockByIdAndResourceStatus(Long id, ResourceStatus resourceStatus);
 
