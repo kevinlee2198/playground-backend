@@ -9,7 +9,6 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransitionError;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -93,7 +92,7 @@ class LeagueScheduleController {
             Game game = scheduleService.createScheduledGame(
                     request.withPlace(mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id())),
                     principal);
-            return new CreateScheduledGameResponseGraphQLDto(toGameDto(game));
+            return new CreateScheduledGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (LeagueNotFoundException
                 | LeagueArchivedException
                 | SeasonNotFoundException
@@ -149,7 +148,7 @@ class LeagueScheduleController {
         return switch (item) {
             case CreateScheduledGamesServiceResult.Item.Success success ->
                 new CreateScheduledGameRowOutcomeGraphQLDto(
-                        success.rowIndex(), new CreateScheduledGameResponseGraphQLDto(toGameDto(success.game())));
+                        success.rowIndex(), new CreateScheduledGameResponseGraphQLDto(gameGraphQLDtoFactory.create(success.game())));
             case CreateScheduledGamesServiceResult.Item.Failure failure -> {
                 CreateScheduledGameInputGraphQLDto rowInput = rows.get(failure.rowIndex());
                 yield new CreateScheduledGameRowOutcomeGraphQLDto(
@@ -165,7 +164,7 @@ class LeagueScheduleController {
             @Argument ForfeitGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = scheduleService.forfeitGame(input.gameId(), input.winnerSideId(), principal);
-            return new ForfeitGameResponseGraphQLDto(toGameDto(game));
+            return new ForfeitGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (LeagueArchivedException e) {
@@ -193,10 +192,6 @@ class LeagueScheduleController {
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
-    }
-
-    private GameGraphQLDto toGameDto(Game game) {
-        return gameGraphQLDtoFactory.create(game);
     }
 
     private static RefusedError refused(String what, ResourceNotFoundException e) {
