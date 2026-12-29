@@ -21,6 +21,7 @@ import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
+import com.wilton.playground.core.exception.MapSearchFailedException;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.resource.service.ResourceService;
@@ -138,8 +139,8 @@ class RefusalConventionsTest {
                     "the server does not start: the key for the handles is too short"),
             entry("HiddenUsers.handle creates IllegalStateException", "every Java has the algorithm for the handles"));
 
-    private static final Set<Class<?>> INTERNAL_FAULTS =
-            Set.of(GameParentLockMismatchException.class, UploadNotArrivedException.class);
+    private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(
+            GameParentLockMismatchException.class, MapSearchFailedException.class, UploadNotArrivedException.class);
 
     private static final Set<Class<?>> REFUSALS =
             Set.of(RefusedException.class, InputException.class, RateLimitedException.class);

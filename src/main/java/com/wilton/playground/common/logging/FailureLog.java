@@ -9,6 +9,7 @@ import java.util.Set;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.event.Level;
+import org.springframework.web.client.RestClientResponseException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /** Writes a failure to the log without any text that could hold a person's data. */
@@ -65,6 +66,8 @@ public final class FailureLog {
             when broken.getConstraintName() != null -> " (constraint " + broken.getConstraintName() + ")";
             case CerbosException refused -> " (status " + refused.getStatusCode() + ")";
             case S3Exception refused -> " (status " + refused.statusCode() + ")";
+            case RestClientResponseException refused ->
+                " (status " + refused.getStatusCode().value() + ")";
             default -> "";
         };
     }
