@@ -702,6 +702,28 @@ class ChatRoomServiceImplTest {
     }
 
     @Nested
+    class GetChatRoomStrict {
+
+        @Test
+        void member_getsTheRoom() {
+            GroupChatRoom room = createGroupChatRoom(1L);
+            readable(room);
+
+            assertSame(room, chatRoomService.getChatRoomStrict(1L, TestConstants.principal(10L)));
+        }
+
+        @Test
+        void aRoomTheViewerMayNotRead_isAnsweredLikeAMissingOne() {
+            readable(createGroupChatRoom(1L));
+            stubPermissionDenied(PlaygroundResourceAction.READ);
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> chatRoomService.getChatRoomStrict(1L, TestConstants.principal(99L)));
+        }
+    }
+
+    @Nested
     class GetChatRoomMembers {
         private final Scrollable scrollable = new Scrollable(
                 ScrollPosition.keyset(), Limit.of(10), Sort.by("id").ascending());
