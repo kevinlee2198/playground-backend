@@ -29,6 +29,32 @@ CREATE SEQUENCE baseball_batting_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE baseball_pitching_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE baseball_fielding_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE user_preferences_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE venue_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE volleyball_stats_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE points_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE sets_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE tennis_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE soccer_stats_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE resource_metadata_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE organization_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE organization_admin_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE season_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_team_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_team_roster_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE league_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE casual_group_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE group_membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE group_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_series_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE occurrence_rsvp_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE standing_rsvp_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE invite_link_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_result_audit_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE playground_user
 (
@@ -84,8 +110,6 @@ CREATE TABLE time_zone_area
 
 CREATE INDEX time_zone_area_idx ON time_zone_area USING GIST (area);
 
-
-CREATE SEQUENCE venue_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE venue
 (
@@ -187,8 +211,6 @@ CREATE UNIQUE INDEX game_record_request_uidx ON game (result_recorded_by_id, rec
 CREATE UNIQUE INDEX game_share_token_uidx ON game (share_token) WHERE share_token IS NOT NULL;
 
 
-CREATE SEQUENCE game_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-
 CREATE TABLE game_member (
     id BIGINT PRIMARY KEY DEFAULT nextval('game_member_seq'),
     game_id BIGINT NOT NULL,
@@ -205,8 +227,6 @@ CREATE TABLE game_member (
 
 CREATE INDEX game_member_user_id_idx ON game_member (user_id);
 
-
-CREATE SEQUENCE game_invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE game_invitation (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_invitation_seq'),
@@ -1052,8 +1072,6 @@ CREATE TABLE pickleball_game_metadata
     CONSTRAINT fk_pickleball_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
 
-CREATE SEQUENCE volleyball_stats_seq START WITH 1 INCREMENT BY 50;
-
 CREATE TABLE volleyball_game_metadata (
     game_id            BIGINT PRIMARY KEY,
     format             TEXT NOT NULL,
@@ -1083,8 +1101,6 @@ CREATE TABLE soccer_game_metadata
     CONSTRAINT fk_soccer_game_metadata_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
 
-CREATE SEQUENCE points_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-
 CREATE TABLE points_score
 (
     id                        BIGINT PRIMARY KEY DEFAULT nextval('points_score_seq'),
@@ -1101,8 +1117,6 @@ CREATE TABLE points_score
     CONSTRAINT points_score_one_side CHECK (num_nonnulls(team_instance_id, individual_participant_id) = 1),
     CONSTRAINT points_score_range CHECK (points BETWEEN 0 AND 999)
 );
-
-CREATE SEQUENCE sets_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE sets_score
 (
@@ -1132,8 +1146,6 @@ CREATE TABLE sets_score_set
     CONSTRAINT sets_score_set_number CHECK (set_number BETWEEN 1 AND 25),
     CONSTRAINT sets_score_set_range CHECK (points BETWEEN 0 AND 999)
 );
-
-CREATE SEQUENCE tennis_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE tennis_score
 (
@@ -1207,8 +1219,6 @@ CREATE TABLE volleyball_stats (
 
 CREATE INDEX volleyball_game_id_idx ON volleyball_stats (game_id);
 
-CREATE SEQUENCE soccer_stats_seq START WITH 1 INCREMENT BY 50;
-
 CREATE TABLE soccer_stats
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('soccer_stats_seq'),
@@ -1264,8 +1274,6 @@ CREATE INDEX event_publication_status_idx ON event_publication (status);
 CREATE INDEX event_publication_listener_id_idx ON event_publication (listener_id);
 CREATE INDEX event_publication_event_type_idx ON event_publication (event_type);
 
-
-CREATE SEQUENCE resource_metadata_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE resource_metadata
 (
@@ -1504,23 +1512,6 @@ CREATE INDEX idx_qrtz_ft_j_g ON qrtz_fired_triggers (sched_name, job_name, job_g
 CREATE INDEX idx_qrtz_ft_jg ON qrtz_fired_triggers (sched_name, job_group);
 CREATE INDEX idx_qrtz_ft_t_g ON qrtz_fired_triggers (sched_name, trigger_name, trigger_group);
 CREATE INDEX idx_qrtz_ft_tg ON qrtz_fired_triggers (sched_name, trigger_group);
-
-CREATE SEQUENCE organization_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE organization_admin_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE league_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE league_membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE season_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE league_team_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE league_team_roster_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE league_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE casual_group_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE group_membership_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE group_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE game_series_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE occurrence_rsvp_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE standing_rsvp_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE invite_link_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE organization (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('organization_seq'),
@@ -1881,7 +1872,6 @@ CREATE INDEX game_result_confirmed_by_idx   ON game_result (confirmed_by_id) WHE
 CREATE INDEX game_result_forfeit_winner_idx ON game_result (forfeit_winner_team_instance_id)
     WHERE forfeit_winner_team_instance_id IS NOT NULL;
 
-CREATE SEQUENCE game_result_audit_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE TABLE game_result_audit (
     id                      BIGINT PRIMARY KEY DEFAULT nextval('game_result_audit_seq'),
     game_id                 BIGINT NOT NULL REFERENCES game(id) ON DELETE CASCADE,
