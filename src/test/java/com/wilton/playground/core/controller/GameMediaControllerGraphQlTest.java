@@ -26,6 +26,8 @@ import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
+import com.wilton.playground.resource.domain.FileFormat;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
@@ -418,7 +420,9 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
             GameMedia gameMedia = buildGameMedia(400L, MediaType.IMAGE);
             GameMediaGraphQLDto dto = buildGameMediaDto(400L, MediaType.IMAGE, MediaSource.UPLOAD);
-            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal))).thenReturn(gameMedia);
+            CleanUpload upload = new CleanUpload(10L, FileFormat.JPEG, 1024L);
+            when(resourceService.cleanUpload(10L, principal)).thenReturn(upload);
+            when(gameMediaService.confirmUploadedMedia(upload, principal)).thenReturn(gameMedia);
             when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
                     .thenReturn(dto);
 

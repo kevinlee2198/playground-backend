@@ -3,9 +3,9 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.List;
@@ -240,7 +240,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     void videoBytesDeclaredImage_isInput_noGameMedia() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
-        String key = fixtures.key(resourceId);
+        String key = UploadTestFixtures.incoming(fixtures.key(resourceId));
         fixtures.stubStoredObject(SniffFixtures.ftyp("isom", "isom"), 1024);
 
         assertThat(confirm(player, resourceId)).isEqualTo("InputError");
@@ -293,7 +293,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
         assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
-        when(s3Client.deleteObject(any(DeleteObjectRequest.class))).thenThrow(SdkClientException.create("down"));
+        doThrow(SdkClientException.create("down")).when(s3Client).deleteObject(any(DeleteObjectRequest.class));
 
         assertThat(deleteGameMedia(owner, gameMediaId(gameId))).isEqualTo("DeleteGameMediaResponse");
 

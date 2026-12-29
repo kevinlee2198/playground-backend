@@ -12,6 +12,7 @@ import com.wilton.playground.resource.controller.dto.UploadContextInputGraphQLDt
 import com.wilton.playground.resource.controller.dto.UploadHeaderGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
@@ -94,7 +95,8 @@ class ResourceController {
     @MutationMapping
     public Object confirmUpload(
             @Argument ConfirmUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
+        CleanUpload upload = resourceService.cleanUpload(input.resourceId(), principal);
+        ResourceMetadata resourceMetadata = resourceService.confirmUpload(upload, principal);
         return new ConfirmUploadResponseGraphQLDto(
                 conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
     }

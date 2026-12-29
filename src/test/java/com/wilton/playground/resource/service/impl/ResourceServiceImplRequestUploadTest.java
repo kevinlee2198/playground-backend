@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -45,6 +46,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ResourceServiceImplRequestUploadTest {
 
@@ -99,7 +101,8 @@ class ResourceServiceImplRequestUploadTest {
                 uploadTargetGuards,
                 uploadRateLimiter,
                 uploadVerifier,
-                applicationEventPublisher);
+                applicationEventPublisher,
+                mock(PlatformTransactionManager.class));
         principal = TestConstants.principal(1L);
         request = new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.png", MIME, 1024L);
         when(uploadTargetGuards.forPurpose(UploadPurpose.GAME_MEDIA)).thenReturn(guard);
@@ -316,7 +319,7 @@ class ResourceServiceImplRequestUploadTest {
             ResourceMetadata saved = upload("f.jpg", "image/jpg");
 
             assertThat(saved.getMimeType()).isEqualTo("image/jpeg");
-            verify(s3StorageClient).presignUpload(saved.getKey(), "image/jpeg", 1024L);
+            verify(s3StorageClient).presignUpload("incoming/" + saved.getKey(), "image/jpeg", 1024L);
         }
 
         @Test
@@ -324,7 +327,7 @@ class ResourceServiceImplRequestUploadTest {
             ResourceMetadata saved = upload("f.png", "image/png");
 
             assertThat(saved.getMimeType()).isEqualTo("image/png");
-            verify(s3StorageClient).presignUpload(saved.getKey(), "image/png", 1024L);
+            verify(s3StorageClient).presignUpload("incoming/" + saved.getKey(), "image/png", 1024L);
         }
     }
 }

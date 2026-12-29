@@ -83,11 +83,12 @@ class AfterCommitRetryIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void storageFailsOnce_theJobRemovesTheFile_andThePublicationIsDone() {
-        doThrow(SdkClientException.create("down"))
-                .doReturn(DeleteObjectResponse.builder().build())
-                .when(s3Client)
-                .deleteObject(any(DeleteObjectRequest.class));
-        String key = removeProfilePicture("acr-once");
+        String key = removeProfilePicture(
+                "acr-once",
+                () -> doThrow(SdkClientException.create("down"))
+                        .doReturn(DeleteObjectResponse.builder().build())
+                        .when(s3Client)
+                        .deleteObject(any(DeleteObjectRequest.class)));
         assertThat(publications()).containsExactly(Map.of("status", "FAILED", "completion_attempts", 1));
 
         runJobADayLater();
@@ -99,8 +100,7 @@ class AfterCommitRetryIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void storageNeverAnswers_theJobStopsTrying_andSaysSoOnce(CapturedOutput output) {
-        doThrow(SdkClientException.create("down")).when(s3Client).deleteObject(any(DeleteObjectRequest.class));
-        String key = removeProfilePicture("acr-never");
+        String key = removeProfilePicture("acr-never", this::storageNeverAnswers);
 
         for (int run = 0; run < ATTEMPTS + 2; run++) {
             runJobADayLater();
@@ -119,8 +119,7 @@ class AfterCommitRetryIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aFreshFailure_isNotTriedAgainAtOnce() {
-        doThrow(SdkClientException.create("down")).when(s3Client).deleteObject(any(DeleteObjectRequest.class));
-        String key = removeProfilePicture("acr-fresh");
+        String key = removeProfilePicture("acr-fresh", this::storageNeverAnswers);
 
         job.execute(null);
         awaitEventPublicationsDrained();
@@ -217,12 +216,18 @@ class AfterCommitRetryIntegrationTest extends AbstractIntegrationTest {
                 TargetEventPublication.of(event, PublicationTargetIdentifier.of(NEW_FOLLOWER_LISTENER), Instant.now()));
     }
 
-    private String removeProfilePicture(String sub) {
+    private void storageNeverAnswers() {
+        doThrow(SdkClientException.create("down")).when(s3Client).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    private String removeProfilePicture(String sub, Runnable storageFailure) {
         HttpGraphQlTester user = authenticatedTester(sub);
         String resourceId = fixtures.requestUpload(user, "userProfilePicture: { placeholder: false }", "image/png");
         assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
                 .isEqualTo("ConfirmUploadResponse");
         String key = fixtures.key(resourceId);
+        awaitEventPublicationsDrained();
+        storageFailure.run();
         assertThat(fixtures.typename(user, "deleteResource", "resourceId: " + resourceId))
                 .isEqualTo("DeleteResourceResponse");
         awaitEventPublicationsDrained();

@@ -256,7 +256,11 @@ public final class PhotoFixtures {
         return picture;
     }
 
-    static byte[] concat(byte[]... parts) {
+    public static byte[] words() {
+        return ascii(String.join(" ", WORDS));
+    }
+
+    public static byte[] concat(byte[]... parts) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         for (byte[] part : parts) {
             out.writeBytes(part);

@@ -43,8 +43,10 @@ import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -69,6 +71,7 @@ import org.springframework.security.access.AccessDeniedException;
 
 class GameMediaServiceImplTest {
 
+    private static final CleanUpload UPLOAD = new CleanUpload(10L, FileFormat.JPEG, 1024L);
     private static final GameQuestion ADD_MEDIA = GameQuestion.ofGame(1L, Action.ADD_MEDIA);
 
     private GameMediaService service;
@@ -361,7 +364,7 @@ class GameMediaServiceImplTest {
             pending.setKey(key);
             when(resourceService.lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal))
                     .thenReturn(pending);
-            when(resourceService.verifyAndPromote(pending, null)).thenReturn(pending);
+            when(resourceService.promote(pending, UPLOAD, null)).thenReturn(pending);
 
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
 
@@ -380,7 +383,7 @@ class GameMediaServiceImplTest {
         void locksAsGameUpload() {
             stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
 
-            service.confirmUploadedMedia(10L, principal);
+            service.confirmUploadedMedia(UPLOAD, principal);
 
             verify(resourceService).lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal);
         }
@@ -389,13 +392,13 @@ class GameMediaServiceImplTest {
         void order_lock_read_rule_promote_save() {
             ResourceMetadata pending = stubPendingUpload("image/jpeg", "game-media/1/p.jpg");
 
-            service.confirmUploadedMedia(10L, principal);
+            service.confirmUploadedMedia(UPLOAD, principal);
 
             InOrder inOrder = inOrder(resourceService, gameService, gameActions, gameMediaRepository);
             inOrder.verify(resourceService).lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal);
             inOrder.verify(gameService).isReadable(any(Game.class), eq(principal));
             inOrder.verify(gameActions).require(ADD_MEDIA, game, principal);
-            inOrder.verify(resourceService).verifyAndPromote(pending, null);
+            inOrder.verify(resourceService).promote(pending, UPLOAD, null);
             inOrder.verify(gameMediaRepository).save(any(GameMedia.class));
         }
 
@@ -405,11 +408,11 @@ class GameMediaServiceImplTest {
             when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
+            assertThatThrownBy(() -> service.confirmUploadedMedia(UPLOAD, principal))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("game");
             verifyNoInteractions(gameActions);
-            verify(resourceService, never()).verifyAndPromote(any(), any());
+            verify(resourceService, never()).promote(any(), any(), any());
             verify(gameMediaRepository, never()).save(any());
         }
 
@@ -418,9 +421,9 @@ class GameMediaServiceImplTest {
             stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
             refuseAddingMediaTo(game);
 
-            assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
+            assertThatThrownBy(() -> service.confirmUploadedMedia(UPLOAD, principal))
                     .isInstanceOf(AccessDeniedException.class);
-            verify(resourceService, never()).verifyAndPromote(any(), any());
+            verify(resourceService, never()).promote(any(), any(), any());
             verify(gameMediaRepository, never()).save(any());
         }
 
@@ -428,7 +431,7 @@ class GameMediaServiceImplTest {
         void imageMimeType_createsImageMedia() {
             stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
 
-            GameMedia result = service.confirmUploadedMedia(10L, principal);
+            GameMedia result = service.confirmUploadedMedia(UPLOAD, principal);
 
             assertThat(result.getGame().getId()).isEqualTo(1L);
             assertThat(result.getType()).isEqualTo(MediaType.IMAGE);
@@ -440,7 +443,7 @@ class GameMediaServiceImplTest {
         void videoMimeType_createsVideoMedia() {
             stubPendingUpload("video/mp4", "game-media/1/clip.mp4");
 
-            GameMedia result = service.confirmUploadedMedia(10L, principal);
+            GameMedia result = service.confirmUploadedMedia(UPLOAD, principal);
 
             assertThat(result.getType()).isEqualTo(MediaType.VIDEO);
             assertThat(result.getSource()).isEqualTo(MediaSource.UPLOAD);
@@ -450,21 +453,23 @@ class GameMediaServiceImplTest {
         void confirmUploadedMedia_quicktime_isVideo() {
             stubPendingUpload("video/quicktime", "game-media/1/clip.mov");
 
-            assertThat(service.confirmUploadedMedia(10L, principal).getType()).isEqualTo(MediaType.VIDEO);
+            assertThat(service.confirmUploadedMedia(UPLOAD, principal).getType())
+                    .isEqualTo(MediaType.VIDEO);
         }
 
         @Test
         void confirmUploadedMedia_gif_isImage() {
             stubPendingUpload("image/gif", "game-media/1/a.gif");
 
-            assertThat(service.confirmUploadedMedia(10L, principal).getType()).isEqualTo(MediaType.IMAGE);
+            assertThat(service.confirmUploadedMedia(UPLOAD, principal).getType())
+                    .isEqualTo(MediaType.IMAGE);
         }
 
         @Test
         void confirmUploadedMedia_unparseableType_throwsIllegalState() {
             stubPendingUpload("application/pdf", "game-media/1/a.pdf");
 
-            assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
+            assertThatThrownBy(() -> service.confirmUploadedMedia(UPLOAD, principal))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Stored resource has a non-canonical MIME type");
             verify(gameMediaRepository, never()).save(any());
@@ -474,7 +479,7 @@ class GameMediaServiceImplTest {
         void resourceFkIsSet() {
             stubPendingUpload("image/png", "game-media/1/img.png");
 
-            GameMedia result = service.confirmUploadedMedia(10L, principal);
+            GameMedia result = service.confirmUploadedMedia(UPLOAD, principal);
 
             assertThat(result.getResource().getId()).isEqualTo(10L);
         }
@@ -564,9 +569,9 @@ class GameMediaServiceImplTest {
             pending.setMimeType("image/jpeg");
             when(resourceService.lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal))
                     .thenReturn(pending);
-            when(resourceService.verifyAndPromote(pending, null)).thenReturn(pending);
+            when(resourceService.promote(pending, UPLOAD, null)).thenReturn(pending);
 
-            service.confirmUploadedMedia(10L, principal);
+            service.confirmUploadedMedia(UPLOAD, principal);
 
             verify(gameEventPublisher).pushGameChanged(1L);
         }

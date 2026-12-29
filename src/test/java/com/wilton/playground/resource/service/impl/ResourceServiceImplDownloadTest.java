@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ResourceServiceImplDownloadTest {
 
@@ -68,7 +70,8 @@ class ResourceServiceImplDownloadTest {
                 uploadTargetGuards,
                 uploadRateLimiter,
                 uploadVerifier,
-                applicationEventPublisher);
+                applicationEventPublisher,
+                mock(PlatformTransactionManager.class));
         row = new ResourceMetadata();
         row.setId(RESOURCE_ID);
         row.setKey(KEY);

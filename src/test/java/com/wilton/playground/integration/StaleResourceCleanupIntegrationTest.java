@@ -13,6 +13,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,7 +25,8 @@ import software.amazon.awssdk.services.s3.model.S3Error;
 
 class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
 
-    private static final int BATCH_SIZE = 1_000;
+    private static final int BATCH_SIZE = 500;
+    private static final int KEYS_PER_UPLOAD = 2;
     private static final long USER_ID = 900_001L;
 
     @Autowired
@@ -67,15 +70,17 @@ class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void moreThanOneBatch_deletesEveryStaleRow_andEachObjectOnce() {
-        seedStaleRequestedRows(2_505);
+        int rows = 2 * BATCH_SIZE + 5;
+        seedStaleRequestedRows(rows);
 
         int deleted = resourceService.cleanupStaleResources(threshold);
 
-        assertThat(deleted).isEqualTo(2_505);
+        assertThat(deleted).isEqualTo(rows);
         assertThat(resourceRows()).isZero();
-        assertThat(deletedKeyBatches.stream().map(List::size).toList()).containsExactly(BATCH_SIZE, BATCH_SIZE, 505);
+        assertThat(deletedKeyBatches.stream().map(List::size).toList())
+                .containsExactly(1_000, 1_000, 5 * KEYS_PER_UPLOAD);
         assertThat(deletedKeyBatches.stream().flatMap(List::stream).distinct().count())
-                .isEqualTo(2_505);
+                .isEqualTo((long) rows * KEYS_PER_UPLOAD);
     }
 
     @Test
@@ -97,20 +102,21 @@ class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
                         "select resource_status from resource_metadata where id = ?", String.class, lockedId))
                 .isEqualTo("REQUESTED");
         assertThat(resourceRows()).isEqualTo(1);
-        assertThat(deletedKeyBatches.stream().flatMap(List::stream)).doesNotContain(lockedKey);
+        assertThat(deletedKeyBatches.stream().flatMap(List::stream))
+                .doesNotContain(lockedKey, UploadTestFixtures.incoming(lockedKey));
     }
 
-    @Test
-    void perKeyDeleteFailure_keepsThatRow_deletesTheRest() {
+    @ParameterizedTest
+    @ValueSource(strings = {"stale/2", "incoming/stale/2"})
+    void perKeyDeleteFailure_keepsThatRow_deletesTheRest(String failedKey) {
         seedStaleRequestedRows(3);
-        String failedKey = "stale/2";
         keysS3FailsToDelete.add(failedKey);
 
         int deleted = resourceService.cleanupStaleResources(threshold);
 
         assertThat(deleted).isEqualTo(2);
         assertThat(jdbcTemplate.queryForList("select key from resource_metadata", String.class))
-                .containsExactly(failedKey);
+                .containsExactly("stale/2");
         assertThat(jdbcTemplate.queryForObject("select resource_status from resource_metadata", String.class))
                 .isEqualTo("REQUESTED");
     }
@@ -126,7 +132,7 @@ class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
         assertThat(deleted).isEqualTo(BATCH_SIZE + 2);
         assertThat(jdbcTemplate.queryForList("select key from resource_metadata", String.class))
                 .containsExactly(failedKey);
-        assertThat(deletedKeyBatches.stream().map(List::size).toList()).containsExactly(BATCH_SIZE, 3);
+        assertThat(deletedKeyBatches.stream().map(List::size).toList()).containsExactly(1_000, 3 * KEYS_PER_UPLOAD);
     }
 
     @Test

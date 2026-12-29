@@ -6,6 +6,7 @@ import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.StoredObject;
 import com.wilton.playground.resource.service.dto.UploadHeader;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.Comparator;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
@@ -44,8 +46,13 @@ public class S3StorageClient {
     }
 
     static final Budget CONFIRM = new Budget(Duration.ofSeconds(1), Duration.ofSeconds(2));
+    static final Budget PHOTO = new Budget(Duration.ofSeconds(8), Duration.ofSeconds(8));
+    static final Budget COPY = new Budget(Duration.ofSeconds(15), Duration.ofSeconds(15));
     static final Budget AFTER_COMMIT = new Budget(Duration.ofSeconds(2), Duration.ofSeconds(5));
     static final Budget CLEANUP = new Budget(Duration.ofSeconds(5), Duration.ofSeconds(8));
+
+    /** S3 refuses a {@link #deleteObjects} call with more keys. */
+    public static final int MAX_KEYS_PER_DELETE = 1_000;
 
     private static final Set<String> BROWSER_SET_HEADERS = Set.of("host", "content-length");
 
@@ -131,6 +138,40 @@ public class S3StorageClient {
                         .overrideConfiguration(CONFIRM.asOverride())
                         .build())
                 .asByteArrayUnsafe();
+    }
+
+    /** {@code target} must not exist yet. */
+    public void download(String key, String eTag, Path target) {
+        s3Client.getObject(
+                GetObjectRequest.builder()
+                        .bucket(s3Properties.getBucketName())
+                        .key(key)
+                        .ifMatch(eTag)
+                        .overrideConfiguration(PHOTO.asOverride())
+                        .build(),
+                target);
+    }
+
+    public void store(String key, String mimeType, Path file) {
+        s3Client.putObject(
+                PutObjectRequest.builder()
+                        .bucket(s3Properties.getBucketName())
+                        .key(key)
+                        .contentType(mimeType)
+                        .overrideConfiguration(PHOTO.asOverride())
+                        .build(),
+                file);
+    }
+
+    public void copy(String key, String eTag, String targetKey) {
+        s3Client.copyObject(CopyObjectRequest.builder()
+                .sourceBucket(s3Properties.getBucketName())
+                .sourceKey(key)
+                .copySourceIfMatch(eTag)
+                .destinationBucket(s3Properties.getBucketName())
+                .destinationKey(targetKey)
+                .overrideConfiguration(COPY.asOverride())
+                .build());
     }
 
     public void deleteRejectedObject(String key) {

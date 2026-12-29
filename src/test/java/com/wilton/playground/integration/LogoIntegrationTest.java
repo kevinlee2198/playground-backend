@@ -13,9 +13,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.common.repository.AdvisoryLock;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -220,7 +220,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     @Test
     void exactly2MiB_isAccepted() {
         LeagueSetup setup = leagueSetup("lg-req-limit", "PUBLIC");
-        fixtures.stubStoredObject(SniffFixtures.png(), 2L * 1024 * 1024);
+        fixtures.stubPhoto(FileFormat.PNG, 2L * 1024 * 1024);
 
         Map<String, Object> result = requestLogo(setup.creator(), leagueLogo(setup.leagueId()), PNG, 2L * 1024 * 1024);
 
@@ -232,11 +232,11 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     void jpeg_and_webp_areAccepted() {
         LeagueSetup setup = leagueSetup("lg-req-formats", "PUBLIC");
 
-        fixtures.stubStoredObject(SniffFixtures.jpeg(), SIZE);
+        fixtures.stubPhoto(FileFormat.JPEG, SIZE);
         String jpeg = requestLogoOfType(setup.creator(), leagueLogo(setup.leagueId()), "image/jpeg");
         assertThat(confirm(setup.creator(), jpeg)).isEqualTo("ConfirmUploadResponse");
 
-        fixtures.stubStoredObject(SniffFixtures.webp(), SIZE);
+        fixtures.stubPhoto(FileFormat.WEBP, SIZE);
         String webp = requestLogoOfType(setup.creator(), leagueLogo(setup.leagueId()), "image/webp");
         assertThat(confirm(setup.creator(), webp)).isEqualTo("ConfirmUploadResponse");
 
@@ -387,7 +387,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(b);
         awaitEventPublicationsDrained();
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> aKey.equals(r.key())));
-        verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, times(1)).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test
@@ -399,8 +399,10 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         // When S3 is called, read on another thread, hence another connection: it sees the row gone only after commit.
         List<Integer> rowsVisibleAtDelete = new CopyOnWriteArrayList<>();
         doAnswer(invocation -> {
-                    rowsVisibleAtDelete.add(CompletableFuture.supplyAsync(() -> rowCount(resourceId))
-                            .get(5, TimeUnit.SECONDS));
+                    if (UploadTestFixtures.removesAStoredFile(invocation.getArgument(0))) {
+                        rowsVisibleAtDelete.add(CompletableFuture.supplyAsync(() -> rowCount(resourceId))
+                                .get(5, TimeUnit.SECONDS));
+                    }
                     return DeleteObjectResponse.builder().build();
                 })
                 .when(s3Client)
@@ -424,7 +426,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         awaitEventPublicationsDrained();
-        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, never()).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test
@@ -437,7 +439,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(remove(stranger, UNKNOWN_ID)).isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         awaitEventPublicationsDrained();
-        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, never()).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test
@@ -450,7 +452,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         awaitEventPublicationsDrained();
-        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, never()).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test

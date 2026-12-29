@@ -1,7 +1,6 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -114,7 +113,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
                         "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(resourceId)))
                 .isEqualTo(1);
         awaitEventPublicationsDrained();
-        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, never()).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test
@@ -205,7 +204,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aFileWithOtherContents_isInput_noMessage_rowStaysRequested() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
-        String key = fixtures.key(resourceId);
+        String key = UploadTestFixtures.incoming(fixtures.key(resourceId));
         fixtures.stubStoredObject(SniffFixtures.html(), 1024);
 
         assertThat(send(sender, roomA, resourceId)).isEqualTo("InputError");
@@ -350,7 +349,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(storedCaption(messageId)).isEqualTo(CAPTION);
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         awaitEventPublicationsDrained();
-        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3Client, never()).deleteObject(UploadTestFixtures.aStoredFile());
     }
 
     @Test

@@ -9,9 +9,9 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -25,6 +25,7 @@ import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
@@ -44,11 +45,15 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ResourceServiceImplConfirmTest {
 
     private static final Long RESOURCE_ID = 10L;
     private static final String KEY = "uploads/f.bin";
+    private static final String INCOMING_KEY = "incoming/uploads/f.bin";
+    private static final CleanUpload UPLOAD = new CleanUpload(RESOURCE_ID, FileFormat.JPEG, 1024L);
+    private static final CleanUpload UPLOAD_AS_PNG = new CleanUpload(RESOURCE_ID, FileFormat.PNG, 900L);
 
     @Mock
     private ResourceMetadataRepository resourceMetadataRepository;
@@ -80,6 +85,9 @@ class ResourceServiceImplConfirmTest {
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
 
@@ -95,7 +103,8 @@ class ResourceServiceImplConfirmTest {
                 uploadTargetGuards,
                 uploadRateLimiter,
                 uploadVerifier,
-                applicationEventPublisher);
+                applicationEventPublisher,
+                transactionManager);
         principal = TestConstants.principal(1L);
         allowConfirm(true);
         when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -118,6 +127,8 @@ class ResourceServiceImplConfirmTest {
         row.setResourceStatus(ResourceStatus.REQUESTED);
         row.setCreatedBy(principal.id());
         when(resourceMetadataRepository.findWithLockByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.REQUESTED))
+                .thenReturn(Optional.of(row));
+        when(resourceMetadataRepository.findByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.REQUESTED))
                 .thenReturn(Optional.of(row));
         return row;
     }
@@ -198,28 +209,15 @@ class ResourceServiceImplConfirmTest {
     }
 
     @Nested
-    class VerifyAndPromote {
+    class Promote {
 
         @Test
-        void rejected_propagates_rowStaysRequested_nothingSaved() {
+        void storesTheTypeAndSizeOfTheCleanFile_promotes_removesTheFileThatWasSent() {
             ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
-            when(uploadVerifier.verify(row)).thenThrow(new InputNotAcceptedException());
 
-            Throwable thrown = catchThrowable(() -> service.verifyAndPromote(row, null));
+            ResourceMetadata result = service.promote(row, UPLOAD_AS_PNG, null);
 
-            assertThat(thrown).isInstanceOf(InputNotAcceptedException.class);
-            assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
-            assertThat(row.getMimeType()).isEqualTo("image/jpeg");
-            assertThat(row.getFilename()).isEqualTo("photo.jpg");
-            verify(resourceMetadataRepository, never()).save(any());
-        }
-
-        @Test
-        void verified_storesDetectedTypeAndMeasuredSize_promotes() {
-            ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
-            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.PNG, 900L));
-
-            ResourceMetadata result = service.verifyAndPromote(row, null);
+            verify(applicationEventPublisher).publishEvent(new StoredFileRemovedEvent(INCOMING_KEY));
 
             assertThat(result.getMimeType()).isEqualTo("image/png");
             assertThat(result.getSize()).isEqualTo(900L);
@@ -229,9 +227,8 @@ class ResourceServiceImplConfirmTest {
         @Test
         void detectedDiffersFromDeclared_renamesStoredExtension() {
             ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
-            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.PNG, 1024L));
 
-            ResourceMetadata result = service.verifyAndPromote(row, null);
+            ResourceMetadata result = service.promote(row, UPLOAD_AS_PNG, null);
 
             assertThat(result.getFilename()).isEqualTo("photo.png");
         }
@@ -240,9 +237,8 @@ class ResourceServiceImplConfirmTest {
         void detectedEqualsDeclared_keepsFilename() {
             ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
             row.setFilename("photo.jpeg");
-            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
 
-            ResourceMetadata result = service.verifyAndPromote(row, null);
+            ResourceMetadata result = service.promote(row, UPLOAD, null);
 
             assertThat(result.getFilename()).isEqualTo("photo.jpeg");
         }
@@ -250,9 +246,8 @@ class ResourceServiceImplConfirmTest {
         @Test
         void verified_setsPermanent_keepsOwnerWhenLinkNull() {
             ResourceMetadata row = requestedRow(UploadPurpose.GAME_MEDIA, 5L);
-            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
 
-            ResourceMetadata result = service.verifyAndPromote(row, null);
+            ResourceMetadata result = service.promote(row, UPLOAD, null);
 
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
             assertThat(result.getOwnerEntityId()).isEqualTo(5L);
@@ -262,9 +257,8 @@ class ResourceServiceImplConfirmTest {
         @Test
         void linkOwnerEntityId_overwritesOwnerEntity() {
             ResourceMetadata row = requestedRow(UploadPurpose.CHAT_MEDIA, 7L);
-            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
 
-            ResourceMetadata result = service.verifyAndPromote(row, 99L);
+            ResourceMetadata result = service.promote(row, UPLOAD, 99L);
 
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
             assertThat(result.getOwnerEntityId()).isEqualTo(99L);
@@ -288,7 +282,6 @@ class ResourceServiceImplConfirmTest {
         void singlePurpose_locksSlot_deletesPreviousWhileStillRequested_thenPromotes() {
             ResourceMetadata pending = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, 7L);
             ResourceMetadata previous = permanentRow(20L, 7L, "user/7/old.png");
-            when(uploadVerifier.verify(pending)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.PNG, 900L));
             when(resourceMetadataRepository.findByPurposeAndOwnerEntityIdAndResourceStatus(
                             UploadPurpose.USER_PROFILE_PICTURE, 7L, ResourceStatus.PERMANENT))
                     .thenReturn(List.of(previous));
@@ -302,10 +295,9 @@ class ResourceServiceImplConfirmTest {
                     .when(resourceMetadataRepository)
                     .deleteAllInBatch(List.of(previous));
 
-            ResourceMetadata result = service.verifyAndPromote(pending, null);
+            ResourceMetadata result = service.promote(pending, UPLOAD, null);
 
-            InOrder inOrder = inOrder(uploadVerifier, advisoryLock, resourceMetadataRepository);
-            inOrder.verify(uploadVerifier).verify(pending);
+            InOrder inOrder = inOrder(advisoryLock, resourceMetadataRepository);
             inOrder.verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:7"));
             inOrder.verify(resourceMetadataRepository)
                     .findByPurposeAndOwnerEntityIdAndResourceStatus(
@@ -325,9 +317,8 @@ class ResourceServiceImplConfirmTest {
         @Test
         void singlePurpose_withLinkOwner_locksAndReadsTheFinalOwner() {
             ResourceMetadata pending = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, 7L);
-            when(uploadVerifier.verify(pending)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
 
-            service.verifyAndPromote(pending, 9L);
+            service.promote(pending, UPLOAD, 9L);
 
             verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:9"));
             verify(resourceMetadataRepository)
@@ -337,43 +328,29 @@ class ResourceServiceImplConfirmTest {
         }
 
         @Test
-        void noPrevious_deletesNothing() {
+        void noPrevious_deletesOnlyTheFileThatWasSent() {
             ResourceMetadata pending = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, 7L);
-            when(uploadVerifier.verify(pending)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
 
-            ResourceMetadata result = service.verifyAndPromote(pending, null);
+            ResourceMetadata result = service.promote(pending, UPLOAD, null);
 
             verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:7"));
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
-            verifyNoInteractions(applicationEventPublisher);
+            verify(applicationEventPublisher).publishEvent(new StoredFileRemovedEvent(INCOMING_KEY));
+            verifyNoMoreInteractions(applicationEventPublisher);
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
         }
 
         @Test
         void gameMedia_takesNoSlotLock() {
             ResourceMetadata pending = requestedRow(UploadPurpose.GAME_MEDIA, 5L);
-            when(uploadVerifier.verify(pending)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
 
-            ResourceMetadata result = service.verifyAndPromote(pending, null);
+            ResourceMetadata result = service.promote(pending, UPLOAD, null);
 
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
             verifyNoInteractions(advisoryLock);
             verify(resourceMetadataRepository, never())
                     .findByPurposeAndOwnerEntityIdAndResourceStatus(any(), any(), any());
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
-        }
-
-        @Test
-        void rejected_takesNoSlotLock_deletesNothing() {
-            ResourceMetadata pending = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, 7L);
-            when(uploadVerifier.verify(pending)).thenThrow(new InputNotAcceptedException());
-
-            Throwable thrown = catchThrowable(() -> service.verifyAndPromote(pending, null));
-
-            assertThat(thrown).isInstanceOf(InputNotAcceptedException.class);
-            verifyNoInteractions(advisoryLock);
-            verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
-            verifyNoInteractions(applicationEventPublisher);
         }
     }
 
@@ -424,9 +401,54 @@ class ResourceServiceImplConfirmTest {
             when(guard.check(any(), any(), any())).thenReturn(decision);
         }
 
-        private void assertNothingVerifiedOrSaved() {
-            verify(uploadVerifier, never()).verify(any());
+        private void assertNothingCleanedOrSaved() {
+            verifyNoInteractions(uploadVerifier);
             verify(resourceMetadataRepository, never()).save(any());
+        }
+
+        @Test
+        void cleaning_looksUp_checksTheUploaderAndTheTarget_endsTheTransaction_thenCleans() {
+            ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            when(uploadVerifier.clean(row)).thenReturn(UPLOAD);
+
+            assertThat(service.cleanUpload(RESOURCE_ID, principal)).isEqualTo(UPLOAD);
+
+            InOrder inOrder =
+                    inOrder(resourceMetadataRepository, permissionService, guard, transactionManager, uploadVerifier);
+            inOrder.verify(resourceMetadataRepository).findByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.REQUESTED);
+            inOrder.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            inOrder.verify(guard).check(UploadPurpose.LEAGUE_LOGO, 9L, principal);
+            inOrder.verify(transactionManager).commit(any());
+            inOrder.verify(uploadVerifier).clean(row);
+        }
+
+        @Test
+        void cleaning_unknownUpload_throwsNotFound() {
+            assertNotFound(catchThrowable(() -> service.cleanUpload(RESOURCE_ID, principal)), RESOURCE_ID);
+            assertNothingCleanedOrSaved();
+        }
+
+        @Test
+        void cleaning_notUploader_throwsNotFound_beforeGuard() {
+            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            allowConfirm(false);
+
+            assertNotFound(catchThrowable(() -> service.cleanUpload(RESOURCE_ID, principal)), RESOURCE_ID);
+            verifyNoInteractions(guard);
+            assertNothingCleanedOrSaved();
+        }
+
+        @ParameterizedTest
+        @MethodSource("refusals")
+        void cleaning_guardRefusal_throwsTargetNotFound_nothingCleaned(UploadTargetDecision refusal) {
+            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
+            guardDecides(refusal);
+
+            Throwable thrown = catchThrowable(() -> service.cleanUpload(RESOURCE_ID, principal));
+
+            assertThat(thrown).isInstanceOf(ResourceNotFoundException.class).hasMessage("upload target not found");
+            assertNothingCleanedOrSaved();
         }
 
         @ParameterizedTest
@@ -436,19 +458,18 @@ class ResourceServiceImplConfirmTest {
         void nonGenericRow_throwsNotFound_beforeGuard(UploadPurpose purpose) {
             requestedRow(purpose, 5L);
 
-            Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
+            Throwable thrown = catchThrowable(() -> service.confirmUpload(UPLOAD, principal));
 
             assertNotFound(thrown, RESOURCE_ID);
             verifyNoInteractions(guard);
-            assertNothingVerifiedOrSaved();
+            assertNothingCleanedOrSaved();
         }
 
         @Test
         void ownProfilePicture_promotes() {
-            ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
-            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
+            requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
 
-            ResourceMetadata result = service.confirmUpload(RESOURCE_ID, principal);
+            ResourceMetadata result = service.confirmUpload(UPLOAD, principal);
 
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
             assertThat(result.getOwnerEntityId()).isEqualTo(principal.id());
@@ -456,10 +477,9 @@ class ResourceServiceImplConfirmTest {
 
         @Test
         void logoRow_isConfirmedGenerically_guardRunsOnTheRowOwner_thenPromotes() {
-            ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
-            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
+            requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
 
-            ResourceMetadata result = service.confirmUpload(RESOURCE_ID, principal);
+            ResourceMetadata result = service.confirmUpload(UPLOAD, principal);
 
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
             assertThat(result.getOwnerEntityId()).isEqualTo(9L);
@@ -471,11 +491,11 @@ class ResourceServiceImplConfirmTest {
             requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
             allowConfirm(false);
 
-            Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
+            Throwable thrown = catchThrowable(() -> service.confirmUpload(UPLOAD, principal));
 
             assertNotFound(thrown, RESOURCE_ID);
             verifyNoInteractions(guard);
-            assertNothingVerifiedOrSaved();
+            assertNothingCleanedOrSaved();
         }
 
         static Stream<UploadTargetDecision> refusals() {
@@ -491,27 +511,26 @@ class ResourceServiceImplConfirmTest {
             ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
             guardDecides(refusal);
 
-            Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
+            Throwable thrown = catchThrowable(() -> service.confirmUpload(UPLOAD, principal));
 
             assertThat(thrown).isInstanceOf(ResourceNotFoundException.class).hasMessage("upload target not found");
             assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
-            assertNothingVerifiedOrSaved();
+            assertNothingCleanedOrSaved();
         }
 
         @Test
-        void inOrder_lock_uploaderCheck_guard_verify() {
+        void inOrder_lock_uploaderCheck_guard_save() {
             ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
-            when(uploadVerifier.verify(row)).thenReturn(new UploadVerifier.VerifiedUpload(FileFormat.JPEG, 1024L));
 
-            service.confirmUpload(RESOURCE_ID, principal);
+            service.confirmUpload(UPLOAD, principal);
 
-            InOrder inOrder = inOrder(resourceMetadataRepository, permissionService, guard, uploadVerifier);
+            InOrder inOrder = inOrder(resourceMetadataRepository, permissionService, guard);
             inOrder.verify(resourceMetadataRepository)
                     .findWithLockByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.REQUESTED);
             inOrder.verify(permissionService)
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
             inOrder.verify(guard).check(UploadPurpose.LEAGUE_LOGO, 9L, principal);
-            inOrder.verify(uploadVerifier).verify(row);
+            inOrder.verify(resourceMetadataRepository).save(row);
         }
     }
 }

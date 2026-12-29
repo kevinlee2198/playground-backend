@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
+import com.wilton.playground.resource.service.CleanUpload;
 import org.springframework.data.domain.Window;
 
 public interface GameMediaService {
@@ -13,7 +14,7 @@ public interface GameMediaService {
 
     GameMedia addGameMediaLink(UrlResolutionResult resolution, Long gameId, PlaygroundPrincipal principal);
 
-    GameMedia confirmUploadedMedia(Long resourceId, PlaygroundPrincipal principal);
+    GameMedia confirmUploadedMedia(CleanUpload upload, PlaygroundPrincipal principal);
 
     void deleteGameMedia(Long id, PlaygroundPrincipal principal);
 

@@ -21,12 +21,15 @@ import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
+import com.wilton.playground.notification.service.dto.SendMediaChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -228,6 +231,43 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("sendChatMessage.chatMessage.caption")
                 .entity(String.class)
                 .isEqualTo("A photo");
+    }
+
+    @Test
+    void aPhotoSentAgain_whoseFileIsGoneBecauseTheFirstWasJustSent_answersTheFirstMessage() {
+        var principal = TestConstants.principal(3L);
+        setAuthentication(principal);
+        SendMediaChatMessageRequest request = new SendMediaChatMessageRequest();
+        request.setResourceId(99L);
+        MediaChatMessage first = new MediaChatMessage();
+        first.setId(20L);
+        MediaChatMessageGraphQLDto firstDto = new MediaChatMessageGraphQLDto();
+        firstDto.setId(20L);
+        when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(request);
+        when(conversionService.convert(first, ChatMessageGraphQLDto.class)).thenReturn(firstDto);
+        when(resourceService.cleanUpload(99L, principal)).thenThrow(new UploadNotArrivedException());
+        when(chatMessageService.findSentMessage(request, principal))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(first));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendChatMessage(input: {
+                            mediaMessage: {
+                              requestId: "11111111-1111-1111-1111-111111111111", chatRoomId: 1, resourceId: 99
+                            }
+                          }) {
+                            ... on SendChatMessageResponse { chatMessage { ... on MediaChatMessage { id } } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendChatMessage.chatMessage.id")
+                .entity(String.class)
+                .isEqualTo("20");
+
+        verify(chatMessageService, never()).sendChatMessage(any(), any());
     }
 
     @Test

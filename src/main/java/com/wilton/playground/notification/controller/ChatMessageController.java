@@ -18,6 +18,7 @@ import com.wilton.playground.notification.controller.dto.UserChatMessageGraphQLD
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
+import com.wilton.playground.notification.service.dto.SendMediaChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
@@ -28,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -137,6 +139,12 @@ class ChatMessageController {
             @Argument @Valid SendChatMessageInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         SendChatMessageRequest request = conversionService.convert(input, SendChatMessageRequest.class);
+        if (request instanceof SendMediaChatMessageRequest mediaRequest) {
+            Optional<ChatMessage> sent = findSentOrCleanUpload(mediaRequest, principal);
+            if (sent.isPresent()) {
+                return response(sent.get());
+            }
+        }
         try {
             return response(chatMessageService.sendChatMessage(request, principal));
         } catch (DataIntegrityViolationException e) {
@@ -147,6 +155,24 @@ class ChatMessageController {
                     .findSentMessage(request, principal)
                     .map(this::response)
                     .orElseThrow(() -> e);
+        }
+    }
+
+    private Optional<ChatMessage> findSentOrCleanUpload(
+            SendMediaChatMessageRequest request, PlaygroundPrincipal principal) {
+        Optional<ChatMessage> sentBefore = chatMessageService.findSentMessage(request, principal);
+        if (sentBefore.isPresent()) {
+            return sentBefore;
+        }
+        try {
+            request.setUpload(resourceService.cleanUpload(request.getResourceId(), principal));
+            return Optional.empty();
+        } catch (RuntimeException e) {
+            Optional<ChatMessage> sentMeanwhile = chatMessageService.findSentMessage(request, principal);
+            if (sentMeanwhile.isEmpty()) {
+                throw e;
+            }
+            return sentMeanwhile;
         }
     }
 

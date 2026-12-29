@@ -115,6 +115,14 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
         this.key = key;
     }
 
+    /**
+     * Where the uploader's browser puts the file, which may still say where a photo was taken. No download link may
+     * point here; {@link #getKey()} holds only what the server stored itself. A storage rule expires this prefix.
+     */
+    public String incomingKey() {
+        return "incoming/" + key;
+    }
+
     public long getSize() {
         return size;
     }

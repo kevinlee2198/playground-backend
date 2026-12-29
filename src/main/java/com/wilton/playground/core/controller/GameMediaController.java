@@ -17,6 +17,7 @@ import com.wilton.playground.core.controller.dto.ResolveUrlResponseGraphQLDto;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.service.GameMediaService;
+import com.wilton.playground.resource.service.CleanUpload;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -162,7 +163,8 @@ class GameMediaController {
     public Object confirmGameMediaUpload(
             @Argument ConfirmGameMediaUploadInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        GameMedia gameMedia = gameMediaService.confirmUploadedMedia(input.resourceId(), principal);
+        CleanUpload upload = resourceService.cleanUpload(input.resourceId(), principal);
+        GameMedia gameMedia = gameMediaService.confirmUploadedMedia(upload, principal);
         return new ConfirmGameMediaUploadResponseGraphQLDto(
                 conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
     }

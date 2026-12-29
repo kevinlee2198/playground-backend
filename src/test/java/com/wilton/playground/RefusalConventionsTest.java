@@ -99,9 +99,6 @@ class RefusalConventionsTest {
                     "ChatRoomServiceImpl.lockAggregateChatRoom creates IllegalArgumentException",
                     "only the chat of a league or a group follows its members"),
             entry(
-                    "ResourceServiceImpl.verifyAndPromote creates IllegalStateException",
-                    "the type of an upload was checked before it was saved"),
-            entry(
                     "ResourceServiceImpl.generateDownloadUrl creates IllegalStateException",
                     "the type of a stored file was checked before it was saved"),
             entry(
@@ -117,8 +114,11 @@ class RefusalConventionsTest {
                     "UploadTargetGuards.forPurpose creates IllegalStateException",
                     "every purpose has a guard, or the server would not have started"),
             entry(
-                    "UploadVerifier.verify creates IllegalStateException",
+                    "UploadVerifier.clean creates IllegalStateException",
                     "the type of an upload was checked before it was saved"),
+            entry(
+                    "UploadVerifier.storeCleanPhoto creates UncheckedIOException",
+                    "the server could not write its own temporary file: trying again is right"),
             entry(
                     "AbstractStatisticController.requireGameOrUserIds creates IllegalArgumentException",
                     "a query: the app asked for statistics without a game or a person"),

@@ -666,8 +666,8 @@ type Mutation {
   leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResult!
   """
   Send a chat message. Refused when you are not in the room, it is closed, or, in a direct chat, you no longer follow
-  each other, or replyToId is not a message that a person sent in this chat. A media message verifies its upload first,
-  as confirmUpload does.
+  each other, or replyToId is not a message that a person sent in this chat. A media message verifies its upload
+  first, and cleans a photo, as confirmUpload does.
   """
   sendChatMessage(input: SendChatMessageInput!): SendChatMessageResult!
   """
@@ -796,8 +796,10 @@ type Mutation {
   Confirm that an upload is complete. Phase 2 of the upload flow.
   Refused when the upload is gone, is not the caller's or was requested for game or chat media, or when requestUpload
   would refuse the target now.
-  Verifies the stored bytes, then transitions the resource from REQUESTED to PERMANENT. Bytes that are not an allowed
-  format of the declared kind are something to fix in the input: the stored file is deleted, so request a new upload.
+  Verifies the stored bytes, removes from a photo what is not needed to show it (where, when and with what it was
+  taken), then transitions the resource from REQUESTED to PERMANENT. Nobody can open the file before that. Bytes that
+  are not an allowed format of the declared kind, and a photo that cannot be cleaned, are something to fix in the input:
+  the stored file is deleted, so request a new upload.
   When nothing is stored yet, the answer is a top-level error: PUT the file and confirm again.
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
   Not needed for game media — use confirmGameMediaUpload instead.
@@ -811,7 +813,7 @@ type Mutation {
   Phase 2 of the upload flow for game media specifically.
   Refused when the game is gone or is not IN_PROGRESS, COMPLETE or FINALIZED, the caller may not add media to it, or the
   upload is gone, is not the caller's or was not requested for game media.
-  The stored bytes are verified as for confirmUpload.
+  The stored bytes are verified, and a photo is cleaned, as for confirmUpload.
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
