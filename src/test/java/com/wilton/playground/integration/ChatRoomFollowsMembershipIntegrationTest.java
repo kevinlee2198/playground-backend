@@ -261,7 +261,7 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
 
     private String status(Owner owner, Room room) {
         return jdbcTemplate.queryForObject(
-                "SELECT status FROM %s WHERE id = ?".formatted(owner.table),
+                "SELECT CASE WHEN archived_at IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END FROM community WHERE id = ?",
                 String.class,
                 Long.valueOf(room.ownerId()));
     }

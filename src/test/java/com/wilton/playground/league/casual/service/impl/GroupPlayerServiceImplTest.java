@@ -20,8 +20,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupPlayer;
-import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.repository.GroupPlayerRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.dto.CreateGroupPlaceholderPlayerRequest;
@@ -94,8 +92,6 @@ class GroupPlayerServiceImplTest {
         Group group = new Group();
         group.setId(GROUP_ID);
         group.setName("My Group");
-        group.setVisibility(GroupVisibility.UNLISTED);
-        group.setStatus(GroupStatus.ACTIVE);
         group.setTimezone("America/New_York");
         group.setCreatedByUserId(CALLER_ID);
         return group;

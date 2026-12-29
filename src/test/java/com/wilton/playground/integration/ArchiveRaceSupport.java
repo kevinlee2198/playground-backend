@@ -24,15 +24,17 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 final class ArchiveRaceSupport {
 
-    static final String LEAGUE_SHARE_LOCK = "from league where id = $1 for share";
-    static final String GROUP_SHARE_LOCK = "from casual_group where id = $1 for share";
-    static final String ORGANIZATION_SHARE_LOCK = "from organization where id = $1 for share";
+    private static final String COMMUNITY_SHARE_LOCK = "from community where id = $1 for share";
+    private static final String COMMUNITY_UPDATE = "from community where id = $1 for no key update";
+    static final String LEAGUE_SHARE_LOCK = COMMUNITY_SHARE_LOCK;
+    static final String GROUP_SHARE_LOCK = COMMUNITY_SHARE_LOCK;
+    static final String ORGANIZATION_SHARE_LOCK = COMMUNITY_SHARE_LOCK;
 
     /** The row lock that an edit or an archive takes before it reads. */
-    static final String LEAGUE_UPDATE = "from league l1_0 where l1_0.id=$1 for no key update";
+    static final String LEAGUE_UPDATE = COMMUNITY_UPDATE;
 
-    static final String GROUP_UPDATE = "from casual_group g1_0 where g1_0.id=$1 for no key update";
-    static final String ORGANIZATION_UPDATE = "from organization o1_0 where o1_0.id=$1 for no key update";
+    static final String GROUP_UPDATE = COMMUNITY_UPDATE;
+    static final String ORGANIZATION_UPDATE = COMMUNITY_UPDATE;
 
     /**
      * The ordered game lock ({@code findWithLockByIdInOrderByIdAsc}: {@code ... order by g1_0.id for no key update}).
@@ -43,7 +45,7 @@ final class ArchiveRaceSupport {
     /** A game insert, whose FK check on its season takes {@code for key share}. */
     static final String GAME_INSERT = "insert into game (";
 
-    static final String GROUP_ROW_LOCK = "select id from casual_group where id = ? for no key update";
+    static final String GROUP_ROW_LOCK = "select id from community where id = ? for no key update";
 
     static final String DONE = "done";
 

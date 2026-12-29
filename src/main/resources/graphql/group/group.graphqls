@@ -11,16 +11,6 @@ enum GroupRole {
 }
 
 """
-Discovery visibility for a Group. Single-valued: Groups are never
-discoverable and resolve only for active members (enforced by a live Cerbos
-`read` check). Non-members get null from `group(id)`, which requires
-authentication.
-"""
-enum GroupVisibility {
-  UNLISTED
-}
-
-"""
 Lifecycle of a Group.
 
 - `ACTIVE`: normal read/write state.
@@ -53,7 +43,6 @@ type Group implements Owner & Node {
   """Free-form sport subtype (e.g., `FIVE_ON_FIVE`)."""
   sportSubtype: String
   description: String
-  visibility: GroupVisibility!
   status: GroupStatus!
   """IANA timezone id (e.g., `America/New_York`). A series whose place has no coordinates is played in it."""
   timezone: String!
@@ -171,7 +160,6 @@ input CreateGroupInput {
   sportType: SportType
   sportSubtype: String
   description: String
-  visibility: GroupVisibility = UNLISTED
   """IANA timezone id. A series whose place has no coordinates is played in it."""
   timezone: String!
 }

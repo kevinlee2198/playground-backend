@@ -7,10 +7,8 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
@@ -71,7 +69,7 @@ class LogoUploadGuard implements UploadTargetGuard {
             return new UploadTargetDecision.NotFound();
         }
         League league = found.get();
-        return decide(principal, permissionContext.leagueResource(league), league.getStatus() == LeagueStatus.ARCHIVED);
+        return decide(principal, permissionContext.leagueResource(league), league.isArchived());
     }
 
     private UploadTargetDecision checkGroup(Long groupId, PlaygroundPrincipal principal) {
@@ -80,10 +78,7 @@ class LogoUploadGuard implements UploadTargetGuard {
             return new UploadTargetDecision.NotFound();
         }
         Group group = found.get();
-        return decide(
-                principal,
-                resource(ResourceKinds.GROUP, groupId, "groupId"),
-                group.getStatus() == GroupStatus.ARCHIVED);
+        return decide(principal, resource(ResourceKinds.GROUP, groupId, "groupId"), group.isArchived());
     }
 
     private UploadTargetDecision checkOrganization(Long organizationId, PlaygroundPrincipal principal) {
@@ -95,7 +90,7 @@ class LogoUploadGuard implements UploadTargetGuard {
         return decide(
                 principal,
                 resource(ResourceKinds.ORGANIZATION, organizationId, "organizationId"),
-                organization.getArchivedAt() != null);
+                organization.isArchived());
     }
 
     private UploadTargetDecision decide(PlaygroundPrincipal principal, PermissionResource resource, boolean archived) {

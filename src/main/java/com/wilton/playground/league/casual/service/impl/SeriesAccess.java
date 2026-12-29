@@ -47,7 +47,7 @@ class SeriesAccess {
 
     GameSeries lockAsAdmin(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         Long groupId = authorizeAdmin(seriesId, action, principal);
-        ownerArchiveGate.lockArchived(OwnerType.GROUP, groupId);
+        ownerArchiveGate.lockArchived(groupId);
         return lock(seriesId);
     }
 

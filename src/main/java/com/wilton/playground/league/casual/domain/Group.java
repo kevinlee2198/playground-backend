@@ -1,34 +1,21 @@
 package com.wilton.playground.league.casual.domain;
 
-import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.InvitationOwner;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
-import java.util.UUID;
 
 @Entity
 @Table(name = "casual_group")
-public class Group extends AbstractAuditingEntity<Long> implements InvitationOwner {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "casual_group_seq_gen")
-    @SequenceGenerator(name = "casual_group_seq_gen", sequenceName = "casual_group_seq", allocationSize = 50)
-    @Column(name = "id")
-    private Long id;
-
-    @NotNull
-    @Column(name = "name")
-    private String name;
+@DiscriminatorValue("GROUP")
+public class Group extends Community implements InvitationOwner {
 
     @Column(name = "sport_type")
     @Enumerated(EnumType.STRING)
@@ -37,19 +24,6 @@ public class Group extends AbstractAuditingEntity<Long> implements InvitationOwn
     @Column(name = "sport_subtype")
     private String sportSubtype;
 
-    @Column(name = "description")
-    private String description;
-
-    @NotNull
-    @Column(name = "visibility")
-    @Enumerated(EnumType.STRING)
-    private GroupVisibility visibility = GroupVisibility.UNLISTED;
-
-    @NotNull
-    @Column(name = "status")
-    @Enumerated(EnumType.STRING)
-    private GroupStatus status = GroupStatus.ACTIVE;
-
     @NotNull
     @Column(name = "timezone")
     private String timezone;
@@ -57,33 +31,9 @@ public class Group extends AbstractAuditingEntity<Long> implements InvitationOwn
     @Column(name = "chat_room_id")
     private Long chatRoomId;
 
-    @NotNull
-    @Column(name = "created_by_id")
-    private Long createdByUserId;
-
-    @Column(name = "request_id", updatable = false)
-    private UUID requestId;
-
-    @Override
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
-
     @Override
     public OwnerType getOwnerType() {
         return OwnerType.GROUP;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
     }
 
     public SportType getSportType() {
@@ -102,30 +52,6 @@ public class Group extends AbstractAuditingEntity<Long> implements InvitationOwn
         this.sportSubtype = sportSubtype;
     }
 
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public GroupVisibility getVisibility() {
-        return visibility;
-    }
-
-    public void setVisibility(GroupVisibility visibility) {
-        this.visibility = visibility;
-    }
-
-    public GroupStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(GroupStatus status) {
-        this.status = status;
-    }
-
     public String getTimezone() {
         return timezone;
     }
@@ -140,21 +66,5 @@ public class Group extends AbstractAuditingEntity<Long> implements InvitationOwn
 
     public void setChatRoomId(Long chatRoomId) {
         this.chatRoomId = chatRoomId;
-    }
-
-    public Long getCreatedByUserId() {
-        return createdByUserId;
-    }
-
-    public void setCreatedByUserId(Long createdByUserId) {
-        this.createdByUserId = createdByUserId;
-    }
-
-    public UUID getRequestId() {
-        return requestId;
-    }
-
-    public void setRequestId(UUID requestId) {
-        this.requestId = requestId;
     }
 }

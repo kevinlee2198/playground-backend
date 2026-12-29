@@ -60,9 +60,9 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
         }
 
         assertThat(jdbcTemplate.queryForMap(
-                        "select name, status from league where id = ?", Long.valueOf(unlistedLeagueId)))
+                        "select name, archived_at from community where id = ?", Long.valueOf(unlistedLeagueId)))
                 .containsEntry("name", "Hidden")
-                .containsEntry("status", "ACTIVE");
+                .containsEntry("archived_at", null);
     }
 
     @ParameterizedTest

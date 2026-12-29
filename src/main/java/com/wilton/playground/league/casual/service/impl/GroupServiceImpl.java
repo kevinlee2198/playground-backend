@@ -15,8 +15,6 @@ import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent.MembershipAdded;
@@ -36,11 +34,10 @@ import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.CommunityNames;
 import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -74,7 +71,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     private final ApplicationEventPublisher eventPublisher;
     private final GameRepository gameRepository;
     private final GameCommands gameCommands;
-    private final EntityManager entityManager;
+    private final Communities communities;
 
     @Autowired
     GroupServiceImpl(
@@ -88,7 +85,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             ApplicationEventPublisher eventPublisher,
             GameRepository gameRepository,
             GameCommands gameCommands,
-            EntityManager entityManager) {
+            Communities communities) {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.gameSeriesRepository = gameSeriesRepository;
@@ -99,7 +96,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         this.eventPublisher = eventPublisher;
         this.gameRepository = gameRepository;
         this.gameCommands = gameCommands;
-        this.entityManager = entityManager;
+        this.communities = communities;
     }
 
     @Override
@@ -120,8 +117,6 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         group.setSportType(request.sportType());
         group.setSportSubtype(request.sportSubtype());
         group.setDescription(request.description());
-        group.setVisibility(Objects.requireNonNullElse(request.visibility(), GroupVisibility.UNLISTED));
-        group.setStatus(GroupStatus.ACTIVE);
         group.setTimezone(request.timezone());
         group.setCreatedByUserId(principal.id());
         group.setRequestId(request.requestId());
@@ -154,8 +149,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     @Transactional(readOnly = true)
     public Optional<Group> findCreatedGroup(CreateGroupRequest request, PlaygroundPrincipal principal) {
         Objects.requireNonNull(request.requestId(), "requestId");
-        Optional<Group> created =
-                groupRepository.findByCreatedByUserIdAndRequestId(principal.id(), request.requestId());
+        Optional<Group> created = communities.findCreated(Group.class, request.requestId(), principal);
         created.ifPresent(group -> requireReadable(group, principal));
         return created;
     }
@@ -166,7 +160,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         Group group = lockedReadableGroup(request.groupId(), principal);
         permissionContext.assertAllowed(
                 principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.UPDATE);
-        if (group.getStatus() == GroupStatus.ARCHIVED) {
+        if (group.isArchived()) {
             throw new GroupArchivedException(group.getId());
         }
 
@@ -191,12 +185,12 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         Group group = lockedReadableGroup(groupId, principal);
         permissionContext.assertAllowed(
                 principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.ARCHIVE);
-        if (group.getStatus() == GroupStatus.ARCHIVED) {
+        if (group.isArchived()) {
             return group;
         }
-        group.setStatus(GroupStatus.ARCHIVED);
-        Group saved = groupRepository.saveAndFlush(group);
         Instant now = Instant.now();
+        group.setArchivedAt(now);
+        Group saved = groupRepository.saveAndFlush(group);
 
         List<GameSeries> activeSeries =
                 gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
@@ -292,7 +286,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
 
     private Group lockedReadableGroup(Long groupId, PlaygroundPrincipal principal) {
         Group group = requireById(groupId);
-        entityManager.refresh(group, LockModeType.PESSIMISTIC_WRITE);
+        communities.lock(group);
         requireReadable(group, principal);
         return group;
     }

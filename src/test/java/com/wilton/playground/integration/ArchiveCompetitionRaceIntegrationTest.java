@@ -399,8 +399,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from group_player where group_id = ?", Integer.class, groupId))
                 .isZero();
-        assertThat(jdbcTemplate.queryForObject("select status from casual_group where id = ?", String.class, groupId))
-                .isEqualTo("ARCHIVED");
+        assertThat(communityStatus(groupId)).isEqualTo("ARCHIVED");
     }
 
     @Test
@@ -1190,7 +1189,14 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String leagueStatus(Long leagueId) {
-        return jdbcTemplate.queryForObject("select status from league where id = ?", String.class, leagueId);
+        return communityStatus(leagueId);
+    }
+
+    private String communityStatus(Long communityId) {
+        return jdbcTemplate.queryForObject(
+                "select case when archived_at is null then 'ACTIVE' else 'ARCHIVED' end from community where id = ?",
+                String.class,
+                communityId);
     }
 
     private Caller provisioned(String sub) {

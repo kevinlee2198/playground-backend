@@ -19,18 +19,18 @@ import org.springframework.util.StringUtils;
 class CreatedOnceIntegrationTest extends AbstractFollowIntegrationTest {
 
     enum Kind {
-        LEAGUE("league", """
+        LEAGUE("community", """
                 createLeague(input: {
                   requestId: "%s", organizationId: %s, name: "Hoops", timezone: "America/New_York",
                   gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                 })""", "league { id }", "archiveLeague(leagueId: %s)"),
         GROUP(
-                "casual_group",
+                "community",
                 "createGroup(input: { requestId: \"%s\", name: \"Pickup\", timezone: \"America/New_York\" })",
                 "group { id }",
                 "archiveGroup(groupId: %s)"),
         ORGANIZATION(
-                "organization",
+                "community",
                 "createOrganization(input: { requestId: \"%s\", name: \"Metro\" })",
                 "organization { id }",
                 "archiveOrganization(organizationId: %s)"),
@@ -120,6 +120,19 @@ class CreatedOnceIntegrationTest extends AbstractFollowIntegrationTest {
 
         assertThat(mutation(founder, call(kind, otherPlace), "").get("__typename"))
                 .isEqualTo(REFUSED);
+
+        assertThat(rows(kind)).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = "SEASON", mode = EnumSource.Mode.EXCLUDE)
+    void theSameIdForAnotherKind_isRefused_andCreatesNothing(Kind kind) {
+        String call = call(kind, parentOf(kind));
+        Kind other = kind == Kind.GROUP ? Kind.ORGANIZATION : Kind.GROUP;
+        created(founder, other, call(other, null));
+        long before = rows(kind);
+
+        assertThat(mutation(founder, call, "").get("__typename")).isEqualTo(REFUSED);
 
         assertThat(rows(kind)).isEqualTo(before);
     }

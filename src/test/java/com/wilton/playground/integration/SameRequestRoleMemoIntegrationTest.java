@@ -45,7 +45,7 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         PlaygroundPrincipal p = provisionedPrincipal("memo-group-creator");
 
         Group created = groupService.createGroup(
-                new CreateGroupRequest(UUID.randomUUID(), "Memo Group", null, null, null, null, "America/New_York"), p);
+                new CreateGroupRequest(UUID.randomUUID(), "Memo Group", null, null, null, "America/New_York"), p);
 
         assertThat(groupService.findReadableByIds(Set.of(created.getId()), p)).containsKey(created.getId());
     }

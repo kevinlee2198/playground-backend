@@ -140,7 +140,7 @@ public abstract class AbstractIntegrationTest {
                                 + " baseball_game_metadata, baseball_pitching_stats,"
                                 + " basketball_game_metadata, basketball_stats,"
                                 + " casual_group, chat_message, chat_room,"
-                                + " chat_room_member, event_publication, follow, follow_request,"
+                                + " chat_room_member, community, event_publication, follow, follow_request,"
                                 + " football_defensive_stats, football_game_metadata,"
                                 + " football_offensive_stats, football_special_teams_stats,"
                                 + " game, game_invitation, game_media,"

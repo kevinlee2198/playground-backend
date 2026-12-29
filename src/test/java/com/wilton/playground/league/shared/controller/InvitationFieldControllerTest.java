@@ -24,7 +24,8 @@ import org.springframework.core.convert.ConversionService;
 
 class InvitationFieldControllerTest {
 
-    private static final Long SHARED_ID = 7L;
+    private static final Long LEAGUE_ID = 7L;
+    private static final Long GROUP_ID = 8L;
 
     @Mock
     private InvitationOwnerReadGate ownerReadGate;
@@ -48,11 +49,10 @@ class InvitationFieldControllerTest {
     }
 
     @Test
-    void ownerArchived_leagueAndGroupShareId_onlyTheArchivedOwnersInvitationIsTrue() {
+    void ownerArchived_isTrueForTheInvitationOfTheArchivedOneOnly() {
         InvitationGraphQLDto leagueInvitation = invitation(1L, OwnerType.LEAGUE);
         InvitationGraphQLDto groupInvitation = invitation(2L, OwnerType.GROUP);
-        when(ownerArchiveGate.archivedIds(OwnerType.LEAGUE, Set.of(SHARED_ID))).thenReturn(Set.of());
-        when(ownerArchiveGate.archivedIds(OwnerType.GROUP, Set.of(SHARED_ID))).thenReturn(Set.of(SHARED_ID));
+        when(ownerArchiveGate.archivedIds(Set.of(LEAGUE_ID, GROUP_ID))).thenReturn(Set.of(GROUP_ID));
 
         Map<InvitationGraphQLDto, Boolean> result =
                 controller.ownerArchived(List.of(leagueInvitation, groupInvitation));
@@ -61,24 +61,11 @@ class InvitationFieldControllerTest {
     }
 
     @Test
-    void ownerArchived_sharedIdArchivedAsLeagueOnly_groupInvitationStaysFalse() {
-        InvitationGraphQLDto leagueInvitation = invitation(1L, OwnerType.LEAGUE);
-        InvitationGraphQLDto groupInvitation = invitation(2L, OwnerType.GROUP);
-        when(ownerArchiveGate.archivedIds(OwnerType.LEAGUE, Set.of(SHARED_ID))).thenReturn(Set.of(SHARED_ID));
-        when(ownerArchiveGate.archivedIds(OwnerType.GROUP, Set.of(SHARED_ID))).thenReturn(Set.of());
-
-        Map<InvitationGraphQLDto, Boolean> result =
-                controller.ownerArchived(List.of(leagueInvitation, groupInvitation));
-
-        assertThat(result).containsEntry(leagueInvitation, true).containsEntry(groupInvitation, false);
-    }
-
-    @Test
     void ownerArchived_expiredInvitation_notLookedUp_false() {
         InvitationGraphQLDto expired = new InvitationGraphQLDto(
                 3L,
                 OwnerType.LEAGUE,
-                SHARED_ID,
+                LEAGUE_ID,
                 null,
                 9L,
                 1L,
@@ -92,15 +79,14 @@ class InvitationFieldControllerTest {
         Map<InvitationGraphQLDto, Boolean> result = controller.ownerArchived(List.of(expired));
 
         assertThat(result).containsEntry(expired, false);
-        verify(ownerArchiveGate).archivedIds(OwnerType.LEAGUE, Set.of());
-        verify(ownerArchiveGate).archivedIds(OwnerType.GROUP, Set.of());
+        verify(ownerArchiveGate).archivedIds(Set.of());
     }
 
     private static InvitationGraphQLDto invitation(Long id, OwnerType ownerType) {
         return new InvitationGraphQLDto(
                 id,
                 ownerType,
-                SHARED_ID,
+                ownerType == OwnerType.LEAGUE ? LEAGUE_ID : GROUP_ID,
                 null,
                 9L,
                 1L,

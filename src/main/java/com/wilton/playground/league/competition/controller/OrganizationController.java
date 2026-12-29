@@ -56,7 +56,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class OrganizationController {
 
-    private static final String REQUEST_INDEX = "organization_request_uidx";
+    private static final String REQUEST_INDEX = "community_request_uidx";
 
     private final OrganizationService organizationService;
     private final PlaygroundUserService playgroundUserService;

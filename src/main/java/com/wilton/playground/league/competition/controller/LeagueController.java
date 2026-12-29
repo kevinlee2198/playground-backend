@@ -83,7 +83,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class LeagueController {
 
-    private static final String REQUEST_INDEX = "league_request_uidx";
+    private static final String REQUEST_INDEX = "community_request_uidx";
 
     private final LeagueService leagueService;
     private final LeagueMembershipService leagueMembershipService;

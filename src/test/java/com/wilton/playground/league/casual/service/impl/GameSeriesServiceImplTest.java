@@ -32,8 +32,6 @@ import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.rrule.RecurrenceField;
@@ -162,8 +160,6 @@ class GameSeriesServiceImplTest {
         Group group = new Group();
         group.setId(GROUP_ID);
         group.setName("Tuesday Hoops");
-        group.setVisibility(GroupVisibility.UNLISTED);
-        group.setStatus(GroupStatus.ACTIVE);
         group.setTimezone("America/New_York");
         group.setCreatedByUserId(CALLER_ID);
         return group;
@@ -367,7 +363,7 @@ class GameSeriesServiceImplTest {
             verify(gameSeriesRepository, never()).save(any());
 
             reset(ownerArchiveGate);
-            group.setStatus(GroupStatus.ARCHIVED);
+            group.setArchivedAt(Instant.EPOCH);
 
             assertThat(service.createGameSeries(validCreateRequest(), principal())
                             .getId())
@@ -672,7 +668,7 @@ class GameSeriesServiceImplTest {
 
             InOrder order = inOrder(gameSeriesRepository, permissionContext, ownerArchiveGate);
             order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.END));
-            order.verify(ownerArchiveGate).lockArchived(OwnerType.GROUP, GROUP_ID);
+            order.verify(ownerArchiveGate).lockArchived(GROUP_ID);
             order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
             verify(gameSeriesRepository, never()).findById(any());
         }
@@ -682,7 +678,7 @@ class GameSeriesServiceImplTest {
             GameSeries ended = series();
             ended.setStatus(GameSeriesStatus.ENDED);
             stubSeries(ended);
-            when(ownerArchiveGate.lockArchived(OwnerType.GROUP, GROUP_ID)).thenReturn(true);
+            when(ownerArchiveGate.lockArchived(GROUP_ID)).thenReturn(true);
             groupIsArchived();
 
             GameSeries result = service.endGameSeries(SERIES_ID, principal());

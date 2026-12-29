@@ -12,7 +12,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
@@ -172,7 +171,7 @@ class SeasonServiceImpl implements SeasonService {
         if (leagueId.isEmpty()) {
             return Optional.empty();
         }
-        boolean archived = ownerArchiveGate.lockArchived(OwnerType.LEAGUE, leagueId.get());
+        boolean archived = ownerArchiveGate.lockArchived(leagueId.get());
         Optional<Season> season = seasonRepository.findWithLockById(seasonId);
         season.ifPresent(entityManager::refresh);
         return season.map(locked -> new LockedSeason(locked, requireLeague(leagueId.get()), archived));
@@ -240,7 +239,7 @@ class SeasonServiceImpl implements SeasonService {
         Map<Long, ZoneId> zoneByLeagueId = new HashMap<>();
         for (League league : leagueRepository.findAllById(
                 candidates.stream().map(Season::getLeagueId).collect(Collectors.toSet()))) {
-            if (league.getStatus() == LeagueStatus.ARCHIVED) {
+            if (league.isArchived()) {
                 continue;
             }
             try {
@@ -291,7 +290,7 @@ class SeasonServiceImpl implements SeasonService {
     public void deleteSeason(Long seasonId, PlaygroundPrincipal principal) {
         Long leagueId =
                 seasonRepository.findLeagueIdById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
-        boolean leagueArchived = ownerArchiveGate.lockArchived(OwnerType.LEAGUE, leagueId);
+        boolean leagueArchived = ownerArchiveGate.lockArchived(leagueId);
         seasonRepository.lockAgainstNewGames(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
 
         Season season = requireById(seasonId);

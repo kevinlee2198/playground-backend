@@ -19,10 +19,10 @@ import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.CommunityNames;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -51,7 +51,8 @@ class OrganizationServiceImpl implements OrganizationService {
     private final OrganizationAdminRepository organizationAdminRepository;
     private final LeaguePermissionContext permissionContext;
     private final GameEventPublisher gameEventPublisher;
-    private final EntityManager entityManager;
+    private final Communities communities;
+    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     OrganizationServiceImpl(
@@ -59,12 +60,14 @@ class OrganizationServiceImpl implements OrganizationService {
             OrganizationAdminRepository organizationAdminRepository,
             LeaguePermissionContext permissionContext,
             GameEventPublisher gameEventPublisher,
-            EntityManager entityManager) {
+            Communities communities,
+            OwnerArchiveGate ownerArchiveGate) {
         this.organizationRepository = organizationRepository;
         this.organizationAdminRepository = organizationAdminRepository;
         this.permissionContext = permissionContext;
         this.gameEventPublisher = gameEventPublisher;
-        this.entityManager = entityManager;
+        this.communities = communities;
+        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     @Override
@@ -103,7 +106,7 @@ class OrganizationServiceImpl implements OrganizationService {
     public Optional<Organization> findCreatedOrganization(
             CreateOrganizationRequest request, PlaygroundPrincipal principal) {
         Objects.requireNonNull(request.requestId(), "requestId");
-        return organizationRepository.findByCreatedByUserIdAndRequestId(principal.id(), request.requestId());
+        return communities.findCreated(Organization.class, request.requestId(), principal);
     }
 
     @Override
@@ -112,7 +115,7 @@ class OrganizationServiceImpl implements OrganizationService {
         Organization organization = lockedOrganization(request.organizationId());
         permissionContext.assertAllowed(
                 principal, resource(organization.getId(), ownerAttrs(organization)), PlaygroundResourceAction.UPDATE);
-        if (organization.getArchivedAt() != null) {
+        if (organization.isArchived()) {
             throw new OrganizationArchivedException(organization.getId());
         }
 
@@ -134,7 +137,7 @@ class OrganizationServiceImpl implements OrganizationService {
         permissionContext.assertAllowed(
                 principal, resource(organization.getId(), ownerAttrs(organization)), PlaygroundResourceAction.ARCHIVE);
 
-        if (organization.getArchivedAt() != null) {
+        if (organization.isArchived()) {
             return organization;
         }
         organization.setArchivedAt(Instant.now());
@@ -152,7 +155,7 @@ class OrganizationServiceImpl implements OrganizationService {
                 adminResource(organization.getId(), null, ownerAttrs(organization)),
                 PlaygroundResourceAction.ADD);
 
-        if (organizationRepository.lockArchivedForShare(organization.getId()).orElse(false)) {
+        if (ownerArchiveGate.lockArchived(organization.getId())) {
             throw new OrganizationArchivedException(organization.getId());
         }
 
@@ -258,7 +261,7 @@ class OrganizationServiceImpl implements OrganizationService {
         List<Long> orgIds =
                 admins.stream().map(OrganizationAdmin::getOrganizationId).toList();
         List<Organization> orgs = organizationRepository.findAllById(orgIds).stream()
-                .filter(o -> o.getArchivedAt() == null)
+                .filter(o -> !o.isArchived())
                 .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
                 .toList();
         return Window.from(orgs, _ -> ScrollPosition.keyset(), false);
@@ -273,7 +276,7 @@ class OrganizationServiceImpl implements OrganizationService {
 
     private Organization lockedOrganization(Long organizationId) {
         Organization organization = requireById(organizationId);
-        entityManager.refresh(organization, LockModeType.PESSIMISTIC_WRITE);
+        communities.lock(organization);
         return organization;
     }
 

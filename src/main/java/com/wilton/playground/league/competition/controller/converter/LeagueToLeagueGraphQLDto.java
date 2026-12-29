@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.controller.converter;
 
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
 import org.springframework.core.convert.converter.Converter;
 
 public class LeagueToLeagueGraphQLDto implements Converter<League, LeagueGraphQLDto> {
@@ -16,7 +17,7 @@ public class LeagueToLeagueGraphQLDto implements Converter<League, LeagueGraphQL
         dto.setSportSubtype(source.getSportSubtype());
         dto.setDescription(source.getDescription());
         dto.setVisibility(source.getVisibility());
-        dto.setStatus(source.getStatus());
+        dto.setStatus(source.isArchived() ? LeagueStatus.ARCHIVED : LeagueStatus.ACTIVE);
         dto.setTimezone(source.getTimezone());
         dto.setChatRoomId(source.getChatRoomId());
         dto.setCreatedByUserId(source.getCreatedByUserId());

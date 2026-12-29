@@ -23,7 +23,6 @@ import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataReques
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import jakarta.persistence.EntityManager;
@@ -156,7 +155,6 @@ class GameDefaultsRoundTripTest extends AbstractDataJpaTest {
         league.setName("Test League " + sport);
         league.setSportType(sport);
         league.setVisibility(LeagueVisibility.PUBLIC);
-        league.setStatus(LeagueStatus.ACTIVE);
         league.setTimezone("America/New_York");
         league.setCreatedByUserId(creatorId);
         league.setGameDefaults(defaults);

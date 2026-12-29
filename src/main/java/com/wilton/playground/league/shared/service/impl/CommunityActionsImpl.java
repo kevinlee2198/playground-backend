@@ -5,9 +5,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupRepository;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -48,7 +46,7 @@ class CommunityActionsImpl implements CommunityActions {
         this.permissionContext = permissionContext;
     }
 
-    private record Community(Long id, CommunityState state, PermissionResource resource) {}
+    private record Asked(Long id, CommunityState state, PermissionResource resource) {}
 
     @Override
     @Transactional(readOnly = true)
@@ -70,12 +68,11 @@ class CommunityActionsImpl implements CommunityActions {
     private Map<CommunityQuestion, PermissionActionsOnResource> requestsForWhatIsPossibleNow(
             Kind kind, List<CommunityQuestion> questions) {
         Set<Long> ids = questions.stream().map(CommunityQuestion::id).collect(Collectors.toSet());
-        Map<Long, Community> communities =
-                communities(kind, ids).collect(Collectors.toMap(Community::id, Function.identity()));
+        Map<Long, Asked> communities = communities(kind, ids).collect(Collectors.toMap(Asked::id, Function.identity()));
         Map<CommunityQuestion, PermissionActionsOnResource> requests = new HashMap<>();
         for (CommunityQuestion question : questions) {
             CommunityRule rule = CommunityRules.RULES.get(question.action());
-            Community community = communities.get(question.id());
+            Asked community = communities.get(question.id());
             if (community != null && rule.possibleNow().test(community.state())) {
                 requests.put(question, new PermissionActionsOnResource(community.resource(), rule.policyActions()));
             }
@@ -93,25 +90,25 @@ class CommunityActionsImpl implements CommunityActions {
         return request.getResourceActions().stream().allMatch(action -> answer.getOrDefault(action, false));
     }
 
-    private Stream<Community> communities(Kind kind, Set<Long> ids) {
+    private Stream<Asked> communities(Kind kind, Set<Long> ids) {
         return switch (kind) {
             case LEAGUE ->
                 leagueRepository.findAllById(ids).stream()
-                        .map(league -> new Community(
+                        .map(league -> new Asked(
                                 league.getId(),
-                                new CommunityState(league.getStatus() == LeagueStatus.ARCHIVED),
+                                new CommunityState(league.isArchived()),
                                 permissionContext.leagueResource(league)));
             case GROUP ->
                 groupRepository.findAllById(ids).stream()
-                        .map(group -> new Community(
+                        .map(group -> new Asked(
                                 group.getId(),
-                                new CommunityState(group.getStatus() == GroupStatus.ARCHIVED),
+                                new CommunityState(group.isArchived()),
                                 resource(ResourceKinds.GROUP, group.getId(), "groupId")));
             case ORGANIZATION ->
                 organizationRepository.findAllById(ids).stream()
-                        .map(organization -> new Community(
+                        .map(organization -> new Asked(
                                 organization.getId(),
-                                new CommunityState(organization.getArchivedAt() != null),
+                                new CommunityState(organization.isArchived()),
                                 resource(ResourceKinds.ORGANIZATION, organization.getId(), "organizationId")));
         };
     }

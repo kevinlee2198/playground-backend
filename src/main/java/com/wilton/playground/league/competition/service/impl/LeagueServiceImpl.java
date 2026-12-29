@@ -13,7 +13,6 @@ import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.Season;
@@ -44,12 +43,13 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.CommunityNames;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -94,6 +94,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final GameResultRepository gameResultRepository;
     private final GameCommands gameCommands;
     private final SeasonRepository seasonRepository;
+    private final Communities communities;
+    private final OwnerArchiveGate ownerArchiveGate;
     private final EntityManager entityManager;
 
     @Autowired
@@ -109,6 +111,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             GameResultRepository gameResultRepository,
             GameCommands gameCommands,
             SeasonRepository seasonRepository,
+            Communities communities,
+            OwnerArchiveGate ownerArchiveGate,
             EntityManager entityManager) {
         this.leagueRepository = leagueRepository;
         this.organizationRepository = organizationRepository;
@@ -121,6 +125,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         this.gameResultRepository = gameResultRepository;
         this.gameCommands = gameCommands;
         this.seasonRepository = seasonRepository;
+        this.communities = communities;
+        this.ownerArchiveGate = ownerArchiveGate;
         this.entityManager = entityManager;
     }
 
@@ -144,7 +150,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
         CommunityNames.requireText(request.name());
         validateTimezone(request.timezone());
-        if (organizationRepository.lockArchivedForShare(organization.getId()).orElse(false)) {
+        if (ownerArchiveGate.lockArchived(organization.getId())) {
             throw new OrganizationArchivedException(organization.getId());
         }
 
@@ -155,7 +161,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         league.setSportSubtype(request.sportSubtype());
         league.setDescription(request.description());
         league.setVisibility(Objects.requireNonNullElse(request.visibility(), LeagueVisibility.PUBLIC));
-        league.setStatus(LeagueStatus.ACTIVE);
         league.setTimezone(request.timezone());
         league.setGameDefaults(request.gameDefaults());
         league.setCreatedByUserId(principal.id());
@@ -189,8 +194,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Transactional(readOnly = true)
     public Optional<League> findCreatedLeague(CreateLeagueRequest request, PlaygroundPrincipal principal) {
         Objects.requireNonNull(request.requestId(), "requestId");
-        Optional<League> created =
-                leagueRepository.findByCreatedByUserIdAndRequestId(principal.id(), request.requestId());
+        Optional<League> created = communities.findCreated(League.class, request.requestId(), principal);
         created.ifPresent(league -> {
             requireReadable(league, principal);
             if (!league.getOrganizationId().equals(request.organizationId())) {
@@ -206,7 +210,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         League league = lockedReadableLeague(request.leagueId(), principal);
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.UPDATE);
-        if (league.getStatus() == LeagueStatus.ARCHIVED) {
+        if (league.isArchived()) {
             throw new LeagueArchivedException(league.getId());
         }
 
@@ -234,12 +238,12 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         League league = lockedReadableLeague(leagueId, principal);
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.ARCHIVE);
-        if (league.getStatus() == LeagueStatus.ARCHIVED) {
+        if (league.isArchived()) {
             return new ArchivedLeague(league, 0);
         }
-        league.setStatus(LeagueStatus.ARCHIVED);
-        League saved = leagueRepository.saveAndFlush(league);
         Instant now = Instant.now();
+        league.setArchivedAt(now);
+        League saved = leagueRepository.saveAndFlush(league);
         invitationRepository.revokePendingForOwner(
                 OwnerType.LEAGUE, leagueId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
         inviteLinkRepository.revokeActiveForOwner(OwnerType.LEAGUE, leagueId, now, principal.id());
@@ -262,7 +266,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     private League lockedReadableLeague(Long leagueId, PlaygroundPrincipal principal) {
         League league = requireById(leagueId);
-        entityManager.refresh(league, LockModeType.PESSIMISTIC_WRITE);
+        communities.lock(league);
         requireReadable(league, principal);
         return league;
     }
@@ -342,7 +346,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             return Map.of();
         }
         List<League> activeLeagues = leagueRepository.findByIdIn(leagueIds).stream()
-                .filter(league -> league.getStatus() == LeagueStatus.ACTIVE)
+                .filter(league -> !league.isArchived())
                 .toList();
         Set<Long> allowed = allowedLeagueIds(activeLeagues, principal, PlaygroundResourceAction.ARCHIVE);
         if (allowed.isEmpty()) {
@@ -404,9 +408,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Transactional(readOnly = true)
     public Window<League> searchPublicLeagues(
             String nameContains, SportType sportType, Long organizationId, Scrollable scrollable) {
-        Specification<League> spec = (root, query, cb) -> cb.and(
-                cb.equal(root.get("visibility"), LeagueVisibility.PUBLIC),
-                cb.equal(root.get("status"), LeagueStatus.ACTIVE));
+        Specification<League> spec = (root, query, cb) ->
+                cb.and(cb.equal(root.get("visibility"), LeagueVisibility.PUBLIC), cb.isNull(root.get("archivedAt")));
         if (StringUtils.hasText(nameContains)) {
             String pattern = "%" + EscapeCharacter.DEFAULT.escape(nameContains.toLowerCase(Locale.ROOT)) + "%";
             spec = spec.and((root, query, cb) ->
@@ -425,9 +428,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Transactional(readOnly = true)
     public Window<League> findByOrganization(
             Long organizationId, PlaygroundPrincipal principal, Scrollable scrollable) {
-        Specification<League> spec = (root, query, cb) -> cb.and(
-                cb.equal(root.get("organizationId"), organizationId),
-                cb.equal(root.get("status"), LeagueStatus.ACTIVE));
+        Specification<League> spec = (root, query, cb) ->
+                cb.and(cb.equal(root.get("organizationId"), organizationId), cb.isNull(root.get("archivedAt")));
         if (!permissionContext.orgAdminIds(principal).contains(organizationId)) {
             Set<Long> memberLeagueIds = permissionContext.leagueRoles(principal).keySet();
             Specification<League> readable =

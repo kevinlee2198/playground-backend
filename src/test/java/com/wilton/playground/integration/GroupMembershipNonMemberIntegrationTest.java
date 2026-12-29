@@ -143,7 +143,7 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
         writeAnswer(stranger, "updateGroup", groupId);
         writeAnswer(stranger, "archiveGroup", groupId);
 
-        assertThat(before.get(0)).containsEntry("name", "Members Only").containsEntry("status", "ACTIVE");
+        assertThat(before.get(0)).containsEntry("name", "Members Only").containsEntry("archived_at", null);
         assertThat(before.get(1)).containsEntry("status", "SENT");
         assertThat(before.get(2)).containsEntry("revoked_at", null);
         assertThat(before.get(3)).containsEntry("status", "ACTIVE");
@@ -228,7 +228,7 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     private Map<String, Object> groupRow() {
         return jdbcTemplate.queryForMap(
-                "select name, description, status, last_modified_date from casual_group where id = ?",
+                "select name, description, archived_at, last_modified_date from community where id = ?",
                 Long.parseLong(groupId));
     }
 

@@ -33,7 +33,6 @@ import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.rrule.RecurrenceField;
 import com.wilton.playground.league.casual.rrule.RruleValidator;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
@@ -544,7 +543,6 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
             GroupGraphQLDto groupDto = new GroupGraphQLDto();
             groupDto.setId(GROUP_ID);
             groupDto.setName("Hoops");
-            groupDto.setVisibility(GroupVisibility.UNLISTED);
             groupDto.setStatus(GroupStatus.ACTIVE);
             groupDto.setTimezone("America/New_York");
             when(groupService.findReadable(eq(99L), any())).thenReturn(Optional.of(group));

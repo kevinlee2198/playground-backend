@@ -17,7 +17,6 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
@@ -61,7 +60,6 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
         GroupGraphQLDto dto = new GroupGraphQLDto();
         dto.setId(GROUP_ID);
         dto.setName("My Group");
-        dto.setVisibility(GroupVisibility.UNLISTED);
         dto.setStatus(GroupStatus.ACTIVE);
         dto.setTimezone("America/New_York");
         return dto;

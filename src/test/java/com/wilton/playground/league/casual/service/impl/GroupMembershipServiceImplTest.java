@@ -18,8 +18,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent.MembershipAdded;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent.RoleChange;
@@ -95,8 +93,6 @@ class GroupMembershipServiceImplTest {
         Group group = new Group();
         group.setId(GROUP_ID);
         group.setName("My Group");
-        group.setVisibility(GroupVisibility.UNLISTED);
-        group.setStatus(GroupStatus.ACTIVE);
         group.setTimezone("America/New_York");
         group.setCreatedByUserId(CALLER_ID);
         return group;

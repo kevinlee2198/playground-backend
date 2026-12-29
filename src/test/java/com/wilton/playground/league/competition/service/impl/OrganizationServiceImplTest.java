@@ -26,7 +26,8 @@ import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import jakarta.persistence.EntityManager;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.league.shared.service.Communities;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -60,7 +61,10 @@ class OrganizationServiceImplTest {
     private GameEventPublisher gameEventPublisher;
 
     @Mock
-    private EntityManager entityManager;
+    private Communities communities;
+
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
 
     private OrganizationServiceImpl service;
 
@@ -72,7 +76,8 @@ class OrganizationServiceImplTest {
                 organizationAdminRepository,
                 permissionContext,
                 gameEventPublisher,
-                entityManager);
+                communities,
+                ownerArchiveGate);
         when(organizationRepository.save(any(Organization.class))).thenAnswer(inv -> inv.getArgument(0));
         when(organizationRepository.saveAndFlush(any(Organization.class))).thenAnswer(inv -> {
             Organization org = inv.getArgument(0);
@@ -197,23 +202,23 @@ class OrganizationServiceImplTest {
         @Test
         void addOrganizationAdmin_archived_admin_throwsOrganizationArchived_lockAfterAdd() {
             stubOrganization();
-            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
+            when(ownerArchiveGate.lockArchived(ORG_ID)).thenReturn(true);
 
             assertThatThrownBy(() -> service.addOrganizationAdmin(
                             new AddOrganizationAdminRequest(ORG_ID, TARGET_USER_ID, null), principal()))
                     .isInstanceOf(OrganizationArchivedException.class)
                     .hasMessage("Organization 5 is archived");
 
-            InOrder order = inOrder(permissionContext, organizationRepository);
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
-            order.verify(organizationRepository).lockArchivedForShare(ORG_ID);
+            order.verify(ownerArchiveGate).lockArchived(ORG_ID);
             verify(organizationAdminRepository, never()).save(any());
         }
 
         @Test
         void addOrganizationAdmin_archived_nonAdmin_throwsAccessDenied_lockNeverTaken() {
             stubOrganization();
-            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
+            when(ownerArchiveGate.lockArchived(ORG_ID)).thenReturn(true);
             doThrow(new AccessDeniedException("nope"))
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
@@ -222,18 +227,18 @@ class OrganizationServiceImplTest {
                             new AddOrganizationAdminRequest(ORG_ID, TARGET_USER_ID, null), principal()))
                     .isInstanceOf(AccessDeniedException.class);
 
-            verify(organizationRepository, never()).lockArchivedForShare(any());
+            verify(ownerArchiveGate, never()).lockArchived(any());
         }
 
         @Test
         void addOrganizationAdmin_active_addsAdminAfterLock() {
             stubOrganization();
-            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(false));
+            when(ownerArchiveGate.lockArchived(ORG_ID)).thenReturn(false);
 
             service.addOrganizationAdmin(new AddOrganizationAdminRequest(ORG_ID, TARGET_USER_ID, null), principal());
 
-            InOrder order = inOrder(organizationRepository, organizationAdminRepository);
-            order.verify(organizationRepository).lockArchivedForShare(ORG_ID);
+            InOrder order = inOrder(ownerArchiveGate, organizationAdminRepository);
+            order.verify(ownerArchiveGate).lockArchived(ORG_ID);
             order.verify(organizationAdminRepository).save(any(OrganizationAdmin.class));
         }
     }

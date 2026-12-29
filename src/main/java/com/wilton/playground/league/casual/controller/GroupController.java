@@ -59,7 +59,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class GroupController {
 
-    private static final String REQUEST_INDEX = "casual_group_request_uidx";
+    private static final String REQUEST_INDEX = "community_request_uidx";
 
     private final GroupService groupService;
     private final GroupMembershipService groupMembershipService;

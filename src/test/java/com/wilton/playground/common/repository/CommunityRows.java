@@ -11,11 +11,9 @@ public final class CommunityRows {
     }
 
     public Long organization(Long creatorId, String name) {
-        return jdbc.queryForObject(
-                "insert into organization (name, created_by_id) values (?, ?) returning id",
-                Long.class,
-                name,
-                creatorId);
+        Long id = community("ORGANIZATION", creatorId, name);
+        jdbc.update("insert into organization (id) values (?)", id);
+        return id;
     }
 
     public Long league(Long organizationId, Long creatorId, String name) {
@@ -23,16 +21,25 @@ public final class CommunityRows {
     }
 
     public Long league(Long organizationId, Long creatorId, String name, String visibility) {
-        return jdbc.queryForObject("""
-                        insert into league (organization_id, name, sport_type, visibility, timezone, created_by_id)
-                        values (?, ?, 'BASKETBALL', ?, 'UTC', ?) returning id
-                        """, Long.class, organizationId, name, visibility, creatorId);
+        Long id = community("LEAGUE", creatorId, name);
+        jdbc.update("""
+                        insert into league (id, organization_id, sport_type, visibility, timezone)
+                        values (?, ?, 'BASKETBALL', ?, 'UTC')
+                        """, id, organizationId, visibility);
+        return id;
     }
 
     public Long group(Long creatorId, String name) {
+        Long id = community("GROUP", creatorId, name);
+        jdbc.update("insert into casual_group (id, timezone) values (?, 'UTC')", id);
+        return id;
+    }
+
+    private Long community(String kind, Long creatorId, String name) {
         return jdbc.queryForObject(
-                "insert into casual_group (name, timezone, created_by_id) values (?, 'UTC', ?) returning id",
+                "insert into community (kind, name, created_by_id) values (?, ?, ?) returning id",
                 Long.class,
+                kind,
                 name,
                 creatorId);
     }
