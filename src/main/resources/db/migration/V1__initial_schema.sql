@@ -98,10 +98,12 @@ CREATE TABLE venue
     country            TEXT                   NOT NULL,
     geo                geography(Point, 4326) NOT NULL,
     created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ
+    last_modified_date TIMESTAMPTZ,
+    search_name        TEXT GENERATED ALWAYS AS (' ' || search_text(name)) STORED
 );
 
 CREATE INDEX venue_geo_idx ON venue USING GIST (geo);
+CREATE INDEX venue_name_search_idx ON venue USING gin (search_name gin_trgm_ops);
 
 CREATE TABLE venue_map_place
 (

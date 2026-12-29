@@ -49,7 +49,7 @@ public final class PlaceInputs {
                         textOrNull(source.country()));
     }
 
-    private static Point toPoint(CoordinatesInputGraphQLDto source) {
+    public static Point toPoint(CoordinatesInputGraphQLDto source) {
         return source == null ? null : Points.at(source.latitude(), source.longitude());
     }
 

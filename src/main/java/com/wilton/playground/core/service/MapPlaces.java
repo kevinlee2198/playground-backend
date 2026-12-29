@@ -17,6 +17,9 @@ public interface MapPlaces {
      */
     Map<String, Long> venuesOf(Collection<String> mapPlaceIds, Long userId);
 
+    /** The venue of each place that has one already, by the map's id of the place. Asks nobody and makes nothing. */
+    Map<String, Long> knownVenuesOf(Collection<String> mapPlaceIds);
+
     /** The place at the venue of its map id, or as it is when there is no venue or when the id is null. */
     default Place placeOf(String mapPlaceId, Place place, Long userId) {
         return mapPlaceId == null

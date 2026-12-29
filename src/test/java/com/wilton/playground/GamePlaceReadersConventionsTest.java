@@ -30,6 +30,8 @@ class GamePlaceReadersConventionsTest {
 
     private static final String SEARCHES_NEAR_A_POINT_BY_THE_SAME_RULE = "NearbyGames";
 
+    private static final String SEARCHES_THE_PLACES_OF_THE_VIEWERS_OWN_GAMES = "KnownPlaces";
+
     private static final String THE_RIGHT_WAY = "These read a game's place without asking who may see it. Once a game"
             + " is over, only the people in it may see more of its place than the city. Ask"
             + " com.wilton.playground.core.service.GamePlaces, which knows this rule, and do not add the class here";
@@ -46,7 +48,7 @@ class GamePlaceReadersConventionsTest {
     }
 
     @Test
-    void onlyGamePlacesAndTheSearchNearAPointHaveATextThatReadsThePlaceOfAGame() {
+    void onlyGamePlacesAndTheTwoSearchesHaveATextThatReadsThePlaceOfAGame() {
         assertThat(MainClasses.ALL.stream()
                         .filter(type -> MainClasses.constantTextsOf(type)
                                 .anyMatch(text ->
@@ -54,7 +56,10 @@ class GamePlaceReadersConventionsTest {
                         .map(JavaClass::getSimpleName))
                 .as("SQL or JPQL texts: " + THE_RIGHT_WAY)
                 .containsExactlyInAnyOrder(
-                        MAPS_THE_COLUMNS, HOLDS_THE_QUERY_OF_GAME_PLACES, SEARCHES_NEAR_A_POINT_BY_THE_SAME_RULE);
+                        MAPS_THE_COLUMNS,
+                        HOLDS_THE_QUERY_OF_GAME_PLACES,
+                        SEARCHES_NEAR_A_POINT_BY_THE_SAME_RULE,
+                        SEARCHES_THE_PLACES_OF_THE_VIEWERS_OWN_GAMES);
     }
 
     private static Set<String> callersOf(Class<?> owner, String method) {

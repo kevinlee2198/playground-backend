@@ -209,6 +209,8 @@ In a league game only the owner, editors and admins can put themselves on a side
 
 **The place after a game:** While a game is planned or played, everyone who may read it sees where. From when it is over, and at the latest a day after its planned end or its real start, whichever is later, only the people involved (the policy action `read_whole_place`) see the whole of a place that belongs to the game alone. Everybody else gets the city, the state and the country, no court, and does not find the game with `nearLocation`. A venue is a public place, so a game there keeps showing the venue and the court, and stays findable, for everyone who may read it. This holds for `Game.place`, live events and calendar feeds alike, because all of them ask `GamePlaces`. From the same moment only the people involved can add themselves to the game, see [Joining a game yourself](#individual-participant).
 
+**Searching for a place:** `placeSearch` is open to visitors. It offers a venue by its name only if the viewer may read a game there, by the same rule as `games(...)`, so a venue with nothing but hidden games does not come up. Places used before come only from games the viewer owns, not from games they only played in or edit, and a visitor gets none. Whatever the map finds is shown to everybody; a place of the map that has a venue already is shown as that venue, also when its games are hidden, and nothing says that there are any.
+
 **Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Visibility controls discovery and future access, not retroactive removal.
 
 ### Filtering Games by Management Role
@@ -680,6 +682,10 @@ This section documents the **exact behavior** for every query and nested field w
 - **Behavior:** **Games of a blocked owner are left out**, whoever blocked whom, except games the viewer plays in. Games that only have blocked users as players still appear.
 - The `userId` filter returns no games unless that user's game list is visible to the viewer (`User.gameHistoryVisible`).
 
+**`placeSearch(input)`** — Places by name or address
+
+- **Behavior:** **A venue counts only games that `games(...)` shows the viewer.** It is not offered by its name when every game there has a blocked owner, whoever blocked whom, unless the viewer plays in one of them. The map may still find the place itself.
+
 **`followingActivityFeed`** — Activity feed
 
 - **Behavior:** **Games of a blocked owner are left out**, and so are games whose result a blocked user entered after they were played, except games the viewer plays in. `game(id)` still opens the ones left out for whoever may read them. Games that only have blocked users as players still appear.
@@ -829,6 +835,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `searchUsers`                   | **Hidden** — blocked users excluded from results. **Partial** — PRIVATE profile users appear with restricted fields nulled (see [Profile Visibility](#profile-visibility))                                         |
 | `game(id)`                      | **Unaffected** — always returns the game                                                                                                                                                                           |
 | `games(...)`                    | **Hidden** — games of a blocked owner left out, unless the viewer plays in them                                                                                                                                    |
+| `placeSearch(input)`            | **Hidden** — a venue is not offered by its name when all its games have a blocked owner, unless the viewer plays in one                                                                                             |
 | `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked, unless the viewer plays in them                                                                                 |
 | `TeamInstance.players`          | **Anonymized** — blocked players in list with null identifying fields                                                                                                                                              |
 | `IndividualParticipant.player`  | **Anonymized** — blocked player with null identifying fields                                                                                                                                                       |

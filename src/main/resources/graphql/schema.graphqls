@@ -135,6 +135,40 @@ input AddressInput {
   country: String!
 }
 
+input PlaceSearchInput {
+  """
+  At most 200 characters; a longer text is rejected with a BAD_REQUEST error. With fewer than 2 letters or digits, a
+  blank text included, the answer is an empty list. The map is asked from 4 letters or digits on. The viewer's own
+  places and venues are found when every word typed begins a word of theirs: of the name, the street or the city of a
+  place used before, and of the name of a venue.
+  """
+  text: String!
+  """
+  What to prefer places near to. Places far away are still found. Without it venues come by name, and the map prefers no
+  place.
+  """
+  near: CoordinatesInput
+}
+
+type PlaceSuggestions {
+  places: [PlaceSuggestion!]!
+  """
+  True when the map belongs to this answer but could not be searched, for whatever reason. The places are then those
+  that are found without the map, and are still right.
+  """
+  mapFailed: Boolean!
+}
+
+"""
+One place of a search. To save a game there, send place.venue.id as PlaceInput.venueId if there is a venue, otherwise
+mapPlaceId with the place as PlaceInput.map if there is an id, otherwise the place as PlaceInput.own.
+"""
+type PlaceSuggestion {
+  place: Place!
+  """Set when the map found the place, it has no venue yet and may become one."""
+  mapPlaceId: ID
+}
+
 """A point outside these ranges is rejected with a BAD_REQUEST error."""
 input CoordinatesInput {
   """From -90 to 90."""
@@ -164,6 +198,12 @@ type Query {
     last: Int
     before: String
   ): UserConnection!
+  """
+  Find a place to play at by what somebody types. Open to visitors. First up to 3 places of the viewer's own latest
+  games, then up to 5 venues with a game the viewer may see, the nearest first, then up to 5 places from the map in the
+  map's order. A place stands once in the list, where it comes first.
+  """
+  placeSearch(input: PlaceSearchInput!): PlaceSuggestions!
   """
   Get mutual follows for the current user (paginated).
   Users where both parties follow each other.

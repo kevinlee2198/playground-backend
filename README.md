@@ -39,7 +39,7 @@ A Java 21 Spring Boot application serving a GraphQL API, secured by Keycloak.
     export PLAYGROUND_ICAL_FEEDHMACKEYS_V1="$(openssl rand -base64 48)"  # iCal feed HMAC key (≥ 32 bytes); the dev profile has no committed key
     export PLAYGROUND_HIDDENUSER_HANDLEHMACKEY="$(openssl rand -base64 48)"  # hidden-user handle HMAC key (≥ 32 bytes); the dev profile has no committed key
     export PLAYGROUND_SECURITY_CLIENT_ID="playground-web-client"  # the Client ID from step 3; the dev and prod profiles do not start without it
-    export PLAYGROUND_MAPSEARCH_APIKEY="..."  # optional: a Geoapify API key; without it a place picked on the map does not become a venue
+    export PLAYGROUND_MAPSEARCH_APIKEY="..."  # optional: a Geoapify API key; without it nobody can search the map, and a place picked on it does not become a venue
     ./gradlew bootRun --args='--spring.profiles.active=dev'
     ```
    Due to the `org.springframework.boot:spring-boot-docker-compose` dependency this will trigger docker to spin up the deps
@@ -141,8 +141,9 @@ The prod profile is only used for deployment
 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). That file is available under the
 [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
-The names, addresses and points of venues picked on the map come from [Geoapify](https://www.geoapify.com) and
-OpenStreetMap, and so do the recorded answers in `src/test/resources/map-search`.
+The places a search finds on the map, and the names, addresses and points of venues picked there, come from
+[Geoapify](https://www.geoapify.com) and OpenStreetMap, and so do the recorded answers in
+`src/test/resources/map-search`.
 
 ## Keycloak
 ### Enable User Registration
