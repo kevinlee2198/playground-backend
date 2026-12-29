@@ -33,6 +33,9 @@ class OperationAccessConventionsTest {
             entry(
                     "Query.placeSearch",
                     "the discover page searches near a place; only venues of games the visitor may see"),
+            entry(
+                    "Query.venue",
+                    "a venue is a public place of the map; its sports count only games the visitor may see"),
             entry("Query.league", "public leagues; the league policy decides"),
             entry("Query.leagues", "finds public leagues only"),
             entry("Query.organization", "organizations are public"),

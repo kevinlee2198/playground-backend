@@ -345,10 +345,6 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
                 """.formatted(LATITUDE, LONGITUDE, page, selection);
     }
 
-    private static String at(String venueId) {
-        return "place: { venueId: " + venueId + " }";
-    }
-
     private static String ownPlace(double latitude) {
         return """
                 place: { own: {

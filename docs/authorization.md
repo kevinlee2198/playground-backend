@@ -210,6 +210,8 @@ In a league game only the owner, editors and admins can put themselves on a side
 
 **Searching for a place:** `placeSearch` is open to visitors. It offers a venue by its name only if the viewer may read a game there, by the same rule as `games(...)`, so a venue with nothing but hidden games does not come up. Places used before come only from games the viewer owns, not from games they only played in or edit, and a visitor gets none. Whatever the map finds is shown to everybody; a place of the map that has a venue already is shown as that venue. The search never shows which games are there.
 
+**A venue's page:** `venue(id)` is open to visitors, because a venue is a public place of the map: its name, address and point say nothing about who plays there. Its games are `games(...)` with the filter `venueId`, so a private game is listed there only for the people involved. `Venue.sports` counts exactly the games of that list. A venue with nothing but hidden games therefore looks like one without games, and a game logged after it was played counts for nobody, not even for the people in it; they find it among their own games.
+
 **Visibility changes:** When a game's visibility changes, existing participants and invitees retain access. No participants or invitations are removed. Visibility controls discovery and future access, not retroactive removal.
 
 ### Filtering Games by Management Role
@@ -688,6 +690,10 @@ This section documents the **exact behavior** for every query and nested field w
 
 - **Behavior:** **A venue counts only games that `games(...)` shows the viewer.** It is not offered by its name when every game there has a blocked owner, whoever blocked whom, unless the viewer plays in one of them. The map may still find the place itself.
 
+**`Venue.sports`** — What is played at a venue
+
+- **Behavior:** **Counts only games that `games(...)` shows the viewer.** A sport is not listed when every game of it there has a blocked owner, whoever blocked whom, unless the viewer plays in one of them. `venue(id)` itself is always visible.
+
 **`followingActivityFeed`** — Activity feed
 
 - **Behavior:** **Games of a blocked owner are left out**, and so are games whose result a blocked user entered after they were played, except games the viewer plays in. `game(id)` still opens the ones left out for whoever may read them. Games that only have blocked users as players still appear.
@@ -838,6 +844,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `game(id)`                      | **Unaffected** — always returns the game                                                                                                                                                                           |
 | `games(...)`                    | **Hidden** — games of a blocked owner left out, unless the viewer plays in them                                                                                                                                    |
 | `placeSearch(input)`            | **Hidden** — a venue is not offered by its name when all its games have a blocked owner, unless the viewer plays in one                                                                                             |
+| `Venue.sports`                  | **Hidden** — a sport is not listed when all its games at the venue have a blocked owner, unless the viewer plays in one                                                                                             |
 | `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked, unless the viewer plays in them                                                                                 |
 | `TeamInstance.players`          | **Anonymized** — blocked players in list with null identifying fields                                                                                                                                              |
 | `IndividualParticipant.player`  | **Anonymized** — blocked player with null identifying fields                                                                                                                                                       |

@@ -28,6 +28,7 @@ class PlayedAtIndexTest extends AbstractDataJpaTest {
     @CsvSource({
         "game_status, IN_PROGRESS, game_status_played_at_idx",
         "sport_type, TENNIS, game_sport_played_at_idx",
+        "venue_id, 1, game_venue_played_at_idx",
     })
     void gamesByWhenTheyWerePlayed_areReadInOrderFromTheIndex(String column, String value, String index) {
         jdbc.execute("SET LOCAL enable_seqscan = off");

@@ -18,6 +18,8 @@ final class GameQueryBuilder {
 
     static final String PLAYED_AT = "COALESCE(g.started_at, g.start_date)";
 
+    static final String PLANNED = "g.origin = 'PLANNED'";
+
     private static final String LAST_PLAYED_AT = "COALESCE(g.ended_at, g.started_at, g.start_date)";
 
     static final String OWNER_NOT_IN_A_BLOCK = ownerNotInABlock("");
@@ -130,6 +132,12 @@ final class GameQueryBuilder {
                     + ")");
         }
 
+        if (request.getVenueId() != null) {
+            SqlFragment atVenue = GamesAtVenues.isAt(request.getVenueId());
+            whereClauses.add(atVenue.sql());
+            parameters.putAll(atVenue.parameters());
+        }
+
         if (hasNearLocation) {
             whereClauses.add(nearby.sql());
             parameters.putAll(nearby.parameters());
@@ -152,7 +160,7 @@ final class GameQueryBuilder {
                         || Boolean.TRUE.equals(request.getInvitedToMe())
                         || Boolean.TRUE.equals(request.getMyGames()));
         if (!personScoped) {
-            whereClauses.add("g.origin = 'PLANNED'");
+            whereClauses.add(PLANNED);
         }
 
         // No DISTINCT: PostgreSQL would then refuse to ORDER BY an expression that is not in the select list, which

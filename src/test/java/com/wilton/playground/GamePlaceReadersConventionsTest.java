@@ -32,6 +32,8 @@ class GamePlaceReadersConventionsTest {
 
     private static final String SEARCHES_THE_PLACES_OF_THE_VIEWERS_OWN_GAMES = "KnownPlaces";
 
+    private static final String FINDS_GAMES_BY_A_VENUE_WHICH_STAYS_VISIBLE = "GamesAtVenues";
+
     private static final String THE_RIGHT_WAY = "These read a game's place without asking who may see it. Once a game"
             + " is over, only the people in it may see more of its place than the city. Ask"
             + " com.wilton.playground.core.service.GamePlaces, which knows this rule, and do not add the class here";
@@ -48,7 +50,7 @@ class GamePlaceReadersConventionsTest {
     }
 
     @Test
-    void onlyGamePlacesAndTheTwoSearchesHaveATextThatReadsThePlaceOfAGame() {
+    void onlyGamePlacesAndTheSearchesHaveATextThatReadsThePlaceOfAGame() {
         assertThat(MainClasses.ALL.stream()
                         .filter(type -> MainClasses.constantTextsOf(type)
                                 .anyMatch(text ->
@@ -59,7 +61,8 @@ class GamePlaceReadersConventionsTest {
                         MAPS_THE_COLUMNS,
                         HOLDS_THE_QUERY_OF_GAME_PLACES,
                         SEARCHES_NEAR_A_POINT_BY_THE_SAME_RULE,
-                        SEARCHES_THE_PLACES_OF_THE_VIEWERS_OWN_GAMES);
+                        SEARCHES_THE_PLACES_OF_THE_VIEWERS_OWN_GAMES,
+                        FINDS_GAMES_BY_A_VENUE_WHICH_STAYS_VISIBLE);
     }
 
     private static Set<String> callersOf(Class<?> owner, String method) {
