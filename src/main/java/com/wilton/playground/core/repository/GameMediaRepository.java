@@ -26,6 +26,8 @@ public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, Jpa
 
     Optional<GameMedia> findByUrlAndGame_Id(String url, Long gameId);
 
+    Optional<GameMedia> findByResource_IdAndAddedBy_Id(Long resourceId, Long userId);
+
     @Query("SELECT COUNT(gm) FROM GameMedia gm WHERE gm.addedBy.id = :userId AND gm.game.id = :gameId "
             + "AND gm.source <> com.wilton.playground.core.domain.MediaSource.UPLOAD AND gm.createdDate > :since")
     long countLinksPerGamePerUserSince(

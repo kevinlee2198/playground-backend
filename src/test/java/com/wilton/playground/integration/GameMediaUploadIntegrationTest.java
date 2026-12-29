@@ -1,25 +1,36 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.UploadTestFixtures.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
@@ -34,6 +45,9 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private UploadTestFixtures fixtures;
     private HttpGraphQlTester owner;
@@ -250,12 +264,102 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void confirmGameMediaUpload_twice_secondIsRefused_oneGameMediaRow() {
+    void repeatedConfirm_answersWithTheSameMedia_theGameHasItOnce() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
 
+        Map<String, Object> first = fixtures.confirmedGameMedia(player, resourceId);
+        Map<String, Object> repeat = fixtures.confirmedGameMedia(player, resourceId);
+
+        assertThat(first).containsEntry("__typename", "ConfirmGameMediaUploadResponse");
+        assertThat(repeat).isEqualTo(first);
+        assertThat(gameMediaRows(gameId)).isEqualTo(1);
+        verify(s3Client, times(1)).putObject(any(PutObjectRequest.class), any(Path.class));
+    }
+
+    @Test
+    void repeatedConfirm_isOnlyForTheUploader_andOnlyForGameMedia() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
         assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
-        assertThat(confirm(player, resourceId)).isEqualTo("RefusedError");
+
+        assertThat(fixtures.confirmedGameMedia(owner, resourceId)).isEqualTo(REFUSED);
+        assertThat(fixtures.confirmedGameMedia(stranger, resourceId)).isEqualTo(REFUSED);
+        assertThat(fixtures.confirmedPicture(player, resourceId)).isEqualTo(REFUSED);
+        assertThat(gameMediaRows(gameId)).isEqualTo(1);
+    }
+
+    @Test
+    void repeatedConfirm_afterTheMediaWasDeleted_isRefused_andBringsNothingBack() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
+        assertThat(deleteGameMedia(owner, gameMediaId(gameId))).isEqualTo("DeleteGameMediaResponse");
+
+        assertThat(fixtures.confirmedGameMedia(player, resourceId)).isEqualTo(REFUSED);
+        assertThat(gameMediaRows(gameId)).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "updateGame(input: { id: %1$s, visibility: PUBLIC }) | UpdateGameResponse | true",
+                "updateGame(input: { id: %1$s, visibility: PRIVATE }) | UpdateGameResponse | false",
+                "blockUser(input: { userId: %2$d }) | BlockUserResponse | true",
+                "deleteGame(input: { id: %1$s }) | DeleteGameResponse | false"
+            })
+    void repeatedConfirm_byAPlayerWhoLeft_showsExactlyWhatTheirGamePageShows(
+            String changeByTheOwner, String changed, boolean shown) {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        Map<String, Object> first = fixtures.confirmedGameMedia(player, resourceId);
+        String mediaId = gameMediaId(gameId);
+        Long teamId = rosters.sideOrNull(playerId, Long.valueOf(gameId));
+        assertTypename(
+                player,
+                "removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, playerId),
+                "RemoveUserFromTeamInstanceResponse");
+        assertTypename(owner, changeByTheOwner.formatted(gameId, playerId), changed);
+
+        Map<String, Object> repeat = fixtures.confirmedGameMedia(player, resourceId);
+
+        assertThat(mediaIdsOnTheGamePage(player, gameId)).isEqualTo(shown ? List.of(mediaId) : List.of());
+        assertThat(repeat).isEqualTo(shown ? first : REFUSED);
+    }
+
+    @RepeatedTest(5)
+    void twoConfirmsAtOnce_makeOneMedia_andAgree() throws Exception {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        Callable<String> confirm =
+                () -> fixtures.confirmedGameMedia(player, resourceId).toString();
+
+        List<String> answers;
+        try (GameRowLockGate gate =
+                GameRowLockGate.forResourceMetadata(transactionManager, jdbcTemplate, Long.valueOf(resourceId))) {
+            answers = gate.runInQueueOrder(confirm, confirm);
+        }
+
+        assertThat(answers).containsOnly(answers.getFirst());
+        assertThat(answers.getFirst()).contains("ConfirmGameMediaUploadResponse");
+        assertThat(gameMediaRows(gameId)).isEqualTo(1);
+    }
+
+    @Test
+    void aConfirmThatFindsTheSentFileGone_becauseAnotherJustFinished_answersWithTheSameMedia() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        AtomicReference<Map<String, Object>> first = new AtomicReference<>();
+        fixtures.beforeTheNextLookAtAFile(() -> {
+            first.set(fixtures.confirmedGameMedia(player, resourceId));
+            awaitEventPublicationsDrained();
+        });
+
+        Map<String, Object> second = fixtures.confirmedGameMedia(player, resourceId);
+
+        assertThat(second).containsEntry("__typename", "ConfirmGameMediaUploadResponse");
+        assertThat(second).isEqualTo(first.get());
         assertThat(gameMediaRows(gameId)).isEqualTo(1);
     }
 
@@ -340,6 +444,17 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
                         .formatted(gameId))
                 .execute()
                 .path("game.media.edges[*].node.__typename")
+                .entityList(String.class)
+                .get();
+    }
+
+    private static List<String> mediaIdsOnTheGamePage(HttpGraphQlTester tester, String gameId) {
+        return tester.document(
+                        "query { game(id: %s) { media(first: 10) { edges { node { id } } } } }".formatted(gameId))
+                .execute()
+                .errors()
+                .satisfy(_ -> {})
+                .path("$..id")
                 .entityList(String.class)
                 .get();
     }

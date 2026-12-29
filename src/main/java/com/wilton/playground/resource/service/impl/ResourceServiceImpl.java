@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -148,6 +149,24 @@ class ResourceServiceImpl implements ResourceService {
                 lockPending(upload.resourceId(), row -> row.getPurpose().confirmedGenerically(), principal);
         authorizeTarget(pending.getPurpose(), pending.getOwnerEntityId(), principal);
         return promote(pending, upload, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ResourceMetadata> findConfirmedUpload(Long resourceId, PlaygroundPrincipal principal) {
+        return resourceMetadataRepository
+                .findByIdAndUser_IdAndResourceStatus(resourceId, principal.id(), ResourceStatus.PERMANENT)
+                .filter(row -> row.getPurpose().confirmedGenerically())
+                .filter(row -> isTargetVisible(row, principal));
+    }
+
+    private boolean isTargetVisible(ResourceMetadata row, PlaygroundPrincipal principal) {
+        UploadPurpose purpose = row.getPurpose();
+        return switch (uploadTargetGuards.forPurpose(purpose).check(purpose, row.getOwnerEntityId(), principal)) {
+            case UploadTargetDecision.Allowed _, UploadTargetDecision.Denied _, UploadTargetDecision.Unavailable _ ->
+                true;
+            case UploadTargetDecision.NotFound _ -> false;
+        };
     }
 
     private void authorizeTarget(UploadPurpose purpose, Long targetId, PlaygroundPrincipal principal) {
