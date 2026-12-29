@@ -1772,11 +1772,13 @@ CREATE TABLE game_result (
     reported_at            TIMESTAMPTZ NOT NULL,
     confirmed_by_id        BIGINT REFERENCES playground_user(id),
     confirmed_at           TIMESTAMPTZ,
-    forfeit_winner_side_id BIGINT REFERENCES game_side(id) DEFERRABLE INITIALLY DEFERRED,
+    forfeit_winner_side_id BIGINT,
     created_date           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by             BIGINT,
-    last_modified_by       BIGINT
+    last_modified_by       BIGINT,
+    CONSTRAINT fk_game_result_forfeit_winner FOREIGN KEY (forfeit_winner_side_id, id)
+        REFERENCES game_side (id, game_id) DEFERRABLE INITIALLY DEFERRED
 );
 CREATE INDEX game_result_reported_by_idx    ON game_result (reported_by_id);
 CREATE INDEX game_result_confirmed_by_idx   ON game_result (confirmed_by_id) WHERE confirmed_by_id IS NOT NULL;
@@ -1789,7 +1791,7 @@ CREATE TABLE game_result_audit (
     action                  TEXT NOT NULL,
     actor_id                BIGINT NOT NULL REFERENCES playground_user(id),
     reason                  TEXT,
-    winner_side_id          BIGINT REFERENCES game_side(id) ON DELETE SET NULL,
+    winner_side_id          BIGINT,
     snapshot                JSONB NOT NULL,
     created_date            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1797,7 +1799,9 @@ CREATE TABLE game_result_audit (
     last_modified_by        BIGINT,
     CONSTRAINT game_result_audit_action_chk CHECK (action IN ('DISPUTE','VOID','UNFINALIZE','SCORE_EDIT')),
     CONSTRAINT game_result_audit_reason_chk CHECK (action <> 'VOID' OR reason IS NOT NULL),
-    CONSTRAINT game_result_audit_snapshot_chk CHECK (jsonb_typeof(snapshot) = 'object')
+    CONSTRAINT game_result_audit_snapshot_chk CHECK (jsonb_typeof(snapshot) = 'object'),
+    CONSTRAINT fk_game_result_audit_winner FOREIGN KEY (winner_side_id, game_id)
+        REFERENCES game_side (id, game_id) ON DELETE SET NULL (winner_side_id)
 );
 CREATE INDEX game_result_audit_game_idx ON game_result_audit (game_id, created_date);
 CREATE INDEX game_result_audit_winner_idx ON game_result_audit (winner_side_id) WHERE winner_side_id IS NOT NULL;

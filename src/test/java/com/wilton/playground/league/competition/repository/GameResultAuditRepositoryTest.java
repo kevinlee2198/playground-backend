@@ -116,6 +116,22 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
 
     @Test
     @Tag("conventions")
+    void aWinnerFromAnotherGame_isRefused() {
+        Long side = jdbc.queryForObject(
+                "INSERT INTO game_side (game_id, side_number) VALUES (?, 1) RETURNING id", Long.class, insertGame());
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO game_result_audit (game_id, action, actor_id, winner_side_id, snapshot)"
+                                + " VALUES (?, 'DISPUTE', ?, ?, '{}'::jsonb)",
+                        gameId,
+                        ACTOR_ID,
+                        side))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("fk_game_result_audit_winner");
+    }
+
+    @Test
+    @Tag("conventions")
     void gameResult_hasNoDisputeColumns() {
         List<String> columns = jdbc.queryForList(
                 "SELECT column_name FROM information_schema.columns WHERE table_name = 'game_result'", String.class);

@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -16,8 +17,10 @@ import java.util.stream.Collectors;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameResultRepositoryTest extends AbstractDataJpaTest {
@@ -114,6 +117,16 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(gameResultRepository.findById(gameId)).isEmpty();
         }
+    }
+
+    @Test
+    @Tag("conventions")
+    void aForfeitWinnerFromAnotherGame_isRefused() {
+        insertGameResult(gameId, false, insertSide(insertGame()));
+
+        assertThatThrownBy(() -> jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("fk_game_result_forfeit_winner");
     }
 
     @Nested
