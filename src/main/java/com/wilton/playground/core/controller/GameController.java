@@ -1,5 +1,7 @@
 package com.wilton.playground.core.controller;
 
+import static com.wilton.playground.common.util.ArgumentValueUtil.convertIfPresent;
+
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -50,6 +52,7 @@ import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.MapPlaces;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -88,6 +91,7 @@ class GameController {
     private final GameLifecycleService gameLifecycleService;
     private final GameMetadataService gameMetadataService;
     private final FollowingActivityFeedService followingActivityFeedService;
+    private final MapPlaces mapPlaces;
     private final ConversionService conversionService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
     private final GameRepository gameRepository;
@@ -98,6 +102,7 @@ class GameController {
             GameLifecycleService gameLifecycleService,
             GameMetadataService gameMetadataService,
             FollowingActivityFeedService followingActivityFeedService,
+            MapPlaces mapPlaces,
             ConversionService conversionService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
             GameRepository gameRepository) {
@@ -105,6 +110,7 @@ class GameController {
         this.gameLifecycleService = gameLifecycleService;
         this.gameMetadataService = gameMetadataService;
         this.followingActivityFeedService = followingActivityFeedService;
+        this.mapPlaces = mapPlaces;
         this.conversionService = conversionService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.gameRepository = gameRepository;
@@ -182,7 +188,9 @@ class GameController {
     @MutationMapping
     public Object createGame(
             @Argument @Valid CreateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game = gameService.createGame(conversionService.convert(input, CreateGameRequest.class), principal);
+        CreateGameRequest request = conversionService.convert(input, CreateGameRequest.class);
+        request.setPlace(mapPlaces.placeOf(input.mapPlaceId(), request.getPlace(), principal.id()));
+        Game game = gameService.createGame(request, principal);
         return new CreateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
@@ -190,7 +198,11 @@ class GameController {
     @MutationMapping
     public Object updateGame(
             @Argument @Valid UpdateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game = gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), principal);
+        UpdateGameRequest request = conversionService.convert(input, UpdateGameRequest.class);
+        request.setPlace(convertIfPresent(
+                request.getPlace(),
+                place -> mapPlaces.placeOf(input.place().value().mapPlaceId(), place, principal.id())));
+        Game game = gameService.updateGame(request, principal);
         return new UpdateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 

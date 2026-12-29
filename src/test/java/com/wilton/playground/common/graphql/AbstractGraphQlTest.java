@@ -8,6 +8,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.configuration.api.exception.TestGraphQlExceptionAdviceConfiguration;
 import com.wilton.playground.configuration.graphql.TestGraphQlWiringConfiguration;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
+import com.wilton.playground.core.service.MapPlaces;
 import com.wilton.playground.user.config.TestHiddenUserConfiguration;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.repository.UserBlockRepository;
@@ -45,6 +46,10 @@ public abstract class AbstractGraphQlTest {
 
     @MockitoBean
     private BlockedUserContext.Factory blockedUserContextFactory;
+
+    @MockitoBean
+    @SuppressWarnings("unused")
+    private MapPlaces mapPlaces;
 
     @BeforeEach
     void setUpBlockedUserContextFactory() {

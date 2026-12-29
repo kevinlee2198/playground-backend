@@ -18,4 +18,9 @@ public record CreateScheduledGameRequest(
     public CreateScheduledGameRequest {
         visibility = Objects.requireNonNullElse(visibility, GameVisibility.PUBLIC);
     }
+
+    public CreateScheduledGameRequest withPlace(Place newPlace) {
+        return new CreateScheduledGameRequest(
+                leagueId, seasonId, homeTeamId, awayTeamId, localStart, description, newPlace, visibility);
+    }
 }

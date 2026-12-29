@@ -32,7 +32,8 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
 
     @Test
     void convert_everythingGiven_isInTheRequest() {
-        PlaceInputGraphQLDto place = new PlaceInputGraphQLDto(null, new OwnPlaceInputGraphQLDto("A beach", null, null));
+        PlaceInputGraphQLDto place =
+                new PlaceInputGraphQLDto(null, null, new OwnPlaceInputGraphQLDto("A beach", null, null));
 
         CreateGameRequest result = converter.convert(new CreateGameInputGraphQLDto(
                 REQUEST_ID,

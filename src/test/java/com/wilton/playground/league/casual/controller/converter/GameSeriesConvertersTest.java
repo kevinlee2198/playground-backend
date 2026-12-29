@@ -36,7 +36,7 @@ class GameSeriesConvertersTest {
             new GameSportInputGraphQLDto(null, BASKETBALL, null, null, null, null, null);
 
     private static final PlaceInputGraphQLDto REC_CENTER =
-            new PlaceInputGraphQLDto(null, new OwnPlaceInputGraphQLDto("Rec Center", null, null));
+            new PlaceInputGraphQLDto(null, null, new OwnPlaceInputGraphQLDto("Rec Center", null, null));
 
     @Nested
     class CreateInput {

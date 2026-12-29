@@ -18,6 +18,8 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.RestClientResponseException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -59,7 +61,10 @@ class FailureLogTest {
                 Arguments.of(refusedByCerbos, "dev.cerbos.sdk.CerbosException (status 3)\n"),
                 Arguments.of(
                         S3Exception.builder().statusCode(403).message(MARKER).build(),
-                        "software.amazon.awssdk.services.s3.model.S3Exception (status 403)\n"));
+                        "software.amazon.awssdk.services.s3.model.S3Exception (status 403)\n"),
+                Arguments.of(
+                        new RestClientResponseException(MARKER, HttpStatus.BAD_GATEWAY, MARKER, null, null, null),
+                        "org.springframework.web.client.RestClientResponseException (status 502)\n"));
     }
 
     @ParameterizedTest

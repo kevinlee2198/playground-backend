@@ -54,6 +54,11 @@ public record Place(
         return null;
     }
 
+    /** The same court at this venue, or the place as it is for null. */
+    public static Place movedToVenue(Place place, Long venueId) {
+        return venueId == null ? place : atVenue(venueId).withCourt(place.court());
+    }
+
     public Place withCourt(String newCourt) {
         return new Place(venueId, name, address, geo, newCourt);
     }

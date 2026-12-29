@@ -10,6 +10,11 @@ public interface HasPlaceInput {
 
     String court();
 
+    /** Null without a place, and for one that was not picked on the map. */
+    default String mapPlaceId() {
+        return place() == null ? null : place().mapPlaceId();
+    }
+
     @AssertTrue
     default boolean isCourtOnlyWithAPlace() {
         return !StringUtils.hasText(court()) || place() != null;

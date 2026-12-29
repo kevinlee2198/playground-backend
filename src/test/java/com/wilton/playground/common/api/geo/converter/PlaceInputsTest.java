@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.common.api.HasPlaceInput;
 import com.wilton.playground.common.api.geo.dto.AddressInputGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.CoordinatesInputGraphQLDto;
+import com.wilton.playground.common.api.geo.dto.MapPlaceInputGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.OwnPlaceInputGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
 import com.wilton.playground.common.domain.geo.Address;
@@ -57,8 +58,21 @@ class PlaceInputsTest {
 
     @Test
     void aVenue_isItsIdAndTheCourt() {
-        assertThat(PlaceInputs.toPlace(new Input(new PlaceInputGraphQLDto(7L, null), " Court 3 ")))
+        assertThat(PlaceInputs.toPlace(new Input(new PlaceInputGraphQLDto(7L, null, null), " Court 3 ")))
                 .isEqualTo(new Place(7L, null, null, null, "Court 3"));
+    }
+
+    @Test
+    void aPickFromTheMap_isThePlaceSentWithIt() {
+        Input input = new Input(
+                new PlaceInputGraphQLDto(
+                        null,
+                        new MapPlaceInputGraphQLDto("an-id", new OwnPlaceInputGraphQLDto(" A park ", null, null)),
+                        null),
+                "Court 3");
+
+        assertThat(PlaceInputs.toPlace(input)).isEqualTo(new Place("A park", null, null, "Court 3"));
+        assertThat(input.mapPlaceId()).isEqualTo("an-id");
     }
 
     @Test
@@ -72,6 +86,6 @@ class PlaceInputsTest {
 
     private static PlaceInputGraphQLDto own(
             String name, AddressInputGraphQLDto address, CoordinatesInputGraphQLDto coordinates) {
-        return new PlaceInputGraphQLDto(null, new OwnPlaceInputGraphQLDto(name, address, coordinates));
+        return new PlaceInputGraphQLDto(null, null, new OwnPlaceInputGraphQLDto(name, address, coordinates));
     }
 }

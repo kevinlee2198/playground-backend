@@ -33,6 +33,12 @@ public class Venue extends AbstractTimestampEntity<Long> {
 
     protected Venue() {}
 
+    public Venue(String name, Address address, Point geo) {
+        this.name = name;
+        this.address = address;
+        this.geo = geo;
+    }
+
     @Override
     public Long getId() {
         return id;
