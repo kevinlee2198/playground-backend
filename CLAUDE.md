@@ -132,7 +132,7 @@ The web client and this server share these rules. New and changed code follows t
 
 ## Database
 
-All schema changes go into `src/main/resources/db/migration/V1__initial_schema.sql`: nothing uses this database yet. Choose the most correct design, even if it breaks what is there.
+All schema changes go into `src/main/resources/db/migration/V1__initial_schema.sql`: nothing uses this database yet. Choose the most correct design, even if it breaks what is there. A new sequence goes into the block at the top of that file, where all the others are created.
 
 ## Testing
 
