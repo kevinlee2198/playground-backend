@@ -218,6 +218,20 @@ class CleanPhotoIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, times(1)).putObject(any(PutObjectRequest.class), any(Path.class));
     }
 
+    @Test
+    void aPhotoWhoseConfirmIsRefusedAgainAndAgain_isTransferredOnce() {
+        uploads.stubObjectPresent();
+        String resourceId = uploads.requestUpload(uploader, context(Way.GAME_MEDIA), "image/png");
+
+        assertThat(confirm(Way.PROFILE_PICTURE, resourceId)).isEqualTo("RefusedError");
+        assertThat(confirm(Way.PROFILE_PICTURE, resourceId)).isEqualTo("RefusedError");
+        assertThat(confirm(Way.GAME_MEDIA, resourceId)).isEqualTo(confirmed(Way.GAME_MEDIA));
+
+        verify(s3Client, times(1)).putObject(any(PutObjectRequest.class), any(Path.class));
+        assertThat(uploads.open(link(Way.GAME_MEDIA, other))).isEqualTo(PhotoFixtures.plain(FileFormat.PNG));
+        assertThat(storedSize(resourceId)).isEqualTo(PhotoFixtures.plain(FileFormat.PNG).length);
+    }
+
     private String context(Way way) {
         return switch (way) {
             case PROFILE_PICTURE -> "userProfilePicture: { placeholder: false }";

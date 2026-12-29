@@ -107,6 +107,24 @@ class UploadVerifierTest {
     }
 
     @Test
+    void aPhotoOrVideoThatIsStoredAlready_isNotTransferredAgain() {
+        when(s3.head(KEY)).thenReturn(Optional.of(new StoredObject(700, "\"e2\"")));
+
+        stored(PhotoFixtures.ofSize(FileFormat.PNG, 1024));
+        assertThat(verifier.clean(pending(UploadPurpose.GAME_MEDIA, "image/png", 1024)))
+                .isEqualTo(new CleanUpload(10L, FileFormat.PNG, 700));
+
+        byte[] video = SniffFixtures.ftyp("isom", "isom");
+        stored(video);
+        assertThat(verifier.clean(pendingFor(UploadPurpose.GAME_MEDIA, "video/mp4", video)))
+                .isEqualTo(new CleanUpload(10L, FileFormat.MP4, 700));
+
+        verify(s3, never()).download(any(), any(), any());
+        verify(s3, never()).store(any(), any(), any());
+        verify(s3, never()).copy(any(), any(), any());
+    }
+
+    @Test
     void aPhotoThatCannotBeCleaned_isNotStored_andIsDeleted() {
         byte[] png = SniffFixtures.png();
         storedPhoto(png);

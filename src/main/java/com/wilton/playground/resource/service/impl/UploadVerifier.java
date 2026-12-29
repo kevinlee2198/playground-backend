@@ -37,12 +37,18 @@ class UploadVerifier {
                 .orElseThrow(() -> new IllegalStateException("Pending upload has a non-canonical MIME type"));
         StoredObject sent = s3StorageClient.head(pending.incomingKey()).orElseThrow(UploadNotArrivedException::new);
         FileFormat format = verify(pending, declared, sent);
-        long size =
-                switch (format.category()) {
-                    case IMAGE -> storeCleanPhoto(pending, declared, format, sent);
-                    case VIDEO -> storeVideo(pending, sent);
-                };
+        long size = s3StorageClient
+                .head(pending.getKey())
+                .map(StoredObject::size)
+                .orElseGet(() -> store(pending, declared, format, sent));
         return new CleanUpload(pending.getId(), format, size);
+    }
+
+    private long store(ResourceMetadata pending, FileFormat declared, FileFormat format, StoredObject sent) {
+        return switch (format.category()) {
+            case IMAGE -> storeCleanPhoto(pending, declared, format, sent);
+            case VIDEO -> storeVideo(pending, sent);
+        };
     }
 
     private FileFormat verify(ResourceMetadata pending, FileFormat declared, StoredObject sent) {

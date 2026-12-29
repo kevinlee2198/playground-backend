@@ -22,7 +22,8 @@ public interface ResourceService {
      * was sent. The row stays REQUESTED: hand the result to the confirming call that promotes it.
      *
      * <p>The file is transferred here, so this must not run inside a transaction. Every caller confirms the same way:
-     * first this, then one transaction. Calling it again for the same upload gives the same result.
+     * first this, then one transaction. Calling it again for the same upload gives the same result, without another
+     * transfer once the result is stored.
      *
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the row is missing, not REQUESTED,
      *         the caller is not the uploader, or may not upload to its target now
