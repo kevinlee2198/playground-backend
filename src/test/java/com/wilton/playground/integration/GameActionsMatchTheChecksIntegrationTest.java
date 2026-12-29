@@ -46,6 +46,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TWO_DAYS_AGO_SINGLES;
 import static com.wilton.playground.integration.RosterMutations.addSide;
 import static com.wilton.playground.integration.RosterMutations.addToSingles;
+import static com.wilton.playground.integration.RosterMutations.removeAthletes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -71,6 +72,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -271,6 +273,20 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                     .as("what is stored is unchanged")
                     .isEqualTo(row.expected() == REFUSED);
         });
+    }
+
+    @Test
+    void anAdminTakesOthersOffAForfeitedGame_thoughThePageOffersNothing() {
+        Scene scene = scene(row(TAKE_ANOTHER_OFF, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, FORFEITED, ALLOWED));
+        String gameId = scene.gameId();
+        Account admin = scene.people().get(LEAGUE_ADMIN);
+
+        assertThat(offered(admin, gameId, null, Set.of(Action.ADD_PARTICIPANTS)))
+                .isFalse();
+        change(admin, removeAthletes(gameId, placeOf(scene.otherEditor(), gameId)));
+
+        assertThat(placeOf(scene.otherEditor(), gameId)).isNull();
+        assertThat(statusOf(gameId)).isEqualTo(FORFEITED.name());
     }
 
     private static Stream<Row> changingTheGame() {
