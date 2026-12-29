@@ -14,9 +14,8 @@ This document describes every authorization rule enforced by the backend. Use it
 - [Player Profile](#player-profile)
 - [Game](#game)
 - [Game Participants](#game-participants)
-  - [Team Instance](#team-instance)
-  - [Individual Participant](#individual-participant)
-  - [Players on a Team](#players-on-a-team)
+  - [Sides](#sides)
+  - [Athletes](#athletes)
 - [Game Results and Statistics](#game-results-and-statistics)
   - [Scores](#scores)
   - [Sport-Specific Statistics](#sport-specific-statistics)
@@ -153,7 +152,7 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 | Field                      | Type                   | Description                                                                                                                                              |
 | -------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Game.can(action)`         | `Boolean!`             | Whether the current viewer may do this now. `false` for anonymous users. The mutation checks again.                                                      |
-| `TeamInstance.can(action)` | `Boolean!`             | The same for one team. Only `JOIN` can be asked about a team.                                                                                            |
+| `GameSide.can(action)`     | `Boolean!`             | The same for one side. Only `JOIN` can be asked about a side. Ask it on the page of one game, not in a list.                                             |
 | `Game.members(...)`        | `GameMemberConnection` | Paginated list of management members (owner + editors). Use for the editor management screen. Each `GameMember` has `user: User!` and `role: GameRole!`. |
 
 **The actions.** Show a button when its action is `true`. "Owner" and "editor" are the game's; "admin" is an admin of the game's league or group.
@@ -168,22 +167,22 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
 | `MANAGE_EDITORS` | Owner; any status | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner or editor; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations` |
-| `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addGameParticipant` and `addUserToTeamInstance`, for other people; removing a team, or a person from one or from the game |
-| `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addGameParticipant`, for a team |
+| `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, for other people and guests; `removeAthletes`, for other people and guests; `removeSide` |
+| `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addSide` |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
 | `ENTER_OWN_STATS` | The viewer plays and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
 | `ADD_MEDIA` | Owner, editor or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
 | `MODERATE_MEDIA` | Owner or editor, for media that other people added | `deleteGameMedia`, which checks each item |
-| `JOIN` on `Game` | A singles game: whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addGameParticipant`, for oneself |
-| `JOIN` on `TeamInstance` | Whoever may add themselves to this team, by the same section; the team has room and the viewer is on no team of the game | `addUserToTeamInstance`, for oneself |
-| `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. Allowed on a cancelled game | `removeUserFromTeamInstance`, `removeGameParticipant`, for oneself |
+| `JOIN` on `Game` | A singles game: whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
+| `JOIN` on `GameSide` | Whoever may add themselves to this team, by the same section; the team has room and the viewer is on no team of the game. `false` on a singles game | `addAthlete` with the `sideId`, for oneself |
+| `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. Allowed on a cancelled game | `removeAthletes`, for oneself |
 
-Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts members only; guests do not count. In a singles game a guest takes a side. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
+Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
 
 **To add an action:**
 
 1. Add the value to the enum `Action`, in Java and in `action.graphqls`.
-2. Add its row to `GameRules.GAME_RULES`: the policy it asks, the kind of write, and when it is possible. An action on a team also needs a row in `TEAM_RULES` and its value in `GameQuestion.ACTIONS_ON_A_TEAM`. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
+2. Add its row to `GameRules.GAME_RULES`: the policy it asks, the kind of write, and when it is possible. An action on a side also needs a row in `SIDE_RULES` and its value in `GameQuestion.ACTIONS_ON_A_SIDE`. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
 3. In the mutation, take the locks, load the game, then call `gameActions.require` before anything is decided or written.
 4. Add the action to `POSSIBLE_WHEN` and `thePolicyOfEveryAction` in `GameRulesTest`, and to `ALSO_WHEN_ARCHIVED` if an archive does not refuse it. Add its rows to `GameActionsMatchTheChecksIntegrationTest`: one allowed, one refused by the policy, one by the game's state if a state refuses it, and one in an archived league or group.
 5. Add its row to the table above.
@@ -198,7 +197,7 @@ Nothing connects an action to its mutation: when step 3 is forgotten, only the a
 | **PROTECTED** | Anyone (incl. anonymous) | Owner, editors, admins and accepted invitees only | Appears in all feeds and searches |
 | **PRIVATE**   | Involved people only     | Owner, editors, admins and accepted invitees only | Invisible to uninvolved users     |
 
-In a league game only the owner, editors and admins can put themselves on a side, in every tier, see [Joining a game yourself](#individual-participant).
+In a league game only the owner, editors and admins can put themselves on a side, in every tier, see [Joining a game yourself](#athletes).
 
 "Involved" means the user is the owner, an editor, a participant, an invitee (PENDING or ACCEPTED), a member of the game's group, or an admin of its group or league. A game that was logged after it was played is read by other people only through its link, and only when it is not `PRIVATE`.
 
@@ -206,7 +205,7 @@ In a league game only the owner, editors and admins can put themselves on a side
 
 **One exception, by decision:** `Season.standings` counts every game of the season, PRIVATE ones included, for everyone who may read the season, because a league has one table. From the totals a viewer can work out that a PRIVATE game took place, between which teams and who won or that it was a tie, but not its score, date or place.
 
-**The place after a game:** While a game is planned or played, everyone who may read it sees where. From when it is over, and at the latest a day after its planned end or its real start, whichever is later, only the people involved (the policy action `read_whole_place`) see the whole of a place that belongs to the game alone. Everybody else gets the city, the state and the country, no court, and does not find the game with `nearLocation`. A venue is a public place, so a game there keeps showing the venue and the court, and stays findable, for everyone who may read it. This holds for `Game.place`, live events and calendar feeds alike, because all of them ask `GamePlaces`. From the same moment only the people involved can add themselves to the game, see [Joining a game yourself](#individual-participant).
+**The place after a game:** While a game is planned or played, everyone who may read it sees where. From when it is over, and at the latest a day after its planned end or its real start, whichever is later, only the people involved (the policy action `read_whole_place`) see the whole of a place that belongs to the game alone. Everybody else gets the city, the state and the country, no court, and does not find the game with `nearLocation`. A venue is a public place, so a game there keeps showing the venue and the court, and stays findable, for everyone who may read it. This holds for `Game.place`, live events and calendar feeds alike, because all of them ask `GamePlaces`. From the same moment only the people involved can add themselves to the game, see [Joining a game yourself](#athletes).
 
 **Searching for a place:** `placeSearch` is open to visitors. It offers a venue by its name only if it has a game that the viewer may read without its link and that no block hides from them, so a venue with nothing but hidden games does not come up. Unlike on the venue's page, a game logged after it was played counts here for the people involved in it. Places used before come only from games the viewer owns, not from games they only played in or edit, and a visitor gets none. Whatever the map finds is shown to everybody; a place of the map that has a venue already is shown as that venue. The search never shows which games are there.
 
@@ -260,43 +259,33 @@ The game owner is the user whose `GameMember` record has role `OWNER`. Ownership
 
 ## Game Participants
 
-Game participants are either **TeamInstance** (team sports) or **IndividualParticipant** (individual sports). The participant type is determined by the game's sport subtype.
+A game has sides, `Game.sides`, and each side has athletes, `GameSide.athletes`. In a team game a side is a team; in a singles game it is one athlete. One policy file, `cerbos/policies/game_side.yaml`, holds the rules for both. `create` and `delete` make and remove a whole side, and only the owner, editors and admins may do that. `add_user` and `remove_user` put a person on a side and take one off. The person concerned is the target: whoever is the target themselves joins or leaves, and to leave they must also be on the side. A guest has no account and so no target, which leaves guests to the owner, editors and admins. When somebody left a singles game that was logged after it was played, their empty side stays, and removing it is `delete`.
 
-Both are a side of the game, and one policy file, `cerbos/policies/game_side.yaml`, holds the rules for both. `create` and `delete` make and remove a whole side, and only the owner, editors and admins may do that. `add_user` and `remove_user` put a person on a side and take one off. The person concerned is the target: whoever is the target themselves joins or leaves, and to leave they must also be on the side. A guest has no account and so no target, which leaves guests to the owner, editors and admins. When somebody left a singles game that was logged after it was played, their empty side stays, and removing it is `delete`.
+### Sides
 
-### Team Instance
+| Operation | Who Can Do It               | Condition                                                              | GraphQL      |
+| --------- | --------------------------- | ---------------------------------------------------------------------- | ------------ |
+| Read      | Whoever may read the game   |                                                                        | `Game.sides` |
+| Add       | Game owner, editor or admin | A team game, not cancelled or forfeited, with room for another team    | `addSide`    |
+| Remove    | Game owner, editor or admin | Game is not forfeited                                                  | `removeSide` |
 
-| Operation | Who Can Do It               | GraphQL                 |
-| --------- | --------------------------- | ----------------------- |
-| Read      | Any user or anonymous       | via `game.participants` |
-| Create    | Game owner, editor or admin | `addGameParticipant`    |
-| Delete    | Game owner, editor or admin | `removeGameParticipant` |
+Nobody can add or remove a side or an athlete when the game's league or group is archived. Who may save the score is described under [Scores](#scores).
 
-A team cannot be created in a cancelled or forfeited game or in one that has no room for another team, nor removed from a forfeited one. Nobody can add or remove a team, a participant or a player on a team when the game's league or group is archived. This holds for every table in this section. Who may save the score is described under [Scores](#scores).
+### Athletes
 
-### Individual Participant
+`addAthlete` and `removeAthletes` change who plays. In a team game `addAthlete` takes the `sideId` of the team; in a singles game it takes none, and the athlete gets a side of their own.
 
-| Operation              | Who Can Do It               | Condition                                          | GraphQL                 |
-| ---------------------- | --------------------------- | -------------------------------------------------- | ----------------------- |
-| Read                   | Any user or anonymous       |                                                    | via `game.participants` |
-| Add player             | Game owner, editor or admin | Game is not cancelled or forfeited; a side is free | `addGameParticipant`    |
-| Add player (self-join) | Any authenticated user      | Game visibility is `PUBLIC`                        | `addGameParticipant`    |
-| Add player (self-join) | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE`        | `addGameParticipant`    |
-| Remove player          | Game owner, editor or admin | Any status                                         | `removeGameParticipant` |
-| Remove player (self)   | The player themselves       | Game is not finalized                              | `removeGameParticipant` |
-| Delete an empty side   | Game owner, editor or admin | Any status                                         | `removeGameParticipant` |
+| Operation                       | Who Can Do It               | Condition                                                              | GraphQL          |
+| ------------------------------- | --------------------------- | ---------------------------------------------------------------------- | ---------------- |
+| Add somebody else, or a guest   | Game owner, editor or admin | Game is not cancelled or forfeited; there is room                      | `addAthlete`     |
+| Add oneself                     | Any authenticated user      | Game visibility is `PUBLIC`; not a league game; there is room          | `addAthlete`     |
+| Add oneself                     | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE`; not a league game; there is room | `addAthlete` |
+| Remove anybody, guests included | Game owner, editor or admin | Any status                                                             | `removeAthletes` |
+| Remove oneself                  | The athlete themselves      | Game is not finalized                                                  | `removeAthletes` |
+
+`removeAthletes` removes everybody it is given or nobody. A place that is gone already counts as removed for somebody who may remove others.
 
 **Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, you play on no other team of the game, and no block stands between you and one of its organizers. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
-
-### Players on a Team
-
-| Operation              | Who Can Do It               | Condition                                   | GraphQL                                                     |
-| ---------------------- | --------------------------- | ------------------------------------------- | ----------------------------------------------------------- |
-| Add player             | Game owner, editor or admin | Game is not cancelled or forfeited          | `addUserToTeamInstance`                                     |
-| Add player (self-join) | Any authenticated user      | Game visibility is `PUBLIC`; not a league game | `addUserToTeamInstance`                                  |
-| Add player (self-join) | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE`; not a league game | `addUserToTeamInstance`                  |
-| Remove player          | Game owner, editor or admin | Any status                                  | `removeUserFromTeamInstance`, `removeUsersFromTeamInstance` |
-| Remove player (self)   | The player themselves       | Game is not finalized                       | `removeUserFromTeamInstance`                                |
 
 ---
 
