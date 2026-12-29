@@ -97,6 +97,7 @@ class S3StorageClientTest {
             PlaygroundConfigurationProperties properties = new PlaygroundConfigurationProperties();
             properties.getStorage().getS3().setBucketName("b");
             properties.getStorage().getS3().setPresignDuration(Duration.ofMinutes(15));
+            properties.getStorage().getVideoUpload().setAddressLifetime(Duration.ofHours(1));
             realClient = new S3StorageClient(s3Client, realPresigner, properties);
         }
 
@@ -122,6 +123,23 @@ class S3StorageClientTest {
 
             assertThat(query(upload.url()))
                     .containsEntry("X-Amz-SignedHeaders", "content-length;content-type;host;if-none-match");
+        }
+
+        @Test
+        void presignPart_signsTheLengthAndNothingTheBrowserWouldHaveToSet_forAnHour() {
+            assertThat(query(realClient.presignPart("game/1/a.mp4", "upload", 2, 7L)))
+                    .containsEntry("X-Amz-SignedHeaders", "content-length;host")
+                    .containsEntry("partNumber", "2")
+                    .containsEntry("uploadId", "upload")
+                    .containsEntry("X-Amz-Expires", "3600");
+        }
+
+        @Test
+        void presignCompletion_signsNoHeaderTheBrowserWouldHaveToSet_forAnHour() {
+            assertThat(query(realClient.presignCompletion("game/1/a.mp4", "upload")))
+                    .containsEntry("X-Amz-SignedHeaders", "host")
+                    .containsEntry("uploadId", "upload")
+                    .containsEntry("X-Amz-Expires", "3600");
         }
 
         @Test

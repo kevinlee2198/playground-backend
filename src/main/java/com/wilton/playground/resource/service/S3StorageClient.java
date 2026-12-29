@@ -5,6 +5,7 @@ import com.wilton.playground.configuration.properties.PlaygroundConfigurationPro
 import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.StoredObject;
+import com.wilton.playground.resource.service.dto.StoredPart;
 import com.wilton.playground.resource.service.dto.UploadHeader;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -20,7 +21,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
@@ -28,14 +32,19 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListPartsRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchUploadException;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.CompleteMultipartUploadPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignRequest;
 
 @Component
 public class S3StorageClient {
@@ -59,6 +68,7 @@ public class S3StorageClient {
     private final S3Client s3Client;
     private final S3Presigner presigner;
     private final ResourceStorageProperties.S3 s3Properties;
+    private final ResourceStorageProperties.VideoUpload videoUploadProperties;
 
     @Autowired
     public S3StorageClient(
@@ -66,6 +76,7 @@ public class S3StorageClient {
         this.s3Client = s3Client;
         this.presigner = presigner;
         this.s3Properties = configProperties.getStorage().getS3();
+        this.videoUploadProperties = configProperties.getStorage().getVideoUpload();
     }
 
     /**
@@ -95,6 +106,84 @@ public class S3StorageClient {
                 .sorted(Comparator.comparing(UploadHeader::name))
                 .toList();
         return new PresignedUpload(presigned.url().toString(), headers);
+    }
+
+    /** Opens an upload that storage puts together from parts. Returns the id storage knows it by. */
+    public String startUploadInParts(String key, String mimeType) {
+        return s3Client.createMultipartUpload(CreateMultipartUploadRequest.builder()
+                        .bucket(s3Properties.getBucketName())
+                        .key(key)
+                        .contentType(mimeType)
+                        .overrideConfiguration(CONFIRM.asOverride())
+                        .build())
+                .uploadId();
+    }
+
+    /**
+     * Presigns the PUT of one part. The signature covers its {@code Content-Length}, so S3 refuses a part of any other
+     * size.
+     */
+    public String presignPart(String key, String uploadId, int partNumber, long contentLength) {
+        UploadPartRequest part = UploadPartRequest.builder()
+                .bucket(s3Properties.getBucketName())
+                .key(key)
+                .uploadId(uploadId)
+                .partNumber(partNumber)
+                .contentLength(contentLength)
+                .build();
+        return presigner
+                .presignUploadPart(UploadPartPresignRequest.builder()
+                        .uploadPartRequest(part)
+                        .signatureDuration(videoUploadProperties.getAddressLifetime())
+                        .build())
+                .url()
+                .toString();
+    }
+
+    /** Presigns the POST that puts the parts together. The list of parts is its body and is not signed. */
+    public String presignCompletion(String key, String uploadId) {
+        CompleteMultipartUploadRequest completion = CompleteMultipartUploadRequest.builder()
+                .bucket(s3Properties.getBucketName())
+                .key(key)
+                .uploadId(uploadId)
+                .build();
+        return presigner
+                .presignCompleteMultipartUpload(CompleteMultipartUploadPresignRequest.builder()
+                        .completeMultipartUploadRequest(completion)
+                        .signatureDuration(videoUploadProperties.getAddressLifetime())
+                        .build())
+                .url()
+                .toString();
+    }
+
+    /** The parts that arrived, by number. Empty when storage does not know the upload, or it was completed. */
+    public Optional<List<StoredPart>> findStoredParts(String key, String uploadId) {
+        ListPartsRequest request = ListPartsRequest.builder()
+                .bucket(s3Properties.getBucketName())
+                .key(key)
+                .uploadId(uploadId)
+                .overrideConfiguration(CONFIRM.asOverride())
+                .build();
+        try {
+            return Optional.of(s3Client.listPartsPaginator(request).parts().stream()
+                    .map(part -> new StoredPart(part.partNumber(), part.size(), part.eTag()))
+                    .toList());
+        } catch (NoSuchUploadException _) {
+            return Optional.empty();
+        }
+    }
+
+    /** Succeeds as well when the upload was aborted or completed before. */
+    public void abortUploadInParts(String key, String uploadId) {
+        try {
+            s3Client.abortMultipartUpload(AbortMultipartUploadRequest.builder()
+                    .bucket(s3Properties.getBucketName())
+                    .key(key)
+                    .uploadId(uploadId)
+                    .overrideConfiguration(AFTER_COMMIT.asOverride())
+                    .build());
+        } catch (NoSuchUploadException _) {
+        }
     }
 
     public String generatePresignedDownloadUrl(String key, String contentType, String contentDisposition) {

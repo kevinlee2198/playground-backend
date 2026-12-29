@@ -11,6 +11,8 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.configuration.ResourceStorageProperties;
+import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceKeyGenerator;
 import com.wilton.playground.resource.domain.ResourceMetadata;
@@ -25,6 +27,8 @@ import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
+import com.wilton.playground.resource.service.dto.StoredPart;
+import com.wilton.playground.resource.service.dto.VideoUpload;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.Collection;
@@ -64,6 +68,7 @@ class ResourceServiceImpl implements ResourceService {
     private final UploadRateLimiter uploadRateLimiter;
     private final UploadVerifier uploadVerifier;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final ResourceStorageProperties.VideoUpload videoUploadProperties;
     private final TransactionTemplate transaction;
 
     @Autowired
@@ -77,6 +82,7 @@ class ResourceServiceImpl implements ResourceService {
             UploadRateLimiter uploadRateLimiter,
             UploadVerifier uploadVerifier,
             ApplicationEventPublisher applicationEventPublisher,
+            PlaygroundConfigurationProperties configProperties,
             PlatformTransactionManager transactionManager) {
         this.resourceMetadataRepository = resourceMetadataRepository;
         this.advisoryLock = advisoryLock;
@@ -87,6 +93,7 @@ class ResourceServiceImpl implements ResourceService {
         this.uploadRateLimiter = uploadRateLimiter;
         this.uploadVerifier = uploadVerifier;
         this.applicationEventPublisher = applicationEventPublisher;
+        this.videoUploadProperties = configProperties.getStorage().getVideoUpload();
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -95,10 +102,34 @@ class ResourceServiceImpl implements ResourceService {
     public PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal) {
         authorizeTarget(request.purpose(), request.targetId(), principal);
         FileFormat format = acceptedFormat(request);
+        requireSize(request, request.purpose().maxBytes(format));
         uploadRateLimiter.consume(principal.id());
 
         String key = ResourceKeyGenerator.generateKey(request.purpose(), request.targetId(), format);
+        ResourceMetadata resourceMetadata = resourceMetadataRepository.save(requested(request, format, key, principal));
 
+        PresignedUpload upload =
+                s3StorageClient.presignUpload(resourceMetadata.incomingKey(), format.mimeType(), request.size());
+        return new PresignedUrlResponse(upload.url(), upload.headers(), key, resourceMetadata.getId());
+    }
+
+    private static FileFormat acceptedFormat(RequestUploadRequest request) {
+        return FileFormat.fromMime(request.mimeType())
+                .filter(request.purpose()::allows)
+                .orElseThrow(InputNotAcceptedException::new);
+    }
+
+    private static void requireSize(RequestUploadRequest request, long maxBytes) {
+        if (request.size() < 1) {
+            throw new InputNotAcceptedException();
+        }
+        if (request.size() > maxBytes) {
+            throw new SizeException();
+        }
+    }
+
+    private ResourceMetadata requested(
+            RequestUploadRequest request, FileFormat format, String key, PlaygroundPrincipal principal) {
         ResourceMetadata resourceMetadata = new ResourceMetadata();
         resourceMetadata.setPurpose(request.purpose());
         resourceMetadata.setOwnerEntityId(request.targetId());
@@ -107,25 +138,95 @@ class ResourceServiceImpl implements ResourceService {
         resourceMetadata.setFormat(format);
         resourceMetadata.setUser(playgroundUserRepository.getReferenceById(principal.id()));
         resourceMetadata.setResourceStatus(ResourceStatus.REQUESTED);
-        resourceMetadata = resourceMetadataRepository.save(resourceMetadata);
-
-        PresignedUpload upload =
-                s3StorageClient.presignUpload(resourceMetadata.incomingKey(), format.mimeType(), request.size());
-        return new PresignedUrlResponse(upload.url(), upload.headers(), key, resourceMetadata.getId());
+        return resourceMetadata;
     }
 
-    private static FileFormat acceptedFormat(RequestUploadRequest request) {
-        UploadPurpose purpose = request.purpose();
-        FileFormat format = FileFormat.fromMime(request.mimeType())
-                .filter(purpose::allows)
-                .orElseThrow(InputNotAcceptedException::new);
-        if (request.size() < 1) {
+    @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public VideoUpload requestVideoUpload(RequestUploadRequest request, PlaygroundPrincipal principal) {
+        transaction.executeWithoutResult(_ -> authorizeTarget(request.purpose(), request.targetId(), principal));
+        FileFormat format = acceptedFormat(request);
+        if (format.category() != FileFormat.Category.VIDEO) {
             throw new InputNotAcceptedException();
         }
-        if (request.size() > purpose.maxBytes(format)) {
-            throw new SizeException();
+        requireSize(request, videoUploadProperties.getMaxSize().toBytes());
+        uploadRateLimiter.consumeVideo(principal.id(), request.size());
+
+        String key = ResourceKeyGenerator.generateOriginalVideoKey(request.purpose(), request.targetId(), format);
+        String uploadId = s3StorageClient.startUploadInParts(key, format.mimeType());
+        ResourceMetadata pending = transaction.execute(_ -> {
+            ResourceMetadata row = requested(request, format, key, principal);
+            row.sendInParts(uploadId, videoUploadProperties.getPartSize().toBytes());
+            return resourceMetadataRepository.save(row);
+        });
+        return toVideoUpload(pending, List.of());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public Optional<VideoUpload> findVideoUpload(Long resourceId, PlaygroundPrincipal principal) {
+        Optional<ResourceMetadata> unfinished =
+                transaction.execute(_ -> findUnfinishedVideoUpload(resourceId, principal));
+        return unfinished.flatMap(pending -> s3StorageClient
+                .findStoredParts(pending.getKey(), pending.getUploadId())
+                .map(parts -> toVideoUpload(pending, parts)));
+    }
+
+    private static VideoUpload toVideoUpload(ResourceMetadata pending, List<StoredPart> storedParts) {
+        return new VideoUpload(
+                pending.getId(),
+                pending.getKey(),
+                pending.getUploadId(),
+                pending.getSize(),
+                pending.getPartSize(),
+                storedParts);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String signVideoPart(Long resourceId, int partNumber, PlaygroundPrincipal principal) {
+        ResourceMetadata pending = unfinishedVideoUpload(resourceId, principal);
+        if (!pending.hasPart(partNumber)) {
+            throw new InputNotAcceptedException();
         }
-        return format;
+        return s3StorageClient.presignPart(
+                pending.getKey(), pending.getUploadId(), partNumber, pending.lengthOfPart(partNumber));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String signVideoCompletion(Long resourceId, PlaygroundPrincipal principal) {
+        ResourceMetadata pending = unfinishedVideoUpload(resourceId, principal);
+        return s3StorageClient.presignCompletion(pending.getKey(), pending.getUploadId());
+    }
+
+    private ResourceMetadata unfinishedVideoUpload(Long resourceId, PlaygroundPrincipal principal) {
+        return findUnfinishedVideoUpload(resourceId, principal)
+                .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
+    }
+
+    private Optional<ResourceMetadata> findUnfinishedVideoUpload(Long resourceId, PlaygroundPrincipal principal) {
+        return resourceMetadataRepository
+                .findByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
+                .filter(ResourceMetadata::isSentInParts)
+                .filter(row -> isUploader(row, principal))
+                .filter(row -> mayUploadTo(row.getPurpose(), row.getOwnerEntityId(), principal));
+    }
+
+    private void removeUnfinished(ResourceMetadata pending) {
+        resourceMetadataRepository.delete(pending);
+        applicationEventPublisher.publishEvent(
+                new UnfinishedUploadRemovedEvent(pending.getKey(), pending.getUploadId()));
+    }
+
+    @Override
+    @Transactional
+    public int removeUnfinishedVideoUploads(Instant threshold) {
+        List<ResourceMetadata> unfinished =
+                resourceMetadataRepository.findWithLockByResourceStatusAndUploadIdIsNotNullAndCreatedDateBefore(
+                        ResourceStatus.REQUESTED, threshold);
+        unfinished.forEach(this::removeUnfinished);
+        return unfinished.size();
     }
 
     @Override
@@ -170,11 +271,17 @@ class ResourceServiceImpl implements ResourceService {
     }
 
     private void authorizeTarget(UploadPurpose purpose, Long targetId, PlaygroundPrincipal principal) {
-        switch (uploadTargetGuards.forPurpose(purpose).check(purpose, targetId, principal)) {
-            case UploadTargetDecision.Allowed _ -> {}
-            case UploadTargetDecision.NotFound _, UploadTargetDecision.Denied _, UploadTargetDecision.Unavailable _ ->
-                throw new ResourceNotFoundException("upload target", "id", targetId);
+        if (!mayUploadTo(purpose, targetId, principal)) {
+            throw new ResourceNotFoundException("upload target", "id", targetId);
         }
+    }
+
+    private boolean mayUploadTo(UploadPurpose purpose, Long targetId, PlaygroundPrincipal principal) {
+        return switch (uploadTargetGuards.forPurpose(purpose).check(purpose, targetId, principal)) {
+            case UploadTargetDecision.Allowed _ -> true;
+            case UploadTargetDecision.NotFound _, UploadTargetDecision.Denied _, UploadTargetDecision.Unavailable _ ->
+                false;
+        };
     }
 
     @Override
@@ -202,17 +309,24 @@ class ResourceServiceImpl implements ResourceService {
     }
 
     private void requireUploader(ResourceMetadata pending, PlaygroundPrincipal principal) {
-        if (!SecurityUtil.canUserPerformAction(
+        if (!isUploader(pending, principal)) {
+            throw new ResourceNotFoundException(RESOURCE_NAME, "id", pending.getId());
+        }
+    }
+
+    private boolean isUploader(ResourceMetadata pending, PlaygroundPrincipal principal) {
+        boolean uploader = SecurityUtil.canUserPerformAction(
                 permissionService,
                 principal,
                 RESOURCE_NAME,
                 pending,
                 PlaygroundResourceAction.CONFIRM,
-                resourceOwnerEnricher(pending))) {
+                resourceOwnerEnricher(pending));
+        if (!uploader) {
             SecurityUtil.logDenied(
                     log, principal, RESOURCE_NAME, pending.getId(), PlaygroundResourceAction.CONFIRM, "NOT_FOUND");
-            throw new ResourceNotFoundException(RESOURCE_NAME, "id", pending.getId());
         }
+        return uploader;
     }
 
     @Override
@@ -228,7 +342,9 @@ class ResourceServiceImpl implements ResourceService {
         if (linkOwnerEntityId != null) {
             pending.setOwnerEntityId(linkOwnerEntityId);
         }
-        deleteAfterCommit(pending.incomingKey());
+        if (!pending.isSentInParts()) {
+            deleteAfterCommit(pending.incomingKey());
+        }
         return resourceMetadataRepository.save(pending);
     }
 
@@ -266,6 +382,15 @@ class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional
     public void deleteResource(Long resourceId, PlaygroundPrincipal principal) {
+        Optional<ResourceMetadata> unfinished = resourceMetadataRepository
+                .findWithLockByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
+                .filter(ResourceMetadata::isSentInParts)
+                .filter(row -> isUploader(row, principal));
+        if (unfinished.isPresent()) {
+            removeUnfinished(unfinished.get());
+            return;
+        }
+
         ResourceMetadata resourceMetadata = resourceMetadataRepository
                 .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
@@ -360,8 +485,9 @@ class ResourceServiceImpl implements ResourceService {
         Sort sort = Sort.by("id");
         int numDeleted = 0;
 
-        Window<ResourceMetadata> batch = resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
-                ResourceStatus.REQUESTED, threshold, scrollPosition, limit, sort);
+        Window<ResourceMetadata> batch =
+                resourceMetadataRepository.findWithLockByResourceStatusAndUploadIdIsNullAndCreatedDateBefore(
+                        ResourceStatus.REQUESTED, threshold, scrollPosition, limit, sort);
 
         while (!batch.isEmpty()) {
             DeleteOutcome outcome = deleteBackingFiles(batch);
@@ -379,7 +505,7 @@ class ResourceServiceImpl implements ResourceService {
                 break;
             }
             scrollPosition = batch.positionAt(batch.size() - 1);
-            batch = resourceMetadataRepository.findWithLockByResourceStatusAndCreatedDateBefore(
+            batch = resourceMetadataRepository.findWithLockByResourceStatusAndUploadIdIsNullAndCreatedDateBefore(
                     ResourceStatus.REQUESTED, threshold, scrollPosition, limit, sort);
         }
 

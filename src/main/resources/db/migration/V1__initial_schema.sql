@@ -1249,12 +1249,15 @@ CREATE TABLE resource_metadata
     size               BIGINT      NOT NULL DEFAULT 0,
     format             TEXT        NOT NULL,
     resource_status    TEXT        NOT NULL,
+    upload_id          TEXT,
+    part_size          BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     created_by         BIGINT,
     last_modified_by   BIGINT,
 
     CONSTRAINT resource_metadata_key_uq UNIQUE (key),
+    CONSTRAINT resource_metadata_parts_chk CHECK ((upload_id IS NULL) = (part_size IS NULL)),
     CONSTRAINT resource_metadata_purpose_chk CHECK (purpose IN
         ('USER_PROFILE_PICTURE','GAME_MEDIA','CHAT_MEDIA','LEAGUE_LOGO','GROUP_LOGO','ORGANIZATION_LOGO')),
     CONSTRAINT resource_metadata_format_chk CHECK (format IN

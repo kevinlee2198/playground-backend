@@ -115,7 +115,7 @@ class RefusalConventionsTest {
                     "ResourceServiceImpl.getCurrentByOwners creates IllegalArgumentException",
                     "a caller asked for the one current file of a purpose that keeps several"),
             entry(
-                    "StoredFileRemovalListener.onStoredFileRemoved creates IllegalStateException",
+                    "StoredFileRemovalListener.remove creates IllegalStateException",
                     "nobody waits for it: it runs after the commit, and failing is how it is run again"),
             entry(
                     "UploadTargetGuards.<init> creates IllegalStateException",

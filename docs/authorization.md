@@ -880,6 +880,8 @@ The `id` is always preserved so the frontend can still reference the player stru
   - Each confirm path accepts only its own purpose, and only from the user who requested the upload; anyone else gets `RefusedError`
   - Before the file can be opened by anybody, the server removes from a photo what is not needed to show it: where, when and with what it was taken. A photo that cannot be cleaned is deleted and answered with `InputError`. A video is kept as it was sent
 
+A video can also be sent in parts (`requestUpload` with `inParts`), so that a lost connection loses one part and the upload can go on for days. `signVideoUpload` signs each part and the completion, `videoUpload` says which parts arrived, and the confirm is the same. Only `deleteResource` and the clean-up after 7 days throw parts away; no signed address can.
+
 ### Upload Contexts
 
 | Context              | Description                          | Who Can Upload                     |
@@ -895,6 +897,8 @@ The `id` is always preserved so the frontend can still reference the player stru
 | Create (request upload) | Per target: see Upload Contexts; the owning module decides | `requestUpload`        |
 | Read                    | Any user or anonymous  | via parent type fields |
 | Confirm                 | Uploader only; others get not-found | `confirmUpload` (profile pictures), `confirmGameMediaUpload` |
+| Go on with an upload in parts | Uploader only, and only while they may still upload to the target; others get `RefusedError`, or null when reading, the same as for an upload that never existed | `signVideoUpload`, `videoUpload` |
+| Remove an unfinished upload in parts | Uploader only, even when they may no longer upload to the target | `deleteResource` |
 | Delete                  | Resource owner only; profile pictures only, game and chat media go through their own delete | `deleteResource`       |
 
 **Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out resources uploaded by blocked users. `User.profilePicture` and `MediaChatMessage.resource` batch mappings are unaffected by blocking.

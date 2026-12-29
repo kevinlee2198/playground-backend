@@ -79,3 +79,9 @@ playground:
       bucket-name: playground-uploads
       region: us-east-1
       presign-duration: 15m
+    video-upload:
+      max-size: 100MB
+      max-size-per-day: 100GB
+      part-size: 32MB
+      address-lifetime: 1h
+      unfinished-lifetime: 7d

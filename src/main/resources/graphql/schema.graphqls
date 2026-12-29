@@ -204,6 +204,13 @@ type Query {
     before: String
   ): UserConnection!
   """
+  The caller's own unfinished upload of a video in parts, to go on with it. Null when there is none: it is gone, not the
+  caller's, already complete, or the caller may not upload to its target now. An upload may be complete although the
+  answer was lost, so confirm first and ask this only if that fails.
+  User must be authenticated.
+  """
+  videoUpload(resourceId: ID!): VideoUpload
+  """
   One venue. Open to visitors. Null when there is no such venue.
   """
   venue(id: ID!): Venue
@@ -797,9 +804,19 @@ type Mutation {
   file, or one whose type or size is not accepted, is something to fix in the input.
   mimeType is matched case-insensitively and without parameters; image/jpg and video/x-m4v are accepted as JPEG and
   MP4. The PUT must send uploadHeaders verbatim and exactly size bytes.
+  With inParts a video is sent in parts instead: sign each part and the completion with signVideoUpload, then confirm as
+  for any other upload.
   Rate limited: bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
+  Videos sent in parts are also limited to 100 GiB a day, whether they arrive or not.
   """
   requestUpload(input: RequestUploadInput!): RequestUploadResult!
+  """
+  Presign one request to storage for the caller's own unfinished upload in parts. Nothing that throws parts away can be
+  signed: deleteResource does that.
+  Refused when the upload is gone, finished, not the caller's or not in parts, or when requestUpload would refuse the
+  target now. A part number the video does not have is something to fix in the input.
+  """
+  signVideoUpload(input: SignVideoUploadInput!): SignVideoUploadResult!
   """
   Confirm that an upload is complete. Phase 2 of the upload flow.
   Confirming again answers with the same file, as long as it is the target's current one and the caller may see the
@@ -828,10 +845,12 @@ type Mutation {
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
   Delete a confirmed file and its backing object. For profile pictures and logos; game and chat media are
-  removed through deleteGameMedia and deleteChatMessage. An unconfirmed upload expires on its own. Authorized like an
-  upload to the file's target: a profile picture by its owner, a logo by an admin of its league, group or organization,
-  even an archived one.
-  Refused when the file is gone, unconfirmed, or game or chat media, or the caller may not delete it.
+  removed through deleteGameMedia and deleteChatMessage. Authorized like an upload to the file's target: a profile
+  picture by its owner, a logo by an admin of its league, group or organization, even an archived one.
+  Also stops the caller's own unfinished upload in parts and throws away what was sent, even when the caller may no
+  longer upload to its target. Any other unconfirmed upload expires on its own.
+  Refused when the file is gone, unconfirmed but not in parts, or confirmed game or chat media, or the caller may not
+  delete it.
   """
   deleteResource(input: DeleteResourceInput!): DeleteResourceResult!
 }

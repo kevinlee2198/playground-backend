@@ -8,4 +8,8 @@ public final class ResourceKeyGenerator {
     public static String generateKey(UploadPurpose purpose, Long targetId, FileFormat format) {
         return purpose.keyPrefix() + "/" + targetId + "/" + UUID.randomUUID() + "." + format.extension();
     }
+
+    public static String generateOriginalVideoKey(UploadPurpose purpose, Long targetId, FileFormat format) {
+        return "videos/original/" + generateKey(purpose, targetId, format);
+    }
 }

@@ -7,9 +7,14 @@ import com.wilton.playground.resource.controller.dto.DeleteResourceInputGraphQLD
 import com.wilton.playground.resource.controller.dto.DeleteResourceResponseGraphQLDto;
 import com.wilton.playground.resource.controller.dto.RequestUploadInputGraphQLDto;
 import com.wilton.playground.resource.controller.dto.RequestUploadResponseGraphQLDto;
+import com.wilton.playground.resource.controller.dto.RequestVideoUploadResponseGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
+import com.wilton.playground.resource.controller.dto.SignVideoPartInputGraphQLDto;
+import com.wilton.playground.resource.controller.dto.SignVideoUploadInputGraphQLDto;
+import com.wilton.playground.resource.controller.dto.SignVideoUploadResponseGraphQLDto;
 import com.wilton.playground.resource.controller.dto.UploadContextInputGraphQLDto;
 import com.wilton.playground.resource.controller.dto.UploadHeaderGraphQLDto;
+import com.wilton.playground.resource.controller.dto.VideoUploadGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.CleanUpload;
@@ -32,6 +37,7 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -55,11 +61,37 @@ class ResourceController {
     public Object requestUpload(
             @Argument @Valid RequestUploadInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        PresignedUrlResponse response = resourceService.requestUpload(toRequest(input, principal), principal);
+        RequestUploadRequest request = toRequest(input, principal);
+        if (input.inParts()) {
+            return new RequestVideoUploadResponseGraphQLDto(
+                    VideoUploadGraphQLDto.from(resourceService.requestVideoUpload(request, principal)));
+        }
+        PresignedUrlResponse response = resourceService.requestUpload(request, principal);
         List<UploadHeaderGraphQLDto> headers = response.headers().stream()
                 .map(header -> new UploadHeaderGraphQLDto(header.name(), header.value()))
                 .toList();
         return new RequestUploadResponseGraphQLDto(response.url(), headers, response.resourceId());
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @QueryMapping
+    public VideoUploadGraphQLDto videoUpload(
+            @Argument Long resourceId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return resourceService
+                .findVideoUpload(resourceId, principal)
+                .map(VideoUploadGraphQLDto::from)
+                .orElse(null);
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object signVideoUpload(
+            @Argument SignVideoUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        SignVideoPartInputGraphQLDto part = input.part();
+        return new SignVideoUploadResponseGraphQLDto(
+                part != null
+                        ? resourceService.signVideoPart(part.resourceId(), part.partNumber(), principal)
+                        : resourceService.signVideoCompletion(input.completion().resourceId(), principal));
     }
 
     private RequestUploadRequest toRequest(RequestUploadInputGraphQLDto input, PlaygroundPrincipal principal) {

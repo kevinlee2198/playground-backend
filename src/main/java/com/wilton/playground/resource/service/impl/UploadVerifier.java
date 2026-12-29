@@ -35,6 +35,9 @@ class UploadVerifier {
     public CleanUpload clean(ResourceMetadata pending) {
         StoredObject sent = s3StorageClient.head(pending.incomingKey()).orElseThrow(UploadNotArrivedException::new);
         FileFormat format = verify(pending, sent);
+        if (pending.isSentInParts()) {
+            return new CleanUpload(pending.getId(), format, sent.size());
+        }
         long size = s3StorageClient
                 .head(pending.getKey())
                 .map(StoredObject::size)
