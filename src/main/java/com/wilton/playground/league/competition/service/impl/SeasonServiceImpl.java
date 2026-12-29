@@ -29,6 +29,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import com.wilton.playground.league.shared.service.CommunityNames;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -130,6 +131,7 @@ class SeasonServiceImpl implements SeasonService {
             return replayed.get();
         }
 
+        CommunityNames.requireText(request.name());
         validateDates(request.startDate(), request.endDate());
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
@@ -190,6 +192,7 @@ class SeasonServiceImpl implements SeasonService {
                 request.endDate() != null ? request.endDate() : season.getEndDate());
 
         if (request.name() != null) {
+            CommunityNames.requireText(request.name());
             season.setName(request.name());
         }
         if (request.startDate() != null) {

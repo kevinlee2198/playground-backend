@@ -43,6 +43,21 @@ class CommunityNamesIntegrationTest extends AbstractIntegrationTest {
         assertInputError(rename("Group", groupId), "updateGroup");
     }
 
+    @Test
+    void anEmptySeasonName_isRefused_whenCreatingAndWhenEditing() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(founder);
+        String leagueId = leagues.createLeague(organizationId, "Hoops", "PUBLIC");
+        String seasonId = leagues.createSeason(leagueId);
+
+        assertInputError(
+                founder.document("""
+                        mutation { createSeason(input: { requestId: "%s", leagueId: "%s", name: "\\u200B" }) {
+                          __typename
+                        } }
+                        """.formatted(UUID.randomUUID(), leagueId)).execute(), "createSeason");
+        assertInputError(rename("Season", seasonId), "updateSeason");
+    }
+
     private HttpGraphQlTester.Response create(String kind, String name) {
         String rest =
                 switch (kind) {
