@@ -167,7 +167,7 @@ class GameResultSchemaContributor {
                 continue;
             }
             League league = leaguesById.get(game.getLeagueId());
-            boolean isOrgAdmin = orgAdminIds.contains(league.getOrganizationId());
+            boolean isOrgAdmin = league.getOrganizationId() != null && orgAdminIds.contains(league.getOrganizationId());
             boolean isLeagueAdmin = LeagueRole.ADMIN == leagueRoles.get(league.getId());
             if (isOrgAdmin || isLeagueAdmin) {
                 out.put(game, LeagueGameRole.ADMIN);

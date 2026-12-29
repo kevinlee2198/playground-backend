@@ -44,13 +44,13 @@ enum LeagueStatus {
 }
 
 """
-A competition aggregate owned by an `Organization`. Tracks its own
-membership, player pool, seasons, teams, scheduled games, and a dedicated
-chat room.
+A competition aggregate, on its own or owned by an `Organization`. Tracks its own membership, player pool, seasons,
+teams, scheduled games, and a dedicated chat room.
 """
 type League implements Owner & Node {
   id: ID!
-  organization: Organization!
+  """Null when the League belongs to no Organization. The admins of its Organization are admins of the League too."""
+  organization: Organization
   name: String!
   """Sport played. Immutable post-create."""
   sportType: SportType!
@@ -212,10 +212,11 @@ input LeagueFilterInput {
 input CreateLeagueInput {
   """
   Made by the app when the form opens. Sending it again returns the League that was created the first time. Refused
-  when that League is in another Organization.
+  when that League is not in the Organization named here, or is in one and none is named here.
   """
   requestId: ID!
-  organizationId: ID!
+  """Left out for a League of its own, which anyone signed in may create."""
+  organizationId: ID
   name: String!
   sportSubtype: String
   description: String
@@ -381,7 +382,7 @@ extend type Mutation {
   `LeagueMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
   committed together, or rolled back together. Emits
   `LeagueMembershipChangedEvent`.
-  Admins of the Organization only. Refused once the Organization is archived.
+  In an Organization its admins only, and refused once it is archived. Without one anyone signed in.
   An empty name and an unknown timezone must be fixed.
   """
   createLeague(input: CreateLeagueInput!): CreateLeagueResult!

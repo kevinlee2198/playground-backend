@@ -340,11 +340,8 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
     }
 
     private Map<String, PermissionAttribute> membershipAttributes(Long userId, League league) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
+        Map<String, PermissionAttribute> attrs =
+                LeaguePermissionContext.leagueAttributes(league.getId(), league.getOrganizationId());
         attrs.put("userId", PermissionAttribute.stringValue(userId.toString()));
         return attrs;
     }

@@ -61,6 +61,19 @@ class LeaguePermissionContextTest {
     }
 
     @Test
+    void aLeagueWithoutAnOrganization_isAskedAboutWithoutOne() {
+        League league = league(200L, null, LeagueVisibility.PUBLIC);
+
+        assertThat(permissionContext.leagueResource(league).getAttributes())
+                .containsOnlyKeys("leagueId", "leagueVisibility");
+        assertThat(permissionContext
+                        .gameResultResource(100L, league, List.of(400L))
+                        .getAttributes())
+                .containsKeys("leagueId", "leagueVisibility", "teamIds")
+                .doesNotContainKey("organizationId");
+    }
+
+    @Test
     void gameResultResource_skipsNullSourceTeamIdsWithoutThrowing() {
         League league = league(200L, 300L, LeagueVisibility.UNLISTED);
 

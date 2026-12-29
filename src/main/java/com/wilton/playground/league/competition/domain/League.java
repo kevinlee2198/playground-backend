@@ -20,7 +20,6 @@ import org.hibernate.type.SqlTypes;
 @DiscriminatorValue("LEAGUE")
 public class League extends Community implements InvitationOwner {
 
-    @NotNull
     @Column(name = "organization_id")
     private Long organizationId;
 

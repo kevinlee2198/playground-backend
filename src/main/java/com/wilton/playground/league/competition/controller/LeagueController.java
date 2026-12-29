@@ -292,7 +292,9 @@ class LeagueController {
     public Map<LeagueGraphQLDto, OrganizationGraphQLDto> leagueOrganization(List<LeagueGraphQLDto> sources) {
         Set<Long> organizationIds = new HashSet<>();
         for (LeagueGraphQLDto league : sources) {
-            organizationIds.add(league.getOrganizationId());
+            if (league.getOrganizationId() != null) {
+                organizationIds.add(league.getOrganizationId());
+            }
         }
         Map<Long, OrganizationGraphQLDto> organizationsById = new HashMap<>();
         for (Organization organization : organizationService.findAllByIds(organizationIds)) {

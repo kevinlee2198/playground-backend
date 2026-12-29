@@ -1556,7 +1556,7 @@ CREATE INDEX organization_admin_user_idx ON organization_admin(user_id);
 CREATE TABLE league (
     id                 BIGINT PRIMARY KEY,
     kind               TEXT NOT NULL DEFAULT 'LEAGUE',
-    organization_id    BIGINT NOT NULL REFERENCES organization(id) ON DELETE RESTRICT,
+    organization_id    BIGINT REFERENCES organization(id) ON DELETE RESTRICT,
     sport_type         TEXT NOT NULL,
     sport_subtype      TEXT,
     visibility         TEXT NOT NULL DEFAULT 'PUBLIC',

@@ -376,14 +376,6 @@ class SeasonServiceImpl implements SeasonService {
     }
 
     private Map<String, PermissionAttribute> leagueAttrs(League league) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(league.getOrganizationId().toString()));
-        attrs.put(
-                "leagueVisibility",
-                PermissionAttribute.stringValue(league.getVisibility().name()));
-        return attrs;
+        return LeaguePermissionContext.leagueAttributes(league);
     }
 }

@@ -360,12 +360,6 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
     }
 
     private Map<String, PermissionAttribute> attrsFor(League league) {
-        return Map.of(
-                "leagueId", PermissionAttribute.stringValue(league.getId().toString()),
-                "organizationId",
-                        PermissionAttribute.stringValue(
-                                league.getOrganizationId().toString()),
-                "leagueVisibility",
-                        PermissionAttribute.stringValue(league.getVisibility().name()));
+        return LeaguePermissionContext.leagueAttributes(league);
     }
 }

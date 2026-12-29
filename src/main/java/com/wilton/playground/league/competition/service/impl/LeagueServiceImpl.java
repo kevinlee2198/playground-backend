@@ -14,7 +14,6 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
@@ -131,14 +130,14 @@ class LeagueServiceImpl implements LeagueService {
     @Override
     @Transactional
     public League createLeague(CreateLeagueRequest request, PlaygroundPrincipal principal) {
-        Organization organization = organizationRepository
-                .findById(request.organizationId())
-                .orElseThrow(() -> new OrganizationNotFoundException(request.organizationId()));
-
+        Long organizationId = request.organizationId();
         Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(request.organizationId().toString()));
+        if (organizationId != null) {
+            if (organizationRepository.findById(organizationId).isEmpty()) {
+                throw new OrganizationNotFoundException(organizationId);
+            }
+            attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
+        }
         permissionContext.assertAllowed(principal, resource(null, attrs), PlaygroundResourceAction.CREATE);
 
         Optional<League> replayed = findCreatedLeague(request, principal);
@@ -148,12 +147,12 @@ class LeagueServiceImpl implements LeagueService {
 
         CommunityNames.requireText(request.name());
         validateTimezone(request.timezone());
-        if (ownerArchiveGate.lockArchived(organization.getId())) {
-            throw new OrganizationArchivedException(organization.getId());
+        if (organizationId != null && ownerArchiveGate.lockArchived(organizationId)) {
+            throw new OrganizationArchivedException(organizationId);
         }
 
         League league = new League();
-        league.setOrganizationId(request.organizationId());
+        league.setOrganizationId(organizationId);
         league.setName(request.name());
         league.setSportType(request.gameDefaults().sportType());
         league.setSportSubtype(request.sportSubtype());
@@ -193,7 +192,7 @@ class LeagueServiceImpl implements LeagueService {
         Optional<League> created = communities.findCreated(League.class, request.requestId(), principal);
         created.ifPresent(league -> {
             requireReadable(league, principal);
-            if (!league.getOrganizationId().equals(request.organizationId())) {
+            if (!Objects.equals(league.getOrganizationId(), request.organizationId())) {
                 throw new WrongStateException();
             }
         });

@@ -6,6 +6,7 @@ import com.wilton.playground.core.service.GameParentAdmins;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRoleRow;
+import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -107,8 +108,9 @@ public class LeaguePrincipalAttributeContributor
                     .forEach(membership -> adminIds.add(membership.getUserId()));
             leagueRepository
                     .findById(leagueId)
-                    .ifPresent(league -> organizationAdminRepository
-                            .findByOrganizationIdAndDepartedAtIsNull(league.getOrganizationId())
+                    .map(League::getOrganizationId)
+                    .ifPresent(organizationId -> organizationAdminRepository
+                            .findByOrganizationIdAndDepartedAtIsNull(organizationId)
                             .forEach(admin -> adminIds.add(admin.getUserId())));
         }
         if (groupId != null) {
