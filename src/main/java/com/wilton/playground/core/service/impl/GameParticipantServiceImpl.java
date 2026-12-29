@@ -148,7 +148,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public void removeAthletes(Long gameId, Set<Long> athleteIds, PlaygroundPrincipal principal) {
         GameAccess unlocked = sidePermissions.beforeTheLock(gameId).orElseThrow(() -> gameNotFound(gameId));
-        if (areOwnPlaces(gameAthleteRepository.findRosterRowsByIdIn(athleteIds), gameId, athleteIds, principal)) {
+        if (areOwnPlaces(gameAthleteRepository.findRosterRowsInGame(gameId, athleteIds), athleteIds, principal)) {
             sidePermissions.requireLeaving(unlocked, principal);
         } else {
             sidePermissions.requireOrganizer(PlaygroundResourceAction.REMOVE_USER, unlocked, principal);
@@ -156,16 +156,13 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> gameNotFound(gameId));
         Game game = locked.game();
-        List<SideRosterRow> places = gameAthleteRepository.findRosterRowsByIdIn(athleteIds);
-        if (areOwnPlaces(places, gameId, athleteIds, principal)) {
+        List<SideRosterRow> places = gameAthleteRepository.findRosterRowsInGame(gameId, athleteIds);
+        if (areOwnPlaces(places, athleteIds, principal)) {
             requireMayLeave(locked, principal);
         } else {
             sidePermissions.requireOrganizer(
                     PlaygroundResourceAction.REMOVE_USER, sidePermissions.behindTheLock(locked), principal);
             locked.requireWritable(GameWriteKind.ROSTER);
-            if (places.stream().anyMatch(place -> !place.getGameId().equals(gameId))) {
-                throw new ResourceNotFoundException("game-athlete", "id", athleteIds);
-            }
         }
         if (places.isEmpty()) {
             return;
@@ -179,12 +176,10 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private static boolean areOwnPlaces(
-            List<SideRosterRow> places, Long gameId, Set<Long> athleteIds, PlaygroundPrincipal principal) {
+            List<SideRosterRow> places, Set<Long> athleteIds, PlaygroundPrincipal principal) {
         return !places.isEmpty()
                 && places.size() == athleteIds.size()
-                && places.stream()
-                        .allMatch(place -> place.getGameId().equals(gameId)
-                                && principal.id().equals(place.getUserId()));
+                && places.stream().allMatch(place -> principal.id().equals(place.getUserId()));
     }
 
     private void remove(List<SideRosterRow> places, Game game, PlaygroundPrincipal principal) {

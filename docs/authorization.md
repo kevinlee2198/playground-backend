@@ -283,7 +283,7 @@ Nobody can add or remove a side or an athlete when the game's league or group is
 | Remove anybody, guests included | Game owner, editor or admin | Any status                                                             | `removeAthletes` |
 | Remove oneself                  | The athlete themselves      | Game is not finalized                                                  | `removeAthletes` |
 
-`removeAthletes` removes everybody it is given or nobody. A place that is gone already counts as removed for somebody who may remove others.
+`removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game.
 
 **Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, you play on no other team of the game, and no block stands between you and one of its organizers. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
 

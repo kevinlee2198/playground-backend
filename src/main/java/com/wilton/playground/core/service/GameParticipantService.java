@@ -21,9 +21,9 @@ public interface GameParticipantService {
     /**
      * Takes these athletes off the game, all of them or none. In a singles game the side goes with its athlete; only
      * someone who leaves a recorded game by themselves leaves the side and its score behind. For a caller who may take
-     * others off, a place that is gone already counts as removed.
+     * others off, a place that is not in this game already counts as removed, whether it is gone or in another game.
      *
-     * @throws ResourceNotFoundException if the game does not exist, or one of the places is in another game
+     * @throws ResourceNotFoundException if the game does not exist
      */
     void removeAthletes(Long gameId, Set<Long> athleteIds, PlaygroundPrincipal principal);
 

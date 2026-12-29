@@ -26,8 +26,8 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
     List<GameAthlete> findBySide_IdInOrderByIdAsc(Collection<Long> sideIds);
 
     @Query("select p.side.id as sideId, p.game.id as gameId, p.id as playerId, p.person.userId as userId"
-            + " from GameAthlete p where p.id in :ids")
-    List<SideRosterRow> findRosterRowsByIdIn(@Param("ids") Collection<Long> ids);
+            + " from GameAthlete p where p.game.id = :gameId and p.id in :ids")
+    List<SideRosterRow> findRosterRowsInGame(@Param("gameId") Long gameId, @Param("ids") Collection<Long> ids);
 
     long countBySide_Id(Long sideId);
 

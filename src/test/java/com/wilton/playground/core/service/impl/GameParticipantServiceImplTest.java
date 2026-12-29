@@ -76,7 +76,6 @@ class GameParticipantServiceImplTest {
     private static final Long OWNER_ID = 1L;
     private static final Long ATHLETE_USER_ID = 9L;
     private static final Long ATHLETE_ID = 90L;
-    private static final Long OTHER_ATHLETE_ID = 91L;
     private static final GameQuestion ADDING = GameQuestion.ofGame(GAME_ID, Action.ADD_PARTICIPANTS);
     private static final PlaygroundPrincipal OWNER = TestConstants.principal(OWNER_ID);
     private static final PlaygroundPrincipal ATHLETE = TestConstants.principal(ATHLETE_USER_ID);
@@ -161,7 +160,7 @@ class GameParticipantServiceImplTest {
         when(gameWriteGate.lockForWrite(GAME_ID)).thenReturn(Optional.of(locked(game)));
         when(gameSideRepository.findGameIdById(SIDE_ID)).thenReturn(Optional.of(GAME_ID));
         when(gameSideRepository.findWithLockById(SIDE_ID)).thenReturn(Optional.of(side));
-        when(gameAthleteRepository.findRosterRowsByIdIn(Set.of(ATHLETE_ID)))
+        when(gameAthleteRepository.findRosterRowsInGame(GAME_ID, Set.of(ATHLETE_ID)))
                 .thenReturn(List.of(place(ATHLETE_ID, ATHLETE_USER_ID)));
         permit(true);
     }
@@ -296,21 +295,9 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void onePlaceInAnotherGame_keepsAll() {
-            Set<Long> both = Set.of(ATHLETE_ID, OTHER_ATHLETE_ID);
-            when(gameAthleteRepository.findRosterRowsByIdIn(both))
-                    .thenReturn(List.of(
-                            place(ATHLETE_ID, ATHLETE_USER_ID), new RosterRow(SIDE_ID, 2L, OTHER_ATHLETE_ID, null)));
-
-            assertThatThrownBy(() -> service.removeAthletes(GAME_ID, both, OWNER))
-                    .isInstanceOf(ResourceNotFoundException.class);
-
-            assertNothingRemoved();
-        }
-
-        @Test
         void whenNobodyIsLeftToRemove_nothingIsPublished() {
-            when(gameAthleteRepository.findRosterRowsByIdIn(Set.of(ATHLETE_ID))).thenReturn(List.of());
+            when(gameAthleteRepository.findRosterRowsInGame(GAME_ID, Set.of(ATHLETE_ID)))
+                    .thenReturn(List.of());
 
             service.removeAthletes(GAME_ID, Set.of(ATHLETE_ID), OWNER);
 
@@ -347,7 +334,7 @@ class GameParticipantServiceImplTest {
         @Test
         void aGuestWhoGoes_isNobodyWhoLeft() {
             game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
-            when(gameAthleteRepository.findRosterRowsByIdIn(Set.of(ATHLETE_ID)))
+            when(gameAthleteRepository.findRosterRowsInGame(GAME_ID, Set.of(ATHLETE_ID)))
                     .thenReturn(List.of(place(ATHLETE_ID, null)));
             when(gameAthleteRepository.findUserIdsByGameId(GAME_ID)).thenReturn(Set.of(OWNER_ID));
 

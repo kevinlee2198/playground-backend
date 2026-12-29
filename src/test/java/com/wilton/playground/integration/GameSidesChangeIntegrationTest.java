@@ -158,14 +158,19 @@ class GameSidesChangeIntegrationTest extends AbstractGameRecordingIntegrationTes
         }
 
         @Test
-        void aPlaceInAnotherGame_isRefused_andNobodyGoes() {
+        void aPlaceInAnotherGame_isAnsweredLikeOneThatIsGone_andStays() {
             Sides another = plannedTeams(organizer, "tennis", "{ format: DOUBLES }", "PUBLIC");
             done(organizer, addToTeam(another.gameId(), another.first(), athlete.id()), ATHLETE_ADDED);
             Long here = rosters.placesOn(teams.first()).getFirst();
             Long there = rosters.placesOn(another.first()).getFirst();
 
-            assertNothingChanges(organizer, removeAthletes(teams.gameId(), here, there), "RefusedError");
+            assertNothingChanges(organizer, removeAthletes(teams.gameId(), there), ATHLETES_REMOVED);
             assertNothingChanges(athlete, removeAthletes(teams.gameId(), there), "RefusedError");
+            assertNothingChanges(athlete, removeAthletes(teams.gameId(), here, there), "RefusedError");
+
+            done(organizer, removeAthletes(teams.gameId(), here, there), ATHLETES_REMOVED);
+            assertThat(rosters.placesOn(teams.first())).isEmpty();
+            assertThat(rosters.placesOn(another.first())).containsExactly(there);
         }
 
         @Test
