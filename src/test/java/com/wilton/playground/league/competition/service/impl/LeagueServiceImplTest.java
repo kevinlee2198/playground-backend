@@ -62,7 +62,6 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.Communities;
-import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -193,10 +192,6 @@ class LeagueServiceImplTest {
 
         @Test
         void happyPath_createsLeagueChatRoomAndAdminMembership() {
-            LeagueChatRoom chatRoom = new LeagueChatRoom();
-            chatRoom.setId(555L);
-            when(chatRoomService.createLeagueChatRoom(anyLong(), anyLong())).thenReturn(chatRoom);
-
             CreateLeagueRequest request = new CreateLeagueRequest(
                     REQUEST_ID,
                     ORG_ID,
@@ -210,7 +205,7 @@ class LeagueServiceImplTest {
             League result = service.createLeague(request, principal());
 
             assertThat(result.getId()).isEqualTo(99L);
-            assertThat(result.getChatRoomId()).isEqualTo(555L);
+            verify(chatRoomService).createCommunityChatRoom(99L, "League 99", CREATOR_ID);
             assertThat(result.isArchived()).isFalse();
 
             ArgumentCaptor<LeagueMembership> membershipCaptor = ArgumentCaptor.forClass(LeagueMembership.class);
@@ -230,7 +225,7 @@ class LeagueServiceImplTest {
                     .isInstanceOf(OrganizationNotFoundException.class);
 
             verify(leagueRepository, never()).saveAndFlush(any());
-            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verifyNoInteractions(chatRoomService);
         }
 
         @Test
@@ -256,7 +251,7 @@ class LeagueServiceImplTest {
             order.verify(ownerArchiveGate).lockArchived(ORG_ID);
             verify(leagueRepository, never()).saveAndFlush(any());
             verify(membershipRepository, never()).save(any());
-            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verifyNoInteractions(chatRoomService);
             verify(eventPublisher, never()).publishEvent(any());
         }
 
@@ -279,7 +274,7 @@ class LeagueServiceImplTest {
 
             verifyNoInteractions(ownerArchiveGate);
             verify(leagueRepository, never()).saveAndFlush(any());
-            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verifyNoInteractions(chatRoomService);
         }
 
         @Test
@@ -292,14 +287,14 @@ class LeagueServiceImplTest {
                     .hasMessageNotContaining("Not/A/Zone");
 
             verify(leagueRepository, never()).saveAndFlush(any());
-            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verifyNoInteractions(chatRoomService);
         }
 
         @Test
         void chatRoomFailure_rollsBackLeagueInsert() {
             doThrow(new RuntimeException("chat room boom"))
                     .when(chatRoomService)
-                    .createLeagueChatRoom(anyLong(), anyLong());
+                    .createCommunityChatRoom(any(), any(), any());
 
             CreateLeagueRequest request = new CreateLeagueRequest(
                     REQUEST_ID,
@@ -321,9 +316,6 @@ class LeagueServiceImplTest {
 
         @Test
         void theLeaguePlaysTheSportOfItsDefaults() {
-            LeagueChatRoom chatRoom = new LeagueChatRoom();
-            chatRoom.setId(555L);
-            when(chatRoomService.createLeagueChatRoom(anyLong(), anyLong())).thenReturn(chatRoom);
             GameMetadataRequest defaults = new TennisGameMetadataRequest(TennisFormat.SINGLES, 3, true);
 
             League result = service.createLeague(

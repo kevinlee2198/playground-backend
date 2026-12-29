@@ -1,8 +1,11 @@
 package com.wilton.playground.notification.repository;
 
 import com.wilton.playground.notification.domain.ChatRoom;
+import com.wilton.playground.notification.domain.CommunityChatRoom;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -14,6 +17,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long>, JpaSpecificationExecutor<ChatRoom> {
     Optional<ChatRoom> findByCreatedByAndRequestId(Long createdBy, UUID requestId);
+
+    @Query("select r.id from CommunityChatRoom r where r.communityId = :communityId")
+    Optional<Long> findIdByCommunityId(@Param("communityId") Long communityId);
+
+    @Query("select r from CommunityChatRoom r where r.communityId in :communityIds"
+            + " and exists (select m.id from ChatRoomMember m where m.chatRoom = r and m.user.id = :userId)")
+    List<CommunityChatRoom> findOfCommunitiesWhereMember(
+            @Param("communityIds") Set<Long> communityIds, @Param("userId") Long userId);
 
     /**
      * The date of the room's next line, at least one millisecond after every line that can be seen: clients compare

@@ -4,9 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
-import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.domain.ChatRoom;
-import com.wilton.playground.notification.domain.LeagueChatRoom;
+import com.wilton.playground.notification.domain.CommunityChatRoom;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.EntityType;
@@ -44,7 +43,7 @@ class ChatRoomReadOnlyInvariantsTest extends AbstractDataJpaTest {
                 .filter(t -> !NEVER_READ_ONLY_ROOM_TYPES.contains(discriminatorValueOf(t)))
                 .toList();
 
-        assertThat(readOnlyCapable).contains(LeagueChatRoom.class, CasualGroupChatRoom.class);
+        assertThat(readOnlyCapable).contains(CommunityChatRoom.class);
         // Runtime binding, not annotation presence: @DynamicUpdate is not inherited from the root.
         assertThat(readOnlyCapable)
                 .allSatisfy(t -> assertThat(metamodel.getEntityDescriptor(t).isDynamicUpdate())

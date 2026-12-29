@@ -377,7 +377,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Create a League. Atomic: League row + `LeagueChatRoom` + creator's
+  Create a League. Atomic: League row + its chat room + creator's
   `LeagueMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
   committed together, or rolled back together. Emits
   `LeagueMembershipChangedEvent`.

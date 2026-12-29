@@ -3,11 +3,10 @@ package com.wilton.playground.notification.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.ChatRoomRole;
-import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.notification.domain.CommunityChatRoom;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
-import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
@@ -28,6 +27,14 @@ public interface ChatRoomService {
     Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId);
 
     /**
+     * The rooms of those leagues and groups in which {@code userId} is a member, keyed by the id of the league or
+     * group. Membership is the gate, as in {@link #findRoomsWhereMember}.
+     */
+    Map<Long, ChatRoom> findCommunityRoomsWhereMember(Set<Long> communityIds, Long userId);
+
+    Optional<Long> findCommunityRoomId(Long communityId);
+
+    /**
      * Those of the rooms with a message the person has not read. A room they are not in is never among them, so
      * somebody removed a moment ago still gets an answer.
      */
@@ -44,18 +51,10 @@ public interface ChatRoomService {
     Optional<ChatRoom> findCreatedGroupChat(CreateGroupChatRequest request, PlaygroundPrincipal principal);
 
     /**
-     * Provisions a LeagueChatRoom for a newly created League. Called from within
-     * LeagueService.createLeague — authorization is enforced at the league layer, so no Cerbos check
-     * here. The creator is added as ChatRoomRole.ADMIN (League-owned chats never assign OWNER).
+     * Makes the room of a new league or group, in the transaction that makes the league or group. Who may do so was
+     * decided there, so no Cerbos check here. The creator is added as ChatRoomRole.ADMIN: these rooms have no OWNER.
      */
-    LeagueChatRoom createLeagueChatRoom(Long leagueId, Long creatorUserId);
-
-    /**
-     * Provisions a CasualGroupChatRoom for a newly created Group. Called from within
-     * GroupService.createGroup — authorization is enforced at the group layer, so no Cerbos check
-     * here. The creator is added as ChatRoomRole.ADMIN (Group-owned chats never assign OWNER).
-     */
-    CasualGroupChatRoom createCasualGroupChatRoom(Long groupId, Long creatorUserId);
+    void createCommunityChatRoom(Long communityId, String name, Long creatorUserId);
 
     /**
      * Mirrors a league / casual-group membership onto its backing chat room. Internal: called by the
@@ -63,7 +62,7 @@ public interface ChatRoomService {
      * so no Cerbos check and no mutual-follow requirement here. Upsert semantics: creates the member
      * (with a MEMBER_JOINED system message and the usual chat events) when absent, updates the role
      * silently when it differs, and is a no-op when the row already matches. Only
-     * {@link LeagueChatRoom} / {@link CasualGroupChatRoom} rooms may be synced.
+     * a {@link CommunityChatRoom} may be synced.
      */
     ChatRoomMember syncMember(Long chatRoomId, Long userId, ChatRoomRole role);
 

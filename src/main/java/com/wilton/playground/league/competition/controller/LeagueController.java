@@ -309,17 +309,15 @@ class LeagueController {
     @BatchMapping(typeName = "League", field = "chatRoom")
     public Map<LeagueGraphQLDto, ChatRoomGraphQLDto> leagueChatRoom(
             List<LeagueGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<Long> chatRoomIds = new HashSet<>();
+        Set<Long> leagueIds = new HashSet<>();
         for (LeagueGraphQLDto league : sources) {
-            if (league.getChatRoomId() != null) {
-                chatRoomIds.add(league.getChatRoomId());
-            }
+            leagueIds.add(league.getId());
         }
-        Map<Long, ChatRoom> roomsById =
-                chatRoomService.findRoomsWhereMember(chatRoomIds, SecurityUtil.signedInId(principal));
+        Map<Long, ChatRoom> roomsByLeagueId =
+                chatRoomService.findCommunityRoomsWhereMember(leagueIds, SecurityUtil.signedInId(principal));
         Map<LeagueGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
         for (LeagueGraphQLDto league : sources) {
-            ChatRoom chatRoom = league.getChatRoomId() != null ? roomsById.get(league.getChatRoomId()) : null;
+            ChatRoom chatRoom = roomsByLeagueId.get(league.getId());
             result.put(league, chatRoom != null ? conversionService.convert(chatRoom, ChatRoomGraphQLDto.class) : null);
         }
         return result;

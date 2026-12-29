@@ -3,7 +3,6 @@ package com.wilton.playground.league.casual.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -47,7 +46,6 @@ import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.Communities;
-import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.Instant;
 import java.util.List;
@@ -196,15 +194,10 @@ class GroupServiceImplTest {
 
         @Test
         void happyPath_createsGroupChatRoomAndAdminMembership() {
-            CasualGroupChatRoom chatRoom = new CasualGroupChatRoom();
-            chatRoom.setId(555L);
-            when(chatRoomService.createCasualGroupChatRoom(anyLong(), anyLong()))
-                    .thenReturn(chatRoom);
-
             Group result = service.createGroup(createRequest(), principal());
 
             assertThat(result.getId()).isEqualTo(GROUP_ID);
-            assertThat(result.getChatRoomId()).isEqualTo(555L);
+            verify(chatRoomService).createCommunityChatRoom(GROUP_ID, "Group " + GROUP_ID, CREATOR_ID);
             assertThat(result.isArchived()).isFalse();
 
             ArgumentCaptor<GroupMembership> membershipCaptor = ArgumentCaptor.forClass(GroupMembership.class);
@@ -606,26 +599,6 @@ class GroupServiceImplTest {
 
             assertThat(result.getContent()).isEmpty();
             verify(groupRepository, never()).findByIdIn(any());
-        }
-    }
-
-    @Nested
-    class GetChatRoomId {
-
-        @Test
-        void returnsChatRoomIdForExistingGroup() {
-            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
-            group.setChatRoomId(555L);
-            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
-
-            assertThat(service.getChatRoomId(GROUP_ID)).isEqualTo(555L);
-        }
-
-        @Test
-        void returnsNullWhenGroupMissing() {
-            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.empty());
-
-            assertThat(service.getChatRoomId(GROUP_ID)).isNull();
         }
     }
 

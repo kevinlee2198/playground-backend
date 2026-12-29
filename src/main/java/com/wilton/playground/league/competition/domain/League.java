@@ -41,9 +41,6 @@ public class League extends Community implements InvitationOwner {
     @Column(name = "timezone")
     private String timezone;
 
-    @Column(name = "chat_room_id")
-    private Long chatRoomId;
-
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults", columnDefinition = "jsonb")
     private GameMetadataRequest gameDefaults;
@@ -91,14 +88,6 @@ public class League extends Community implements InvitationOwner {
 
     public void setTimezone(String timezone) {
         this.timezone = timezone;
-    }
-
-    public Long getChatRoomId() {
-        return chatRoomId;
-    }
-
-    public void setChatRoomId(Long chatRoomId) {
-        this.chatRoomId = chatRoomId;
     }
 
     public GameMetadataRequest getGameDefaults() {

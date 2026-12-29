@@ -15,7 +15,6 @@ public class LeagueGraphQLDto {
     private LeagueVisibility visibility;
     private LeagueStatus status;
     private String timezone;
-    private Long chatRoomId;
     private Long createdByUserId;
     private GameMetadataRequest gameDefaults;
 
@@ -89,14 +88,6 @@ public class LeagueGraphQLDto {
 
     public void setTimezone(String timezone) {
         this.timezone = timezone;
-    }
-
-    public Long getChatRoomId() {
-        return chatRoomId;
-    }
-
-    public void setChatRoomId(Long chatRoomId) {
-        this.chatRoomId = chatRoomId;
     }
 
     public Long getCreatedByUserId() {

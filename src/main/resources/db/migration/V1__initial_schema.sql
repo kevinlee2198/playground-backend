@@ -1561,7 +1561,6 @@ CREATE TABLE league (
     sport_subtype      TEXT,
     visibility         TEXT NOT NULL DEFAULT 'PUBLIC',
     timezone           TEXT NOT NULL,
-    chat_room_id       BIGINT UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
     game_defaults      JSONB,
     CONSTRAINT league_kind CHECK (kind = 'LEAGUE'),
     CONSTRAINT league_is_a_community FOREIGN KEY (id, kind) REFERENCES community(id, kind) ON DELETE CASCADE
@@ -1658,7 +1657,6 @@ CREATE TABLE casual_group (
     sport_type         TEXT,
     sport_subtype      TEXT,
     timezone           TEXT NOT NULL,
-    chat_room_id       BIGINT UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
     CONSTRAINT casual_group_kind CHECK (kind = 'GROUP'),
     CONSTRAINT casual_group_is_a_community FOREIGN KEY (id, kind) REFERENCES community(id, kind) ON DELETE CASCADE
 );
@@ -1878,17 +1876,12 @@ CREATE TABLE user_ical_token (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-ALTER TABLE chat_room ADD COLUMN league_id BIGINT REFERENCES league(id)       ON DELETE CASCADE;
-ALTER TABLE chat_room ADD COLUMN group_id  BIGINT REFERENCES casual_group(id) ON DELETE CASCADE;
-ALTER TABLE chat_room ADD CONSTRAINT chat_room_owner_by_type CHECK (
-    (room_type = 'LEAGUE'       AND league_id IS NOT NULL AND group_id IS NULL) OR
-    (room_type = 'CASUAL_GROUP' AND group_id  IS NOT NULL AND league_id IS NULL) OR
-    (room_type NOT IN ('LEAGUE', 'CASUAL_GROUP') AND league_id IS NULL AND group_id IS NULL)
-);
+ALTER TABLE chat_room ADD COLUMN community_id BIGINT REFERENCES community(id) ON DELETE CASCADE;
+ALTER TABLE chat_room ADD CONSTRAINT chat_room_owner_by_type
+    CHECK ((room_type = 'COMMUNITY') = (community_id IS NOT NULL));
 ALTER TABLE chat_room ADD CONSTRAINT chat_room_read_only_by_type
-    CHECK (read_only_at IS NULL OR room_type IN ('LEAGUE', 'CASUAL_GROUP'));
-CREATE UNIQUE INDEX chat_room_league_uidx ON chat_room(league_id) WHERE league_id IS NOT NULL;
-CREATE UNIQUE INDEX chat_room_group_uidx  ON chat_room(group_id)  WHERE group_id  IS NOT NULL;
+    CHECK (read_only_at IS NULL OR room_type = 'COMMUNITY');
+CREATE UNIQUE INDEX chat_room_community_uidx ON chat_room(community_id) WHERE community_id IS NOT NULL;
 
 CREATE TABLE stats_save_request
 (

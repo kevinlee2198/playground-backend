@@ -26,12 +26,11 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.notification.domain.CommunityChatRoom;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
-import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.domain.SystemChatMessage;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
@@ -60,12 +59,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -133,22 +129,13 @@ class ChatRoomServiceImplTest {
     class MarkReadOnly {
 
         @Test
-        void aggregateRoom_isMarkedThroughTheTargetedUpdate() {
-            when(chatRoomRepository.findById(5L)).thenReturn(Optional.of(new LeagueChatRoom()));
+        void communityRoom_isMarkedThroughTheTargetedUpdate() {
+            when(chatRoomRepository.findById(5L)).thenReturn(Optional.of(new CommunityChatRoom()));
 
             chatRoomService.markReadOnly(5L);
 
             verify(chatRoomRepository).markReadOnly(eq(5L), any(Instant.class));
             verify(chatRoomRepository, never()).save(any());
-        }
-
-        @Test
-        void casualGroupRoom_isMarkedThroughTheTargetedUpdate() {
-            when(chatRoomRepository.findById(7L)).thenReturn(Optional.of(new CasualGroupChatRoom()));
-
-            chatRoomService.markReadOnly(7L);
-
-            verify(chatRoomRepository).markReadOnly(eq(7L), any(Instant.class));
         }
 
         @Test
@@ -425,13 +412,9 @@ class ChatRoomServiceImplTest {
     @Nested
     class RenameManagedChatRoom {
 
-        static Stream<ChatRoom> chatsThatFollowTheirMembers() {
-            return Stream.of(new LeagueChatRoom(), new CasualGroupChatRoom());
-        }
-
-        @ParameterizedTest
-        @MethodSource("chatsThatFollowTheirMembers")
-        void renaming_isRefused(ChatRoom room) {
+        @Test
+        void renaming_isRefused() {
+            ChatRoom room = new CommunityChatRoom();
             room.setId(1L);
             readable(room);
 
@@ -571,24 +554,26 @@ class ChatRoomServiceImplTest {
     }
 
     @Nested
-    class CreateCasualGroupChatRoom {
+    class CreateCommunityChatRoom {
 
         @Test
-        void createsRoomWithGroupIdNameAndAdminCreator() {
-            when(chatRoomRepository.save(any(CasualGroupChatRoom.class)))
-                    .thenAnswer(invocation -> invocation.getArgument(0));
+        void createsRoomWithCommunityIdNameAndAdminCreator() {
+            when(chatRoomRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class)))
                     .thenAnswer(invocation -> invocation.getArgument(0));
             when(playgroundUserRepository.getReferenceById(10L)).thenReturn(createUser(10L));
 
-            CasualGroupChatRoom result = chatRoomService.createCasualGroupChatRoom(5L, 10L);
+            chatRoomService.createCommunityChatRoom(5L, "Group 5", 10L);
 
-            assertEquals(5L, result.getGroupId());
-            assertNotNull(result.getName());
+            ArgumentCaptor<CommunityChatRoom> roomCaptor = ArgumentCaptor.forClass(CommunityChatRoom.class);
+            verify(chatRoomRepository).save(roomCaptor.capture());
+            CommunityChatRoom room = roomCaptor.getValue();
+            assertEquals(5L, room.getCommunityId());
+            assertEquals("Group 5", room.getName());
             ArgumentCaptor<ChatRoomMember> memberCaptor = ArgumentCaptor.forClass(ChatRoomMember.class);
             verify(chatRoomMemberRepository).save(memberCaptor.capture());
             assertEquals(ChatRoomRole.ADMIN, memberCaptor.getValue().getRole());
-            assertEquals(result, memberCaptor.getValue().getChatRoom());
+            assertEquals(room, memberCaptor.getValue().getChatRoom());
         }
     }
 
@@ -596,8 +581,8 @@ class ChatRoomServiceImplTest {
     class SyncMember {
 
         @Test
-        void newUserOnLeagueRoom_createsMemberWithRoleSystemMessageAndEvents() {
-            LeagueChatRoom room = createLeagueChatRoom(1L);
+        void newUserOnCommunityRoom_createsMemberWithRoleSystemMessageAndEvents() {
+            CommunityChatRoom room = createCommunityChatRoom(1L);
             SystemChatMessage sysMsg = createSystemMessage(100L);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
@@ -622,7 +607,7 @@ class ChatRoomServiceImplTest {
 
         @Test
         void existingMemberSameRole_isNoOp() {
-            CasualGroupChatRoom room = createCasualGroupChatRoom(1L);
+            CommunityChatRoom room = createCommunityChatRoom(1L);
             ChatRoomMember existing = createMember(30L, 40L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
@@ -638,7 +623,7 @@ class ChatRoomServiceImplTest {
 
         @Test
         void existingMemberDifferentRole_updatesRoleWithoutMessageOrEvents() {
-            LeagueChatRoom room = createLeagueChatRoom(1L);
+            CommunityChatRoom room = createCommunityChatRoom(1L);
             ChatRoomMember existing = createMember(30L, 40L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
@@ -655,7 +640,7 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void nonAggregateRoom_throwsIllegalArgumentException() {
+        void roomOfNoCommunity_throwsIllegalArgumentException() {
             GroupChatRoom room = createGroupChatRoom(1L);
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
 
@@ -678,7 +663,7 @@ class ChatRoomServiceImplTest {
 
         @Test
         void presentMember_deletesWithSystemMessageAndEvents() {
-            LeagueChatRoom room = createLeagueChatRoom(1L);
+            CommunityChatRoom room = createCommunityChatRoom(1L);
             ChatRoomMember existing = createMember(30L, 40L, ChatRoomRole.MEMBER);
             SystemChatMessage sysMsg = createSystemMessage(100L);
 
@@ -696,7 +681,7 @@ class ChatRoomServiceImplTest {
 
         @Test
         void absentMember_isNoOp() {
-            LeagueChatRoom room = createLeagueChatRoom(1L);
+            CommunityChatRoom room = createCommunityChatRoom(1L);
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
             when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
 
@@ -708,7 +693,7 @@ class ChatRoomServiceImplTest {
         }
 
         @Test
-        void nonAggregateRoom_throwsIllegalArgumentException() {
+        void roomOfNoCommunity_throwsIllegalArgumentException() {
             GroupChatRoom room = createGroupChatRoom(1L);
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
 
@@ -763,7 +748,7 @@ class ChatRoomServiceImplTest {
 
         @Test
         void member_returnsOnlyRoomsTheUserBelongsTo() {
-            LeagueChatRoom room = createLeagueChatRoom(1L);
+            CommunityChatRoom room = createCommunityChatRoom(1L);
             ChatRoomMember member = createMember(10L, 10L, ChatRoomRole.MEMBER);
             member.setChatRoom(room);
             when(chatRoomMemberRepository.findByChatRoom_IdInAndUser_Id(Set.of(1L, 2L), 10L))
@@ -775,19 +760,34 @@ class ChatRoomServiceImplTest {
         }
     }
 
-    private LeagueChatRoom createLeagueChatRoom(Long id) {
-        LeagueChatRoom chatRoom = new LeagueChatRoom();
-        chatRoom.setId(id);
-        chatRoom.setLeagueId(7L);
-        chatRoom.setName("League 7");
-        return chatRoom;
+    @Nested
+    class FindCommunityRoomsWhereMember {
+
+        @Test
+        void nullUser_orNoIds_returnsEmptyWithoutQuery() {
+            assertTrue(chatRoomService
+                    .findCommunityRoomsWhereMember(Set.of(7L), null)
+                    .isEmpty());
+            assertTrue(
+                    chatRoomService.findCommunityRoomsWhereMember(Set.of(), 10L).isEmpty());
+            verifyNoInteractions(chatRoomRepository);
+        }
+
+        @Test
+        void member_getsTheRooms_byTheIdOfTheCommunity() {
+            CommunityChatRoom room = createCommunityChatRoom(1L);
+            when(chatRoomRepository.findOfCommunitiesWhereMember(Set.of(7L, 8L), 10L))
+                    .thenReturn(List.of(room));
+
+            assertEquals(Map.of(7L, room), chatRoomService.findCommunityRoomsWhereMember(Set.of(7L, 8L), 10L));
+        }
     }
 
-    private CasualGroupChatRoom createCasualGroupChatRoom(Long id) {
-        CasualGroupChatRoom chatRoom = new CasualGroupChatRoom();
+    private CommunityChatRoom createCommunityChatRoom(Long id) {
+        CommunityChatRoom chatRoom = new CommunityChatRoom();
         chatRoom.setId(id);
-        chatRoom.setGroupId(8L);
-        chatRoom.setName("Group 8");
+        chatRoom.setCommunityId(7L);
+        chatRoom.setName("League 7");
         return chatRoom;
     }
 

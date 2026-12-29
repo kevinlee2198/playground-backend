@@ -11,7 +11,6 @@ public class GroupGraphQLDto {
     private String description;
     private GroupStatus status;
     private String timezone;
-    private Long chatRoomId;
     private Long createdByUserId;
 
     public Long getId() {
@@ -68,14 +67,6 @@ public class GroupGraphQLDto {
 
     public void setTimezone(String timezone) {
         this.timezone = timezone;
-    }
-
-    public Long getChatRoomId() {
-        return chatRoomId;
-    }
-
-    public void setChatRoomId(Long chatRoomId) {
-        this.chatRoomId = chatRoomId;
     }
 
     public Long getCreatedByUserId() {

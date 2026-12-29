@@ -290,11 +290,11 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long leagueChatRoomId(Long leagueId) {
-        return selectLong("SELECT chat_room_id FROM league WHERE id = ?", leagueId);
+        return selectLong("SELECT id FROM chat_room WHERE community_id = ?", leagueId);
     }
 
     private Long groupChatRoomId(Long groupId) {
-        return selectLong("SELECT chat_room_id FROM casual_group WHERE id = ?", groupId);
+        return selectLong("SELECT id FROM chat_room WHERE community_id = ?", groupId);
     }
 
     private Long selectLong(String sql, Long id) {

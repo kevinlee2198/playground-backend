@@ -37,7 +37,6 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
-import com.wilton.playground.league.shared.api.LeagueChatRoomLookup;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
@@ -47,7 +46,6 @@ import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.CommunityNames;
-import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -77,7 +75,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
-class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
+class LeagueServiceImpl implements LeagueService {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueServiceImpl.class);
 
@@ -167,9 +165,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         league.setRequestId(request.requestId());
         League saved = leagueRepository.saveAndFlush(league);
 
-        LeagueChatRoom chatRoom = chatRoomService.createLeagueChatRoom(saved.getId(), principal.id());
-        saved.setChatRoomId(chatRoom.getId());
-        saved = leagueRepository.save(saved);
+        chatRoomService.createCommunityChatRoom(saved.getId(), "League " + saved.getId(), principal.id());
 
         LeagueMembership creatorMembership = new LeagueMembership();
         creatorMembership.setLeagueId(saved.getId());
@@ -286,12 +282,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Transactional(readOnly = true)
     public League requireById(Long leagueId) {
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Long getChatRoomId(long leagueId) {
-        return leagueRepository.findById(leagueId).map(League::getChatRoomId).orElse(null);
     }
 
     @Override

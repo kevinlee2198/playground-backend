@@ -169,17 +169,15 @@ class GroupController {
     @BatchMapping(typeName = "Group", field = "chatRoom")
     public Map<GroupGraphQLDto, ChatRoomGraphQLDto> groupChatRoom(
             List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<Long> chatRoomIds = new HashSet<>();
+        Set<Long> groupIds = new HashSet<>();
         for (GroupGraphQLDto group : sources) {
-            if (group.getChatRoomId() != null) {
-                chatRoomIds.add(group.getChatRoomId());
-            }
+            groupIds.add(group.getId());
         }
-        Map<Long, ChatRoom> roomsById =
-                chatRoomService.findRoomsWhereMember(chatRoomIds, SecurityUtil.signedInId(principal));
+        Map<Long, ChatRoom> roomsByGroupId =
+                chatRoomService.findCommunityRoomsWhereMember(groupIds, SecurityUtil.signedInId(principal));
         Map<GroupGraphQLDto, ChatRoomGraphQLDto> result = new HashMap<>();
         for (GroupGraphQLDto group : sources) {
-            ChatRoom chatRoom = group.getChatRoomId() != null ? roomsById.get(group.getChatRoomId()) : null;
+            ChatRoom chatRoom = roomsByGroupId.get(group.getId());
             result.put(group, chatRoom != null ? conversionService.convert(chatRoom, ChatRoomGraphQLDto.class) : null);
         }
         return result;

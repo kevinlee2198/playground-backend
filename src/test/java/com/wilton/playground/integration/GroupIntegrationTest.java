@@ -25,9 +25,14 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
         Long groupId = Long.parseLong(groupIdStr);
 
         Long chatRoomId = queryGroupChatRoomId(groupId);
-        assert chatRoomId != null : "casual_group.chat_room_id must be populated post-create";
-        assert "CASUAL_GROUP".equals(queryChatRoomType(chatRoomId)) : "ChatRoom must have type=CASUAL_GROUP";
-        assert groupId.equals(queryChatRoomGroupId(chatRoomId)) : "ChatRoom.group_id must back-reference the Group";
+        assert "COMMUNITY".equals(queryChatRoomType(chatRoomId)) : "ChatRoom must have type=COMMUNITY";
+        admin.document("""
+                        query { group(id: "%s") { chatRoom { id } } }
+                        """.formatted(groupIdStr))
+                .execute()
+                .path("group.chatRoom.id")
+                .entity(Long.class)
+                .isEqualTo(chatRoomId);
 
         String creatorChatRole = queryChatRoomMemberRole(chatRoomId, getCurrentUserId(admin));
         assert "ADMIN".equals(creatorChatRole) : "Creator must be ADMIN in the group chat, got: " + creatorChatRole;
@@ -216,12 +221,11 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
 
     private Long queryGroupChatRoomId(Long groupId) {
         return runInSession(conn -> {
-            try (var stmt = conn.prepareStatement("SELECT chat_room_id FROM casual_group WHERE id = ?")) {
+            try (var stmt = conn.prepareStatement("SELECT id FROM chat_room WHERE community_id = ?")) {
                 stmt.setLong(1, groupId);
                 try (var rs = stmt.executeQuery()) {
                     rs.next();
-                    long val = rs.getLong(1);
-                    return rs.wasNull() ? null : val;
+                    return rs.getLong(1);
                 }
             }
         });
@@ -234,19 +238,6 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 try (var rs = stmt.executeQuery()) {
                     rs.next();
                     return rs.getString(1);
-                }
-            }
-        });
-    }
-
-    private Long queryChatRoomGroupId(Long chatRoomId) {
-        return runInSession(conn -> {
-            try (var stmt = conn.prepareStatement("SELECT group_id FROM chat_room WHERE id = ?")) {
-                stmt.setLong(1, chatRoomId);
-                try (var rs = stmt.executeQuery()) {
-                    rs.next();
-                    long val = rs.getLong(1);
-                    return rs.wasNull() ? null : val;
                 }
             }
         });

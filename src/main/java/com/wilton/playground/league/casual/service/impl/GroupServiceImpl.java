@@ -27,7 +27,6 @@ import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
-import com.wilton.playground.league.shared.api.GroupChatRoomLookup;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
@@ -36,7 +35,6 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.CommunityNames;
-import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.Instant;
 import java.util.Collection;
@@ -55,7 +53,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
+class GroupServiceImpl implements GroupService {
 
     private static final Logger log = LoggerFactory.getLogger(GroupServiceImpl.class);
 
@@ -122,9 +120,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         group.setRequestId(request.requestId());
         Group saved = groupRepository.saveAndFlush(group);
 
-        CasualGroupChatRoom chatRoom = chatRoomService.createCasualGroupChatRoom(saved.getId(), principal.id());
-        saved.setChatRoomId(chatRoom.getId());
-        saved = groupRepository.save(saved);
+        chatRoomService.createCommunityChatRoom(saved.getId(), "Group " + saved.getId(), principal.id());
 
         GroupMembership creatorMembership = new GroupMembership();
         creatorMembership.setGroupId(saved.getId());
@@ -222,12 +218,6 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     @Transactional(readOnly = true)
     public Group requireById(Long groupId) {
         return groupRepository.findById(groupId).orElseThrow(() -> new GroupNotFoundException(groupId));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Long getChatRoomId(long groupId) {
-        return groupRepository.findById(groupId).map(Group::getChatRoomId).orElse(null);
     }
 
     @Override

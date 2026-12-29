@@ -28,9 +28,6 @@ public class Group extends Community implements InvitationOwner {
     @Column(name = "timezone")
     private String timezone;
 
-    @Column(name = "chat_room_id")
-    private Long chatRoomId;
-
     @Override
     public OwnerType getOwnerType() {
         return OwnerType.GROUP;
@@ -58,13 +55,5 @@ public class Group extends Community implements InvitationOwner {
 
     public void setTimezone(String timezone) {
         this.timezone = timezone;
-    }
-
-    public Long getChatRoomId() {
-        return chatRoomId;
-    }
-
-    public void setChatRoomId(Long chatRoomId) {
-        this.chatRoomId = chatRoomId;
     }
 }
