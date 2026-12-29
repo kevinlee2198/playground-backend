@@ -27,6 +27,7 @@ import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -58,8 +59,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class GroupController {
-
-    private static final String REQUEST_INDEX = "community_request_uidx";
 
     private final GroupService groupService;
     private final GroupMembershipService groupMembershipService;
@@ -111,7 +110,7 @@ class GroupController {
         try {
             group = groupService.createGroup(request, principal);
         } catch (DataIntegrityViolationException e) {
-            if (!UniqueIndexes.isViolated(REQUEST_INDEX, e)) {
+            if (!UniqueIndexes.isViolated(Communities.REQUEST_INDEX, e)) {
                 throw e;
             }
             group = groupService.findCreatedGroup(request, principal).orElseThrow(() -> e);

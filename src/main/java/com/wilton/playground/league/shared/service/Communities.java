@@ -13,6 +13,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class Communities {
 
+    public static final String REQUEST_INDEX = "community_request_uidx";
+
     private final CommunityRepository communityRepository;
     private final EntityManager entityManager;
 

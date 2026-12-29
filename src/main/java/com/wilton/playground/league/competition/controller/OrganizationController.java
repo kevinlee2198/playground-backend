@@ -30,6 +30,7 @@ import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRe
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.validation.Valid;
@@ -55,8 +56,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class OrganizationController {
-
-    private static final String REQUEST_INDEX = "community_request_uidx";
 
     private final OrganizationService organizationService;
     private final PlaygroundUserService playgroundUserService;
@@ -111,7 +110,7 @@ class OrganizationController {
         try {
             organization = organizationService.createOrganization(request, principal);
         } catch (DataIntegrityViolationException e) {
-            if (!UniqueIndexes.isViolated(REQUEST_INDEX, e)) {
+            if (!UniqueIndexes.isViolated(Communities.REQUEST_INDEX, e)) {
                 throw e;
             }
             organization = organizationService

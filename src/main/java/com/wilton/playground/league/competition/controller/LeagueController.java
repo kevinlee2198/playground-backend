@@ -46,6 +46,7 @@ import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -82,8 +83,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class LeagueController {
-
-    private static final String REQUEST_INDEX = "community_request_uidx";
 
     private final LeagueService leagueService;
     private final LeagueMembershipService leagueMembershipService;
@@ -156,7 +155,7 @@ class LeagueController {
         try {
             league = leagueService.createLeague(request, principal);
         } catch (DataIntegrityViolationException e) {
-            if (!UniqueIndexes.isViolated(REQUEST_INDEX, e)) {
+            if (!UniqueIndexes.isViolated(Communities.REQUEST_INDEX, e)) {
                 throw e;
             }
             league = leagueService.findCreatedLeague(request, principal).orElseThrow(() -> e);
