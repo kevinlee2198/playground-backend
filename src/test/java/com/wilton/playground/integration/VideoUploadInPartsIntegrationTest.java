@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.UploadTestFixtures.INPUT;
 import static com.wilton.playground.integration.UploadTestFixtures.REFUSED;
+import static com.wilton.playground.integration.UploadTestFixtures.answer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -43,6 +44,8 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
     private static final byte[] VIDEO = Arrays.copyOf(SHORT_VIDEO, PART_SIZE + LAST_PART_SIZE);
     private static final byte[] NOTHING = new byte[0];
     private static final String UNKNOWN_ID = "999999999";
+    private static final String UPLOAD_FIELDS =
+            "resourceId key uploadId size partSize storedParts { partNumber size eTag }";
 
     @Autowired
     private S3Client s3Client;
@@ -167,10 +170,11 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> upload = requested(player);
         String resourceId = resourceId(upload);
         Long teamId = rosters.sideOrNull(playerId, Long.valueOf(gameId));
-        assertTypename(
-                player,
-                "removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, playerId),
-                "RemoveUserFromTeamInstanceResponse");
+        assertThat(rows.typename(
+                        player,
+                        "removeUserFromTeamInstance",
+                        "teamInstanceId: %d, userId: %d".formatted(teamId, playerId)))
+                .isEqualTo("RemoveUserFromTeamInstanceResponse");
 
         assertThat(signPart(player, resourceId, 1)).isEqualTo(REFUSED);
         assertThat(signCompletion(player, resourceId)).isEqualTo(REFUSED);
@@ -450,9 +454,6 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
                 "RequestVideoUploadResponse { videoUpload { %s } }".formatted(UPLOAD_FIELDS));
     }
 
-    private static final String UPLOAD_FIELDS =
-            "resourceId key uploadId size partSize storedParts { partNumber size eTag }";
-
     private static Map<String, Object> signPart(HttpGraphQlTester tester, String resourceId, int partNumber) {
         return sign(tester, "part: { resourceId: %s, partNumber: %d }".formatted(resourceId, partNumber));
     }
@@ -475,17 +476,6 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
 
     private static Map<String, Object> remove(HttpGraphQlTester tester, String resourceId) {
         return answer(tester, "deleteResource", "resourceId: " + resourceId, "DeleteResourceResponse { id }");
-    }
-
-    private static Map<String, Object> answer(HttpGraphQlTester tester, String field, String input, String success) {
-        return tester.document("mutation { %s(input: { %s }) { __typename ... on %s ... on Error { message } } }"
-                        .formatted(field, input, success))
-                .execute()
-                .errors()
-                .verify()
-                .path(field)
-                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .get();
     }
 
     @SuppressWarnings("unchecked")
@@ -520,21 +510,11 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
                 .get();
-        assertTypename(
-                owner,
-                "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d })".formatted(teamId, playerId),
-                "AddUserToTeamInstanceResponse");
-        assertTypename(owner, "startGame(input: { id: %s })".formatted(id), "StartGameResponse");
+        assertThat(rows.typename(
+                        owner, "addUserToTeamInstance", "teamInstanceId: %s, userId: %d".formatted(teamId, playerId)))
+                .isEqualTo("AddUserToTeamInstanceResponse");
+        assertThat(rows.typename(owner, "startGame", "id: " + id)).isEqualTo("StartGameResponse");
         return id;
-    }
-
-    private static void assertTypename(HttpGraphQlTester tester, String mutationField, String expectedTypename) {
-        String fieldName = mutationField.substring(0, mutationField.indexOf('('));
-        tester.document("mutation { %s { __typename } }".formatted(mutationField))
-                .execute()
-                .path(fieldName + ".__typename")
-                .entity(String.class)
-                .isEqualTo(expectedTypename);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {
