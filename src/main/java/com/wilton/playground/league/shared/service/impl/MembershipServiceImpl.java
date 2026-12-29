@@ -124,11 +124,11 @@ class MembershipServiceImpl implements MembershipService {
     public Membership changeRole(
             CommunityKind kind, Long communityId, Long userId, MembershipRole role, PlaygroundPrincipal principal) {
         Community community = lockedReadable(kind, communityId, principal);
-        Membership membership = requireActive(community, userId);
-        permissionContext.assertAllowed(
-                principal,
-                membershipResource(community, membership.getId(), userId),
-                role == MembershipRole.ADMIN ? PlaygroundResourceAction.PROMOTE : PlaygroundResourceAction.DEMOTE);
+        Membership membership = requireActiveAndAllowed(
+                community,
+                userId,
+                role == MembershipRole.ADMIN ? PlaygroundResourceAction.PROMOTE : PlaygroundResourceAction.DEMOTE,
+                principal);
         MembershipRole before = membership.getRole();
         if (before == role) {
             return membership;
@@ -146,9 +146,7 @@ class MembershipServiceImpl implements MembershipService {
     @Transactional
     public Membership remove(CommunityKind kind, Long communityId, Long userId, PlaygroundPrincipal principal) {
         Community community = lockedReadable(kind, communityId, principal);
-        Membership membership = requireActive(community, userId);
-        permissionContext.assertAllowed(
-                principal, membershipResource(community, membership.getId(), userId), PlaygroundResourceAction.REMOVE);
+        Membership membership = requireActiveAndAllowed(community, userId, PlaygroundResourceAction.REMOVE, principal);
         requireNotTheOnlyAdmin(community, membership);
         Membership ended = end(community, membership, MembershipEndReason.REMOVED, principal.id());
         forgetOwnRoles(userId, principal);
@@ -159,11 +157,8 @@ class MembershipServiceImpl implements MembershipService {
     @Transactional
     public Membership leave(CommunityKind kind, Long communityId, PlaygroundPrincipal principal) {
         Community community = locked(kind, communityId);
-        Membership membership = requireActive(community, principal.id());
-        permissionContext.assertAllowed(
-                principal,
-                membershipResource(community, membership.getId(), principal.id()),
-                PlaygroundResourceAction.LEAVE);
+        Membership membership =
+                requireActiveAndAllowed(community, principal.id(), PlaygroundResourceAction.LEAVE, principal);
         requireNotTheOnlyAdmin(community, membership);
         Membership ended = end(community, membership, null, principal.id());
         forgetOwnRoles(principal.id(), principal);
@@ -193,9 +188,9 @@ class MembershipServiceImpl implements MembershipService {
             MembershipState state,
             Scrollable scrollable,
             PlaygroundPrincipal principal) {
-        Optional<Community> community =
-                communityRepository.findById(communityId).filter(found -> found.getKind() == kind);
-        if (community.isEmpty() || !mayList(community.get(), state, principal)) {
+        if (find(kind, communityId)
+                .filter(community -> mayList(community, state, principal))
+                .isEmpty()) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
         if (state == MembershipState.DEPARTED) {
@@ -362,18 +357,22 @@ class MembershipServiceImpl implements MembershipService {
     }
 
     private Community locked(CommunityKind kind, Long communityId) {
-        Community community = communityRepository
-                .findById(communityId)
-                .filter(found -> found.getKind() == kind)
-                .orElseThrow(() -> notFound(kind, communityId));
+        Community community = find(kind, communityId).orElseThrow(() -> notFound(kind, communityId));
         communities.lock(community);
         return community;
     }
 
-    private Membership requireActive(Community community, Long userId) {
-        return membershipRepository
+    private Optional<Community> find(CommunityKind kind, Long communityId) {
+        return communityRepository.findById(communityId).filter(community -> community.getKind() == kind);
+    }
+
+    private Membership requireActiveAndAllowed(
+            Community community, Long userId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        Membership membership = membershipRepository
                 .findByCommunityIdAndPerson_UserIdAndEndedAtIsNull(community.getId(), userId)
                 .orElseThrow(() -> notFound(community.getKind(), community.getId()));
+        permissionContext.assertAllowed(principal, membershipResource(community, membership.getId(), userId), action);
+        return membership;
     }
 
     private void requireNotTheOnlyAdmin(Community community, Membership membership) {

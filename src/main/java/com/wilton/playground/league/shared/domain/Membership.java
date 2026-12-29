@@ -82,10 +82,6 @@ public class Membership extends AbstractAuditingEntity<Long> {
         return communityId;
     }
 
-    public Person getPerson() {
-        return person;
-    }
-
     public Long getUserId() {
         return person.getUserId();
     }
