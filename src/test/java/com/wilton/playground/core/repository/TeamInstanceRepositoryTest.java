@@ -316,11 +316,11 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
                 .longValue();
     }
 
-    private long insertGuest(String displayName) {
+    private long insertGuest(String name) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO guest_participant (display_name, added_by_user_id)"
-                                + " VALUES (:displayName, :addedBy) RETURNING id")
-                        .setParameter("displayName", displayName)
+                        .createNativeQuery("INSERT INTO person (name, added_by_user_id, source)"
+                                + " VALUES (:name, :addedBy, 'ORGANIZER') RETURNING id")
+                        .setParameter("name", name)
                         .setParameter("addedBy", user1Id)
                         .getSingleResult())
                 .longValue();
@@ -329,7 +329,7 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
     private void insertTeamGuest(long teamId, long guestId) {
         entityManager
                 .createNativeQuery(
-                        "INSERT INTO team_instance_guests (team_instance_id, guest_participant_id) VALUES (:teamId, :guestId)")
+                        "INSERT INTO team_instance_guests (team_instance_id, guest_id) VALUES (:teamId, :guestId)")
                 .setParameter("teamId", teamId)
                 .setParameter("guestId", guestId)
                 .executeUpdate();

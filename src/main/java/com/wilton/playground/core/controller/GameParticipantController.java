@@ -26,7 +26,6 @@ import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceInpu
 import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -37,6 +36,7 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.validation.Valid;
@@ -243,16 +243,16 @@ class GameParticipantController {
                 participantsByUserId
                         .computeIfAbsent(ip.getUserId(), id -> new ArrayList<>())
                         .add(ip);
-            } else if (ip.getGuestParticipantId() != null) {
+            } else if (ip.getGuestId() != null) {
                 participantsByGuestId
-                        .computeIfAbsent(ip.getGuestParticipantId(), id -> new ArrayList<>())
+                        .computeIfAbsent(ip.getGuestId(), id -> new ArrayList<>())
                         .add(ip);
             }
         }
 
         Map<IndividualParticipantGraphQLDto, Object> response = new HashMap<>();
         if (!participantsByGuestId.isEmpty()) {
-            for (GuestParticipant guest : gameParticipantService.getGuestParticipants(participantsByGuestId.keySet())) {
+            for (Person guest : gameParticipantService.getGuests(participantsByGuestId.keySet())) {
                 GuestParticipantGraphQLDto guestDto =
                         conversionService.convert(guest, GuestParticipantGraphQLDto.class);
                 for (IndividualParticipantGraphQLDto ip : participantsByGuestId.get(guest.getId())) {
@@ -333,7 +333,7 @@ class GameParticipantController {
             List<TeamInstanceGraphQLDto> teamInstances) {
         Set<Long> teamInstanceIds =
                 teamInstances.stream().map(TeamInstanceGraphQLDto::getId).collect(Collectors.toSet());
-        Map<Long, List<GuestParticipant>> guestsByTeamInstanceId =
+        Map<Long, List<Person>> guestsByTeamInstanceId =
                 gameParticipantService.getGuestsInTeamInstances(teamInstanceIds);
 
         Map<TeamInstanceGraphQLDto, List<GuestParticipantGraphQLDto>> result = new HashMap<>();

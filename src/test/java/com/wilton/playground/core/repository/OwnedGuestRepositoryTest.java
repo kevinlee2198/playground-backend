@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
-import com.wilton.playground.core.domain.GuestParticipant;
-import com.wilton.playground.core.domain.GuestSource;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
+class OwnedGuestRepositoryTest extends AbstractDataJpaTest {
 
     private static final OffsetDateTime START_DATE = OffsetDateTime.parse("2026-04-19T10:00:00Z");
     private static final int LIMIT = 10;
@@ -23,7 +21,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private GuestParticipantRepository guestParticipantRepository;
+    private OwnedGuestRepository ownedGuestRepository;
 
     private long ownerId;
     private long otherOwnerId;
@@ -41,7 +39,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         guestOnATeamGame(ownerId, "alice");
         guestOnATeamGame(otherOwnerId, "Al");
 
-        assertThat(names(guestParticipantRepository.findOwnedGuests(ownerId, "", LIMIT)))
+        assertThat(names(ownedGuestRepository.findOwnedGuests(ownerId, "", LIMIT)))
                 .containsExactly("Alice", "alice", "bob");
     }
 
@@ -50,7 +48,16 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         insertGuest(ownerId, "Sma");
         guestOnATeamGame(ownerId, "Sam");
 
-        assertThat(names(guestParticipantRepository.findOwnedGuests(ownerId, "", LIMIT)))
+        assertThat(names(ownedGuestRepository.findOwnedGuests(ownerId, "", LIMIT)))
+                .containsExactly("Sam");
+    }
+
+    @Test
+    void findOwnedGuests_nameAddedAsAMember_excluded() {
+        attachToTeam(insertTeam(insertGame()), insertPerson(ownerId, "Mia", "MEMBER"));
+        guestOnATeamGame(ownerId, "Sam");
+
+        assertThat(names(ownedGuestRepository.findOwnedGuests(ownerId, "", LIMIT)))
                 .containsExactly("Sam");
     }
 
@@ -60,9 +67,9 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         guestOnASinglesGame(ownerId, "SALLY");
         guestOnATeamGame(ownerId, "Isa");
 
-        assertThat(names(guestParticipantRepository.findOwnedGuests(ownerId, "sa", LIMIT)))
+        assertThat(names(ownedGuestRepository.findOwnedGuests(ownerId, "sa", LIMIT)))
                 .containsExactly("SALLY", "Sam");
-        assertThat(names(guestParticipantRepository.findOwnedGuests(ownerId, "SA", LIMIT)))
+        assertThat(names(ownedGuestRepository.findOwnedGuests(ownerId, "SA", LIMIT)))
                 .containsExactly("SALLY", "Sam");
     }
 
@@ -73,9 +80,9 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         guestOnASinglesGame(ownerId, "5_ Kim");
         guestOnASinglesGame(ownerId, "57 Lee");
 
-        assertThat(names(guestParticipantRepository.findOwnedGuests(ownerId, "50%", LIMIT)))
+        assertThat(names(ownedGuestRepository.findOwnedGuests(ownerId, "50%", LIMIT)))
                 .containsExactly("50% Steve");
-        assertThat(names(guestParticipantRepository.findOwnedGuests(ownerId, "5_", LIMIT)))
+        assertThat(names(ownedGuestRepository.findOwnedGuests(ownerId, "5_", LIMIT)))
                 .containsExactly("5_ Kim");
     }
 
@@ -85,7 +92,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         guestOnASinglesGame(ownerId, "Abe");
         guestOnATeamGame(ownerId, "Bea");
 
-        assertThat(names(guestParticipantRepository.findOwnedGuests(ownerId, "", LIMIT)))
+        assertThat(names(ownedGuestRepository.findOwnedGuests(ownerId, "", LIMIT)))
                 .containsExactly("Abe", "Bea", "Cat");
     }
 
@@ -97,7 +104,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         attachToTeam(insertTeam(sharedGameId), guestId);
         attachToTeam(insertTeam(sharedGameId), guestId);
 
-        assertThat(guestParticipantRepository.findOwnedGuests(ownerId, "", LIMIT))
+        assertThat(ownedGuestRepository.findOwnedGuests(ownerId, "", LIMIT))
                 .extracting(OwnedGuestRow::getGameCount)
                 .containsExactly(3L);
     }
@@ -109,7 +116,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         attachToSingles(insertGame(), benId);
         guestOnASinglesGame(ownerId, "Cal");
 
-        assertThat(guestParticipantRepository.findOwnedGuests(ownerId, "", 2))
+        assertThat(ownedGuestRepository.findOwnedGuests(ownerId, "", 2))
                 .extracting(OwnedGuestRow::getDisplayName, OwnedGuestRow::getGameCount)
                 .containsExactly(tuple("Amy", 1L), tuple("Ben", 2L));
     }
@@ -118,7 +125,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
     void findOwnedGuests_projectionReadsEveryField() {
         long guestId = guestOnATeamGame(ownerId, "MiXed Case");
 
-        assertThat(guestParticipantRepository.findOwnedGuests(ownerId, "", LIMIT))
+        assertThat(ownedGuestRepository.findOwnedGuests(ownerId, "", LIMIT))
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row.getId()).isEqualTo(guestId);
@@ -135,7 +142,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         long secondId = guestOnASinglesGame(ownerId, "sam");
         long thirdId = guestOnATeamGame(ownerId, "SAM");
 
-        assertThat(guestParticipantRepository.findOwnedGuestsAfter(ownerId, "", "sam", firstId, LIMIT))
+        assertThat(ownedGuestRepository.findOwnedGuestsAfter(ownerId, "", "sam", firstId, LIMIT))
                 .extracting(OwnedGuestRow::getId)
                 .containsExactly(secondId, thirdId);
     }
@@ -149,7 +156,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
                 guestOnASinglesGame(ownerId, "Cy"),
                 guestOnATeamGame(ownerId, "Di"));
 
-        List<OwnedGuestRow> first = guestParticipantRepository.findOwnedGuests(ownerId, "", 2);
+        List<OwnedGuestRow> first = ownedGuestRepository.findOwnedGuests(ownerId, "", 2);
         List<OwnedGuestRow> second = nextPage(first);
         List<OwnedGuestRow> third = nextPage(second);
 
@@ -159,21 +166,9 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         assertThat(seen).extracting(OwnedGuestRow::getId).containsExactlyElementsOf(expected);
     }
 
-    @Test
-    void findByIdInAndAddedByUserIdAndSource_onlyTheOwnersRows() {
-        long ownGuestId = insertGuest(ownerId, "Kim");
-        long otherOwnersGuestId = insertGuest(otherOwnerId, "Max");
-        long missingId = otherOwnersGuestId + 1000;
-
-        assertThat(guestParticipantRepository.findByIdInAndAddedByUserIdAndSource(
-                        List.of(ownGuestId, otherOwnersGuestId, missingId), ownerId, GuestSource.ORGANIZER))
-                .extracting(GuestParticipant::getId)
-                .containsExactly(ownGuestId);
-    }
-
     private List<OwnedGuestRow> nextPage(List<OwnedGuestRow> previous) {
         OwnedGuestRow last = previous.getLast();
-        return guestParticipantRepository.findOwnedGuestsAfter(ownerId, "", last.getSortName(), last.getId(), 2);
+        return ownedGuestRepository.findOwnedGuestsAfter(ownerId, "", last.getSortName(), last.getId(), 2);
     }
 
     @Test
@@ -182,11 +177,11 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         jdbc.execute("SET LOCAL enable_bitmapscan = off");
         jdbc.execute("SET LOCAL plan_cache_mode = force_generic_plan");
 
-        List<String> firstPage = genericPlan(GuestParticipantRepository.OWNED_GUESTS_FIRST_PAGE);
-        List<String> nextPage = genericPlan(GuestParticipantRepository.OWNED_GUESTS_NEXT_PAGE);
+        List<String> firstPage = genericPlan(OwnedGuestRepository.OWNED_GUESTS_FIRST_PAGE);
+        List<String> nextPage = genericPlan(OwnedGuestRepository.OWNED_GUESTS_NEXT_PAGE);
 
         for (List<String> plan : List.of(firstPage, nextPage)) {
-            assertThat(plan).anyMatch(line -> line.contains("Index Scan using guest_participant_owner_name_idx"));
+            assertThat(plan).anyMatch(line -> line.contains("Index Scan using person_added_by_name_idx"));
             assertThat(plan).anyMatch(line -> line.contains("Index Cond") && line.contains("added_by_user_id = $1"));
             assertThat(plan)
                     .noneMatch(line ->
@@ -195,8 +190,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
                     .as(String.join("\n", plan))
                     .isEqualTo(depthOfFirst(plan, "->  Limit"));
         }
-        assertThat(nextPage)
-                .anyMatch(line -> line.contains("Index Cond") && line.contains("ROW(lower(display_name), id) >"));
+        assertThat(nextPage).anyMatch(line -> line.contains("Index Cond") && line.contains("ROW(lower(name), id) >"));
     }
 
     private static int depthOfFirst(List<String> plan, String node) {
@@ -245,11 +239,16 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
     }
 
     private long insertGuest(long addedBy, String name) {
+        return insertPerson(addedBy, name, "ORGANIZER");
+    }
+
+    private long insertPerson(long addedBy, String name, String source) {
         return jdbc.queryForObject(
-                "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES (?, ?) RETURNING id",
+                "INSERT INTO person (name, added_by_user_id, source) VALUES (?, ?, ?) RETURNING id",
                 Long.class,
                 name,
-                addedBy);
+                addedBy,
+                source);
     }
 
     private long insertGame() {
@@ -271,14 +270,12 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
 
     private void attachToTeam(long teamInstanceId, long guestId) {
         jdbc.update(
-                "INSERT INTO team_instance_guests (team_instance_id, guest_participant_id) VALUES (?, ?)",
-                teamInstanceId,
-                guestId);
+                "INSERT INTO team_instance_guests (team_instance_id, guest_id) VALUES (?, ?)", teamInstanceId, guestId);
     }
 
     private void attachToSingles(long gameId, long guestId) {
         jdbc.update(
-                "INSERT INTO individual_participant (game_id, side_number, guest_participant_id)"
+                "INSERT INTO individual_participant (game_id, side_number, guest_id)"
                         + " VALUES (?, 1 + (SELECT count(*) FROM individual_participant WHERE game_id = ?), ?)",
                 gameId,
                 gameId,

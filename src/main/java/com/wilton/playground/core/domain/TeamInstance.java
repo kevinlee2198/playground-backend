@@ -1,6 +1,7 @@
 package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -63,8 +64,8 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
     @JoinTable(
             name = "team_instance_guests",
             joinColumns = @JoinColumn(name = "team_instance_id"),
-            inverseJoinColumns = @JoinColumn(name = "guest_participant_id"))
-    private Set<GuestParticipant> guests = new HashSet<>();
+            inverseJoinColumns = @JoinColumn(name = "guest_id"))
+    private Set<Person> guests = new HashSet<>();
 
     public Long getId() {
         return id;
@@ -138,11 +139,11 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
         this.roster = roster;
     }
 
-    public Set<GuestParticipant> getGuests() {
+    public Set<Person> getGuests() {
         return guests;
     }
 
-    public void setGuests(Set<GuestParticipant> guests) {
+    public void setGuests(Set<Person> guests) {
         this.guests = guests;
     }
 }

@@ -5,10 +5,8 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.FullException;
-import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -18,13 +16,10 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GuestParticipant;
-import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.repository.TeamRosterRow;
@@ -43,8 +38,10 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.PersonService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -65,7 +62,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
-import org.springframework.util.StringUtils;
 
 @Service
 class GameParticipantServiceImpl implements GameParticipantService {
@@ -81,7 +77,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
     private final GameInviteeResolver gameInviteeResolver;
-    private final GuestParticipantRepository guestParticipantRepository;
+    private final PersonService personService;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameWriteGate gameWriteGate;
     private final GameService gameService;
@@ -100,7 +96,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher,
             GameInviteeResolver gameInviteeResolver,
-            GuestParticipantRepository guestParticipantRepository,
+            PersonService personService,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
             GameService gameService,
@@ -116,7 +112,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
         this.gameInviteeResolver = gameInviteeResolver;
-        this.guestParticipantRepository = guestParticipantRepository;
+        this.personService = personService;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameWriteGate = gameWriteGate;
         this.gameService = gameService;
@@ -195,8 +191,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             requirePlaceForOneMore(teamInstance);
         }
 
-        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, principal.id()));
-        teamInstance.getGuests().add(guest);
+        teamInstance.getGuests().add(personService.addGuest(displayName, principal.id()));
         teamInstanceRepository.save(teamInstance);
 
         gameEventPublisher.pushGameChanged(game.getId());
@@ -205,8 +200,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, List<GuestParticipant>> getGuestsInTeamInstances(Set<Long> teamInstanceIds) {
-        Map<Long, List<GuestParticipant>> guestsByTeamInstanceId = new HashMap<>();
+    public Map<Long, List<Person>> getGuestsInTeamInstances(Set<Long> teamInstanceIds) {
+        Map<Long, List<Person>> guestsByTeamInstanceId = new HashMap<>();
         for (TeamInstance teamInstance : teamInstanceRepository.findWithGuestsByIdIn(teamInstanceIds)) {
             guestsByTeamInstanceId.put(teamInstance.getId(), new ArrayList<>(teamInstance.getGuests()));
         }
@@ -215,8 +210,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<GuestParticipant> getGuestParticipants(Set<Long> guestParticipantIds) {
-        return guestParticipantRepository.findAllById(guestParticipantIds);
+    public List<Person> getGuests(Set<Long> guestIds) {
+        return personService.getPersons(guestIds);
     }
 
     private void requirePlaceForOneMore(TeamInstance team) {
@@ -241,21 +236,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 List.of(check),
                 actionDenied(PlaygroundResourceAction.UPDATE, GAME_RESOURCE_NAME),
                 principal);
-    }
-
-    private static GuestParticipant newGuest(String displayName, Long addedByUserId) {
-        if (!StringUtils.hasText(displayName)) {
-            throw new InputNotAcceptedException();
-        }
-        String name = displayName.strip();
-        if (name.length() > GuestParticipant.MAX_DISPLAY_NAME_LENGTH) {
-            throw new SizeException();
-        }
-        GuestParticipant guest = new GuestParticipant();
-        guest.setDisplayName(name);
-        guest.setAddedByUserId(addedByUserId);
-        guest.setSource(GuestSource.ORGANIZER);
-        return guest;
     }
 
     @Override

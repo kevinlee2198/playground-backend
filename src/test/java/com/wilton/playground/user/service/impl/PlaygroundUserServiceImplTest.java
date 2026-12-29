@@ -11,7 +11,9 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.wilton.playground.common.repository.AdvisoryLock;
+import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PersonRepository;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.dto.event.UserCreatedApplicationEvent;
 import jakarta.persistence.EntityManager;
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.slf4j.LoggerFactory;
@@ -47,6 +50,9 @@ class PlaygroundUserServiceImplTest {
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
+    private PersonRepository personRepository;
+
+    @Mock
     private EntityManager entityManager;
 
     @Mock
@@ -60,7 +66,8 @@ class PlaygroundUserServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new PlaygroundUserServiceImpl(playgroundUserRepository, entityManager, advisoryLock, eventPublisher);
+        service = new PlaygroundUserServiceImpl(
+                playgroundUserRepository, personRepository, entityManager, advisoryLock, eventPublisher);
     }
 
     @Nested
@@ -79,6 +86,9 @@ class PlaygroundUserServiceImplTest {
             when(playgroundUserRepository.save(any())).thenReturn(saved);
 
             assertThat(service.createUserIfMissing(jwt)).isSameAs(saved);
+            ArgumentCaptor<Person> person = ArgumentCaptor.captor();
+            verify(personRepository).save(person.capture());
+            assertThat(person.getValue().getUserId()).isEqualTo(USER_ID);
             verify(eventPublisher).publishEvent(new UserCreatedApplicationEvent(USER_ID));
         }
 
@@ -88,6 +98,7 @@ class PlaygroundUserServiceImplTest {
             when(playgroundUserRepository.findByKeycloakSub("sub")).thenReturn(Optional.of(existing));
 
             assertThat(service.createUserIfMissing(jwt)).isSameAs(existing);
+            verifyNoInteractions(personRepository);
             verify(playgroundUserRepository, never()).save(any());
             verify(playgroundUserRepository, never()).releaseUsernameHeldByAnother(any(), any(), any(), any());
             verifyNoInteractions(eventPublisher);
