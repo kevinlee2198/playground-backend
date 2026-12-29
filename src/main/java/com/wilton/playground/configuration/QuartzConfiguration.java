@@ -6,6 +6,7 @@ import com.wilton.playground.league.job.PreGameReminderJob;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
 import com.wilton.playground.resource.job.StaleResourceCleanupJob;
 import com.wilton.playground.user.job.PublicAccountFollowRequestApprovalJob;
+import com.wilton.playground.user.job.SignInRemovalJob;
 import java.util.TimeZone;
 import org.quartz.CronScheduleBuilder;
 import org.quartz.Job;
@@ -85,6 +86,16 @@ class QuartzConfiguration {
     @Bean
     public Trigger afterCommitRetryTrigger(JobDetail afterCommitRetryJobDetail) {
         return fiveMinuteTrigger(afterCommitRetryJobDetail, "afterCommitRetryTrigger");
+    }
+
+    @Bean
+    public JobDetail signInRemovalJobDetail() {
+        return durableJob(SignInRemovalJob.class, "signInRemovalJob");
+    }
+
+    @Bean
+    public Trigger signInRemovalTrigger(JobDetail signInRemovalJobDetail) {
+        return fiveMinuteTrigger(signInRemovalJobDetail, "signInRemovalTrigger");
     }
 
     private static Trigger fiveMinuteTrigger(JobDetail jobDetail, String identity) {

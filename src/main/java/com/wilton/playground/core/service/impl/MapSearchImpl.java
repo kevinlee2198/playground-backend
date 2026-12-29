@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Points;
+import com.wilton.playground.common.http.OutgoingRequests;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.core.exception.MapSearchFailedException;
 import com.wilton.playground.core.service.MapSearch;
@@ -12,10 +13,8 @@ import com.wilton.playground.core.service.impl.GeoapifyClient.OpenMapTags;
 import com.wilton.playground.core.service.impl.GeoapifyClient.PlaceDetailsAnswer;
 import com.wilton.playground.core.service.impl.GeoapifyClient.Properties;
 import com.wilton.playground.core.service.impl.GeoapifyClient.SearchAnswer;
-import io.micrometer.common.KeyValues;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -27,10 +26,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.ClientHttpRequestFactory;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.client.observation.ClientRequestObservationContext;
-import org.springframework.http.client.observation.DefaultClientRequestObservationConvention;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpClientErrorException;
@@ -46,7 +41,6 @@ class MapSearchImpl implements MapSearch {
 
     static final String BASE_URL = "https://api.geoapify.com";
 
-    private static final Duration CONNECT_TIME_LIMIT = Duration.ofSeconds(2);
     private static final Duration PLACE_TIME_LIMIT = Duration.ofSeconds(2);
     private static final Duration SEARCH_TIME_LIMIT = Duration.ofSeconds(4);
 
@@ -61,8 +55,12 @@ class MapSearchImpl implements MapSearch {
             @Value("${playground.map-search.api-key:}") String apiKey,
             MapRequestLimits limits) {
         this(
-                client(builder.clone().baseUrl(BASE_URL).requestFactory(answeringWithin(PLACE_TIME_LIMIT))),
-                client(builder.clone().baseUrl(BASE_URL).requestFactory(answeringWithin(SEARCH_TIME_LIMIT))),
+                client(builder.clone()
+                        .baseUrl(BASE_URL)
+                        .requestFactory(OutgoingRequests.answeringWithin(PLACE_TIME_LIMIT))),
+                client(builder.clone()
+                        .baseUrl(BASE_URL)
+                        .requestFactory(OutgoingRequests.answeringWithin(SEARCH_TIME_LIMIT))),
                 apiKey,
                 limits);
     }
@@ -80,28 +78,10 @@ class MapSearchImpl implements MapSearch {
     }
 
     static GeoapifyClient client(RestClient.Builder builder) {
-        RestClient client =
-                builder.observationConvention(new WithoutTheAddress()).build();
+        RestClient client = OutgoingRequests.withoutTheAddressInTraces(builder).build();
         return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client))
                 .build()
                 .createClient(GeoapifyClient.class);
-    }
-
-    /** Spring gives a trace the whole address of a request, and ours holds the key. */
-    private static class WithoutTheAddress extends DefaultClientRequestObservationConvention {
-
-        @Override
-        public KeyValues getHighCardinalityKeyValues(ClientRequestObservationContext context) {
-            return KeyValues.empty();
-        }
-    }
-
-    /** The limit holds for the whole answer, connecting included, also when the answer arrives in small pieces. */
-    static ClientHttpRequestFactory answeringWithin(Duration limit) {
-        JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(CONNECT_TIME_LIMIT).build());
-        requests.setReadTimeout(limit);
-        return requests;
     }
 
     @Override

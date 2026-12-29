@@ -1886,6 +1886,11 @@ CREATE TABLE user_ical_token (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE sign_in_removal (
+    keycloak_sub TEXT PRIMARY KEY,
+    removed_at   TIMESTAMPTZ
+);
+
 ALTER TABLE chat_room ADD COLUMN community_id BIGINT REFERENCES community(id) ON DELETE CASCADE;
 ALTER TABLE chat_room ADD CONSTRAINT chat_room_owner_by_type
     CHECK ((room_type = 'COMMUNITY') = (community_id IS NOT NULL));
