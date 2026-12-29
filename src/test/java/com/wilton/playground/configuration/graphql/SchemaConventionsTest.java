@@ -1068,7 +1068,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                             "CreateLeagueInput",
                             "CreateGroupInput",
                             "CreateOrganizationInput",
-                            "CreateSeasonInput"))
+                            "CreateSeasonInput",
+                            "AddSideInput",
+                            "AddAthleteInput"))
                     .allSatisfy(name -> {
                         GraphQLInputObjectType input = graphQlSource.schema().getTypeAs(name);
                         assertThat(GraphQLTypeUtil.simplePrint(
