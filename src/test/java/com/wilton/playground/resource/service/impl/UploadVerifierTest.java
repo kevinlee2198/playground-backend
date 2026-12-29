@@ -289,19 +289,16 @@ class UploadVerifierTest {
     }
 
     @Test
-    void noLoggedMessageContainsTheKeyOrFilename() {
+    void noLoggedMessageContainsTheKey() {
         byte[] html = SniffFixtures.html();
         stored(html);
         ResourceMetadata pending = pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html);
-        pending.setFilename("holiday-photo.jpg");
         doThrow(SdkClientException.create("timeout " + KEY)).when(s3).deleteRejectedObject(INCOMING);
 
         List<ILoggingEvent> events = logsDuring(() -> verifier.clean(pending));
 
         assertThat(events).isNotEmpty();
-        assertThat(events)
-                .extracting(ILoggingEvent::getFormattedMessage)
-                .noneMatch(message -> message.contains(KEY) || message.contains("holiday-photo"));
+        assertThat(events).extracting(ILoggingEvent::getFormattedMessage).noneMatch(message -> message.contains(KEY));
     }
 
     private List<ILoggingEvent> logsDuring(Runnable action) {

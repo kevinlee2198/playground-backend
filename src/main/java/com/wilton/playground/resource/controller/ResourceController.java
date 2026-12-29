@@ -88,7 +88,7 @@ class ResourceController {
             targetId = context.chatMedia().chatRoomId();
         }
 
-        return new RequestUploadRequest(purpose, targetId, input.filename(), input.mimeType(), input.size());
+        return new RequestUploadRequest(purpose, targetId, input.mimeType(), input.size());
     }
 
     @PreAuthorize("isAuthenticated()")

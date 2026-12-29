@@ -104,7 +104,7 @@ class ResourceServiceImplRequestUploadTest {
                 applicationEventPublisher,
                 mock(PlatformTransactionManager.class));
         principal = TestConstants.principal(1L);
-        request = new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.png", MIME, 1024L);
+        request = new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, MIME, 1024L);
         when(uploadTargetGuards.forPurpose(UploadPurpose.GAME_MEDIA)).thenReturn(guard);
     }
 
@@ -189,7 +189,7 @@ class ResourceServiceImplRequestUploadTest {
         void policyRefusal_doesNotConsume() {
             guardDecides(new UploadTargetDecision.Allowed());
             RequestUploadRequest pdf =
-                    new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.pdf", "application/pdf", 1L);
+                    new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "application/pdf", 1L);
 
             assertThatThrownBy(() -> service.requestUpload(pdf, principal))
                     .isInstanceOf(InputNotAcceptedException.class);
@@ -215,7 +215,7 @@ class ResourceServiceImplRequestUploadTest {
         private RequestUploadRequest declared(UploadPurpose purpose, String mime, long size) {
             when(uploadTargetGuards.forPurpose(purpose)).thenReturn(guard);
             when(guard.check(purpose, TARGET_ID, principal)).thenReturn(new UploadTargetDecision.Allowed());
-            return new RequestUploadRequest(purpose, TARGET_ID, "f.bin", mime, size);
+            return new RequestUploadRequest(purpose, TARGET_ID, mime, size);
         }
 
         private void assertRefused(RequestUploadRequest declared, Class<? extends InputException> expected) {
@@ -280,7 +280,7 @@ class ResourceServiceImplRequestUploadTest {
         void guardRefusal_winsOverBadFile() {
             guardDecides(new UploadTargetDecision.NotFound());
             RequestUploadRequest pdf =
-                    new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.pdf", "application/pdf", 1L);
+                    new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "application/pdf", 1L);
 
             assertThatThrownBy(() -> service.requestUpload(pdf, principal))
                     .isInstanceOf(ResourceNotFoundException.class);
@@ -291,9 +291,8 @@ class ResourceServiceImplRequestUploadTest {
     @Nested
     class StoredValues {
 
-        private ResourceMetadata upload(String filename, String mime) {
-            RequestUploadRequest declared =
-                    new RequestUploadRequest(UploadPurpose.GAME_MEDIA, 5L, filename, mime, 1024L);
+        private ResourceMetadata upload(String mime) {
+            RequestUploadRequest declared = new RequestUploadRequest(UploadPurpose.GAME_MEDIA, 5L, mime, 1024L);
             when(guard.check(UploadPurpose.GAME_MEDIA, 5L, principal)).thenReturn(new UploadTargetDecision.Allowed());
             when(resourceMetadataRepository.save(any(ResourceMetadata.class))).thenAnswer(inv -> inv.getArgument(0));
             when(s3StorageClient.presignUpload(anyString(), anyString(), eq(1024L)))
@@ -307,16 +306,15 @@ class ResourceServiceImplRequestUploadTest {
         }
 
         @Test
-        void key_hasPrefixTargetUuidAndCanonicalExtension_noUserFilename() {
-            ResourceMetadata saved = upload("evil/../name.jpeg", "image/jpeg");
+        void key_hasPrefixTargetUuidAndCanonicalExtension() {
+            ResourceMetadata saved = upload("image/jpeg");
 
             assertThat(saved.getKey()).matches("^game/5/[0-9a-f-]{36}\\.jpg$");
-            assertThat(saved.getFilename()).isEqualTo("name.jpeg");
         }
 
         @Test
         void aliasMime_isStoredAndSignedAsCanonical() {
-            ResourceMetadata saved = upload("f.jpg", "image/jpg");
+            ResourceMetadata saved = upload("image/jpg");
 
             assertThat(saved.getMimeType()).isEqualTo("image/jpeg");
             verify(s3StorageClient).presignUpload("incoming/" + saved.getKey(), "image/jpeg", 1024L);
@@ -324,7 +322,7 @@ class ResourceServiceImplRequestUploadTest {
 
         @Test
         void storedMimeAndSignedMime_areCanonical() {
-            ResourceMetadata saved = upload("f.png", "image/png");
+            ResourceMetadata saved = upload("image/png");
 
             assertThat(saved.getMimeType()).isEqualTo("image/png");
             verify(s3StorageClient).presignUpload("incoming/" + saved.getKey(), "image/png", 1024L);

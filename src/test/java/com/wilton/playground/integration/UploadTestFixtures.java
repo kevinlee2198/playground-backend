@@ -245,15 +245,25 @@ final class UploadTestFixtures {
     }
 
     String requestUpload(HttpGraphQlTester t, String contextLiteral, String mimeType, int size) {
+        return requestUploadOf(
+                t,
+                contextLiteral,
+                "filename: \"%s.bin\", mimeType: \"%s\"".formatted(PhotoFixtures.PLACE, mimeType),
+                size);
+    }
+
+    String requestUploadWithoutAName(HttpGraphQlTester t, String contextLiteral, String mimeType) {
+        return requestUploadOf(t, contextLiteral, "mimeType: \"%s\"".formatted(mimeType), 1024);
+    }
+
+    private static String requestUploadOf(HttpGraphQlTester t, String contextLiteral, String file, int size) {
         return t.document("""
                         mutation {
-                          requestUpload(input: {
-                            filename: "%s.bin", mimeType: "%s", size: %d, context: { %s }
-                          }) {
+                          requestUpload(input: { %s, size: %d, context: { %s } }) {
                             ... on RequestUploadResponse { resourceId }
                           }
                         }
-                        """.formatted(PhotoFixtures.PLACE, mimeType, size, contextLiteral))
+                        """.formatted(file, size, contextLiteral))
                 .execute()
                 .path("requestUpload.resourceId")
                 .entity(String.class)
@@ -266,9 +276,9 @@ final class UploadTestFixtures {
         Long id = jdbcTemplate.queryForObject(
                 """
                 insert into resource_metadata
-                    (purpose, owner_entity_id, user_id, created_by, filename, key, size, mime_type, resource_status,
+                    (purpose, owner_entity_id, user_id, created_by, key, size, mime_type, resource_status,
                      created_date)
-                values (?, ?, ?, ?, 'f.png', ?, 1024, ?, 'REQUESTED', now())
+                values (?, ?, ?, ?, ?, 1024, ?, 'REQUESTED', now())
                 returning id
                 """, Long.class, purpose, ownerEntityId, uploaderId, uploaderId, key, mimeType);
         return String.valueOf(id);
@@ -306,10 +316,6 @@ final class UploadTestFixtures {
 
     String key(String resourceId) {
         return column("key", resourceId, String.class);
-    }
-
-    String filename(String resourceId) {
-        return column("filename", resourceId, String.class);
     }
 
     private <T> T column(String column, String resourceId, Class<T> type) {

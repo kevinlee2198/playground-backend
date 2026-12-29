@@ -1273,7 +1273,6 @@ CREATE TABLE resource_metadata
     purpose            TEXT        NOT NULL,
     owner_entity_id    BIGINT      NOT NULL,
     user_id            BIGINT      NOT NULL REFERENCES playground_user (id),
-    filename           TEXT        NOT NULL,
     key                TEXT        NOT NULL,
     size               BIGINT      NOT NULL DEFAULT 0,
     mime_type          TEXT        NOT NULL,

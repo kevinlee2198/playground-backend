@@ -787,8 +787,7 @@ type Mutation {
   Refused when the target is gone, archived, read-only or not taking media, or the caller may not upload to it. An empty
   file, or one whose type or size is not accepted, is something to fix in the input.
   mimeType is matched case-insensitively and without parameters; image/jpg and video/x-m4v are accepted as JPEG and
-  MP4. A long or blank filename is shortened or replaced. The PUT must send uploadHeaders verbatim and exactly size
-  bytes.
+  MP4. The PUT must send uploadHeaders verbatim and exactly size bytes.
   Rate limited: bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
   """
   requestUpload(input: RequestUploadInput!): RequestUploadResult!

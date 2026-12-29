@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
-import com.wilton.playground.resource.domain.ContentDispositions;
 import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.StoredObject;
@@ -208,25 +207,12 @@ class S3StorageClientTest {
         @Test
         void downloadUrl_signsResponseContentTypeAndDisposition() {
             String url = realClient.generatePresignedDownloadUrl(
-                    "game/1/a.png", "image/png", ContentDispositions.inline("a.png"));
+                    "game/1/a.png", "image/png", "inline; filename=\"photo.png\"");
 
             Map<String, String> params = query(url);
             assertThat(params).containsEntry("response-content-type", "image/png");
-            assertThat(params).containsKey("response-content-disposition");
+            assertThat(params).containsEntry("response-content-disposition", "inline; filename=\"photo.png\"");
             assertThat(params).containsEntry("X-Amz-SignedHeaders", "host");
-        }
-
-        @Test
-        void downloadUrl_withHostileFilename_carriesTheEncodedDispositionVerbatim() {
-            String disposition = ContentDispositions.inline("a\"b;é\r\n😀.png");
-
-            String url = realClient.generatePresignedDownloadUrl("game/1/a.png", "image/png", disposition);
-
-            String carried = query(url).get("response-content-disposition");
-            assertThat(carried).isEqualTo(disposition).matches("^[\\x20-\\x7E]*$");
-            assertThat(carried)
-                    .isEqualTo("inline; filename=\"a_b;____.png\"; "
-                            + "filename*=UTF-8''a%22b%3B%C3%A9%0D%0A%F0%9F%98%80.png");
         }
     }
 

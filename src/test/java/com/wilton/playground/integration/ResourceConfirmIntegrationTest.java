@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.UploadTargetGuard;
-import com.wilton.playground.resource.service.impl.PhotoFixtures;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.nio.file.Path;
 import java.util.List;
@@ -179,9 +178,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "select mime_type from resource_metadata where id = ?", String.class, Long.valueOf(resourceId)))
                 .isEqualTo("image/png");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select filename from resource_metadata where id = ?", String.class, Long.valueOf(resourceId)))
-                .isEqualTo(PhotoFixtures.PLACE + ".png");
     }
 
     @Test

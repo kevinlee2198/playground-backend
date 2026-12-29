@@ -64,7 +64,6 @@ the kind of media. Use inline fragments on the resource field:
 ... on MediaChatMessage {
   caption
   resource {
-    filename
     downloadUrl
     ... on ImageResource { width height thumbnailUrl }
   }

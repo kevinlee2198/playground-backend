@@ -122,7 +122,6 @@ class ResourceServiceImplConfirmTest {
         row.setOwnerEntityId(ownerEntityId);
         row.setKey(KEY);
         row.setMimeType("image/jpeg");
-        row.setFilename("photo.jpg");
         row.setSize(1024L);
         row.setResourceStatus(ResourceStatus.REQUESTED);
         row.setCreatedBy(principal.id());
@@ -222,25 +221,6 @@ class ResourceServiceImplConfirmTest {
             assertThat(result.getMimeType()).isEqualTo("image/png");
             assertThat(result.getSize()).isEqualTo(900L);
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
-        }
-
-        @Test
-        void detectedDiffersFromDeclared_renamesStoredExtension() {
-            ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
-
-            ResourceMetadata result = service.promote(row, UPLOAD_AS_PNG, null);
-
-            assertThat(result.getFilename()).isEqualTo("photo.png");
-        }
-
-        @Test
-        void detectedEqualsDeclared_keepsFilename() {
-            ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
-            row.setFilename("photo.jpeg");
-
-            ResourceMetadata result = service.promote(row, UPLOAD, null);
-
-            assertThat(result.getFilename()).isEqualTo("photo.jpeg");
         }
 
         @Test

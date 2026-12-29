@@ -170,7 +170,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
         ResourceMetadata resourceMetadata = new ResourceMetadata();
         resourceMetadata.setId(10L);
-        resourceMetadata.setFilename("photo.jpg");
 
         ImageResourceGraphQLDto imageDto = new ImageResourceGraphQLDto();
         imageDto.setId(10L);

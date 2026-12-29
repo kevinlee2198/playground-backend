@@ -11,12 +11,10 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.resource.domain.ContentDispositions;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceKeyGenerator;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
-import com.wilton.playground.resource.domain.UploadFilenameSanitizer;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.CleanUpload;
@@ -103,7 +101,6 @@ class ResourceServiceImpl implements ResourceService {
         ResourceMetadata resourceMetadata = new ResourceMetadata();
         resourceMetadata.setPurpose(request.purpose());
         resourceMetadata.setOwnerEntityId(request.targetId());
-        resourceMetadata.setFilename(UploadFilenameSanitizer.sanitize(request.filename(), format));
         resourceMetadata.setKey(key);
         resourceMetadata.setSize(request.size());
         resourceMetadata.setMimeType(format.mimeType());
@@ -206,9 +203,6 @@ class ResourceServiceImpl implements ResourceService {
             replaceCurrent(pending, Objects.requireNonNullElse(linkOwnerEntityId, pending.getOwnerEntityId()));
         }
 
-        if (!upload.format().mimeType().equals(pending.getMimeType())) {
-            pending.setFilename(UploadFilenameSanitizer.withExtension(pending.getFilename(), upload.format()));
-        }
         pending.setMimeType(upload.format().mimeType());
         pending.setSize(upload.size());
         pending.setResourceStatus(ResourceStatus.PERMANENT);
@@ -248,9 +242,7 @@ class ResourceServiceImpl implements ResourceService {
         FileFormat format = FileFormat.fromMime(resourceMetadata.getMimeType())
                 .orElseThrow(() -> new IllegalStateException("Stored resource has a non-canonical MIME type"));
         return s3StorageClient.generatePresignedDownloadUrl(
-                resourceMetadata.getKey(),
-                format.mimeType(),
-                ContentDispositions.inline(resourceMetadata.getFilename()));
+                resourceMetadata.getKey(), format.mimeType(), "inline; filename=\"" + format.filename() + "\"");
     }
 
     @Override

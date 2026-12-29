@@ -11,16 +11,14 @@ public class ResourceMetadataToResourceGraphQLDto implements Converter<ResourceM
     @Override
     public ResourceGraphQLDto convert(ResourceMetadata source) {
         ResourceGraphQLDto dto;
-        boolean isImage = FileFormat.fromMime(source.getMimeType())
-                .filter(format -> format.category() == FileFormat.Category.IMAGE)
-                .isPresent();
-        if (isImage) {
+        FileFormat format = FileFormat.fromMime(source.getMimeType()).orElse(null);
+        if (format != null && format.category() == FileFormat.Category.IMAGE) {
             dto = new ImageResourceGraphQLDto();
         } else {
             dto = new FileResourceGraphQLDto();
         }
         dto.setId(source.getId());
-        dto.setFilename(source.getFilename());
+        dto.setFilename(format == null ? null : format.filename());
         dto.setSize(source.getSize());
         dto.setMimeType(source.getMimeType());
         dto.setCreatedDate(source.getCreatedDate());

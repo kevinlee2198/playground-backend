@@ -12,6 +12,8 @@ import com.wilton.playground.resource.service.impl.PhotoFixtures;
 import com.wilton.playground.resource.service.impl.PhotoJudge;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -90,7 +93,7 @@ class CleanPhotoIntegrationTest extends AbstractIntegrationTest {
 
         for (HttpGraphQlTester viewer : List.of(other, uploader)) {
             String link = link(way, viewer);
-            assertThat(link).contains(key).doesNotContain("incoming");
+            assertThat(link).contains(key).doesNotContain("incoming").doesNotContain("Reef");
             PhotoJudge opened = PhotoJudge.read(uploads.open(link));
             assertThat(opened.hasPosition()).isFalse();
             assertThat(opened.hasPreview()).isFalse();
@@ -170,6 +173,35 @@ class CleanPhotoIntegrationTest extends AbstractIntegrationTest {
         assertThat(uploads.storedKeys()).containsExactly(key);
         assertThat(uploads.callsInsideATransaction()).isEmpty();
         verify(s3Client, never()).getObject(any(GetObjectRequest.class), any(Path.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, image/png, photo.png", "false, image/png, photo.png", "true, video/mp4, video.mp4"})
+    void aFile_isCalledByItsKind_neverByTheNameItHadOnThePhone(boolean nameSent, String type, String shownName) {
+        if (type.startsWith("video")) {
+            uploads.stubStoredObject(SniffFixtures.ftyp("isom", "isom"), KIB);
+        } else {
+            uploads.stubObjectPresent();
+        }
+        String resourceId = nameSent
+                ? uploads.requestUpload(uploader, context(Way.CHAT), type)
+                : uploads.requestUploadWithoutAName(uploader, context(Way.CHAT), type);
+        assertThat(confirm(Way.CHAT, resourceId)).isEqualTo(confirmed(Way.CHAT));
+
+        assertThat(strings(
+                        other,
+                        "chatRoom(id: %s) { chatMessages(last: 10) { edges { node { ... on MediaChatMessage { resource { filename } } } } } }"
+                                .formatted(roomId),
+                        "$..filename"))
+                .containsExactly(shownName);
+        String link = URLDecoder.decode(link(Way.CHAT, other), StandardCharsets.UTF_8);
+        assertThat(link).endsWith("inline; filename=\"" + shownName + "\"");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select to_jsonb(r)::text from resource_metadata r where id = ?",
+                        String.class,
+                        Long.valueOf(resourceId)))
+                .contains(uploads.key(resourceId))
+                .doesNotContain("Reef");
     }
 
     @Test
