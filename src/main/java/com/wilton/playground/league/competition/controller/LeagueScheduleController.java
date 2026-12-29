@@ -14,6 +14,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransitionError;
 import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.MapPlaces;
@@ -70,13 +71,18 @@ class LeagueScheduleController {
     private final LeagueScheduleService scheduleService;
     private final MapPlaces mapPlaces;
     private final ConversionService conversionService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
     LeagueScheduleController(
-            LeagueScheduleService scheduleService, MapPlaces mapPlaces, ConversionService conversionService) {
+            LeagueScheduleService scheduleService,
+            MapPlaces mapPlaces,
+            ConversionService conversionService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.scheduleService = scheduleService;
         this.mapPlaces = mapPlaces;
         this.conversionService = conversionService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -197,7 +203,7 @@ class LeagueScheduleController {
     }
 
     private GameGraphQLDto toGameDto(Game game) {
-        return conversionService.convert(game, GameGraphQLDto.class);
+        return gameGraphQLDtoFactory.create(game);
     }
 
     private TeamInstanceGraphQLDto toTeamInstanceDto(GameSide side) {

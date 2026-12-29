@@ -29,6 +29,9 @@ public interface GamePlayerRepository extends JpaRepository<GamePlayer, Long> {
     @EntityGraph(attributePaths = "person")
     List<GamePlayer> findBySide_IdInAndPerson_UserIdIsNullOrderByIdAsc(Collection<Long> sideIds);
 
+    @EntityGraph(attributePaths = "person")
+    List<GamePlayer> findBySide_IdInOrderByIdAsc(Collection<Long> sideIds);
+
     boolean existsBySide_IdAndPerson_UserId(Long sideId, Long userId);
 
     long countBySide_Id(Long sideId);

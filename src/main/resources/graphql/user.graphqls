@@ -114,6 +114,14 @@ type HiddenUser {
 """A person on a game: an account, or a HiddenUser in its place. Use __typename to tell them apart."""
 union GameUser = User | HiddenUser
 
+"""Somebody who takes part: with an account, or a guest known only by a name."""
+type Person {
+    """The account's displayName, or the name typed in for a guest. Null when it is not shown to you: show "Athlete"."""
+    name: String
+    """Null when there is no account, or when it is not shown to you."""
+    user: User
+}
+
 """
 The current authenticated user with private fields
 """

@@ -11,6 +11,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -62,6 +63,9 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     List<GameSide> findByGame_IdIn(Collection<Long> gameIds);
 
     List<GameSide> findByGame_IdInOrderBySideNumberAsc(Collection<Long> gameIds);
+
+    @EntityGraph(attributePaths = "game")
+    List<GameSide> findByIdIn(Collection<Long> ids);
 
     @Query("select coalesce(max(s.sideNumber), 0) + 1 from GameSide s where s.game.id = :gameId")
     int nextSideNumber(@Param("gameId") Long gameId);

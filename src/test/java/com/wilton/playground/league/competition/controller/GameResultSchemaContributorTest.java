@@ -11,6 +11,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
@@ -579,6 +580,26 @@ class GameResultSchemaContributorTest {
 
             assertThat(result).containsEntry(forfeit, forfeitDto).containsEntry(scored, scoredDto);
             verify(gameSideRepository).findAllById(any());
+        }
+
+        @Test
+        void winnerSide_isTheSameWinner_withTheSportOfItsGame() {
+            GameResultGraphQLDto forfeit = new GameResultGraphQLDto(GAME_ID, USER_ID, Instant.now(), null, null, TI_ID);
+            GameResultGraphQLDto tied =
+                    new GameResultGraphQLDto(OTHER_GAME_ID, USER_ID, Instant.now(), null, null, null);
+            when(gameScoreService.resultsOf(Set.of(OTHER_GAME_ID))).thenReturn(Map.of(OTHER_GAME_ID, new Tie()));
+            Game game = new Game();
+            game.setId(GAME_ID);
+            game.setSportType(SportType.SOCCER);
+            GameSide winner = new GameSide();
+            winner.setId(TI_ID);
+            winner.setGame(game);
+            winner.setName("Reds");
+            when(gameSideRepository.findByIdIn(Set.of(TI_ID))).thenReturn(List.of(winner));
+
+            assertThat(contributor.winnerSide(List.of(forfeit, tied)))
+                    .containsEntry(forfeit, new GameSideGraphQLDto(TI_ID, GAME_ID, "Reds", null, SportType.SOCCER))
+                    .containsEntry(tied, null);
         }
     }
 }

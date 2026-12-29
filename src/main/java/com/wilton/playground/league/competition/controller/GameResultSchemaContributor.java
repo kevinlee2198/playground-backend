@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.score.GameScoreResult;
@@ -28,6 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
@@ -202,6 +204,24 @@ class GameResultSchemaContributor {
 
     @BatchMapping(typeName = "GameResult", field = "winnerTeamInstance")
     public Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> winnerTeamInstance(List<GameResultGraphQLDto> sources) {
+        return winners(
+                sources,
+                gameSideRepository::findAllById,
+                side -> conversionService.convert(side, TeamInstanceGraphQLDto.class));
+    }
+
+    @BatchMapping(typeName = "GameResult", field = "winnerSide")
+    public Map<GameResultGraphQLDto, GameSideGraphQLDto> winnerSide(List<GameResultGraphQLDto> sources) {
+        return winners(
+                sources,
+                gameSideRepository::findByIdIn,
+                side -> GameSideGraphQLDto.of(side, side.getGame().getSportType()));
+    }
+
+    private <T> Map<GameResultGraphQLDto, T> winners(
+            List<GameResultGraphQLDto> sources,
+            Function<Set<Long>, List<GameSide>> sidesByIds,
+            Function<GameSide, T> asShown) {
         Set<Long> scoredGameIds = new HashSet<>();
         for (GameResultGraphQLDto source : sources) {
             if (source.forfeitWinnerTeamInstanceId() == null) {
@@ -224,13 +244,13 @@ class GameResultSchemaContributor {
             }
         }
 
-        Map<Long, TeamInstanceGraphQLDto> byId = new HashMap<>();
+        Map<Long, T> byId = new HashMap<>();
         if (!winnerIds.isEmpty()) {
-            for (GameSide side : gameSideRepository.findAllById(winnerIds)) {
-                byId.put(side.getId(), conversionService.convert(side, TeamInstanceGraphQLDto.class));
+            for (GameSide side : sidesByIds.apply(winnerIds)) {
+                byId.put(side.getId(), asShown.apply(side));
             }
         }
-        Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> out = new HashMap<>();
+        Map<GameResultGraphQLDto, T> out = new HashMap<>();
         for (GameResultGraphQLDto source : sources) {
             Long winnerId = winnerIdBySource.get(source);
             out.put(source, winnerId == null ? null : byId.get(winnerId));

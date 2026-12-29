@@ -334,6 +334,51 @@ type GameParticipantConnection implements Connection {
   pageInfo: PageInfo!
 }
 
+"""What the sides of a game are."""
+enum ParticipationType {
+  """Teams, each of any number of athletes."""
+  TEAM
+  """Single athletes: at most one on each side."""
+  INDIVIDUAL
+}
+
+"""One side of one game: a team, or a single athlete."""
+type GameSide {
+  id: ID!
+  """A team's name. Null on a team without one, and in a singles game."""
+  name: String
+  description: String
+  """
+  Who is on this side, in the order they were added; those without a name come last. Empty for a team nobody is on yet,
+  and where someone removed themselves from a recorded singles game: their side and its score stay (show
+  "Former athlete").
+  """
+  athletes: [GameAthlete!]!
+  """Null until a score is entered."""
+  score: SideScore
+  """
+  Whether the viewer may do this to the side right now. False for a visitor. Only JOIN can be asked about a side, and it
+  is always false in a singles game: ask the game.
+  """
+  can(action: Action!): Boolean!
+}
+
+"""One person's place in one game."""
+type GameAthlete {
+  """The place's id, not the person's: the same for every viewer, and another one in every game."""
+  id: ID!
+  person: Person!
+}
+
+extend type Game {
+  participationType: ParticipationType!
+  """
+  The sides, by their number: the home team before the away team in a scheduled league game, the order of
+  LogGameInput.sides in a logged game, and otherwise the order in which they were added.
+  """
+  sides: [GameSide!]!
+}
+
 """
 A game for a sport.
 """

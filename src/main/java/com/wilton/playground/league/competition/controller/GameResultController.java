@@ -3,7 +3,7 @@ package com.wilton.playground.league.competition.controller;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultResponseGraphQLDto;
@@ -53,11 +53,16 @@ class GameResultController {
 
     private final GameResultService gameResultService;
     private final ConversionService conversionService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
-    GameResultController(GameResultService gameResultService, ConversionService conversionService) {
+    GameResultController(
+            GameResultService gameResultService,
+            ConversionService conversionService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameResultService = gameResultService;
         this.conversionService = conversionService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -76,7 +81,7 @@ class GameResultController {
         try {
             ConfirmedGameResult confirmed = gameResultService.confirm(input.gameId(), principal);
             return new ConfirmGameResultResponseGraphQLDto(
-                    toResultDto(confirmed.result()), conversionService.convert(confirmed.game(), GameGraphQLDto.class));
+                    toResultDto(confirmed.result()), gameGraphQLDtoFactory.create(confirmed.game()));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (LeagueArchivedException e) {
@@ -103,7 +108,7 @@ class GameResultController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = gameResultService.dispute(input.gameId(), input.note(), principal);
-            return new DisputeGameResultResponseGraphQLDto(conversionService.convert(game, GameGraphQLDto.class));
+            return new DisputeGameResultResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (RateLimitException e) {
             return RateLimitError.from(e);
         } catch (GameNotFoundException e) {
@@ -128,7 +133,7 @@ class GameResultController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             Game game = gameResultService.voidResult(input.gameId(), input.reason(), principal);
-            return new VoidGameResultResponseGraphQLDto(conversionService.convert(game, GameGraphQLDto.class));
+            return new VoidGameResultResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (LeagueArchivedException e) {

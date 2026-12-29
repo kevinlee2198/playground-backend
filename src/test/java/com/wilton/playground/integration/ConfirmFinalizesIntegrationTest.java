@@ -105,6 +105,35 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(owner, seeded.gameId())).isEqualTo("FINALIZED");
     }
 
+    @Test
+    void confirm_answersWithTheSides_andTheOneThatWon() {
+        Seeded seeded = seed(BASKETBALL, "PUBLIC");
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+
+        confirm(owner, seeded.gameId(), """
+                        ... on ConfirmGameResultResponse { game {
+                          participationType
+                          sides { id }
+                          result { winnerSide {
+                            id name can(action: JOIN)
+                            score { ... on PointsScore { points } }
+                            athletes { person { user { id } } }
+                          } }
+                        } }
+                        """).path("confirmGameResult.game").matchesJsonStrictly("""
+                        {
+                          "participationType": "TEAM",
+                          "sides": [{ "id": "%1$s" }, { "id": "%2$s" }],
+                          "result": { "winnerSide": {
+                            "id": "%1$s", "name": "Reds", "can": false,
+                            "score": { "points": 3 },
+                            "athletes": [{ "person": { "user": { "id": "%3$d" } } }]
+                          } }
+                        }
+                        """.formatted(
+                        seeded.homeTi(), seeded.awayTi(), seeded.participantUserId()));
+    }
+
     @ParameterizedTest
     @MethodSource("leagueSports")
     void afterConfirm_ownerScoreEditAllowed_participantDenied(SportScenario sport) {

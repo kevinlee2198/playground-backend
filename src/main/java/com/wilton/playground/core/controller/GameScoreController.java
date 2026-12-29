@@ -3,6 +3,7 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.ScoreKind;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.SaveGameScoreInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.SaveGameScoreResponseGraphQLDto;
@@ -55,6 +56,11 @@ class GameScoreController {
         Game game =
                 gameScoreService.saveGameScore(conversionService.convert(input, SaveGameScoreRequest.class), principal);
         return new SaveGameScoreResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
+    }
+
+    @BatchMapping(typeName = "GameSide", field = "score")
+    public Map<GameSideGraphQLDto, SideScoreGraphQLDto> sideScore(List<GameSideGraphQLDto> sides) {
+        return scoresOf(sides, GameSideGraphQLDto::sportType, GameSideGraphQLDto::id);
     }
 
     @BatchMapping(typeName = "TeamInstance", field = "score")

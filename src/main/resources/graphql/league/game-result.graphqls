@@ -7,6 +7,9 @@ type GameResult implements Node {
   """The winning team: the forfeit winner for forfeits, otherwise read from the current scores.
   Null for a tie, and while a team's score is missing. A game with a missing score is left out of the standings."""
   winnerTeamInstance: TeamInstance
+  """The side that won: the forfeit winner for forfeits, otherwise read from the current scores.
+  Null for a tie, and while a side's score is missing."""
+  winnerSide: GameSide
 }
 
 extend type Game {

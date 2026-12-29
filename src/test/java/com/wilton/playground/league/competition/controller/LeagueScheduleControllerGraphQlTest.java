@@ -14,6 +14,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
@@ -55,6 +56,9 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
     private GameGraphQLDto buildGameDto(Long id) {
         GameGraphQLDto dto = new GameGraphQLDto();
         dto.setId(id);
@@ -81,7 +85,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     private void stubGameConverter(Long gameId) {
-        when(conversionService.convert(any(Game.class), eq(GameGraphQLDto.class)))
+        when(gameGraphQLDtoFactory.create(any(Game.class)))
                 .thenAnswer(a -> buildGameDto(((Game) a.getArgument(0)).getId()));
     }
 

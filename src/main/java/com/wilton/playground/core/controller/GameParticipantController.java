@@ -12,8 +12,10 @@ import com.wilton.playground.core.controller.dto.AddGuestToTeamInstanceInputGrap
 import com.wilton.playground.core.controller.dto.AddGuestToTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddUserToTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddUserToTeamInstanceResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameAthleteGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameParticipantGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveGameParticipantInputGraphQLDto;
@@ -26,6 +28,7 @@ import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceInpu
 import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GamePlayer;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -34,6 +37,7 @@ import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
+import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -107,6 +111,63 @@ class GameParticipantController {
         return sides.map(side -> ParticipationType.TEAM == game.getParticipationType()
                 ? teamOf(side, game.getSportType())
                 : singlesPlayerOf(side, game.getSportType()));
+    }
+
+    @BatchMapping(typeName = "Game", field = "sides")
+    public Map<GameGraphQLDto, List<GameSideGraphQLDto>> sides(List<GameGraphQLDto> games) {
+        Set<Long> gameIds = games.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet());
+        Map<Long, List<GameSide>> sidesByGameId = gameParticipantService.getSidesByGameIds(gameIds);
+
+        Map<GameGraphQLDto, List<GameSideGraphQLDto>> result = new HashMap<>();
+        for (GameGraphQLDto game : games) {
+            result.put(
+                    game,
+                    sidesByGameId.getOrDefault(game.getId(), List.of()).stream()
+                            .map(side -> GameSideGraphQLDto.of(side, game.getSportType()))
+                            .toList());
+        }
+        return result;
+    }
+
+    @BatchMapping(typeName = "GameSide", field = "athletes")
+    public Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> athletes(
+            List<GameSideGraphQLDto> sides,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        Set<Long> sideIds = sides.stream().map(GameSideGraphQLDto::id).collect(Collectors.toSet());
+        Map<Long, List<GamePlayer>> athletesBySideId = gameParticipantService.getAthletesBySideId(sideIds);
+        List<Long> accountIds = athletesBySideId.values().stream()
+                .flatMap(List::stream)
+                .map(athlete -> athlete.getPerson().getUserId())
+                .filter(Objects::nonNull)
+                .toList();
+        Map<Long, UserGraphQLDto> accountsById =
+                loadUsersById(PersonDisplay.shown(accountIds, blockedUserContext), principal);
+
+        Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> result = new HashMap<>();
+        for (GameSideGraphQLDto side : sides) {
+            result.put(
+                    side,
+                    athletesAsShown(
+                            athletesBySideId.getOrDefault(side.id(), List.of()), accountsById, blockedUserContext));
+        }
+        return result;
+    }
+
+    private List<GameAthleteGraphQLDto> athletesAsShown(
+            List<GamePlayer> athletes, Map<Long, UserGraphQLDto> accountsById, BlockedUserContext blockedUserContext) {
+        List<GameAthleteGraphQLDto> asShown = new ArrayList<>(athletes.size());
+        personDisplay
+                .inGame(athletes, athlete -> toShow(athlete.getPerson(), accountsById), blockedUserContext)
+                .forEach((athlete, shown) -> asShown.add(new GameAthleteGraphQLDto(
+                        athlete.getId(), new PersonGraphQLDto(shown.name(), accountsById.get(shown.accountId())))));
+        return asShown;
+    }
+
+    private static PersonToShow toShow(Person person, Map<Long, UserGraphQLDto> accountsById) {
+        UserGraphQLDto account = accountsById.get(person.getUserId());
+        return new PersonToShow(
+                person.getName(), person.getUserId(), account == null ? null : account.getDisplayName());
     }
 
     private TeamInstanceGraphQLDto teamOf(GameSide side, SportType sportType) {

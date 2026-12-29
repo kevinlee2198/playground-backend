@@ -321,6 +321,20 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     @Override
     @Transactional(readOnly = true)
+    public Map<Long, List<GameSide>> getSidesByGameIds(Set<Long> gameIds) {
+        return gameSideRepository.findByGame_IdInOrderBySideNumberAsc(gameIds).stream()
+                .collect(Collectors.groupingBy(side -> side.getGame().getId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, List<GamePlayer>> getAthletesBySideId(Set<Long> sideIds) {
+        return gamePlayerRepository.findBySide_IdInOrderByIdAsc(sideIds).stream()
+                .collect(Collectors.groupingBy(athlete -> athlete.getSide().getId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, List<PlaygroundUser>> getRosterBySideId(Set<Long> sideIds, PlaygroundPrincipal principal) {
         return gamePlayerRepository.findAccountsBySideIdIn(sideIds).stream()
                 .collect(Collectors.groupingBy(

@@ -4,6 +4,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
@@ -57,6 +58,16 @@ class ActionController {
                 GameQuestion.ofTeam(team.getGameId(), team.getId(), action),
                 principal,
                 environment);
+    }
+
+    @SchemaMapping(typeName = "GameSide", field = "can")
+    public CompletableFuture<Boolean> sideCan(
+            GameSideGraphQLDto side,
+            @Argument Action action,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            DataFetchingEnvironment environment) {
+        return answer(
+                TEAM_ACTIONS_LOADER, GameQuestion.ofTeam(side.gameId(), side.id(), action), principal, environment);
     }
 
     private static CompletableFuture<Boolean> answer(

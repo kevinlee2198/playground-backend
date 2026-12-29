@@ -13,6 +13,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameResult;
@@ -51,6 +52,9 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
+
+    @MockitoBean
+    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     private GameResult buildGameResult(Long id) {
         GameResult result = new GameResult();
@@ -163,7 +167,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         GameGraphQLDto finalizedDto = new GameGraphQLDto();
         finalizedDto.setId(GAME_ID);
         finalizedDto.setGameStatus(GameStatus.FINALIZED);
-        when(conversionService.convert(finalized, GameGraphQLDto.class)).thenReturn(finalizedDto);
+        when(gameGraphQLDtoFactory.create(finalized)).thenReturn(finalizedDto);
         when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
                 .thenReturn(new ConfirmedGameResult(buildGameResult(GAME_ID), finalized));
 
@@ -415,7 +419,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         GameGraphQLDto gameDto = new GameGraphQLDto();
         gameDto.setId(GAME_ID);
         gameDto.setGameStatus(GameStatus.SCHEDULED);
-        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameResultService.dispute(eq(GAME_ID), eq("Score was wrong"), any(PlaygroundPrincipal.class)))
                 .thenReturn(game);
 
@@ -665,7 +669,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         GameGraphQLDto gameDto = new GameGraphQLDto();
         gameDto.setId(GAME_ID);
         gameDto.setGameStatus(GameStatus.COMPLETE);
-        when(conversionService.convert(game, GameGraphQLDto.class)).thenReturn(gameDto);
+        when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameResultService.voidResult(eq(GAME_ID), eq("Wrong scorer"), any(PlaygroundPrincipal.class)))
                 .thenReturn(game);
 
