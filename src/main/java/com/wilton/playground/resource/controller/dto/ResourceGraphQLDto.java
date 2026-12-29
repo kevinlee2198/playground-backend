@@ -4,7 +4,6 @@ import java.time.Instant;
 
 public abstract class ResourceGraphQLDto {
     private Long id;
-    private String filename;
     private long size;
     private String mimeType;
     private String downloadUrl;
@@ -16,14 +15,6 @@ public abstract class ResourceGraphQLDto {
 
     public void setId(Long id) {
         this.id = id;
-    }
-
-    public String getFilename() {
-        return filename;
-    }
-
-    public void setFilename(String filename) {
-        this.filename = filename;
     }
 
     public long getSize() {

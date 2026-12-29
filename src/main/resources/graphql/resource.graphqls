@@ -4,11 +4,6 @@ A stored file. Concrete types carry format-specific metadata.
 interface Resource implements Node {
   id: ID!
   """
-  What the file is, such as photo.jpg or video.mp4, with the extension of its verified type. The name it had on the
-  uploader's device is not stored.
-  """
-  filename: String!
-  """
   The stored file's size in bytes, measured when the upload was confirmed. For a photo, the size after it was cleaned.
   """
   size: Long!
@@ -17,7 +12,8 @@ interface Resource implements Node {
   """
   mimeType: String!
   """
-  Presigned download URL. Ephemeral — generated on demand by the resolver. Served inline with the verified Content-Type and the filename.
+  Presigned download URL. Ephemeral — generated on demand by the resolver. Served inline with the verified Content-Type.
+  A saved copy is called by what the file is, such as photo.jpg or video.mp4.
   """
   downloadUrl: String!
   createdDate: DateTime!
@@ -30,7 +26,6 @@ not be immediately available (null until processing completes).
 """
 type ImageResource implements Resource & Node {
   id: ID!
-  filename: String!
   size: Long!
   mimeType: String!
   downloadUrl: String!
@@ -49,7 +44,6 @@ A non-image file resource, such as a video.
 """
 type FileResource implements Resource & Node {
   id: ID!
-  filename: String!
   size: Long!
   mimeType: String!
   downloadUrl: String!
@@ -122,10 +116,6 @@ input OrganizationLogoUploadContextInput {
 }
 
 input RequestUploadInput {
-  """
-  Ignored: the file's name is neither stored nor shown.
-  """
-  filename: String
   mimeType: String!
   size: Long!
   context: UploadContextInput!

@@ -10,11 +10,8 @@ import static org.mockito.Mockito.verify;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -73,7 +70,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = gameWithPlayer();
         startGame(owner, gameId);
 
-        request(player, gameMedia(gameId), "f.png", "image/png", 2048L);
+        request(player, gameMedia(gameId), "image/png", 2048L);
 
         ArgumentCaptor<PutObjectPresignRequest> captor = ArgumentCaptor.forClass(PutObjectPresignRequest.class);
         verify(s3Presigner).presignPutObject(captor.capture());
@@ -89,7 +86,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = gameWithPlayer();
         startGame(owner, gameId);
 
-        Map<String, Object> result = request(player, gameMedia(gameId), "f.jpg", "image/jpg", 1024L);
+        Map<String, Object> result = request(player, gameMedia(gameId), "image/jpg", 1024L);
 
         assertThat(result).containsEntry("__typename", "RequestUploadResponse");
         assertThat((List<Map<String, Object>>) result.get("uploadHeaders"))
@@ -188,8 +185,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         startGame(owner, gameId);
 
         for (int i = 0; i < 31; i++) {
-            Map<String, Object> rejected =
-                    request(player, gameMedia(gameId), "f.png", "image/png", 10L * 1024 * 1024 + 1);
+            Map<String, Object> rejected = request(player, gameMedia(gameId), "image/png", 10L * 1024 * 1024 + 1);
             assertThat(rejected).isEqualTo(INPUT);
         }
 
@@ -198,8 +194,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void pdfAsProfilePicture_isInput() {
-        assertThat(request(player, PROFILE_PICTURE, "f.pdf", "application/pdf", 1024L))
-                .isEqualTo(INPUT);
+        assertThat(request(player, PROFILE_PICTURE, "application/pdf", 1024L)).isEqualTo(INPUT);
 
         assertThat(resourceRows()).isZero();
     }
@@ -209,8 +204,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         makeMutualFollows(owner, player);
         String roomId = createGroupChat(owner, playerId);
 
-        assertThat(request(owner, chatMedia(roomId), "f.svg", "image/svg+xml", 1024L))
-                .isEqualTo(INPUT);
+        assertThat(request(owner, chatMedia(roomId), "image/svg+xml", 1024L)).isEqualTo(INPUT);
 
         assertThat(resourceRows()).isZero();
     }
@@ -220,8 +214,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = gameWithPlayer();
         startGame(owner, gameId);
 
-        assertThat(request(player, gameMedia(gameId), "f.heic", "image/heic", 1024L))
-                .isEqualTo(INPUT);
+        assertThat(request(player, gameMedia(gameId), "image/heic", 1024L)).isEqualTo(INPUT);
 
         assertThat(resourceRows()).isZero();
     }
@@ -231,7 +224,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = gameWithPlayer();
         startGame(owner, gameId);
 
-        assertThat(request(player, gameMedia(gameId), "f.png", "image/png", 10L * 1024 * 1024 + 1))
+        assertThat(request(player, gameMedia(gameId), "image/png", 10L * 1024 * 1024 + 1))
                 .isEqualTo(INPUT);
 
         assertThat(resourceRows()).isZero();
@@ -242,59 +235,47 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = createBasketballGame(owner, "PRIVATE");
         startGame(owner, gameId);
 
-        assertThat(request(stranger, gameMedia(gameId), "f.pdf", "application/pdf", 1024L))
+        assertThat(request(stranger, gameMedia(gameId), "application/pdf", 1024L))
                 .isEqualTo(REFUSED);
 
         assertThat(resourceRows()).isZero();
     }
 
-    static Stream<String> names() {
-        return Stream.of(null, "", " ", "a\u0000b.png", "a".repeat(300) + ".png");
-    }
-
-    @ParameterizedTest
-    @MethodSource("names")
-    void anyNameOrNone_isAccepted(String name) {
-        assertThat(request(player, PROFILE_PICTURE, name, "image/png", 1024L))
-                .containsEntry("__typename", "RequestUploadResponse");
-    }
-
     @Test
     void emptyFile_isInput_noRow() {
-        assertThat(request(player, PROFILE_PICTURE, "f.png", "image/png", 0L)).isEqualTo(INPUT);
+        assertThat(request(player, PROFILE_PICTURE, "image/png", 0L)).isEqualTo(INPUT);
 
         assertThat(resourceRows()).isZero();
     }
 
     @Test
     void blankType_isInput_noRow() {
-        assertThat(request(player, PROFILE_PICTURE, "f.png", " ", 1024L)).isEqualTo(INPUT);
+        assertThat(request(player, PROFILE_PICTURE, " ", 1024L)).isEqualTo(INPUT);
 
         assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void key_containsNoUserFilename() {
+    void key_isTheGameARandomPartAndTheExtension() {
         String gameId = gameWithPlayer();
         startGame(owner, gameId);
 
-        Map<String, Object> result = request(player, gameMedia(gameId), "secret-name.png", "image/png", 1024L);
+        Map<String, Object> result = requestUpload(player, gameMedia(gameId));
 
         String key = fixtures.key((String) result.get("resourceId"));
-        assertThat(key).doesNotContain("secret-name").matches("^game/" + gameId + "/[0-9a-f-]{36}\\.png$");
+        assertThat(key).matches("^game/" + gameId + "/[0-9a-f-]{36}\\.png$");
     }
 
     private Map<String, Object> requestUpload(HttpGraphQlTester tester, String contextLiteral) {
-        return request(tester, contextLiteral, "f.png", "image/png", 1024L);
+        return request(tester, contextLiteral, "image/png", 1024L);
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> request(
-            HttpGraphQlTester tester, String contextLiteral, String filename, String mimeType, long size) {
+    private Map<String, Object> request(HttpGraphQlTester tester, String contextLiteral, String mimeType, long size) {
         return tester.document("""
-                        mutation($filename: String, $mimeType: String!, $size: Long!) {
+                        mutation($mimeType: String!, $size: Long!) {
                           requestUpload(input: {
-                            filename: $filename, mimeType: $mimeType, size: $size, context: { %s }
+                            mimeType: $mimeType, size: $size, context: { %s }
                           }) {
                             __typename
                             ... on RequestUploadResponse { uploadUrl uploadHeaders { name value } resourceId }
@@ -303,7 +284,6 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
                           }
                         }
                         """.formatted(contextLiteral))
-                .variable("filename", filename)
                 .variable("mimeType", mimeType)
                 .variable("size", size)
                 .execute()
