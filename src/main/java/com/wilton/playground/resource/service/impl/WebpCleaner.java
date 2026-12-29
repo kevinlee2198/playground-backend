@@ -16,6 +16,7 @@ final class WebpCleaner {
     private static final String FEATURES = "VP8X";
     private static final String FRAME = "ANMF";
     private static final String EXIF = "EXIF";
+    private static final String JPEG_EXIF_HEADING = "Exif\0\0";
 
     private static final Set<String> PICTURE = Set.of("VP8 ", "VP8L", FRAME);
     private static final Set<String> KEPT = Set.of("VP8 ", "VP8L", "ALPH", "ANIM", "ICCP");
@@ -64,7 +65,11 @@ final class WebpCleaner {
             if (chunk.type().equals(FEATURES)) {
                 hasExif = (chunk.data().nextByte() & EXIF_FLAG) != 0;
             } else if (chunk.type().equals(EXIF) && hasExif) {
-                turning = Turning.of(chunk.data());
+                PhotoReader exif = chunk.data();
+                if (exif.startsWith(JPEG_EXIF_HEADING)) {
+                    exif.skip(JPEG_EXIF_HEADING.length());
+                }
+                turning = Turning.of(exif);
                 hasExif = false;
             }
         }

@@ -139,6 +139,17 @@ class PhotoCleanerTest {
     }
 
     @Test
+    void aTurnedWebp_staysTurned_whenItsTurningIsWrittenAsInAJpeg() throws IOException {
+        byte[] plain = PhotoFixtures.plain(FileFormat.WEBP);
+        byte[] picture = Arrays.copyOfRange(plain, 12, plain.length);
+        byte[] features = riffChunk("VP8X", bytes(0x08, 0, 0, 0), new byte[6]);
+        byte[] turning = Turning.block(TURNED);
+
+        assertThat(clean(FileFormat.WEBP, riff(features, picture, riffChunk("EXIF", ascii("Exif\0\0"), turning))))
+                .isEqualTo(riff(features, picture, riffChunk("EXIF", turning)));
+    }
+
+    @Test
     void aNoteBetweenTheScansOfAProgressiveJpeg_isGone() throws IOException {
         byte[] plain = PhotoFixtures.progressiveJpeg();
         int secondScan = latin(plain).indexOf("\u00FF\u00DA", latin(plain).indexOf("\u00FF\u00DA") + 2);
