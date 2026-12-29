@@ -41,8 +41,7 @@ import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.security.ShareTokens;
@@ -109,8 +108,7 @@ class GameServiceImpl implements GameService {
     private final GameWriteGate gameWriteGate;
     private final UserPreferencesService userPreferencesService;
     private final GameEventPublisher gameEventPublisher;
-    private final TeamInstanceRepository teamInstanceRepository;
-    private final IndividualParticipantRepository individualParticipantRepository;
+    private final GameSideRepository gameSideRepository;
     private final GameInvitationRepository gameInvitationRepository;
     private final GameMediaRepository gameMediaRepository;
     private final GameActions gameActions;
@@ -133,8 +131,7 @@ class GameServiceImpl implements GameService {
             GameWriteGate gameWriteGate,
             UserPreferencesService userPreferencesService,
             GameEventPublisher gameEventPublisher,
-            TeamInstanceRepository teamInstanceRepository,
-            IndividualParticipantRepository individualParticipantRepository,
+            GameSideRepository gameSideRepository,
             GameInvitationRepository gameInvitationRepository,
             GameMediaRepository gameMediaRepository,
             GameActions gameActions,
@@ -154,8 +151,7 @@ class GameServiceImpl implements GameService {
         this.gameWriteGate = gameWriteGate;
         this.userPreferencesService = userPreferencesService;
         this.gameEventPublisher = gameEventPublisher;
-        this.teamInstanceRepository = teamInstanceRepository;
-        this.individualParticipantRepository = individualParticipantRepository;
+        this.gameSideRepository = gameSideRepository;
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameMediaRepository = gameMediaRepository;
         this.gameActions = gameActions;
@@ -530,8 +526,7 @@ class GameServiceImpl implements GameService {
         LockedGame locked = gameWriteGate
                 .lockForWrite(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
-        teamInstanceRepository.findWithLockByGame_IdOrderByIdAsc(id);
-        individualParticipantRepository.findWithLockByGame_IdOrderByIdAsc(id);
+        gameSideRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameInvitationRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameMediaRepository.findWithLockByGame_IdOrderByIdAsc(id);
         requireReadable(locked.game(), principal, false);

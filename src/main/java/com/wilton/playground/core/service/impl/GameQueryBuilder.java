@@ -25,11 +25,9 @@ final class GameQueryBuilder {
     static final String OWNER_NOT_IN_A_BLOCK = ownerNotInABlock("");
 
     private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS =
-            ownerNotInABlock(" AND NOT EXISTS (SELECT 1 FROM team_instance ti"
-                    + " JOIN team_instance_members tim ON tim.team_instance_id = ti.id"
-                    + " WHERE ti.game_id = gm.game_id AND tim.user_id = :viewerUserId)"
-                    + " AND NOT EXISTS (SELECT 1 FROM individual_participant ip"
-                    + " WHERE ip.game_id = gm.game_id AND ip.user_id = :viewerUserId)");
+            ownerNotInABlock(" AND NOT EXISTS (SELECT 1 FROM game_side gs"
+                    + " JOIN team_instance_members tim ON tim.team_instance_id = gs.id"
+                    + " WHERE gs.game_id = gm.game_id AND tim.user_id = :viewerUserId)");
 
     private GameQueryBuilder() {}
 
@@ -105,10 +103,8 @@ final class GameQueryBuilder {
 
         if (request.getUserId() != null) {
             whereClauses.add(
-                    "(EXISTS (SELECT 1 FROM team_instance_members tim JOIN team_instance ti ON ti.id = tim.team_instance_id"
-                            + " WHERE ti.game_id = g.id AND tim.user_id = :userId)"
-                            + " OR EXISTS (SELECT 1 FROM individual_participant ip"
-                            + " WHERE ip.game_id = g.id AND ip.user_id = :userId))");
+                    "EXISTS (SELECT 1 FROM team_instance_members tim JOIN game_side gs ON gs.id = tim.team_instance_id"
+                            + " WHERE gs.game_id = g.id AND tim.user_id = :userId)");
             parameters.put("userId", request.getUserId());
         }
 
@@ -120,10 +116,8 @@ final class GameQueryBuilder {
         if (Boolean.TRUE.equals(request.getMyGames()) && request.getViewerUserId() != null) {
             whereClauses.add("("
                     + "EXISTS (SELECT 1 FROM team_instance_members tim"
-                    + " JOIN team_instance ti ON ti.id = tim.team_instance_id"
-                    + " WHERE ti.game_id = g.id AND tim.user_id = :viewerUserId)"
-                    + " OR EXISTS (SELECT 1 FROM individual_participant ip"
-                    + " WHERE ip.game_id = g.id AND ip.user_id = :viewerUserId)"
+                    + " JOIN game_side gs ON gs.id = tim.team_instance_id"
+                    + " WHERE gs.game_id = g.id AND tim.user_id = :viewerUserId)"
                     + " OR EXISTS (SELECT 1 FROM game_member gm"
                     + " WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)"
                     + " OR EXISTS (SELECT 1 FROM game_invitation gi"

@@ -16,8 +16,7 @@ CREATE SEQUENCE chat_room_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE follow_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE user_block_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE follow_request_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE team_instance_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE individual_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_side_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_media_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_stats_seq START WITH 1 INCREMENT BY 50;
@@ -458,29 +457,35 @@ CREATE TABLE user_preferences
     CONSTRAINT fk_user_preferences_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
 
-CREATE TABLE team_instance
+CREATE TABLE game_side
 (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('team_instance_seq'),
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('game_side_seq'),
     game_id            BIGINT NOT NULL,
     side_number        INTEGER NOT NULL,
     name               TEXT,
     description        TEXT,
+    color              TEXT,
+    request_id         UUID,
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT team_instance_game_side_number_uq UNIQUE (game_id, side_number),
-    CONSTRAINT fk_team_instance_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+    CONSTRAINT game_side_game_side_number_uq UNIQUE (game_id, side_number),
+    CONSTRAINT game_side_id_game_uq UNIQUE (id, game_id),
+    CONSTRAINT fk_game_side_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX game_side_request_uidx ON game_side (game_id, request_id)
+    WHERE request_id IS NOT NULL;
 
 CREATE TABLE team_instance_members (
     team_instance_id BIGINT      NOT NULL,
     user_id          BIGINT      NOT NULL,
     added_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT team_instance_members_pkey PRIMARY KEY (team_instance_id, user_id),
-    CONSTRAINT fk_team_instance_members_team_instance
-        FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
+    CONSTRAINT fk_team_instance_members_side
+        FOREIGN KEY (team_instance_id) REFERENCES game_side (id) ON DELETE CASCADE,
     CONSTRAINT fk_team_instance_members_user
         FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -491,47 +496,12 @@ CREATE TABLE team_instance_guests (
     guest_id         BIGINT      NOT NULL,
     added_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT team_instance_guests_pkey PRIMARY KEY (team_instance_id, guest_id),
-    CONSTRAINT fk_team_instance_guests_team_instance
-        FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
+    CONSTRAINT fk_team_instance_guests_side
+        FOREIGN KEY (team_instance_id) REFERENCES game_side (id) ON DELETE CASCADE,
     CONSTRAINT fk_team_instance_guests_guest
         FOREIGN KEY (guest_id) REFERENCES person (id)
 );
 CREATE INDEX team_instance_guests_guest_id_idx ON team_instance_guests (guest_id);
-
-CREATE TABLE individual_participant
-(
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('individual_participant_seq'),
-    game_id            BIGINT NOT NULL,
-    side_number        INTEGER NOT NULL,
-    user_id            BIGINT,
-    guest_id           BIGINT,
-    vacated_at         TIMESTAMPTZ,
-    created_by         BIGINT,
-    last_modified_by   BIGINT,
-    created_date       TIMESTAMPTZ,
-    last_modified_date TIMESTAMPTZ,
-
-    CONSTRAINT individual_participant_identity CHECK (
-        (user_id IS NOT NULL AND guest_id IS NULL     AND vacated_at IS NULL)
-     OR (user_id IS NULL     AND guest_id IS NOT NULL AND vacated_at IS NULL)
-     OR (user_id IS NULL     AND guest_id IS NULL     AND vacated_at IS NOT NULL)
-    ),
-    CONSTRAINT individual_participant_game_side_number_uq UNIQUE (game_id, side_number),
-    CONSTRAINT fk_individual_participant_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_individual_participant_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
-    CONSTRAINT fk_individual_participant_guest FOREIGN KEY (guest_id) REFERENCES person (id)
-);
-
-CREATE UNIQUE INDEX individual_participant_game_user_uq
-    ON individual_participant (game_id, user_id)
-    WHERE user_id IS NOT NULL;
-CREATE UNIQUE INDEX individual_participant_game_guest_uq
-    ON individual_participant (game_id, guest_id)
-    WHERE guest_id IS NOT NULL;
-CREATE INDEX individual_participant_user_id_idx
-    ON individual_participant (user_id) WHERE user_id IS NOT NULL;
-CREATE INDEX individual_participant_guest_id_idx
-    ON individual_participant (guest_id) WHERE guest_id IS NOT NULL;
 
 CREATE TABLE game_tag
 (
@@ -1107,35 +1077,29 @@ CREATE TABLE soccer_game_metadata
 
 CREATE TABLE points_score
 (
-    id                        BIGINT PRIMARY KEY DEFAULT nextval('points_score_seq'),
-    team_instance_id          BIGINT UNIQUE,
-    individual_participant_id BIGINT UNIQUE,
-    points                    INTEGER NOT NULL,
-    created_by                BIGINT,
-    last_modified_by          BIGINT,
-    created_date              TIMESTAMPTZ,
-    last_modified_date        TIMESTAMPTZ,
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('points_score_seq'),
+    side_id            BIGINT NOT NULL UNIQUE,
+    points             INTEGER NOT NULL,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT fk_points_score_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
-    CONSTRAINT fk_points_score_individual FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE,
-    CONSTRAINT points_score_one_side CHECK (num_nonnulls(team_instance_id, individual_participant_id) = 1),
+    CONSTRAINT fk_points_score_side FOREIGN KEY (side_id) REFERENCES game_side (id) ON DELETE CASCADE,
     CONSTRAINT points_score_range CHECK (points BETWEEN 0 AND 999)
 );
 
 CREATE TABLE sets_score
 (
-    id                        BIGINT PRIMARY KEY DEFAULT nextval('sets_score_seq'),
-    team_instance_id          BIGINT UNIQUE,
-    individual_participant_id BIGINT UNIQUE,
-    sets_won                  INTEGER NOT NULL,
-    created_by                BIGINT,
-    last_modified_by          BIGINT,
-    created_date              TIMESTAMPTZ,
-    last_modified_date        TIMESTAMPTZ,
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('sets_score_seq'),
+    side_id            BIGINT NOT NULL UNIQUE,
+    sets_won           INTEGER NOT NULL,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT fk_sets_score_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
-    CONSTRAINT fk_sets_score_individual FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE,
-    CONSTRAINT sets_score_one_side CHECK (num_nonnulls(team_instance_id, individual_participant_id) = 1),
+    CONSTRAINT fk_sets_score_side FOREIGN KEY (side_id) REFERENCES game_side (id) ON DELETE CASCADE,
     CONSTRAINT sets_score_range CHECK (sets_won BETWEEN 0 AND 25)
 );
 
@@ -1153,18 +1117,15 @@ CREATE TABLE sets_score_set
 
 CREATE TABLE tennis_score
 (
-    id                        BIGINT PRIMARY KEY DEFAULT nextval('tennis_score_seq'),
-    team_instance_id          BIGINT UNIQUE,
-    individual_participant_id BIGINT UNIQUE,
-    sets_won                  INTEGER NOT NULL,
-    created_by                BIGINT,
-    last_modified_by          BIGINT,
-    created_date              TIMESTAMPTZ,
-    last_modified_date        TIMESTAMPTZ,
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('tennis_score_seq'),
+    side_id            BIGINT NOT NULL UNIQUE,
+    sets_won           INTEGER NOT NULL,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT fk_tennis_score_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
-    CONSTRAINT fk_tennis_score_individual FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE,
-    CONSTRAINT tennis_score_one_side CHECK (num_nonnulls(team_instance_id, individual_participant_id) = 1),
+    CONSTRAINT fk_tennis_score_side FOREIGN KEY (side_id) REFERENCES game_side (id) ON DELETE CASCADE,
     CONSTRAINT tennis_score_range CHECK (sets_won BETWEEN 0 AND 25)
 );
 
@@ -1805,22 +1766,22 @@ CREATE TABLE invite_link_redemption (
 );
 
 CREATE TABLE game_result (
-    id                              BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
-    reported_by_id                  BIGINT NOT NULL REFERENCES playground_user(id),
-    reported_by_team_ids            BIGINT[] NOT NULL DEFAULT ARRAY[]::BIGINT[],
-    reported_at                     TIMESTAMPTZ NOT NULL,
-    confirmed_by_id                 BIGINT REFERENCES playground_user(id),
-    confirmed_at                    TIMESTAMPTZ,
-    forfeit_winner_team_instance_id BIGINT REFERENCES team_instance(id) DEFERRABLE INITIALLY DEFERRED,
-    created_date                    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_modified_date              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_by                      BIGINT,
-    last_modified_by                BIGINT
+    id                     BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
+    reported_by_id         BIGINT NOT NULL REFERENCES playground_user(id),
+    reported_by_team_ids   BIGINT[] NOT NULL DEFAULT ARRAY[]::BIGINT[],
+    reported_at            TIMESTAMPTZ NOT NULL,
+    confirmed_by_id        BIGINT REFERENCES playground_user(id),
+    confirmed_at           TIMESTAMPTZ,
+    forfeit_winner_side_id BIGINT REFERENCES game_side(id) DEFERRABLE INITIALLY DEFERRED,
+    created_date           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_modified_date     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by             BIGINT,
+    last_modified_by       BIGINT
 );
 CREATE INDEX game_result_reported_by_idx    ON game_result (reported_by_id);
 CREATE INDEX game_result_confirmed_by_idx   ON game_result (confirmed_by_id) WHERE confirmed_by_id IS NOT NULL;
-CREATE INDEX game_result_forfeit_winner_idx ON game_result (forfeit_winner_team_instance_id)
-    WHERE forfeit_winner_team_instance_id IS NOT NULL;
+CREATE INDEX game_result_forfeit_winner_idx ON game_result (forfeit_winner_side_id)
+    WHERE forfeit_winner_side_id IS NOT NULL;
 
 CREATE TABLE game_result_audit (
     id                      BIGINT PRIMARY KEY DEFAULT nextval('game_result_audit_seq'),
@@ -1828,7 +1789,7 @@ CREATE TABLE game_result_audit (
     action                  TEXT NOT NULL,
     actor_id                BIGINT NOT NULL REFERENCES playground_user(id),
     reason                  TEXT,
-    winner_team_instance_id BIGINT REFERENCES team_instance(id) ON DELETE SET NULL,
+    winner_side_id          BIGINT REFERENCES game_side(id) ON DELETE SET NULL,
     snapshot                JSONB NOT NULL,
     created_date            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1839,7 +1800,7 @@ CREATE TABLE game_result_audit (
     CONSTRAINT game_result_audit_snapshot_chk CHECK (jsonb_typeof(snapshot) = 'object')
 );
 CREATE INDEX game_result_audit_game_idx ON game_result_audit (game_id, created_date);
-CREATE INDEX game_result_audit_winner_idx ON game_result_audit (winner_team_instance_id) WHERE winner_team_instance_id IS NOT NULL;
+CREATE INDEX game_result_audit_winner_idx ON game_result_audit (winner_side_id) WHERE winner_side_id IS NOT NULL;
 CREATE INDEX game_result_audit_actor_idx ON game_result_audit (actor_id);
 
 CREATE TABLE game_reminder_sent (
@@ -1872,13 +1833,8 @@ CREATE UNIQUE INDEX game_series_occurrence_uidx
 CREATE UNIQUE INDEX game_create_request_uidx ON game (created_by, create_request_id)
     WHERE create_request_id IS NOT NULL;
 
-ALTER TABLE team_instance ADD COLUMN source_team_id BIGINT;
-ALTER TABLE team_instance ADD COLUMN color          TEXT;
-ALTER TABLE team_instance ADD COLUMN request_id     UUID;
-CREATE INDEX team_instance_source_team_idx
-    ON team_instance(source_team_id) WHERE source_team_id IS NOT NULL;
-CREATE UNIQUE INDEX team_instance_request_uidx ON team_instance (game_id, request_id)
-    WHERE request_id IS NOT NULL;
+ALTER TABLE game_side ADD COLUMN league_team_id BIGINT REFERENCES league_team(id) ON DELETE SET NULL;
+CREATE INDEX game_side_league_team_idx ON game_side(league_team_id) WHERE league_team_id IS NOT NULL;
 
 CREATE TABLE user_ical_token (
     user_id    BIGINT PRIMARY KEY REFERENCES playground_user(id) ON DELETE CASCADE,

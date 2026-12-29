@@ -59,11 +59,11 @@ class GameWritesConventionsTest {
                     + " refreshes a side",
             Set.of(
                     "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameRepository.findWithLockById",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls TeamInstanceRepository.findWithLockById",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls TeamInstance.setName",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls TeamInstance.setColor",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls TeamInstance.setRoster",
-                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls TeamInstanceRepository.save",
+                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSideRepository.findWithLockById",
+                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSide.setName",
+                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSide.setColor",
+                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSide.setRoster",
+                    "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameSideRepository.save",
                     "LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam calls GameEventPublisher.pushGameChanged"),
             "decides a game's result, which the league keeps, under the league's own lock. Goes when results move into"
                     + " the core",
@@ -191,8 +191,8 @@ class GameWritesConventionsTest {
                 .as("No text outside the core writes a game today, so the texts inside it show that the search works")
                 .anyMatch(text -> text.startsWith("GameRepository has the text \"UPDATE game SET"))
                 .anyMatch(text -> text.startsWith("GameRepository has the text \"INSERT INTO game_revision"))
-                .anyMatch(text ->
-                        text.startsWith("TeamInstanceRepository has the text \"DELETE FROM team_instance_members"))
+                .anyMatch(
+                        text -> text.startsWith("GameSideRepository has the text \"DELETE FROM team_instance_members"))
                 .anyMatch(text -> text.startsWith("GameTagRepository has the text \"delete from GameTag"));
     }
 

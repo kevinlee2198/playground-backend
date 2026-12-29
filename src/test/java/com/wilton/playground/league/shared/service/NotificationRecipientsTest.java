@@ -7,9 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.core.domain.GameMember;
-import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameMemberRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
@@ -21,7 +20,6 @@ import com.wilton.playground.league.competition.repository.LeagueMembershipRepos
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -38,7 +36,7 @@ class NotificationRecipientsTest {
     private GameParticipantUserIdResolver participants;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private LeagueTeamRepository leagueTeamRepository;
@@ -59,7 +57,7 @@ class NotificationRecipientsTest {
         MockitoAnnotations.openMocks(this);
         recipients = new NotificationRecipients(
                 participants,
-                teamInstanceRepository,
+                gameSideRepository,
                 leagueTeamRepository,
                 leagueMembershipRepository,
                 groupMembershipRepository,
@@ -70,27 +68,25 @@ class NotificationRecipientsTest {
     class GameCaptains {
 
         @Test
-        void resolvesCaptainsThroughSourceTeams() {
-            when(teamInstanceRepository.findByGame_IdIn(Set.of(GAME_ID)))
-                    .thenReturn(List.of(teamInstance(100L), teamInstance(101L)));
-            when(leagueTeamRepository.findByIdIn(Set.of(100L, 101L)))
+        void resolvesCaptainsThroughTheLeagueTeams() {
+            when(gameSideRepository.findLeagueTeamIdsByGameId(GAME_ID)).thenReturn(List.of(100L, 101L));
+            when(leagueTeamRepository.findByIdIn(List.of(100L, 101L)))
                     .thenReturn(List.of(leagueTeam(100L, 7L), leagueTeam(101L, 8L)));
 
             assertThat(recipients.gameCaptains(GAME_ID)).containsExactlyInAnyOrder(7L, 8L);
         }
 
         @Test
-        void skipsTeamWithoutCaptainAndInstanceWithoutSourceTeam() {
-            when(teamInstanceRepository.findByGame_IdIn(Set.of(GAME_ID)))
-                    .thenReturn(List.of(teamInstance(100L), teamInstance(null)));
-            when(leagueTeamRepository.findByIdIn(Set.of(100L))).thenReturn(List.of(leagueTeam(100L, null)));
+        void skipsTeamWithoutCaptain() {
+            when(gameSideRepository.findLeagueTeamIdsByGameId(GAME_ID)).thenReturn(List.of(100L));
+            when(leagueTeamRepository.findByIdIn(List.of(100L))).thenReturn(List.of(leagueTeam(100L, null)));
 
             assertThat(recipients.gameCaptains(GAME_ID)).isEmpty();
         }
 
         @Test
         void gameWithoutLeagueTeams_doesNotQueryTeams() {
-            when(teamInstanceRepository.findByGame_IdIn(Set.of(GAME_ID))).thenReturn(List.of(teamInstance(null)));
+            when(gameSideRepository.findLeagueTeamIdsByGameId(GAME_ID)).thenReturn(List.of());
 
             assertThat(recipients.gameCaptains(GAME_ID)).isEmpty();
             verify(leagueTeamRepository, never()).findByIdIn(any());
@@ -138,12 +134,6 @@ class NotificationRecipientsTest {
 
             assertThat(recipients.gameManagers(GAME_ID)).containsExactlyInAnyOrder(5L, 6L);
         }
-    }
-
-    private static TeamInstance teamInstance(Long sourceTeamId) {
-        TeamInstance ti = new TeamInstance();
-        ti.setSourceTeamId(sourceTeamId);
-        return ti;
     }
 
     private static LeagueTeam leagueTeam(Long id, Long captainUserId) {

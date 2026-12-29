@@ -8,8 +8,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SetsScoreRepository extends JpaRepository<SetsScore, Long> {
     @EntityGraph(attributePaths = "sets")
-    List<SetsScore> findByTeamInstance_IdIn(Collection<Long> teamInstanceIds);
-
-    @EntityGraph(attributePaths = "sets")
-    List<SetsScore> findByIndividualParticipant_IdIn(Collection<Long> individualParticipantIds);
+    List<SetsScore> findBySide_IdIn(Collection<Long> sideIds);
 }

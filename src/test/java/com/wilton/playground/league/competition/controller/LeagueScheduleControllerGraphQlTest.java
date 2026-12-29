@@ -15,7 +15,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
@@ -73,8 +73,8 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         return dto;
     }
 
-    private TeamInstance buildTeamInstance(Long id) {
-        TeamInstance ti = new TeamInstance();
+    private GameSide buildTeamInstance(Long id) {
+        GameSide ti = new GameSide();
         ti.setId(id);
         ti.setGame(buildGame(GAME_ID));
         return ti;
@@ -86,8 +86,8 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     private void stubTeamInstanceConverter(Long tiId) {
-        when(conversionService.convert(any(TeamInstance.class), eq(TeamInstanceGraphQLDto.class)))
-                .thenAnswer(a -> buildTeamInstanceDto(((TeamInstance) a.getArgument(0)).getId()));
+        when(conversionService.convert(any(GameSide.class), eq(TeamInstanceGraphQLDto.class)))
+                .thenAnswer(a -> buildTeamInstanceDto(((GameSide) a.getArgument(0)).getId()));
     }
 
     private void stubCreateRequestConverter() {

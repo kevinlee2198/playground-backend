@@ -3,8 +3,7 @@ package com.wilton.playground.core.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -18,27 +17,24 @@ import org.springframework.data.domain.Window;
 public interface GameParticipantService {
     Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
 
-    IndividualParticipant createIndividualParticipant(LockedGame locked, Long userId, PlaygroundPrincipal principal);
+    /** Precondition: the game is played in singles; the caller has checked it. */
+    GameSide createIndividualParticipant(LockedGame locked, Long userId, PlaygroundPrincipal principal);
 
-    TeamInstance addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal);
+    GameSide addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal);
 
-    Map<Long, List<Person>> getGuestsInTeamInstances(Set<Long> teamInstanceIds);
+    Map<Long, List<Person>> getGuestsBySideId(Set<Long> sideIds);
 
-    TeamInstance createTeamInstance(
-            LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
+    GameSide createTeamInstance(LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
 
-    Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal);
+    Optional<GameSide> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal);
 
-    Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal);
+    Optional<GameSide> deleteTeamInstance(Long id, PlaygroundPrincipal principal);
 
-    Window<TeamInstance> getTeamInstancesByGameId(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<GameSide> getSidesByGameId(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    Window<IndividualParticipant> getIndividualParticipantsByGameId(
-            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
+    Map<Long, List<PlaygroundUser>> getRosterBySideId(Set<Long> sideIds, PlaygroundPrincipal principal);
 
-    Map<Long, List<PlaygroundUser>> getRosterInTeamInstances(Set<Long> teamIds, PlaygroundPrincipal principal);
-
-    TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
+    GameSide addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
     /**
@@ -52,13 +48,13 @@ public interface GameParticipantService {
      * @return the updated team instance with roster eagerly loaded
      * @throws ResourceNotFoundException if the team instance does not exist
      */
-    TeamInstance removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
+    GameSide removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
-    TeamInstance removeHiddenUserFromTeamInstance(
-            Long teamInstanceId, String hiddenUserId, PlaygroundPrincipal principal) throws ResourceNotFoundException;
+    GameSide removeHiddenUserFromTeamInstance(Long teamInstanceId, String hiddenUserId, PlaygroundPrincipal principal)
+            throws ResourceNotFoundException;
 
-    TeamInstance removeUsersFromTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal)
+    GameSide removeUsersFromTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
     Map<Long, List<Long>> getSelfRemovedUserIds(Collection<Long> gameIds, PlaygroundPrincipal principal);

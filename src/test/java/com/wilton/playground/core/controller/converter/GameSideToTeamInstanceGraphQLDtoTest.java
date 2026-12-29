@@ -4,22 +4,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import org.junit.jupiter.api.Test;
 
-class TeamInstanceToTeamGraphQLDtoTest {
+class GameSideToTeamInstanceGraphQLDtoTest {
 
-    private final TeamInstanceToTeamGraphQLDto converter = new TeamInstanceToTeamGraphQLDto();
+    private final GameSideToTeamInstanceGraphQLDto converter = new GameSideToTeamInstanceGraphQLDto();
 
     @Test
     void convert_mapsTheGameIdNotTheTeamId() {
         Game game = new Game();
         game.setId(9L);
-        TeamInstance teamInstance = new TeamInstance();
-        teamInstance.setId(5L);
-        teamInstance.setGame(game);
+        GameSide side = new GameSide();
+        side.setId(5L);
+        side.setGame(game);
 
-        TeamInstanceGraphQLDto result = converter.convert(teamInstance);
+        TeamInstanceGraphQLDto result = converter.convert(side);
 
         assertEquals(5L, result.getId());
         assertEquals(9L, result.getGameId());

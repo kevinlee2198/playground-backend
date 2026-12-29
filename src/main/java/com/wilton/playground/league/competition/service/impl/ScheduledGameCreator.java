@@ -158,7 +158,7 @@ class ScheduledGameCreator {
         CreateTeamInstanceRequest tiRequest = new CreateTeamInstanceRequest();
         tiRequest.setName(team.getName());
         tiRequest.setUserIds(userIds);
-        tiRequest.setSourceTeamId(team.getId());
+        tiRequest.setLeagueTeamId(team.getId());
         tiRequest.setColor(team.getColor());
         gameParticipantService.createTeamInstance(locked, tiRequest, principal);
     }

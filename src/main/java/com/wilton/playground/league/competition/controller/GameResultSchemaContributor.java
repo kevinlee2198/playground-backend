@@ -3,11 +3,11 @@ package com.wilton.playground.league.competition.controller;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameOutcome;
@@ -40,7 +40,7 @@ class GameResultSchemaContributor {
     private final GameResultRepository gameResultRepository;
     private final LeagueRepository leagueRepository;
     private final LeagueService leagueService;
-    private final TeamInstanceRepository teamInstanceRepository;
+    private final GameSideRepository gameSideRepository;
     private final GameScoreService gameScoreService;
     private final LeaguePrincipalAttributes principalAttributes;
     private final PlaygroundUserService playgroundUserService;
@@ -51,7 +51,7 @@ class GameResultSchemaContributor {
             GameResultRepository gameResultRepository,
             LeagueRepository leagueRepository,
             LeagueService leagueService,
-            TeamInstanceRepository teamInstanceRepository,
+            GameSideRepository gameSideRepository,
             GameScoreService gameScoreService,
             LeaguePrincipalAttributes principalAttributes,
             PlaygroundUserService playgroundUserService,
@@ -59,7 +59,7 @@ class GameResultSchemaContributor {
         this.gameResultRepository = gameResultRepository;
         this.leagueRepository = leagueRepository;
         this.leagueService = leagueService;
-        this.teamInstanceRepository = teamInstanceRepository;
+        this.gameSideRepository = gameSideRepository;
         this.gameScoreService = gameScoreService;
         this.principalAttributes = principalAttributes;
         this.playgroundUserService = playgroundUserService;
@@ -148,10 +148,10 @@ class GameResultSchemaContributor {
         if (readableLeagueIds.isEmpty()) {
             return out;
         }
-        Map<Long, List<Long>> sourceTeamIdsByGameId = ctx.sourceTeamIdsByGameId();
+        Map<Long, List<Long>> leagueTeamIdsByGameId = ctx.leagueTeamIdsByGameId();
 
         Set<Long> participantGameIds =
-                teamInstanceRepository.findGameIdsWhereUserIsRosterMember(ctx.leagueGameIds(), principal.id());
+                gameSideRepository.findGameIdsWhereUserIsRosterMember(ctx.leagueGameIds(), principal.id());
 
         Set<Long> orgAdminIds = principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS,
@@ -176,8 +176,8 @@ class GameResultSchemaContributor {
             if (!leagueRoles.containsKey(league.getId())) {
                 continue;
             }
-            List<Long> sourceTeamIds = sourceTeamIdsByGameId.getOrDefault(game.getId(), List.of());
-            if (sourceTeamIds.stream().anyMatch(captainOfLeagueTeamIds::contains)) {
+            List<Long> leagueTeamIds = leagueTeamIdsByGameId.getOrDefault(game.getId(), List.of());
+            if (leagueTeamIds.stream().anyMatch(captainOfLeagueTeamIds::contains)) {
                 out.put(game, LeagueGameRole.CAPTAIN);
             } else if (participantGameIds.contains(game.getId())) {
                 out.put(game, LeagueGameRole.PARTICIPANT);
@@ -212,22 +212,22 @@ class GameResultSchemaContributor {
                 scoredGameIds.isEmpty() ? Map.of() : gameScoreService.resultsOf(scoredGameIds);
 
         Map<GameResultGraphQLDto, Long> winnerIdBySource = new HashMap<>();
-        Set<Long> tiIds = new HashSet<>();
+        Set<Long> winnerIds = new HashSet<>();
         for (GameResultGraphQLDto source : sources) {
             Long winnerId = source.forfeitWinnerTeamInstanceId();
-            if (winnerId == null && scoreResults.get(source.id()) instanceof Winner(Long teamInstanceId)) {
-                winnerId = teamInstanceId;
+            if (winnerId == null && scoreResults.get(source.id()) instanceof Winner(Long sideId)) {
+                winnerId = sideId;
             }
             winnerIdBySource.put(source, winnerId);
             if (winnerId != null) {
-                tiIds.add(winnerId);
+                winnerIds.add(winnerId);
             }
         }
 
         Map<Long, TeamInstanceGraphQLDto> byId = new HashMap<>();
-        if (!tiIds.isEmpty()) {
-            for (TeamInstance ti : teamInstanceRepository.findAllById(tiIds)) {
-                byId.put(ti.getId(), conversionService.convert(ti, TeamInstanceGraphQLDto.class));
+        if (!winnerIds.isEmpty()) {
+            for (GameSide side : gameSideRepository.findAllById(winnerIds)) {
+                byId.put(side.getId(), conversionService.convert(side, TeamInstanceGraphQLDto.class));
             }
         }
         Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> out = new HashMap<>();
@@ -239,7 +239,7 @@ class GameResultSchemaContributor {
     }
 
     private record LeagueGameContext(
-            Set<Long> leagueGameIds, Map<Long, League> leaguesById, Map<Long, List<Long>> sourceTeamIdsByGameId) {}
+            Set<Long> leagueGameIds, Map<Long, League> leaguesById, Map<Long, List<Long>> leagueTeamIdsByGameId) {}
 
     private LeagueGameContext loadLeagueGameContext(List<GameGraphQLDto> games) {
         Set<Long> leagueIds = new HashSet<>();
@@ -256,15 +256,15 @@ class GameResultSchemaContributor {
             leaguesById.put(league.getId(), league);
         }
 
-        Map<Long, List<Long>> sourceTeamIdsByGameId = new HashMap<>();
-        for (TeamInstance ti : teamInstanceRepository.findByGame_IdIn(leagueGameIds)) {
-            if (ti.getSourceTeamId() != null) {
-                sourceTeamIdsByGameId
-                        .computeIfAbsent(ti.getGame().getId(), _ -> new ArrayList<>())
-                        .add(ti.getSourceTeamId());
+        Map<Long, List<Long>> leagueTeamIdsByGameId = new HashMap<>();
+        for (GameSide side : gameSideRepository.findByGame_IdIn(leagueGameIds)) {
+            if (side.getLeagueTeamId() != null) {
+                leagueTeamIdsByGameId
+                        .computeIfAbsent(side.getGame().getId(), _ -> new ArrayList<>())
+                        .add(side.getLeagueTeamId());
             }
         }
 
-        return new LeagueGameContext(leagueGameIds, leaguesById, sourceTeamIdsByGameId);
+        return new LeagueGameContext(leagueGameIds, leaguesById, leagueTeamIdsByGameId);
     }
 }

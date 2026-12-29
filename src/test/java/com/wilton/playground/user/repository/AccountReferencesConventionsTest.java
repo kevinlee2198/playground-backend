@@ -48,7 +48,6 @@ class AccountReferencesConventionsTest extends AbstractDataJpaTest {
             entry("group_membership.invited_by_id", STAYS_AND_KEEPS_THE_ACCOUNT),
             entry("group_membership.user_id", STAYS_AND_KEEPS_THE_ACCOUNT),
             entry("group_player.user_id", STAYS_AND_KEEPS_THE_ACCOUNT),
-            entry("individual_participant.user_id", GOES_WITH_THE_ACCOUNT),
             entry("invitation.accepted_by_user_id", STAYS_AND_KEEPS_THE_ACCOUNT),
             entry("invitation.invited_by_id", STAYS_AND_KEEPS_THE_ACCOUNT),
             entry("invitation.invitee_user_id", STAYS_AND_KEEPS_THE_ACCOUNT),

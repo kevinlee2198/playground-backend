@@ -6,9 +6,9 @@ import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.league.competition.domain.GameResult;
@@ -57,7 +57,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final LeagueTeamRepository teamRepository;
     private final LeagueTeamRosterUsers rosterUsers;
     private final GameRepository gameRepository;
-    private final TeamInstanceRepository teamInstanceRepository;
+    private final GameSideRepository gameSideRepository;
     private final GameResultRepository gameResultRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final LeaguePermissionContext permissionContext;
@@ -74,7 +74,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             LeagueTeamRepository teamRepository,
             LeagueTeamRosterUsers rosterUsers,
             GameRepository gameRepository,
-            TeamInstanceRepository teamInstanceRepository,
+            GameSideRepository gameSideRepository,
             GameResultRepository gameResultRepository,
             PlaygroundUserRepository playgroundUserRepository,
             LeaguePermissionContext permissionContext,
@@ -88,7 +88,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.teamRepository = teamRepository;
         this.rosterUsers = rosterUsers;
         this.gameRepository = gameRepository;
-        this.teamInstanceRepository = teamInstanceRepository;
+        this.gameSideRepository = gameSideRepository;
         this.gameResultRepository = gameResultRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionContext = permissionContext;
@@ -126,7 +126,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
     @Override
     @Transactional
-    public Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal) {
+    public Game forfeitGame(Long gameId, Long winnerSideId, PlaygroundPrincipal principal) {
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         leagueLock.requireLockedFor(game);
@@ -144,12 +144,12 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             throw new InvalidGameStatusTransitionException(game.getGameStatus());
         }
 
-        TeamInstance winner = teamInstanceRepository
-                .findById(winnerTeamInstanceId)
-                .orElseThrow(() -> new TeamInstanceNotFoundException(winnerTeamInstanceId));
+        GameSide winner = gameSideRepository
+                .findById(winnerSideId)
+                .orElseThrow(() -> new TeamInstanceNotFoundException(winnerSideId));
         if (winner.getGame() == null || !winner.getGame().getId().equals(gameId)) {
             throw new InvalidScheduleInputException(
-                    "TeamInstance " + winnerTeamInstanceId + " does not belong to game " + gameId);
+                    "TeamInstance " + winnerSideId + " does not belong to game " + gameId);
         }
 
         Game saved = gameLifecycleService.forfeit(gameId);
@@ -164,19 +164,19 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         result.setReportedAt(now);
         result.setConfirmedById(principal.id());
         result.setConfirmedAt(now);
-        result.setForfeitWinnerTeamInstanceId(winnerTeamInstanceId);
+        result.setForfeitWinnerSideId(winnerSideId);
         gameResultRepository.save(result);
 
         eventPublisher.publishEvent(
-                new GameForfeitedEvent(saved.getId(), league.getId(), winnerTeamInstanceId, principal.id()));
-        log.debug("Forfeited game {} with winner team_instance {}", saved.getId(), winnerTeamInstanceId);
+                new GameForfeitedEvent(saved.getId(), league.getId(), winnerSideId, principal.id()));
+        log.debug("Forfeited game {} with winner side {}", saved.getId(), winnerSideId);
         return saved;
     }
 
     @Override
     @Transactional
-    public TeamInstance refreshTeamInstanceFromTeam(Long teamInstanceId, PlaygroundPrincipal principal) {
-        Long gameId = teamInstanceRepository
+    public GameSide refreshTeamInstanceFromTeam(Long teamInstanceId, PlaygroundPrincipal principal) {
+        Long gameId = gameSideRepository
                 .findGameIdById(teamInstanceId)
                 .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
         gameRepository
@@ -194,12 +194,12 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
         leagueLock.requireLockedFor(game);
-        TeamInstance teamInstance = teamInstanceRepository
+        GameSide teamInstance = gameSideRepository
                 .findWithLockById(teamInstanceId)
                 .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
-        if (teamInstance.getSourceTeamId() == null) {
+        if (teamInstance.getLeagueTeamId() == null) {
             throw new InvalidScheduleInputException(
-                    "TeamInstance " + teamInstanceId + " has no sourceTeamId — not refreshable from a LeagueTeam");
+                    "TeamInstance " + teamInstanceId + " has no league team — not refreshable from a LeagueTeam");
         }
         Long leagueId = game.getLeagueId();
         if (leagueId == null) {
@@ -214,8 +214,8 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         }
 
         LeagueTeam sourceTeam = teamRepository
-                .findById(teamInstance.getSourceTeamId())
-                .orElseThrow(() -> new LeagueTeamNotFoundException(teamInstance.getSourceTeamId()));
+                .findById(teamInstance.getLeagueTeamId())
+                .orElseThrow(() -> new LeagueTeamNotFoundException(teamInstance.getLeagueTeamId()));
 
         Set<Long> sourceRosterUserIds = rosterUsers.realUserIdsForTeam(sourceTeam.getId());
         Set<Long> rosterUserIds =
@@ -232,7 +232,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
                     .map(playgroundUserRepository::getReferenceById)
                     .collect(Collectors.toSet()));
         }
-        TeamInstance saved = teamInstanceRepository.save(teamInstance);
+        GameSide saved = gameSideRepository.save(teamInstance);
 
         if (differs) {
             gameEventPublisher.pushGameChanged(gameId);

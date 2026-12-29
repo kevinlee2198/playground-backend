@@ -51,8 +51,8 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
 
-    @Column(name = "forfeit_winner_team_instance_id")
-    private Long forfeitWinnerTeamInstanceId;
+    @Column(name = "forfeit_winner_side_id")
+    private Long forfeitWinnerSideId;
 
     @Override
     public Long getId() {
@@ -114,11 +114,11 @@ public class GameResult extends AbstractAuditingEntity<Long> implements Persista
         this.confirmedAt = confirmedAt;
     }
 
-    public Long getForfeitWinnerTeamInstanceId() {
-        return forfeitWinnerTeamInstanceId;
+    public Long getForfeitWinnerSideId() {
+        return forfeitWinnerSideId;
     }
 
-    public void setForfeitWinnerTeamInstanceId(Long forfeitWinnerTeamInstanceId) {
-        this.forfeitWinnerTeamInstanceId = forfeitWinnerTeamInstanceId;
+    public void setForfeitWinnerSideId(Long forfeitWinnerSideId) {
+        this.forfeitWinnerSideId = forfeitWinnerSideId;
     }
 }

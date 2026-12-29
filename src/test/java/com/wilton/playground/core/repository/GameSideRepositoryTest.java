@@ -12,13 +12,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
+class GameSideRepositoryTest extends AbstractDataJpaTest {
 
     @Autowired
-    private TeamInstanceRepository teamInstanceRepository;
-
-    @Autowired
-    private IndividualParticipantRepository individualParticipantRepository;
+    private GameSideRepository gameSideRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -47,11 +44,11 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void addedTwice_isOnTheTeamOnce() {
-            teamInstanceRepository.addUserToTeamInstance(teamId, user1Id);
-            teamInstanceRepository.addUserToTeamInstance(teamId, user1Id);
+            gameSideRepository.addUserToTeamInstance(teamId, user1Id);
+            gameSideRepository.addUserToTeamInstance(teamId, user1Id);
 
-            assertThat(teamInstanceRepository.findRosterRowsByIdIn(List.of(teamId)))
-                    .extracting(TeamRosterRow::getUserId)
+            assertThat(gameSideRepository.findRosterRowsByIdIn(List.of(teamId)))
+                    .extracting(SideRosterRow::getUserId)
                     .containsExactly(user1Id);
         }
     }
@@ -68,14 +65,14 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void removeUserThatExists_returnsOne() {
-            int result = teamInstanceRepository.removeUserFromTeamInstance(teamId, user1Id);
+            int result = gameSideRepository.removeUserFromTeamInstance(teamId, user1Id);
 
             assertThat(result).isEqualTo(1);
         }
 
         @Test
         void removeUserNotOnTeam_returnsZero() {
-            int result = teamInstanceRepository.removeUserFromTeamInstance(teamId, user2Id);
+            int result = gameSideRepository.removeUserFromTeamInstance(teamId, user2Id);
 
             assertThat(result).isEqualTo(0);
         }
@@ -96,7 +93,7 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
         void removeUsersAllExist_returnsCount() {
             Set<Long> userIds = Set.of(user1Id, user2Id);
 
-            int result = teamInstanceRepository.removeUsersFromTeamInstance(teamId, userIds);
+            int result = gameSideRepository.removeUsersFromTeamInstance(teamId, userIds);
 
             assertThat(result).isEqualTo(2);
         }
@@ -105,7 +102,7 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
         void removeUsersSomeExist_returnsPartialCount() {
             Set<Long> userIds = Set.of(user1Id, user3Id);
 
-            int result = teamInstanceRepository.removeUsersFromTeamInstance(teamId, userIds);
+            int result = gameSideRepository.removeUsersFromTeamInstance(teamId, userIds);
 
             assertThat(result).isEqualTo(1);
         }
@@ -125,7 +122,7 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
         void usersOnTeam_returnsMatchingIds() {
             Set<Long> queryIds = Set.of(user1Id, user2Id);
 
-            Set<Long> result = teamInstanceRepository.findUserIdsInGame(gameId, queryIds);
+            Set<Long> result = gameSideRepository.findUserIdsInGame(gameId, queryIds);
 
             assertThat(result).containsExactly(user1Id);
         }
@@ -134,7 +131,7 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
         void noUsersOnTeamMatchQuery_returnsEmpty() {
             Set<Long> queryIds = Set.of(user2Id, user3Id);
 
-            Set<Long> result = teamInstanceRepository.findUserIdsInGame(gameId, queryIds);
+            Set<Long> result = gameSideRepository.findUserIdsInGame(gameId, queryIds);
 
             assertThat(result).isEmpty();
         }
@@ -153,7 +150,7 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void usersOnTeam_returnsUserIds() {
-            Set<Long> result = teamInstanceRepository.findUserIdsByGameId(gameId);
+            Set<Long> result = gameSideRepository.findUserIdsByGameId(gameId);
 
             assertThat(result).containsExactlyInAnyOrder(1L, 2L);
         }
@@ -167,7 +164,7 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            Set<Long> result = teamInstanceRepository.findUserIdsByGameId(gameId);
+            Set<Long> result = gameSideRepository.findUserIdsByGameId(gameId);
 
             assertThat(result).isEmpty();
         }
@@ -185,11 +182,10 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<TeamRosterRow> rows =
-                    teamInstanceRepository.findRosterRowsByIdIn(List.of(teamId, emptyTeamId, 999_999L));
+            List<SideRosterRow> rows = gameSideRepository.findRosterRowsByIdIn(List.of(teamId, emptyTeamId, 999_999L));
 
             assertThat(rows)
-                    .extracting(TeamRosterRow::getTeamInstanceId, TeamRosterRow::getGameId, TeamRosterRow::getUserId)
+                    .extracting(SideRosterRow::getSideId, SideRosterRow::getGameId, SideRosterRow::getUserId)
                     .containsExactlyInAnyOrder(
                             tuple(teamId, gameId, user1Id),
                             tuple(teamId, gameId, user2Id),
@@ -207,10 +203,10 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByGameId(gameId);
+            List<SideRosterRow> rows = gameSideRepository.findRosterRowsByGameId(gameId);
 
             assertThat(rows)
-                    .extracting(TeamRosterRow::getTeamInstanceId, TeamRosterRow::getGameId, TeamRosterRow::getUserId)
+                    .extracting(SideRosterRow::getSideId, SideRosterRow::getGameId, SideRosterRow::getUserId)
                     .containsExactlyInAnyOrder(
                             tuple(teamId, gameId, user1Id),
                             tuple(teamId, gameId, user2Id),
@@ -234,53 +230,12 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<TeamGuestCount> counts = teamInstanceRepository.findGuestCountsByGameId(gameId);
+            List<SideGuestCount> counts = gameSideRepository.findGuestCountsByGameId(gameId);
 
             assertThat(counts)
-                    .extracting(TeamGuestCount::getTeamInstanceId, TeamGuestCount::getGuestCount)
+                    .extracting(SideGuestCount::getSideId, SideGuestCount::getGuestCount)
                     .containsExactlyInAnyOrder(tuple(teamId, 1L), tuple(twoGuestsTeamId, 2L));
         }
-    }
-
-    @Nested
-    class IndividualParticipantGameIds {
-
-        @Test
-        void individualParticipant_findGameIdsByIdIn_distinctGames_missingIdsIgnored() {
-            Long otherGameId = insertGame();
-            Long first = insertIndividualParticipant(gameId, user1Id);
-            Long second = insertIndividualParticipant(gameId, user2Id);
-            Long third = insertIndividualParticipant(otherGameId, user3Id);
-            entityManager.flush();
-            entityManager.clear();
-
-            Set<Long> result =
-                    individualParticipantRepository.findGameIdsByIdIn(Set.of(first, second, third, 999_999L));
-
-            assertThat(result).containsExactlyInAnyOrder(gameId, otherGameId);
-        }
-
-        @Test
-        void individualParticipant_findGameIdsByIdIn_emptyInput_returnsEmpty() {
-            insertIndividualParticipant(gameId, user1Id);
-            entityManager.flush();
-            entityManager.clear();
-
-            Set<Long> result = individualParticipantRepository.findGameIdsByIdIn(Set.of());
-
-            assertThat(result).isEmpty();
-        }
-    }
-
-    private long insertIndividualParticipant(long gameId, long userId) {
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO individual_participant (game_id, side_number, user_id)"
-                                + " VALUES (:gameId, 1 + (SELECT count(*) FROM individual_participant"
-                                + " WHERE game_id = :gameId), :userId) RETURNING id")
-                        .setParameter("gameId", gameId)
-                        .setParameter("userId", userId)
-                        .getSingleResult())
-                .longValue();
     }
 
     private long insertUser(Long id, String username, String firstName, String lastName) {
@@ -307,8 +262,8 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
 
     private long insertTeam(long gameId, String name) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO team_instance (game_id, side_number, name)"
-                                + " VALUES (:gameId, 1 + (SELECT count(*) FROM team_instance"
+                        .createNativeQuery("INSERT INTO game_side (game_id, side_number, name)"
+                                + " VALUES (:gameId, 1 + (SELECT count(*) FROM game_side"
                                 + " WHERE game_id = :gameId), :name) RETURNING id")
                         .setParameter("gameId", gameId)
                         .setParameter("name", name)

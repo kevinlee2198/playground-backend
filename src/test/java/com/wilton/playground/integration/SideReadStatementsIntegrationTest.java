@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test;
 class SideReadStatementsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final int MANY_GAMES = 6;
-    private static final int STATEMENTS_OF_A_SINGLES_PAGE = 21;
-    private static final int STATEMENTS_OF_A_TEAM_PAGE = 20;
+    private static final int STATEMENTS_OF_A_SINGLES_PAGE = 18;
+    private static final int STATEMENTS_OF_A_TEAM_PAGE = 18;
     private static final String SIDES = """
             participants(first: 10) { edges { node {
               __typename id score { __typename }

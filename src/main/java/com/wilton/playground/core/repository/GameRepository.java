@@ -148,11 +148,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     @Query(
             value = "SELECT gm.game_id FROM game_member gm WHERE gm.game_id IN (:ids) AND gm.user_id = :userId"
-                    + " UNION SELECT ti.game_id FROM team_instance ti"
-                    + " JOIN team_instance_members tim ON tim.team_instance_id = ti.id"
-                    + " WHERE ti.game_id IN (:ids) AND tim.user_id = :userId"
-                    + " UNION SELECT ip.game_id FROM individual_participant ip"
-                    + " WHERE ip.game_id IN (:ids) AND ip.user_id = :userId",
+                    + " UNION SELECT gs.game_id FROM game_side gs"
+                    + " JOIN team_instance_members tim ON tim.team_instance_id = gs.id"
+                    + " WHERE gs.game_id IN (:ids) AND tim.user_id = :userId",
             nativeQuery = true)
     List<Long> findMemberGameIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
 

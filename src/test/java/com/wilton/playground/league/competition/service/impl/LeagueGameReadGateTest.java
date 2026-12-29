@@ -11,7 +11,7 @@ import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -41,7 +41,7 @@ class LeagueGameReadGateTest {
     private LeagueRepository leagueRepository;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private LeaguePermissionContext permissionContext;
@@ -52,7 +52,7 @@ class LeagueGameReadGateTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        gate = new LeagueGameReadGate(gameService, leagueRepository, teamInstanceRepository, permissionContext);
+        gate = new LeagueGameReadGate(gameService, leagueRepository, gameSideRepository, permissionContext);
         principal = new PlaygroundPrincipal(
                 1L,
                 "user1",
@@ -102,7 +102,7 @@ class LeagueGameReadGateTest {
         void leagueReadDenied_throwsGameNotFound() {
             when(gameService.getGame(GAME_ID, principal)).thenReturn(Optional.of(leagueGame(LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(new League()));
-            when(teamInstanceRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(List.of());
+            when(gameSideRepository.findLeagueTeamIdsByGameId(GAME_ID)).thenReturn(List.of());
             when(permissionContext.gameResultResource(any(), any(), any())).thenReturn(mock(PermissionResource.class));
             doThrow(new GameNotFoundException()).when(permissionContext).requireReadable(any(), any(), any());
 
@@ -114,7 +114,7 @@ class LeagueGameReadGateTest {
         void readableLeagueGame_passes() {
             when(gameService.getGame(GAME_ID, principal)).thenReturn(Optional.of(leagueGame(LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(new League()));
-            when(teamInstanceRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(List.of());
+            when(gameSideRepository.findLeagueTeamIdsByGameId(GAME_ID)).thenReturn(List.of());
             when(permissionContext.gameResultResource(any(), any(), any())).thenReturn(mock(PermissionResource.class));
 
             assertThatCode(() -> gate.requireReadableLeagueGame(GAME_ID, principal))

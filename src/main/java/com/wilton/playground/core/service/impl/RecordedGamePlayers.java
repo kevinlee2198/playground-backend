@@ -8,9 +8,8 @@ import com.wilton.playground.core.domain.GameUserId;
 import com.wilton.playground.core.repository.GameAddNoticeRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameParticipantRemovalHook;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import java.util.Collection;
@@ -28,8 +27,7 @@ import org.springframework.stereotype.Component;
 @Component
 class RecordedGamePlayers {
 
-    private final TeamInstanceRepository teamInstanceRepository;
-    private final IndividualParticipantRepository individualParticipantRepository;
+    private final GameSideRepository gameSideRepository;
     private final GameTagRepository gameTagRepository;
     private final GameSelfRemovalRepository gameSelfRemovalRepository;
     private final GameAddNoticeRepository gameAddNoticeRepository;
@@ -39,16 +37,14 @@ class RecordedGamePlayers {
 
     @Autowired
     RecordedGamePlayers(
-            TeamInstanceRepository teamInstanceRepository,
-            IndividualParticipantRepository individualParticipantRepository,
+            GameSideRepository gameSideRepository,
             GameTagRepository gameTagRepository,
             GameSelfRemovalRepository gameSelfRemovalRepository,
             GameAddNoticeRepository gameAddNoticeRepository,
             ApplicationEventPublisher applicationEventPublisher,
             GameMemberRepository gameMemberRepository,
             List<GameParticipantRemovalHook> removalHooks) {
-        this.teamInstanceRepository = teamInstanceRepository;
-        this.individualParticipantRepository = individualParticipantRepository;
+        this.gameSideRepository = gameSideRepository;
         this.gameTagRepository = gameTagRepository;
         this.gameSelfRemovalRepository = gameSelfRemovalRepository;
         this.gameAddNoticeRepository = gameAddNoticeRepository;
@@ -58,9 +54,7 @@ class RecordedGamePlayers {
     }
 
     Set<Long> accountsOn(Long gameId) {
-        Set<Long> accounts = new HashSet<>(teamInstanceRepository.findUserIdsByGameId(gameId));
-        accounts.addAll(individualParticipantRepository.findUserIdsByGameId(gameId));
-        return accounts;
+        return gameSideRepository.findUserIdsByGameId(gameId);
     }
 
     void left(Game game, Set<Long> userIds, Long actorId) {

@@ -13,11 +13,11 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameOutcome;
@@ -63,7 +63,7 @@ class GameResultSchemaContributorTest {
     private LeagueService leagueService;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private GameScoreService gameScoreService;
@@ -86,7 +86,7 @@ class GameResultSchemaContributorTest {
                 gameResultRepository,
                 leagueRepository,
                 leagueService,
-                teamInstanceRepository,
+                gameSideRepository,
                 gameScoreService,
                 principalAttributes,
                 playgroundUserService,
@@ -127,10 +127,10 @@ class GameResultSchemaContributorTest {
         return l;
     }
 
-    private static TeamInstance sourceTeamInstance() {
-        TeamInstance ti = new TeamInstance();
+    private static GameSide leagueSide() {
+        GameSide ti = new GameSide();
         ti.setId(TI_ID);
-        ti.setSourceTeamId(TEAM_ID);
+        ti.setLeagueTeamId(TEAM_ID);
         Game coreGame = new Game();
         coreGame.setId(GAME_ID);
         ti.setGame(coreGame);
@@ -324,9 +324,9 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of(sourceTeamInstance()));
+            when(gameSideRepository.findByGame_IdIn(any())).thenReturn(List.of(leagueSide()));
             when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of());
-            when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
+            when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of(GAME_ID));
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.MEMBER));
@@ -342,9 +342,9 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+            when(gameSideRepository.findByGame_IdIn(any())).thenReturn(List.of());
             when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
-            when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
+            when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of(ORG_ID));
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
@@ -360,9 +360,9 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+            when(gameSideRepository.findByGame_IdIn(any())).thenReturn(List.of());
             when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
-            when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
+            when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.ADMIN));
@@ -378,9 +378,9 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of(sourceTeamInstance()));
+            when(gameSideRepository.findByGame_IdIn(any())).thenReturn(List.of(leagueSide()));
             when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
-            when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
+            when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.MEMBER));
@@ -396,9 +396,9 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+            when(gameSideRepository.findByGame_IdIn(any())).thenReturn(List.of());
             when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
-            when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
+            when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of(GAME_ID));
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.MEMBER));
@@ -414,9 +414,9 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of(sourceTeamInstance()));
+            when(gameSideRepository.findByGame_IdIn(any())).thenReturn(List.of(leagueSide()));
             when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
-            when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
+            when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of(GAME_ID));
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
@@ -432,9 +432,9 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.SCHEDULED, LEAGUE_ID);
 
             when(leagueRepository.findAllById(any())).thenReturn(List.of(league(LEAGUE_ID, ORG_ID)));
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
+            when(gameSideRepository.findByGame_IdIn(any())).thenReturn(List.of());
             when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID)), any())).thenReturn(Set.of(LEAGUE_ID));
-            when(teamInstanceRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
+            when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.MEMBER));
@@ -510,14 +510,14 @@ class GameResultSchemaContributorTest {
         private static final Long OTHER_TI_ID = 501L;
 
         private TeamInstanceGraphQLDto stubTeamInstance(Long id) {
-            TeamInstance ti = new TeamInstance();
+            GameSide ti = new GameSide();
             ti.setId(id);
             ti.setName("Team " + id);
             TeamInstanceGraphQLDto tiDto = new TeamInstanceGraphQLDto();
             tiDto.setId(id);
             tiDto.setName("Team " + id);
             when(conversionService.convert(ti, TeamInstanceGraphQLDto.class)).thenReturn(tiDto);
-            when(teamInstanceRepository.findAllById(Set.of(id))).thenReturn(List.of(ti));
+            when(gameSideRepository.findAllById(Set.of(id))).thenReturn(List.of(ti));
             return tiDto;
         }
 
@@ -562,14 +562,13 @@ class GameResultSchemaContributorTest {
             GameResultGraphQLDto tied = new GameResultGraphQLDto(tiedGameId, USER_ID, Instant.now(), null, null, null);
             when(gameScoreService.resultsOf(Set.of(OTHER_GAME_ID, tiedGameId)))
                     .thenReturn(Map.of(OTHER_GAME_ID, new Winner(OTHER_TI_ID), tiedGameId, new Tie()));
-            TeamInstance forfeitTi = new TeamInstance();
+            GameSide forfeitTi = new GameSide();
             forfeitTi.setId(TI_ID);
-            TeamInstance scoredTi = new TeamInstance();
+            GameSide scoredTi = new GameSide();
             scoredTi.setId(OTHER_TI_ID);
             TeamInstanceGraphQLDto forfeitDto = new TeamInstanceGraphQLDto();
             TeamInstanceGraphQLDto scoredDto = new TeamInstanceGraphQLDto();
-            when(teamInstanceRepository.findAllById(Set.of(TI_ID, OTHER_TI_ID)))
-                    .thenReturn(List.of(forfeitTi, scoredTi));
+            when(gameSideRepository.findAllById(Set.of(TI_ID, OTHER_TI_ID))).thenReturn(List.of(forfeitTi, scoredTi));
             when(conversionService.convert(forfeitTi, TeamInstanceGraphQLDto.class))
                     .thenReturn(forfeitDto);
             when(conversionService.convert(scoredTi, TeamInstanceGraphQLDto.class))
@@ -579,7 +578,7 @@ class GameResultSchemaContributorTest {
                     contributor.winnerTeamInstance(List.of(forfeit, scored, tied));
 
             assertThat(result).containsEntry(forfeit, forfeitDto).containsEntry(scored, scoredDto);
-            verify(teamInstanceRepository).findAllById(any());
+            verify(gameSideRepository).findAllById(any());
         }
     }
 }

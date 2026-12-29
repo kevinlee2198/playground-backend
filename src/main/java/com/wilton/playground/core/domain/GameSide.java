@@ -21,11 +21,11 @@ import java.util.Set;
 import java.util.UUID;
 
 @Entity
-@Table(name = "team_instance")
-public class TeamInstance extends AbstractAuditingEntity<Long> {
+@Table(name = "game_side")
+public class GameSide extends AbstractAuditingEntity<Long> {
     @Id
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "team_instance_seq_gen")
-    @SequenceGenerator(name = "team_instance_seq_gen", sequenceName = "team_instance_seq", allocationSize = 50)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "game_side_seq_gen")
+    @SequenceGenerator(name = "game_side_seq_gen", sequenceName = "game_side_seq", allocationSize = 50)
     @Column(name = "id")
     private Long id;
 
@@ -44,8 +44,8 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
     @Column(name = "description")
     private String description;
 
-    @Column(name = "source_team_id")
-    private Long sourceTeamId;
+    @Column(name = "league_team_id")
+    private Long leagueTeamId;
 
     @Column(name = "color")
     private String color;
@@ -107,12 +107,12 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
         this.description = description;
     }
 
-    public Long getSourceTeamId() {
-        return sourceTeamId;
+    public Long getLeagueTeamId() {
+        return leagueTeamId;
     }
 
-    public void setSourceTeamId(Long sourceTeamId) {
-        this.sourceTeamId = sourceTeamId;
+    public void setLeagueTeamId(Long leagueTeamId) {
+        this.leagueTeamId = leagueTeamId;
     }
 
     public String getColor() {

@@ -122,7 +122,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                         .when(gameParticipantService)
                         .createTeamInstance(
                                 any(),
-                                argThat(request -> Long.valueOf(brokenTeamId).equals(request.getSourceTeamId())),
+                                argThat(request -> Long.valueOf(brokenTeamId).equals(request.getLeagueTeamId())),
                                 any()));
         return new ScheduleSetup(admin, leagueId, seasonId, homeTeamId, awayTeamId, brokenTeamId, homePlayer);
     }

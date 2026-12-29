@@ -213,7 +213,7 @@ class GameQueryBuilderTest {
         }
 
         @Test
-        void userId_addsBothPathSubqueries() {
+        void userId_addsThePlayerSubquery() {
             QueryGameRequest request = emptyRequest();
             request.setUserId(42L);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
@@ -223,11 +223,8 @@ class GameQueryBuilderTest {
 
             assertThat(result.sql())
                     .contains(
-                            "EXISTS (SELECT 1 FROM team_instance_members tim JOIN team_instance ti ON ti.id = tim.team_instance_id"
-                                    + " WHERE ti.game_id = g.id AND tim.user_id = :userId)");
-            assertThat(result.sql())
-                    .contains("EXISTS (SELECT 1 FROM individual_participant ip"
-                            + " WHERE ip.game_id = g.id AND ip.user_id = :userId)");
+                            "EXISTS (SELECT 1 FROM team_instance_members tim JOIN game_side gs ON gs.id = tim.team_instance_id"
+                                    + " WHERE gs.game_id = g.id AND tim.user_id = :userId)");
             assertThat(result.parameters()).containsEntry("userId", 42L);
         }
 
@@ -248,7 +245,7 @@ class GameQueryBuilderTest {
         }
 
         @Test
-        void myGames_addsOrOfFourSubqueries() {
+        void myGames_addsOrOfThreeSubqueries() {
             QueryGameRequest request = emptyRequest();
             request.setMyGames(true);
             request.setViewerUserId(789L);
@@ -259,10 +256,7 @@ class GameQueryBuilderTest {
 
             assertThat(result.sql())
                     .contains(
-                            "EXISTS (SELECT 1 FROM team_instance_members tim JOIN team_instance ti ON ti.id = tim.team_instance_id WHERE ti.game_id = g.id AND tim.user_id = :viewerUserId)");
-            assertThat(result.sql())
-                    .contains(
-                            "EXISTS (SELECT 1 FROM individual_participant ip WHERE ip.game_id = g.id AND ip.user_id = :viewerUserId)");
+                            "EXISTS (SELECT 1 FROM team_instance_members tim JOIN game_side gs ON gs.id = tim.team_instance_id WHERE gs.game_id = g.id AND tim.user_id = :viewerUserId)");
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)");
@@ -270,7 +264,7 @@ class GameQueryBuilderTest {
                     .contains(
                             "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId AND gi.status IN ('PENDING', 'ACCEPTED'))");
             assertThat(result.parameters()).containsEntry("viewerUserId", 789L);
-            assertThat(result.sql()).containsSubsequence("(", " OR ", " OR ", " OR ", ")");
+            assertThat(result.sql()).containsSubsequence("(", " OR ", " OR ", ")");
         }
     }
 
@@ -350,11 +344,9 @@ class GameQueryBuilderTest {
             assertThat(result.sql())
                     .endsWith("\nWHERE NOT EXISTS (SELECT 1 FROM game_member gm"
                             + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
-                            + " AND NOT EXISTS (SELECT 1 FROM team_instance ti"
-                            + " JOIN team_instance_members tim ON tim.team_instance_id = ti.id"
-                            + " WHERE ti.game_id = gm.game_id AND tim.user_id = :viewerUserId)"
-                            + " AND NOT EXISTS (SELECT 1 FROM individual_participant ip"
-                            + " WHERE ip.game_id = gm.game_id AND ip.user_id = :viewerUserId))"
+                            + " AND NOT EXISTS (SELECT 1 FROM game_side gs"
+                            + " JOIN team_instance_members tim ON tim.team_instance_id = gs.id"
+                            + " WHERE gs.game_id = gm.game_id AND tim.user_id = :viewerUserId))"
                             + "\nAND g.origin = 'PLANNED'");
             assertThat(result.parameters())
                     .containsOnlyKeys("viewerUserId", "blockedUserIds")
@@ -372,7 +364,7 @@ class GameQueryBuilderTest {
             GameQueryBuilder.Result result = GameQueryBuilder.build(request, cerbos, nearby(request), Set.of(10L))
                     .orElseThrow();
 
-            assertThat(result.sql()).contains("ip.game_id = gm.game_id AND ip.user_id = :viewerUserId");
+            assertThat(result.sql()).contains("gs.game_id = gm.game_id AND tim.user_id = :viewerUserId");
             assertThat(result.parameters()).containsEntry("viewerUserId", 5L);
         }
 

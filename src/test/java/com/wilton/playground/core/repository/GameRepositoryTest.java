@@ -407,31 +407,27 @@ class GameRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void findMemberGameIds_ownerEditorTeamMemberAndSinglesPlayer_onlyThoseIds() {
+        void findMemberGameIds_ownerEditorAndPlayer_onlyThoseIds() {
             Long owned = plainGame();
             addMember(owned, USER_ID, "OWNER");
             Long edited = plainGame();
             addMember(edited, OTHER_USER_ID, "OWNER");
             addMember(edited, USER_ID, "EDITOR");
-            Long onATeam = plainGame();
-            addTeamMember(onATeam, USER_ID);
-            Long singles = plainGame();
-            addSinglesPlayer(singles, USER_ID);
+            Long playing = plainGame();
+            addPlayer(playing, USER_ID);
             Long everyRole = plainGame();
             addMember(everyRole, USER_ID, "OWNER");
-            addTeamMember(everyRole, USER_ID);
-            addSinglesPlayer(everyRole, USER_ID);
+            addPlayer(everyRole, USER_ID);
             Long someoneElses = plainGame();
             addMember(someoneElses, OTHER_USER_ID, "OWNER");
-            addTeamMember(someoneElses, OTHER_USER_ID);
-            addSinglesPlayer(someoneElses, OTHER_USER_ID);
+            addPlayer(someoneElses, OTHER_USER_ID);
             Long notAsked = plainGame();
             addMember(notAsked, USER_ID, "OWNER");
 
-            List<Long> ids = gameRepository.findMemberGameIds(
-                    List.of(owned, edited, onATeam, singles, everyRole, someoneElses), USER_ID);
+            List<Long> ids =
+                    gameRepository.findMemberGameIds(List.of(owned, edited, playing, everyRole, someoneElses), USER_ID);
 
-            assertThat(ids).containsExactlyInAnyOrder(owned, edited, onATeam, singles, everyRole);
+            assertThat(ids).containsExactlyInAnyOrder(owned, edited, playing, everyRole);
         }
 
         private Long plainGame() {
@@ -451,26 +447,16 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                     .executeUpdate();
         }
 
-        private void addTeamMember(Long gameId, Long userId) {
-            Long teamId = id(entityManager
-                    .createNativeQuery("INSERT INTO team_instance (game_id, side_number, name)"
-                            + " VALUES (:gameId, 1 + (SELECT count(*) FROM team_instance"
-                            + " WHERE game_id = :gameId), 'Team') RETURNING id")
+        private void addPlayer(Long gameId, Long userId) {
+            Long sideId = id(entityManager
+                    .createNativeQuery("INSERT INTO game_side (game_id, side_number)"
+                            + " VALUES (:gameId, 1 + (SELECT count(*) FROM game_side"
+                            + " WHERE game_id = :gameId)) RETURNING id")
                     .setParameter("gameId", gameId));
             entityManager
                     .createNativeQuery("INSERT INTO team_instance_members (team_instance_id, user_id)"
-                            + " VALUES (:teamId, :userId)")
-                    .setParameter("teamId", teamId)
-                    .setParameter("userId", userId)
-                    .executeUpdate();
-        }
-
-        private void addSinglesPlayer(Long gameId, Long userId) {
-            entityManager
-                    .createNativeQuery("INSERT INTO individual_participant (game_id, side_number, user_id)"
-                            + " VALUES (:gameId, 1 + (SELECT count(*) FROM individual_participant"
-                            + " WHERE game_id = :gameId), :userId)")
-                    .setParameter("gameId", gameId)
+                            + " VALUES (:sideId, :userId)")
+                    .setParameter("sideId", sideId)
                     .setParameter("userId", userId)
                     .executeUpdate();
         }

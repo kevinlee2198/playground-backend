@@ -37,18 +37,18 @@ class GameResultFinalizationHook implements GameFinalizationHook {
     @Override
     public void beforeUnfinalize(Long gameId, Long actorId) {
         GameResult row = gameResultRepository.findWithLockById(gameId).orElse(null);
-        if (row == null || row.getConfirmedAt() == null || row.getForfeitWinnerTeamInstanceId() != null) {
+        if (row == null || row.getConfirmedAt() == null || row.getForfeitWinnerSideId() != null) {
             return;
         }
         GameScoreResult result = gameScoreService.resultsOf(List.of(gameId)).get(gameId);
-        Long winnerTeamInstanceId = result instanceof Winner(Long teamInstanceId) ? teamInstanceId : null;
+        Long winnerSideId = result instanceof Winner(Long sideId) ? sideId : null;
         gameResultAuditRepository.save(GameResultAudit.of(
                 gameId,
                 GameResultAuditAction.UNFINALIZE,
                 actorId,
                 null,
-                winnerTeamInstanceId,
-                GameResultAudit.snapshotOf(row, winnerTeamInstanceId)));
+                winnerSideId,
+                GameResultAudit.snapshotOf(row, winnerSideId)));
         row.setConfirmedById(null);
         row.setConfirmedAt(null);
         gameResultRepository.save(row);

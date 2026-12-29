@@ -15,10 +15,7 @@ public interface OwnedGuestRepository extends Repository<Person, Long> {
                 SELECT g.id, g.name, g.added_by_user_id, lower(g.name) AS sort_name
                 FROM person g
                 CROSS JOIN LATERAL (
-                    SELECT 1 FROM team_instance_guests tig WHERE tig.guest_id = g.id
-                    UNION ALL
-                    SELECT 1 FROM individual_participant ip WHERE ip.guest_id = g.id
-                    LIMIT 1
+                    SELECT 1 FROM team_instance_guests tig WHERE tig.guest_id = g.id LIMIT 1
                 ) on_a_game
                 WHERE g.added_by_user_id = :ownerId
                   AND g.source = 'ORGANIZER'
@@ -34,17 +31,10 @@ public interface OwnedGuestRepository extends Repository<Person, Long> {
                 LIMIT :limit
             ) p
             CROSS JOIN LATERAL (
-                SELECT count(DISTINCT x.game_id) AS game_count
-                FROM (
-                    SELECT ti.game_id
-                    FROM team_instance_guests tig
-                    JOIN team_instance ti ON ti.id = tig.team_instance_id
-                    WHERE tig.guest_id = p.id
-                    UNION ALL
-                    SELECT ip.game_id
-                    FROM individual_participant ip
-                    WHERE ip.guest_id = p.id
-                ) x
+                SELECT count(DISTINCT gs.game_id) AS game_count
+                FROM team_instance_guests tig
+                JOIN game_side gs ON gs.id = tig.team_instance_id
+                WHERE tig.guest_id = p.id
             ) c
             ORDER BY p.sort_name, p.id
             """;

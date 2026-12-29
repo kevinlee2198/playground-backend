@@ -41,10 +41,4 @@ class PersonServiceImpl implements PersonService {
     public List<Person> getOwnGuests(Collection<Long> ids, Long addedByUserId) {
         return personRepository.findByIdInAndAddedByUserIdAndSource(ids, addedByUserId, PersonSource.ORGANIZER);
     }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Person> getPersons(Collection<Long> ids) {
-        return personRepository.findAllById(ids);
-    }
 }

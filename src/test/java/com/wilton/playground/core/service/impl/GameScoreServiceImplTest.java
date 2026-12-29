@@ -7,18 +7,15 @@ import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.score.SetPoints;
 import com.wilton.playground.core.domain.score.TennisSet;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.score.PointsScoreRepository;
 import com.wilton.playground.core.repository.score.SetsScoreRepository;
 import com.wilton.playground.core.repository.score.TennisScoreRepository;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.SideScoreEntry;
@@ -50,10 +47,7 @@ class GameScoreServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
-
-    @Mock
-    private IndividualParticipantRepository individualParticipantRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private PointsScoreRepository pointsScoreRepository;
@@ -71,9 +65,6 @@ class GameScoreServiceImplTest {
     private GameActions gameActions;
 
     @Mock
-    private GameMetadataService gameMetadataService;
-
-    @Mock
     private GameEventPublisher gameEventPublisher;
 
     private AutoCloseable mocks;
@@ -84,14 +75,12 @@ class GameScoreServiceImplTest {
         mocks = MockitoAnnotations.openMocks(this);
         service = new GameScoreServiceImpl(
                 gameRepository,
-                teamInstanceRepository,
-                individualParticipantRepository,
+                gameSideRepository,
                 pointsScoreRepository,
                 setsScoreRepository,
                 tennisScoreRepository,
                 gameWriteGate,
                 gameActions,
-                gameMetadataService,
                 gameEventPublisher,
                 List.of());
     }
@@ -106,8 +95,7 @@ class GameScoreServiceImplTest {
     void unusableNumbersOrSets_areNotAccepted(SportType sport, SideScoreRequest first, SideScoreRequest second) {
         List<SideScoreEntry> sides = List.of(new SideScoreEntry(FIRST, first), new SideScoreEntry(SECOND, second));
 
-        assertThatThrownBy(() -> service.saveLogged(sport, ParticipationType.TEAM, sides))
-                .isInstanceOf(InputNotAcceptedException.class);
+        assertThatThrownBy(() -> service.saveLogged(sport, sides)).isInstanceOf(InputNotAcceptedException.class);
         assertNothingIsWritten();
     }
 
@@ -138,8 +126,7 @@ class GameScoreServiceImplTest {
             SportType sport, Long secondId, SideScoreRequest first, SideScoreRequest second) {
         List<SideScoreEntry> sides = List.of(new SideScoreEntry(FIRST, first), new SideScoreEntry(secondId, second));
 
-        assertThatThrownBy(() -> service.saveLogged(sport, ParticipationType.TEAM, sides))
-                .isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> service.saveLogged(sport, sides)).isInstanceOf(InvalidRequestException.class);
         assertNothingIsWritten();
     }
 
@@ -159,7 +146,7 @@ class GameScoreServiceImplTest {
                 new SideScoreEntry(SECOND, new Points(2)),
                 new SideScoreEntry(3L, new Points(1)));
 
-        assertThatThrownBy(() -> service.saveLogged(SportType.BASKETBALL, ParticipationType.TEAM, sides))
+        assertThatThrownBy(() -> service.saveLogged(SportType.BASKETBALL, sides))
                 .isInstanceOf(InvalidRequestException.class);
         assertNothingIsWritten();
     }

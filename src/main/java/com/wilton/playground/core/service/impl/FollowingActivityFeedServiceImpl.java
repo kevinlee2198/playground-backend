@@ -46,22 +46,17 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
     private static final String FEED_QUERY = """
             SELECT g.id, %2$s AS playedAt
             FROM game g
-            WHERE (
-              g.id IN (SELECT ti.game_id FROM team_instance ti
-                       JOIN team_instance_members tim ON tim.team_instance_id = ti.id
-                       WHERE tim.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
-              OR g.id IN (SELECT ip.game_id FROM individual_participant ip
-                          WHERE ip.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
-            )
+            WHERE g.id IN (SELECT gs.game_id FROM game_side gs
+                           JOIN team_instance_members tim ON tim.team_instance_id = gs.id
+                           WHERE tim.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
             """.formatted(FOLLOWED_WITH_HISTORY_SHOWN, GameQueryBuilder.PLAYED_AT);
 
     private static final String VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK =
             """
             AND (
-              g.id IN (SELECT ti.game_id FROM team_instance ti
-                       JOIN team_instance_members tim ON tim.team_instance_id = ti.id
+              g.id IN (SELECT gs.game_id FROM game_side gs
+                       JOIN team_instance_members tim ON tim.team_instance_id = gs.id
                        WHERE tim.user_id = :userId)
-              OR g.id IN (SELECT ip.game_id FROM individual_participant ip WHERE ip.user_id = :userId)
               OR (%s
                   AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds)))
             )
@@ -86,14 +81,10 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
                 SELECT p.user_id, p.game_id,
                        ROW_NUMBER() OVER (PARTITION BY p.game_id ORDER BY p.user_id) AS rn
                 FROM (
-                    SELECT tim.user_id, ti.game_id
-                    FROM team_instance ti
-                    JOIN team_instance_members tim ON tim.team_instance_id = ti.id
-                    WHERE ti.game_id IN (:gameIds)
-                    UNION
-                    SELECT ip.user_id, ip.game_id
-                    FROM individual_participant ip
-                    WHERE ip.game_id IN (:gameIds) AND ip.user_id IS NOT NULL
+                    SELECT DISTINCT tim.user_id, gs.game_id
+                    FROM game_side gs
+                    JOIN team_instance_members tim ON tim.team_instance_id = gs.id
+                    WHERE gs.game_id IN (:gameIds)
                 ) p
                 WHERE p.user_id IN (%s)
             ) sub

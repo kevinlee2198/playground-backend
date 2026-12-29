@@ -4,9 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
-import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
@@ -18,8 +17,7 @@ import com.wilton.playground.core.domain.score.SideScore;
 import com.wilton.playground.core.domain.score.TennisScore;
 import com.wilton.playground.core.domain.score.TennisSet;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.dto.SideScoreEntry;
 import com.wilton.playground.core.service.dto.SideScoreRequest;
@@ -38,14 +36,13 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
 
-    private record Sides(Game game, ParticipationType type, Long first, Long second) {}
+    private record Sides(Game game, Long first, Long second) {}
 
     @Autowired
     private GameScoreService gameScoreService;
@@ -54,10 +51,7 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     private GameRepository gameRepository;
 
     @Autowired
-    private TeamInstanceRepository teamInstanceRepository;
-
-    @Autowired
-    private IndividualParticipantRepository individualParticipantRepository;
+    private GameSideRepository gameSideRepository;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -199,16 +193,11 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     void aSideThatIsDeleted_takesItsScoreAndSets_andTheResultIsNotEntered(ParticipationType type) {
         Sides sides = twoSides(SportType.PICKLEBALL, type);
         save(sides, sets(11, 9, 12), sets(7, 11, 10));
-        JpaRepository<?, Long> sideRepository =
-                switch (type) {
-                    case TEAM -> teamInstanceRepository;
-                    case INDIVIDUAL -> individualParticipantRepository;
-                };
 
         transaction.executeWithoutResult(_ -> {
-            assertThat(sideRepository.findById(sides.first())).isPresent();
+            assertThat(gameSideRepository.findById(sides.first())).isPresent();
             assertThat(scoresOf(sides)).hasSize(2);
-            sideRepository.deleteById(sides.first());
+            gameSideRepository.deleteById(sides.first());
         });
 
         assertThat(scoresOf(sides)).containsOnlyKeys(sides.second());
@@ -282,7 +271,6 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     private void save(Sides sides, SideScoreRequest first, SideScoreRequest second) {
         gameScoreService.saveLogged(
                 sides.game().getSportType(),
-                sides.type(),
                 List.of(new SideScoreEntry(sides.first(), first), new SideScoreEntry(sides.second(), second)));
     }
 
@@ -292,7 +280,7 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
 
     private Map<Long, SideScore> scoresOf(Sides sides) {
         return gameScoreService.scoresOf(
-                sides.game().getSportType().scoreKind(), sides.type(), List.of(sides.first(), sides.second()));
+                sides.game().getSportType().scoreKind(), List.of(sides.first(), sides.second()));
     }
 
     private int totalOf(Sides sides, Long sideId) {
@@ -321,13 +309,12 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
 
     private Sides twoTeams(SportType sport) {
         Game game = saveGame(sport);
-        return new Sides(game, ParticipationType.TEAM, saveTeam(game), saveTeam(game));
+        return new Sides(game, saveTeam(game), saveTeam(game));
     }
 
     private Sides twoPlayers(SportType sport) {
         Game game = saveGame(sport);
-        return new Sides(
-                game, ParticipationType.INDIVIDUAL, savePlayer(game, "score-first"), savePlayer(game, "score-second"));
+        return new Sides(game, savePlayer(game, "score-first"), savePlayer(game, "score-second"));
     }
 
     private Game saveGame(SportType sport) {
@@ -339,18 +326,16 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long saveTeam(Game game) {
-        TeamInstance team = new TeamInstance();
+        GameSide team = new GameSide();
         team.setGame(game);
-        team.setSideNumber(teamInstanceRepository.nextSideNumber(game.getId()));
-        return teamInstanceRepository.save(team).getId();
+        team.setSideNumber(gameSideRepository.nextSideNumber(game.getId()));
+        return gameSideRepository.save(team).getId();
     }
 
     private Long savePlayer(Game game, String username) {
-        IndividualParticipant player = new IndividualParticipant();
-        player.setGame(game);
-        player.setSideNumber(individualParticipantRepository.nextSideNumber(game.getId()));
-        player.setUserId(getCurrentUserId(authenticatedTester(username)));
-        return individualParticipantRepository.save(player).getId();
+        Long sideId = saveTeam(game);
+        rosters.putOnTeam(getCurrentUserId(authenticatedTester(username)), sideId);
+        return sideId;
     }
 
     private static Sets sets(int... points) {

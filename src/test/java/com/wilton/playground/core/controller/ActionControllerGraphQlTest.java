@@ -20,8 +20,8 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
-import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameActions;
@@ -31,7 +31,6 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.UserRosterCommands;
-import com.wilton.playground.user.service.PersonService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
 import java.util.Map;
@@ -88,10 +87,6 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     @SuppressWarnings("unused")
-    private PersonService personService;
-
-    @MockitoBean
-    @SuppressWarnings("unused")
     private UserRosterCommands userRosterCommands;
 
     @MockitoBean
@@ -122,7 +117,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setSportType(SportType.BASKETBALL);
         gameDto.setGameStatus(GameStatus.SCHEDULED);
         gameDto.setParticipationType(ParticipationType.TEAM);
-        TeamInstance team = new TeamInstance();
+        GameSide team = new GameSide();
         team.setId(TEAM_ID);
         TeamInstanceGraphQLDto teamDto = new TeamInstanceGraphQLDto();
         teamDto.setId(TEAM_ID);
@@ -130,7 +125,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameService.getGameStrict(eq(GAME_ID), any(), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
-        when(gameParticipantService.getTeamInstancesByGameId(eq(GAME_ID), any(Scrollable.class), any()))
+        when(gameParticipantService.getSidesByGameId(eq(GAME_ID), any(Scrollable.class), any()))
                 .thenReturn(Window.from(List.of(team), ScrollPosition::offset, false));
         when(conversionService.convert(team, TeamInstanceGraphQLDto.class)).thenReturn(teamDto);
     }

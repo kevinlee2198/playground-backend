@@ -62,13 +62,13 @@ class StandingsServiceImplTest {
         service = new StandingsServiceImpl(gameResultRepository, gameScoreService, leagueTeamRepository);
     }
 
-    private StandingsRawRow row(Long gameId, String gameStatus, Long tiId, Long sourceTeamId, Long forfeitWinnerId) {
+    private StandingsRawRow row(Long gameId, String gameStatus, Long sideId, Long leagueTeamId, Long forfeitWinnerId) {
         StandingsRawRow row = mock(StandingsRawRow.class);
         when(row.getGameId()).thenReturn(gameId);
         when(row.getGameStatus()).thenReturn(gameStatus);
-        when(row.getTeamInstanceId()).thenReturn(tiId);
-        when(row.getSourceTeamId()).thenReturn(sourceTeamId);
-        when(row.getForfeitWinnerTeamInstanceId()).thenReturn(forfeitWinnerId);
+        when(row.getSideId()).thenReturn(sideId);
+        when(row.getLeagueTeamId()).thenReturn(leagueTeamId);
+        when(row.getForfeitWinnerSideId()).thenReturn(forfeitWinnerId);
         return row;
     }
 
@@ -295,7 +295,7 @@ class StandingsServiceImplTest {
         }
 
         @Test
-        void skipsRowsWithoutSourceTeamId() {
+        void skipsRowsWithoutALeagueTeam() {
             seedActiveTeams(team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", TI_A, null, null);
             StandingsRawRow rowB = row(GAME_1, "FINALIZED", TI_B, TEAM_B, null);

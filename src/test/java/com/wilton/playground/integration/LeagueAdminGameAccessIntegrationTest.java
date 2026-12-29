@@ -8,9 +8,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -206,11 +207,12 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
         assertThatThrownBy(() -> addToGame(gameId, memberId, principalOf(otherOrgAdmin)))
                 .isInstanceOf(AccessDeniedException.class);
-        assertThat(addToGame(gameId, memberId, principalOf(orgAdmin)).getUserId())
-                .isEqualTo(memberId);
+        assertThat(addToGame(gameId, memberId, principalOf(orgAdmin)).getRoster())
+                .extracting(PlaygroundUser::getId)
+                .containsExactly(memberId);
     }
 
-    private IndividualParticipant addToGame(String gameId, Long userId, PlaygroundPrincipal principal) {
+    private GameSide addToGame(String gameId, Long userId, PlaygroundPrincipal principal) {
         return new TransactionTemplate(transactionManager)
                 .execute(_ -> gameParticipantService.createIndividualParticipant(
                         gameWriteGate.lockForWrite(Long.valueOf(gameId)).orElseThrow(), userId, principal));

@@ -59,8 +59,7 @@ import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.VenueRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.ShareTokens;
@@ -174,10 +173,7 @@ class GameServiceImplTest {
     private GameEventPublisher gameEventPublisher;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
-
-    @Mock
-    private IndividualParticipantRepository individualParticipantRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private GameInvitationRepository gameInvitationRepository;
@@ -213,8 +209,7 @@ class GameServiceImplTest {
                 gameWriteGate,
                 userPreferencesService,
                 gameEventPublisher,
-                teamInstanceRepository,
-                individualParticipantRepository,
+                gameSideRepository,
                 gameInvitationRepository,
                 gameMediaRepository,
                 gameActions,
@@ -1293,14 +1288,12 @@ class GameServiceImplTest {
                     gameWriteGate,
                     gameActions,
                     gameRepository,
-                    teamInstanceRepository,
-                    individualParticipantRepository,
+                    gameSideRepository,
                     gameInvitationRepository,
                     gameMediaRepository,
                     permissionService);
             order.verify(gameWriteGate).lockForWrite(1L);
-            order.verify(teamInstanceRepository).findWithLockByGame_IdOrderByIdAsc(1L);
-            order.verify(individualParticipantRepository).findWithLockByGame_IdOrderByIdAsc(1L);
+            order.verify(gameSideRepository).findWithLockByGame_IdOrderByIdAsc(1L);
             order.verify(gameInvitationRepository).findWithLockByGame_IdOrderByIdAsc(1L);
             order.verify(gameMediaRepository).findWithLockByGame_IdOrderByIdAsc(1L);
             order.verify(permissionService).hasPermission(any(), any(PermissionActionsOnResource.class));

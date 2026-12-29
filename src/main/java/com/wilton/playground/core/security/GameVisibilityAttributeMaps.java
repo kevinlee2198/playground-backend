@@ -6,8 +6,7 @@ import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.GameMember;
-import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
@@ -37,8 +36,7 @@ public final class GameVisibilityAttributeMaps {
      *   <li>{@code game_visibility} — path to the {@code visibility} column on the game.</li>
      *   <li>{@code game_owner_id} — subquery on {@code game_member} where role = OWNER.</li>
      *   <li>{@code game_editor_ids} — subquery on {@code game_member} where role = EDITOR.</li>
-     *   <li>{@code game_participant_ids} — subqueries checking both team_instance_members (via team_instance)
-     *       and individual_participant paths.</li>
+     *   <li>{@code game_participant_ids} — subquery on the members of the game's sides.</li>
      *   <li>{@code game_pending_invitee_ids} — subquery on {@code game_invitation} with PENDING status.</li>
      *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
      *   <li>{@code game_group_id} — {@code groupId IN (...)} on the game; matches nothing when the list is empty.</li>
@@ -84,21 +82,14 @@ public final class GameVisibilityAttributeMaps {
                 "request.resource.attr.game_participant_ids",
                 new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
                     Path<?> gamePath = gamePathFromRoot.apply(root);
-
-                    Subquery<Long> teamSq = cb.createQuery().subquery(Long.class);
-                    var ti = teamSq.from(TeamInstance.class);
-                    Join<TeamInstance, PlaygroundUser> rosterJoin = ti.join("roster", JoinType.INNER);
-                    teamSq.select(cb.literal(1L));
-                    teamSq.where(
-                            cb.equal(ti.get("game").get("id"), gamePath.get("id")),
+                    Subquery<Long> sq = cb.createQuery().subquery(Long.class);
+                    var side = sq.from(GameSide.class);
+                    Join<GameSide, PlaygroundUser> rosterJoin = side.join("roster", JoinType.INNER);
+                    sq.select(cb.literal(1L));
+                    sq.where(
+                            cb.equal(side.get("game").get("id"), gamePath.get("id")),
                             cb.equal(rosterJoin.get("id"), val));
-
-                    Subquery<Long> ipSq = cb.createQuery().subquery(Long.class);
-                    var ip = ipSq.from(IndividualParticipant.class);
-                    ipSq.select(cb.literal(1L));
-                    ipSq.where(cb.equal(ip.get("game").get("id"), gamePath.get("id")), cb.equal(ip.get("userId"), val));
-
-                    return cb.or(cb.exists(teamSq), cb.exists(ipSq));
+                    return cb.exists(sq);
                 }));
 
         map.put(

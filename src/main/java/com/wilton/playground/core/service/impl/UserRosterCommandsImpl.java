@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.exception.DuplicateException;
 import com.wilton.playground.common.exception.FullException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
@@ -10,14 +11,12 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.IndividualParticipant;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.TeamGuestCount;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
-import com.wilton.playground.core.repository.TeamRosterRow;
+import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.repository.SideGuestCount;
+import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -55,8 +54,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private final GameParticipantService gameParticipantService;
     private final GameRepository gameRepository;
     private final GameWriteGate gameWriteGate;
-    private final TeamInstanceRepository teamInstanceRepository;
-    private final IndividualParticipantRepository individualParticipantRepository;
+    private final GameSideRepository gameSideRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
@@ -72,8 +70,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             GameParticipantService gameParticipantService,
             GameRepository gameRepository,
             GameWriteGate gameWriteGate,
-            TeamInstanceRepository teamInstanceRepository,
-            IndividualParticipantRepository individualParticipantRepository,
+            GameSideRepository gameSideRepository,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
@@ -86,8 +83,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         this.gameParticipantService = gameParticipantService;
         this.gameRepository = gameRepository;
         this.gameWriteGate = gameWriteGate;
-        this.teamInstanceRepository = teamInstanceRepository;
-        this.individualParticipantRepository = individualParticipantRepository;
+        this.gameSideRepository = gameSideRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
@@ -118,7 +114,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
 
     @Override
     @Transactional
-    public IndividualParticipant addIndividualParticipant(
+    public GameSide addIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.getGameId();
         Long userId = request.getUserId();
@@ -126,7 +122,10 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         assertMayAddIndividual(game, userId, principal);
         LockedGame locked = lockedGame(gameId);
         refuseMissingOrBlocked(List.of(userId), principal);
-        Optional<IndividualParticipant> there = individualParticipantRepository.findByGame_IdAndUserId(gameId, userId);
+        if (!ruleOf(locked.game()).isSingles()) {
+            throw new InvalidRequestException();
+        }
+        Optional<GameSide> there = gameSideRepository.findByGame_IdAndRoster_Id(gameId, userId);
         if (there.isPresent()) {
             return there.get();
         }
@@ -139,13 +138,12 @@ class UserRosterCommandsImpl implements UserRosterCommands {
 
     @Override
     @Transactional
-    public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
+    public GameSide createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.getGameId();
         GameAccess game = gameAccess(gameId);
         assertMayCreateTeam(game, principal);
         LockedGame locked = lockedGame(gameId);
-        Optional<TeamInstance> created =
-                teamInstanceRepository.findByGame_IdAndRequestId(gameId, request.getRequestId());
+        Optional<GameSide> created = gameSideRepository.findByGame_IdAndRequestId(gameId, request.getRequestId());
         if (created.isPresent()) {
             return created.get();
         }
@@ -156,7 +154,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
 
     @Override
     @Transactional
-    public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
+    public GameSide addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUser(teamInstanceId, team, userId, principal);
         Long gameId = team.game().scope().gameId();
@@ -178,7 +176,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         Long gameId = game.getId();
         Set<Long> before = recordedGamePlayers.accountsOn(gameId);
         T written = write.get();
-        teamInstanceRepository.flush();
+        gameSideRepository.flush();
         Set<Long> joined = new HashSet<>(recordedGamePlayers.accountsOn(gameId));
         joined.removeAll(before);
         if (joined.contains(principal.id())) {
@@ -200,29 +198,36 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private boolean playsIn(Game game, Long userId) {
-        return !teamInstanceRepository
+        return !gameSideRepository
                 .findUserIdsInGame(game.getId(), Set.of(userId))
                 .isEmpty();
     }
 
+    private ParticipationRule ruleOf(Game game) {
+        return ParticipationRule.of(gameMetadataService.getGameMetadata(game));
+    }
+
     private TeamAdd lockedTeamAdd(Game game, Long teamInstanceId, Long userId) {
-        teamInstanceRepository.findWithLockById(teamInstanceId);
-        List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
+        if (ruleOf(game).isSingles()) {
+            throw teamNotFound(teamInstanceId);
+        }
+        gameSideRepository.findWithLockById(teamInstanceId);
+        List<SideRosterRow> rows = gameSideRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
         if (rows.isEmpty()) {
             throw teamNotFound(teamInstanceId);
         }
         return new TeamAdd(game, teamInstanceId, List.of(userId), userIdsIn(rows));
     }
 
-    private static List<Long> userIdsIn(List<TeamRosterRow> rows) {
+    private static List<Long> userIdsIn(List<SideRosterRow> rows) {
         return rows.stream()
-                .map(TeamRosterRow::getUserId)
+                .map(SideRosterRow::getUserId)
                 .filter(Objects::nonNull)
                 .toList();
     }
 
     private void admitIndividual(Game game, Long newcomer, PlaygroundPrincipal principal) {
-        if (!ParticipationRule.allowsSidesOf(individualParticipantRepository.countByGame_Id(game.getId()) + 1)) {
+        if (!ParticipationRule.allowsSidesOf(gameSideRepository.countByGame_Id(game.getId()) + 1)) {
             throw new FullException();
         }
         if (game.isRecorded()) {
@@ -241,16 +246,14 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private void refuseSecondTeamOrTooMany(TeamAdd add) {
         Game game = add.game();
         Set<Long> newcomers = add.newcomers();
-        Set<Long> playersElsewhere = new HashSet<>(individualParticipantRepository.findUserIdsByGameId(game.getId()));
-        List<TeamRosterRow> otherTeams = teamInstanceRepository.findRosterRowsByGameId(game.getId()).stream()
-                .filter(row -> !row.getTeamInstanceId().equals(add.teamInstanceId()))
+        List<SideRosterRow> otherSides = gameSideRepository.findRosterRowsByGameId(game.getId()).stream()
+                .filter(row -> !row.getSideId().equals(add.teamInstanceId()))
                 .toList();
-        playersElsewhere.addAll(userIdsIn(otherTeams));
-        if (!Collections.disjoint(newcomers, playersElsewhere)) {
+        if (!Collections.disjoint(newcomers, userIdsIn(otherSides))) {
             throw new DuplicateException();
         }
 
-        ParticipationRule rule = ParticipationRule.of(gameMetadataService.getGameMetadata(game));
+        ParticipationRule rule = ruleOf(game);
         if (rule.maxTeamSize() != null && !newcomers.isEmpty()) {
             long guests = game.isRecorded() ? guestCount(game.getId(), add.teamInstanceId()) : 0;
             if (!rule.allowsTeamOf(add.roster().size() + newcomers.size() + guests)) {
@@ -260,9 +263,9 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private long guestCount(Long gameId, Long teamInstanceId) {
-        return teamInstanceRepository.findGuestCountsByGameId(gameId).stream()
-                .filter(count -> count.getTeamInstanceId().equals(teamInstanceId))
-                .mapToLong(TeamGuestCount::getGuestCount)
+        return gameSideRepository.findGuestCountsByGameId(gameId).stream()
+                .filter(count -> count.getSideId().equals(teamInstanceId))
+                .mapToLong(SideGuestCount::getGuestCount)
                 .sum();
     }
 
@@ -354,7 +357,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private TeamAccess teamAccess(Long teamInstanceId) {
-        List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
+        List<SideRosterRow> rows = gameSideRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
         GameAccess game = rows.stream()
                 .findFirst()
                 .flatMap(row -> findGameAccess(row.getGameId()))

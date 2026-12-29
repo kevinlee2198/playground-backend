@@ -14,6 +14,6 @@ public class GameResultToGameResultGraphQLDto implements Converter<GameResult, G
                 source.getReportedAt(),
                 source.getConfirmedById(),
                 source.getConfirmedAt(),
-                source.getForfeitWinnerTeamInstanceId());
+                source.getForfeitWinnerSideId());
     }
 }

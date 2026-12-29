@@ -6,7 +6,5 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PointsScoreRepository extends JpaRepository<PointsScore, Long> {
-    List<PointsScore> findByTeamInstance_IdIn(Collection<Long> teamInstanceIds);
-
-    List<PointsScore> findByIndividualParticipant_IdIn(Collection<Long> individualParticipantIds);
+    List<PointsScore> findBySide_IdIn(Collection<Long> sideIds);
 }

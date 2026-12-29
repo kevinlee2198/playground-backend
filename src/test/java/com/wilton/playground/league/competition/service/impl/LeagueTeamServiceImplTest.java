@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
@@ -83,7 +83,7 @@ class LeagueTeamServiceImplTest {
     private LeagueRepository leagueRepository;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private LeaguePermissionContext permissionContext;
@@ -104,7 +104,7 @@ class LeagueTeamServiceImplTest {
                 rosterRepository,
                 seasonRepository,
                 leagueRepository,
-                teamInstanceRepository,
+                gameSideRepository,
                 permissionContext,
                 leagueMembershipService,
                 ownerArchiveGate);
@@ -299,7 +299,7 @@ class LeagueTeamServiceImplTest {
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
-            when(teamInstanceRepository.countBySourceTeamId(TEAM_ID)).thenReturn(0L);
+            when(gameSideRepository.countByLeagueTeamId(TEAM_ID)).thenReturn(0L);
 
             DeleteLeagueTeamResult result = service.deleteTeam(TEAM_ID, principal());
 
@@ -314,7 +314,7 @@ class LeagueTeamServiceImplTest {
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
-            when(teamInstanceRepository.countBySourceTeamId(TEAM_ID)).thenReturn(3L);
+            when(gameSideRepository.countByLeagueTeamId(TEAM_ID)).thenReturn(3L);
 
             DeleteLeagueTeamResult result = service.deleteTeam(TEAM_ID, principal());
 
@@ -332,7 +332,7 @@ class LeagueTeamServiceImplTest {
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
-            when(teamInstanceRepository.countBySourceTeamId(TEAM_ID)).thenReturn(3L);
+            when(gameSideRepository.countByLeagueTeamId(TEAM_ID)).thenReturn(3L);
 
             DeleteLeagueTeamResult result = service.deleteTeam(TEAM_ID, principal());
 
@@ -591,7 +591,7 @@ class LeagueTeamServiceImplTest {
         @Test
         void deleteTeam_archived_alreadyArchivedTeam_throwsLeagueArchived() {
             stubTeam().setArchivedAt(Instant.parse("2026-01-01T00:00:00Z"));
-            when(teamInstanceRepository.countBySourceTeamId(TEAM_ID)).thenReturn(3L);
+            when(gameSideRepository.countByLeagueTeamId(TEAM_ID)).thenReturn(3L);
             stubArchivedLeague();
 
             assertThatThrownBy(() -> service.deleteTeam(TEAM_ID, principal()))
@@ -600,7 +600,7 @@ class LeagueTeamServiceImplTest {
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
             verifyRoleThenGate(PlaygroundResourceAction.DELETE);
-            verify(teamInstanceRepository, never()).countBySourceTeamId(any());
+            verify(gameSideRepository, never()).countByLeagueTeamId(any());
             verify(teamRepository, never()).delete(any(LeagueTeam.class));
             verify(teamRepository, never()).save(any());
         }
