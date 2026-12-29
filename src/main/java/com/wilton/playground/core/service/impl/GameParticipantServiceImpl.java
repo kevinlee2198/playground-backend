@@ -471,7 +471,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private Set<Long> accountsBefore(Game game) {
-        return game.isRecorded() ? recordedGamePlayers.accountsOn(game.getId()) : Set.of();
+        return game.isRecorded() ? gamePlayerRepository.findUserIdsByGameId(game.getId()) : Set.of();
     }
 
     private void recordLeaves(Game game, Set<Long> before, PlaygroundPrincipal principal) {
@@ -480,7 +480,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
         gameSideRepository.flush();
         Set<Long> left = new HashSet<>(before);
-        left.removeAll(recordedGamePlayers.accountsOn(game.getId()));
+        left.removeAll(gamePlayerRepository.findUserIdsByGameId(game.getId()));
         if (!left.isEmpty()) {
             recordedGamePlayers.left(game, left, principal.id());
         }

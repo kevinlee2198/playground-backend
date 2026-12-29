@@ -13,6 +13,7 @@ import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAuthRow;
+import com.wilton.playground.core.repository.GamePlayerRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
@@ -54,6 +55,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private final GameRepository gameRepository;
     private final GameWriteGate gameWriteGate;
     private final GameSideRepository gameSideRepository;
+    private final GamePlayerRepository gamePlayerRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
@@ -70,6 +72,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             GameRepository gameRepository,
             GameWriteGate gameWriteGate,
             GameSideRepository gameSideRepository,
+            GamePlayerRepository gamePlayerRepository,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
@@ -83,6 +86,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         this.gameRepository = gameRepository;
         this.gameWriteGate = gameWriteGate;
         this.gameSideRepository = gameSideRepository;
+        this.gamePlayerRepository = gamePlayerRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
@@ -173,10 +177,10 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             return write.get();
         }
         Long gameId = game.getId();
-        Set<Long> before = recordedGamePlayers.accountsOn(gameId);
+        Set<Long> before = gamePlayerRepository.findUserIdsByGameId(gameId);
         T written = write.get();
         gameSideRepository.flush();
-        Set<Long> joined = new HashSet<>(recordedGamePlayers.accountsOn(gameId));
+        Set<Long> joined = new HashSet<>(gamePlayerRepository.findUserIdsByGameId(gameId));
         joined.removeAll(before);
         if (joined.contains(principal.id())) {
             recordedGamePlayers.rejoined(gameId, principal.id());

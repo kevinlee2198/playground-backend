@@ -7,7 +7,6 @@ import com.wilton.playground.core.domain.GameTag;
 import com.wilton.playground.core.domain.GameUserId;
 import com.wilton.playground.core.repository.GameAddNoticeRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
-import com.wilton.playground.core.repository.GamePlayerRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
 import com.wilton.playground.core.service.GameParticipantRemovalHook;
@@ -27,7 +26,6 @@ import org.springframework.stereotype.Component;
 @Component
 class RecordedGamePlayers {
 
-    private final GamePlayerRepository gamePlayerRepository;
     private final GameTagRepository gameTagRepository;
     private final GameSelfRemovalRepository gameSelfRemovalRepository;
     private final GameAddNoticeRepository gameAddNoticeRepository;
@@ -37,24 +35,18 @@ class RecordedGamePlayers {
 
     @Autowired
     RecordedGamePlayers(
-            GamePlayerRepository gamePlayerRepository,
             GameTagRepository gameTagRepository,
             GameSelfRemovalRepository gameSelfRemovalRepository,
             GameAddNoticeRepository gameAddNoticeRepository,
             ApplicationEventPublisher applicationEventPublisher,
             GameMemberRepository gameMemberRepository,
             List<GameParticipantRemovalHook> removalHooks) {
-        this.gamePlayerRepository = gamePlayerRepository;
         this.gameTagRepository = gameTagRepository;
         this.gameSelfRemovalRepository = gameSelfRemovalRepository;
         this.gameAddNoticeRepository = gameAddNoticeRepository;
         this.applicationEventPublisher = applicationEventPublisher;
         this.gameMemberRepository = gameMemberRepository;
         this.removalHooks = removalHooks;
-    }
-
-    Set<Long> accountsOn(Long gameId) {
-        return gamePlayerRepository.findUserIdsByGameId(gameId);
     }
 
     void left(Game game, Set<Long> userIds, Long actorId) {

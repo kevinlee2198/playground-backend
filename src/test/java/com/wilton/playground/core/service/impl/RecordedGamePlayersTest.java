@@ -22,7 +22,6 @@ import com.wilton.playground.core.domain.GameTag;
 import com.wilton.playground.core.domain.GameUserId;
 import com.wilton.playground.core.repository.GameAddNoticeRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
-import com.wilton.playground.core.repository.GamePlayerRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
 import com.wilton.playground.core.service.GameParticipantRemovalHook;
@@ -42,9 +41,6 @@ import org.springframework.context.ApplicationEventPublisher;
 class RecordedGamePlayersTest {
 
     private static final Long GAME_ID = 4L;
-
-    @Mock
-    private GamePlayerRepository gamePlayerRepository;
 
     @Mock
     private GameTagRepository gameTagRepository;
@@ -79,7 +75,6 @@ class RecordedGamePlayersTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         players = new RecordedGamePlayers(
-                gamePlayerRepository,
                 gameTagRepository,
                 gameSelfRemovalRepository,
                 gameAddNoticeRepository,
