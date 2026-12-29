@@ -121,7 +121,7 @@ class ResourceServiceImplConfirmTest {
         row.setPurpose(purpose);
         row.setOwnerEntityId(ownerEntityId);
         row.setKey(KEY);
-        row.setMimeType("image/jpeg");
+        row.setFormat(FileFormat.JPEG);
         row.setSize(1024L);
         row.setResourceStatus(ResourceStatus.REQUESTED);
         row.setCreatedBy(principal.id());
@@ -218,7 +218,7 @@ class ResourceServiceImplConfirmTest {
 
             verify(applicationEventPublisher).publishEvent(new StoredFileRemovedEvent(INCOMING_KEY));
 
-            assertThat(result.getMimeType()).isEqualTo("image/png");
+            assertThat(result.getFormat()).isEqualTo(FileFormat.PNG);
             assertThat(result.getSize()).isEqualTo(900L);
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
         }
@@ -266,10 +266,10 @@ class ResourceServiceImplConfirmTest {
                             UploadPurpose.USER_PROFILE_PICTURE, 7L, ResourceStatus.PERMANENT))
                     .thenReturn(List.of(previous));
             List<ResourceStatus> statusAtDelete = new ArrayList<>();
-            List<String> mimeTypeAtDelete = new ArrayList<>();
+            List<FileFormat> formatAtDelete = new ArrayList<>();
             doAnswer(invocation -> {
                         statusAtDelete.add(pending.getResourceStatus());
-                        mimeTypeAtDelete.add(pending.getMimeType());
+                        formatAtDelete.add(pending.getFormat());
                         return null;
                     })
                     .when(resourceMetadataRepository)
@@ -285,7 +285,7 @@ class ResourceServiceImplConfirmTest {
             inOrder.verify(resourceMetadataRepository).deleteAllInBatch(List.of(previous));
             inOrder.verify(resourceMetadataRepository).save(pending);
             assertThat(statusAtDelete).containsExactly(ResourceStatus.REQUESTED);
-            assertThat(mimeTypeAtDelete).containsExactly("image/jpeg");
+            assertThat(formatAtDelete).containsExactly(FileFormat.JPEG);
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
             verify(resourceMetadataRepository, never()).delete(any(ResourceMetadata.class));
             verify(resourceMetadataRepository, never()).deleteAll(anyIterable());

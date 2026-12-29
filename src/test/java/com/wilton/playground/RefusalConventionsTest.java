@@ -93,9 +93,6 @@ class RefusalConventionsTest {
                     "GameMemberServiceImpl.transferOwnership creates IllegalStateException",
                     "every game has an owner row"),
             entry(
-                    "GameMediaServiceImpl.determineMediaTypeFromMime creates IllegalStateException",
-                    "the type of a stored file was checked before it was saved"),
-            entry(
                     "UrlResolutionServiceImpl.<init> creates RuntimeException",
                     "the server cannot open a secure connection at all"),
             entry(

@@ -33,38 +33,36 @@ class UploadVerifier {
     }
 
     public CleanUpload clean(ResourceMetadata pending) {
-        FileFormat declared = FileFormat.fromMime(pending.getMimeType())
-                .orElseThrow(() -> new IllegalStateException("Pending upload has a non-canonical MIME type"));
         StoredObject sent = s3StorageClient.head(pending.incomingKey()).orElseThrow(UploadNotArrivedException::new);
-        FileFormat format = verify(pending, declared, sent);
+        FileFormat format = verify(pending, sent);
         long size = s3StorageClient
                 .head(pending.getKey())
                 .map(StoredObject::size)
-                .orElseGet(() -> store(pending, declared, format, sent));
+                .orElseGet(() -> store(pending, format, sent));
         return new CleanUpload(pending.getId(), format, size);
     }
 
-    private long store(ResourceMetadata pending, FileFormat declared, FileFormat format, StoredObject sent) {
+    private long store(ResourceMetadata pending, FileFormat format, StoredObject sent) {
         return switch (format.category()) {
-            case IMAGE -> storeCleanPhoto(pending, declared, format, sent);
+            case IMAGE -> storeCleanPhoto(pending, format, sent);
             case VIDEO -> storeVideo(pending, sent);
         };
     }
 
-    private FileFormat verify(ResourceMetadata pending, FileFormat declared, StoredObject sent) {
+    private FileFormat verify(ResourceMetadata pending, StoredObject sent) {
         if (sent.size() != pending.getSize()) {
             log.error("upload_size_mismatch declared={} stored={}", pending.getSize(), sent.size());
-            throw reject(pending, "CONTENT_MISMATCH", declared, null);
+            throw reject(pending, "CONTENT_MISMATCH", null);
         }
 
         Optional<FileFormat> detected = formatSniffer.sniff(
                 s3StorageClient.readPrefix(pending.incomingKey(), sent.eTag(), FormatSniffer.WINDOW_BYTES));
         return detected.filter(pending.getPurpose()::allows)
-                .filter(format -> format.category() == declared.category())
-                .orElseThrow(() -> reject(pending, "CONTENT_MISMATCH", declared, detected.orElse(null)));
+                .filter(format -> format.category() == pending.getFormat().category())
+                .orElseThrow(() -> reject(pending, "CONTENT_MISMATCH", detected.orElse(null)));
     }
 
-    private long storeCleanPhoto(ResourceMetadata pending, FileFormat declared, FileFormat format, StoredObject sent) {
+    private long storeCleanPhoto(ResourceMetadata pending, FileFormat format, StoredObject sent) {
         try {
             Path folder = Files.createTempDirectory("photo");
             try {
@@ -78,7 +76,7 @@ class UploadVerifier {
                 FileSystemUtils.deleteRecursively(folder);
             }
         } catch (InputNotAcceptedException _) {
-            throw reject(pending, "CANNOT_BE_CLEANED", declared, format);
+            throw reject(pending, "CANNOT_BE_CLEANED", format);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -89,8 +87,7 @@ class UploadVerifier {
         return sent.size();
     }
 
-    private InputNotAcceptedException reject(
-            ResourceMetadata pending, String reason, FileFormat declared, FileFormat detected) {
+    private InputNotAcceptedException reject(ResourceMetadata pending, String reason, FileFormat detected) {
         try {
             s3StorageClient.deleteRejectedObject(pending.incomingKey());
         } catch (RuntimeException e) {
@@ -100,7 +97,7 @@ class UploadVerifier {
                 "upload_rejected purpose={} reason={} declared={} detected={}",
                 pending.getPurpose(),
                 reason,
-                declared,
+                pending.getFormat(),
                 Objects.requireNonNullElse(detected, "UNRECOGNIZED"));
         return new InputNotAcceptedException();
     }

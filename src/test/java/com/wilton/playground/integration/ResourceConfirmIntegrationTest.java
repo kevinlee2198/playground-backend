@@ -10,6 +10,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.common.repository.AdvisoryLock;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
@@ -118,7 +119,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester owner = authenticatedTester("rc-game");
         String gameId = createTennisSinglesGameAndGetId(owner);
         String resourceId =
-                fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(owner), MIME);
+                fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(owner), FileFormat.PNG);
 
         assertThat(fixtures.typename(owner, "confirmUpload", "resourceId: " + resourceId))
                 .isEqualTo("RefusedError");
@@ -175,9 +176,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
                 .isEqualTo("ConfirmUploadResponse");
 
-        assertThat(jdbcTemplate.queryForObject(
-                        "select mime_type from resource_metadata where id = ?", String.class, Long.valueOf(resourceId)))
-                .isEqualTo("image/png");
+        assertThat(fixtures.format(resourceId)).isEqualTo("PNG");
     }
 
     @Test

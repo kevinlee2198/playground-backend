@@ -10,16 +10,15 @@ import org.springframework.core.convert.converter.Converter;
 public class ResourceMetadataToResourceGraphQLDto implements Converter<ResourceMetadata, ResourceGraphQLDto> {
     @Override
     public ResourceGraphQLDto convert(ResourceMetadata source) {
-        ResourceGraphQLDto dto;
-        FileFormat format = FileFormat.fromMime(source.getMimeType()).orElse(null);
-        if (format != null && format.category() == FileFormat.Category.IMAGE) {
-            dto = new ImageResourceGraphQLDto();
-        } else {
-            dto = new FileResourceGraphQLDto();
-        }
+        FileFormat format = source.getFormat();
+        ResourceGraphQLDto dto =
+                switch (format.category()) {
+                    case IMAGE -> new ImageResourceGraphQLDto();
+                    case VIDEO -> new FileResourceGraphQLDto();
+                };
         dto.setId(source.getId());
         dto.setSize(source.getSize());
-        dto.setMimeType(source.getMimeType());
+        dto.setMimeType(format.mimeType());
         dto.setCreatedDate(source.getCreatedDate());
         return dto;
     }

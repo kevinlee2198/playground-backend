@@ -355,12 +355,12 @@ class GameMediaServiceImplTest {
 
         private final Game game = createGame(1L);
 
-        private ResourceMetadata stubPendingUpload(String mimeType, String key) {
+        private ResourceMetadata stubPendingUpload(FileFormat format, String key) {
             ResourceMetadata pending = new ResourceMetadata();
             pending.setId(10L);
             pending.setPurpose(UploadPurpose.GAME_MEDIA);
             pending.setOwnerEntityId(1L);
-            pending.setMimeType(mimeType);
+            pending.setFormat(format);
             pending.setKey(key);
             when(resourceService.lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal))
                     .thenReturn(pending);
@@ -381,7 +381,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void locksAsGameUpload() {
-            stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
+            stubPendingUpload(FileFormat.JPEG, "game-media/1/photo.jpg");
 
             service.confirmUploadedMedia(UPLOAD, principal);
 
@@ -390,7 +390,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void order_lock_read_rule_promote_save() {
-            ResourceMetadata pending = stubPendingUpload("image/jpeg", "game-media/1/p.jpg");
+            ResourceMetadata pending = stubPendingUpload(FileFormat.JPEG, "game-media/1/p.jpg");
 
             service.confirmUploadedMedia(UPLOAD, principal);
 
@@ -404,7 +404,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void unreadableGame_throwsGameNotFound_neverPromotes() {
-            stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
+            stubPendingUpload(FileFormat.JPEG, "game-media/1/photo.jpg");
             when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
                     .thenReturn(false);
 
@@ -418,7 +418,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void refusedByTheRule_neverPromotes() {
-            stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
+            stubPendingUpload(FileFormat.JPEG, "game-media/1/photo.jpg");
             refuseAddingMediaTo(game);
 
             assertThatThrownBy(() -> service.confirmUploadedMedia(UPLOAD, principal))
@@ -428,8 +428,8 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void imageMimeType_createsImageMedia() {
-            stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
+        void picture_createsImageMedia() {
+            stubPendingUpload(FileFormat.JPEG, "game-media/1/photo.jpg");
 
             GameMedia result = service.confirmUploadedMedia(UPLOAD, principal);
 
@@ -440,8 +440,8 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void videoMimeType_createsVideoMedia() {
-            stubPendingUpload("video/mp4", "game-media/1/clip.mp4");
+        void video_createsVideoMedia() {
+            stubPendingUpload(FileFormat.MP4, "game-media/1/clip.mp4");
 
             GameMedia result = service.confirmUploadedMedia(UPLOAD, principal);
 
@@ -451,7 +451,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void confirmUploadedMedia_quicktime_isVideo() {
-            stubPendingUpload("video/quicktime", "game-media/1/clip.mov");
+            stubPendingUpload(FileFormat.QUICKTIME, "game-media/1/clip.mov");
 
             assertThat(service.confirmUploadedMedia(UPLOAD, principal).getType())
                     .isEqualTo(MediaType.VIDEO);
@@ -459,25 +459,15 @@ class GameMediaServiceImplTest {
 
         @Test
         void confirmUploadedMedia_gif_isImage() {
-            stubPendingUpload("image/gif", "game-media/1/a.gif");
+            stubPendingUpload(FileFormat.GIF, "game-media/1/a.gif");
 
             assertThat(service.confirmUploadedMedia(UPLOAD, principal).getType())
                     .isEqualTo(MediaType.IMAGE);
         }
 
         @Test
-        void confirmUploadedMedia_unparseableType_throwsIllegalState() {
-            stubPendingUpload("application/pdf", "game-media/1/a.pdf");
-
-            assertThatThrownBy(() -> service.confirmUploadedMedia(UPLOAD, principal))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Stored resource has a non-canonical MIME type");
-            verify(gameMediaRepository, never()).save(any());
-        }
-
-        @Test
         void resourceFkIsSet() {
-            stubPendingUpload("image/png", "game-media/1/img.png");
+            stubPendingUpload(FileFormat.PNG, "game-media/1/img.png");
 
             GameMedia result = service.confirmUploadedMedia(UPLOAD, principal);
 
@@ -566,7 +556,7 @@ class GameMediaServiceImplTest {
             ResourceMetadata pending = new ResourceMetadata();
             pending.setId(10L);
             pending.setOwnerEntityId(1L);
-            pending.setMimeType("image/jpeg");
+            pending.setFormat(FileFormat.JPEG);
             when(resourceService.lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal))
                     .thenReturn(pending);
             when(resourceService.promote(pending, UPLOAD, null)).thenReturn(pending);

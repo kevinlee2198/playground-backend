@@ -1,15 +1,13 @@
 package com.wilton.playground.resource.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
@@ -56,7 +54,6 @@ class ResourceServiceImplDownloadTest {
     private ApplicationEventPublisher applicationEventPublisher;
 
     private ResourceServiceImpl service;
-    private ResourceMetadata row;
 
     @BeforeEach
     void setUp() {
@@ -72,10 +69,10 @@ class ResourceServiceImplDownloadTest {
                 uploadVerifier,
                 applicationEventPublisher,
                 mock(PlatformTransactionManager.class));
-        row = new ResourceMetadata();
+        ResourceMetadata row = new ResourceMetadata();
         row.setId(RESOURCE_ID);
         row.setKey(KEY);
-        row.setMimeType("image/png");
+        row.setFormat(FileFormat.PNG);
         when(resourceMetadataRepository.findByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.PERMANENT))
                 .thenReturn(Optional.of(row));
     }
@@ -89,23 +86,5 @@ class ResourceServiceImplDownloadTest {
 
         assertThat(url).isEqualTo("https://signed.test/get");
         verify(s3StorageClient).generatePresignedDownloadUrl(KEY, "image/png", "inline; filename=\"photo.png\"");
-    }
-
-    @Test
-    void generateDownloadUrl_nonCanonicalStoredType_isServedAsTheCanonicalType() {
-        row.setMimeType("image/jpg");
-
-        service.generateDownloadUrl(RESOURCE_ID);
-
-        verify(s3StorageClient).generatePresignedDownloadUrl(eq(KEY), eq("image/jpeg"), anyString());
-    }
-
-    @Test
-    void generateDownloadUrl_unparseableStoredType_throwsIllegalState_namingNothingStored() {
-        row.setMimeType("image/svg+xml");
-
-        assertThatThrownBy(() -> service.generateDownloadUrl(RESOURCE_ID))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Stored resource has a non-canonical MIME type");
     }
 }

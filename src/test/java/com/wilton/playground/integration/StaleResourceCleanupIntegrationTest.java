@@ -167,9 +167,9 @@ class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
 
     private void seedStaleRequestedRows(int count) {
         jdbcTemplate.update(
-                "INSERT INTO resource_metadata (purpose, owner_entity_id, user_id, key, size, mime_type,"
+                "INSERT INTO resource_metadata (purpose, owner_entity_id, user_id, key, size, format,"
                         + " resource_status, created_date)"
-                        + " SELECT 'GAME_MEDIA', 1, ?, 'stale/' || g, 1, 'image/png', 'REQUESTED',"
+                        + " SELECT 'GAME_MEDIA', 1, ?, 'stale/' || g, 1, 'PNG', 'REQUESTED',"
                         + " now() - interval '2 days' FROM generate_series(1, ?) g",
                 USER_ID,
                 count);

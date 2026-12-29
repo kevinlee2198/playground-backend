@@ -54,6 +54,7 @@ import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
+import com.wilton.playground.resource.domain.FileFormat;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -685,7 +686,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         "GAME_MEDIA",
                         Long.parseLong(gameId),
                         people.get(row.person()).id(),
-                        "image/png");
+                        FileFormat.PNG);
             case DELETE_ANOTHERS_MEDIA -> storeLinkOf(otherEditor, gameId);
             default -> {}
         }

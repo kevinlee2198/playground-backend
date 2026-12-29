@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.notification.service.ChatMessageService;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.List;
 import java.util.UUID;
@@ -147,8 +148,8 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     @Test
     void gameMediaResource_viaSendChatMessage_isRefused() {
         String gameId = createTennisSinglesGameAndGetId(sender);
-        String resourceId =
-                fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(sender), MIME);
+        String resourceId = fixtures.seedPendingUpload(
+                "GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(sender), FileFormat.PNG);
 
         assertThat(send(sender, roomA, resourceId)).isEqualTo("RefusedError");
 
