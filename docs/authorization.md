@@ -208,7 +208,7 @@ In a league game only the owner, editors and admins can put themselves on a side
 
 **The place after a game:** While a game is planned or played, everyone who may read it sees where. From when it is over, and at the latest a day after its planned end or its real start, whichever is later, only the people involved (the policy action `read_whole_place`) see the whole of a place that belongs to the game alone. Everybody else gets the city, the state and the country, no court, and does not find the game with `nearLocation`. A venue is a public place, so a game there keeps showing the venue and the court, and stays findable, for everyone who may read it. This holds for `Game.place`, live events and calendar feeds alike, because all of them ask `GamePlaces`. From the same moment only the people involved can add themselves to the game, see [Joining a game yourself](#individual-participant).
 
-**Searching for a place:** `placeSearch` is open to visitors. It offers a venue by its name only if the viewer may read a game there, by the same rule as `games(...)`, so a venue with nothing but hidden games does not come up. Places used before come only from games the viewer owns, not from games they only played in or edit, and a visitor gets none. Whatever the map finds is shown to everybody; a place of the map that has a venue already is shown as that venue. The search never shows which games are there.
+**Searching for a place:** `placeSearch` is open to visitors. It offers a venue by its name only if it has a game that the viewer may read without its link and that no block hides from them, so a venue with nothing but hidden games does not come up. Unlike on the venue's page, a game logged after it was played counts here for the people involved in it. Places used before come only from games the viewer owns, not from games they only played in or edit, and a visitor gets none. Whatever the map finds is shown to everybody; a place of the map that has a venue already is shown as that venue. The search never shows which games are there.
 
 **A venue's page:** `venue(id)` is open to visitors, because a venue is a public place of the map: its name, address and point say nothing about who plays there. Its games are `games(...)` with the filter `venueId`, so a private game is listed there only for the people involved. `Venue.sports` counts exactly the games of that list. A venue with nothing but hidden games therefore looks like one without games, and a game logged after it was played counts for nobody, not even for the people in it; they find it among their own games.
 
@@ -688,7 +688,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`placeSearch(input)`** — Places by name or address
 
-- **Behavior:** **A venue counts only games that `games(...)` shows the viewer.** It is not offered by its name when every game there has a blocked owner, whoever blocked whom, unless the viewer plays in one of them. The map may still find the place itself.
+- **Behavior:** **Games of a blocked owner do not count for a venue**, as in `games(...)`. It is not offered by its name when every game there has a blocked owner, whoever blocked whom, unless the viewer plays in one of them. The map may still find the place itself.
 
 **`Venue.sports`** — What is played at a venue
 
