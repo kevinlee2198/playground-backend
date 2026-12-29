@@ -198,14 +198,12 @@ class MapSearchImplTest {
     }
 
     @Test
-    void aMeasurement_isNamedWithoutTheIdAndTheKey() {
-        List<String> names = new CopyOnWriteArrayList<>();
+    void aMeasurementAndATrace_holdNeitherTheIdNorTheKey() {
+        List<String> values = new CopyOnWriteArrayList<>();
         observations.observationConfig().observationHandler(new ObservationHandler<>() {
             @Override
             public void onStop(Observation.Context context) {
-                context.getLowCardinalityKeyValues().stream()
-                        .map(KeyValue::getValue)
-                        .forEach(names::add);
+                context.getAllKeyValues().stream().map(KeyValue::getValue).forEach(values::add);
             }
 
             @Override
@@ -217,7 +215,9 @@ class MapSearchImplTest {
 
         mapSearch.findPlace(ASKED_ID, USER_ID);
 
-        assertThat(names).contains("/v2/place-details?id={id}&apiKey={apiKey}").noneMatch(name -> name.contains(KEY));
+        assertThat(values)
+                .contains("/v2/place-details?id={id}&apiKey={apiKey}")
+                .noneMatch(value -> value.contains(KEY) || value.contains(ASKED_ID));
     }
 
     private enum Failure {

@@ -11,6 +11,7 @@ import com.wilton.playground.core.service.impl.GeoapifyClient.Feature;
 import com.wilton.playground.core.service.impl.GeoapifyClient.OpenMapTags;
 import com.wilton.playground.core.service.impl.GeoapifyClient.PlaceDetailsAnswer;
 import com.wilton.playground.core.service.impl.GeoapifyClient.Properties;
+import io.micrometer.common.KeyValues;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
@@ -23,6 +24,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.client.observation.ClientRequestObservationContext;
+import org.springframework.http.client.observation.DefaultClientRequestObservationConvention;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpClientErrorException;
@@ -63,9 +66,20 @@ class MapSearchImpl implements MapSearch {
     }
 
     static GeoapifyClient client(RestClient.Builder builder) {
-        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(builder.build()))
+        RestClient client =
+                builder.observationConvention(new WithoutTheAddress()).build();
+        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(client))
                 .build()
                 .createClient(GeoapifyClient.class);
+    }
+
+    /** Spring gives a trace the whole address of a request, and ours holds the key. */
+    private static class WithoutTheAddress extends DefaultClientRequestObservationConvention {
+
+        @Override
+        public KeyValues getHighCardinalityKeyValues(ClientRequestObservationContext context) {
+            return KeyValues.empty();
+        }
     }
 
     /** The limit holds for the whole answer, connecting included, also when the answer arrives in small pieces. */
