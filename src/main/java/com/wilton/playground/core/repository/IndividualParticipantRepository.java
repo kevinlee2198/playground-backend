@@ -57,6 +57,10 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
     @Query("select distinct ip.game.id from IndividualParticipant ip where ip.id in :ids")
     Set<Long> findGameIdsByIdIn(@Param("ids") Collection<Long> ids);
 
-    @Query("select ip.game.id as gameId, ip.userId as userId from IndividualParticipant ip where ip.id = :id")
+    @Query("""
+            SELECT ip.game.id AS gameId, ip.userId AS userId, ip.vacatedAt AS vacatedAt
+            FROM IndividualParticipant ip
+            WHERE ip.id = :id
+            """)
     Optional<ParticipantAuthRow> findAuthRowById(@Param("id") Long id);
 }

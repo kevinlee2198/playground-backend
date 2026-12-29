@@ -51,7 +51,6 @@ import org.springframework.transaction.annotation.Transactional;
 class UserRosterCommandsImpl implements UserRosterCommands {
 
     private static final String TEAM_INSTANCE = "team-instance";
-    private static final String INDIVIDUAL_PARTICIPANT = "individual-participant";
 
     private final GameParticipantService gameParticipantService;
     private final GameRepository gameRepository;
@@ -294,31 +293,25 @@ class UserRosterCommandsImpl implements UserRosterCommands {
 
     private void assertMayAddIndividual(GameAccess game, Long userId, PlaygroundPrincipal principal) {
         authorize(
-                INDIVIDUAL_PARTICIPANT,
-                PlaygroundResourceAction.CREATE,
-                List.of(new RosterCheck(
-                        null,
-                        RosterResources.individualParticipant(
-                                game.scope(), game.ownership(), game.invitees(), userId))),
+                PlaygroundResourceAction.ADD_USER,
+                RosterResources.sidePerTarget(
+                        null, game.scope(), game.ownership(), game.invitees(), List.of(), List.of(userId)),
                 principal);
     }
 
     private void assertMayCreateTeam(GameAccess game, PlaygroundPrincipal principal) {
         authorize(
-                TEAM_INSTANCE,
                 PlaygroundResourceAction.CREATE,
                 List.of(new RosterCheck(
-                        null,
-                        RosterResources.teamInstance(game.scope(), game.ownership(), game.invitees(), null, null))),
+                        null, RosterResources.side(game.scope(), game.ownership(), game.invitees(), null, null))),
                 principal);
     }
 
     private void assertMayAddUser(Long teamInstanceId, TeamAccess team, Long userId, PlaygroundPrincipal principal) {
         GameAccess game = team.game();
         authorize(
-                TEAM_INSTANCE,
                 PlaygroundResourceAction.ADD_USER,
-                RosterResources.teamInstancePerTarget(
+                RosterResources.sidePerTarget(
                         teamInstanceId,
                         game.scope(),
                         game.ownership(),
@@ -328,15 +321,14 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                 principal);
     }
 
-    private void authorize(
-            String kind, PlaygroundResourceAction action, List<RosterCheck> checks, PlaygroundPrincipal principal) {
+    private void authorize(PlaygroundResourceAction action, List<RosterCheck> checks, PlaygroundPrincipal principal) {
         RosterResources.assertAllPermitted(
                 permissionService,
                 gamePermissionPrincipals.build(principal),
-                kind,
+                RosterResources.GAME_SIDE,
                 action,
                 checks,
-                "User cannot " + action + " on " + kind);
+                "User cannot " + action + " on " + RosterResources.GAME_SIDE);
     }
 
     private static ResourceNotFoundException teamNotFound(Long teamInstanceId) {

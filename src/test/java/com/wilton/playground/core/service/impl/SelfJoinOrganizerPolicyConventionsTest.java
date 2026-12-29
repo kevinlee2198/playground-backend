@@ -13,13 +13,17 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.Yaml;
 
 @Tag("conventions")
 class SelfJoinOrganizerPolicyConventionsTest {
 
-    private static final Path POLICIES = Path.of("cerbos/policies");
+    private static final Path POLICY = Path.of("cerbos/policies/game_side.yaml");
+
+    private static final Set<String> TARGET_IS_THE_CALLER = Set.of(
+            "request.resource.attr.target_user_id==request.principal.id",
+            "request.principal.id==request.resource.attr.target_user_id");
 
     private static final Set<String> ORGANIZER_ROLES =
             Set.of("game_owner", "game_editor", "game_group_admin", "game_league_admin");
@@ -29,26 +33,20 @@ class SelfJoinOrganizerPolicyConventionsTest {
             .getRoles();
 
     @ParameterizedTest
-    @CsvSource({
-        "team_instance.yaml, remove_user, target_user_id",
-        "team_instance.yaml, delete, target_user_id",
-        "individual_participant.yaml, delete, participant_user_id"
-    })
-    void theRolesThatMayRemoveSomeoneElseAreExactlyTheOrganizers(String policy, String action, String targetAttribute)
-            throws IOException {
-        assertThat(rolesAllowedOnAnotherPerson(POLICIES.resolve(policy), action, targetAttribute))
+    @ValueSource(strings = {"create", "delete", "add_user", "remove_user"})
+    void theRolesThatMayActOnASideForSomeoneElseAreExactlyTheOrganizers(String action) throws IOException {
+        assertThat(rolesAllowedOnAnotherPerson(action))
                 .as(
                         "Roles allowed %s on someone other than the caller in %s. SelfJoinAcrossABlock refuses a"
                                 + " self-join across a block with exactly these people (the owner, the editors and"
                                 + " GameParentAdmins.adminIds); update SelfJoinAcrossABlock and GameParentAdmins to"
                                 + " match the policy.",
-                        action, policy)
+                        action, POLICY)
                 .containsExactlyInAnyOrderElementsOf(ORGANIZER_ROLES);
     }
 
-    private static Set<String> rolesAllowedOnAnotherPerson(Path policy, String action, String targetAttribute)
-            throws IOException {
-        Map<String, Object> document = new Yaml().load(Files.readString(policy));
+    private static Set<String> rolesAllowedOnAnotherPerson(String action) throws IOException {
+        Map<String, Object> document = new Yaml().load(Files.readString(POLICY));
         Set<String> roles = new TreeSet<>();
         for (Object item : list(map(document.get("resourcePolicy")).get("rules"))) {
             Map<String, Object> rule = map(item);
@@ -56,7 +54,7 @@ class SelfJoinOrganizerPolicyConventionsTest {
             Map<String, Object> condition = map(rule.getOrDefault("condition", Map.of()));
             if ("EFFECT_ALLOW".equals(rule.get("effect"))
                     && (actions.contains(action) || actions.contains("*"))
-                    && !pinsTheTargetToTheCaller(condition.get("match"), targetAttribute)) {
+                    && !pinsTheTargetToTheCaller(condition.get("match"))) {
                 roles.addAll(list(rule.getOrDefault("roles", List.of())));
                 roles.addAll(list(rule.getOrDefault("derivedRoles", List.of())));
             }
@@ -65,20 +63,18 @@ class SelfJoinOrganizerPolicyConventionsTest {
         return roles;
     }
 
-    private static boolean pinsTheTargetToTheCaller(Object match, String targetAttribute) {
+    private static boolean pinsTheTargetToTheCaller(Object match) {
         if (!(match instanceof Map<?, ?> node)) {
             return false;
         }
         if (node.get("expr") instanceof String expr) {
-            String target = "request.resource.attr." + targetAttribute;
-            String caller = "request.principal.id";
-            Set<String> pins = Set.of(target + "==" + caller, caller + "==" + target);
             return !expr.contains("||")
                     && Arrays.stream(expr.split("&&"))
-                            .anyMatch(conjunct -> pins.contains(conjunct.replaceAll("\\s", "")));
+                            .anyMatch(conjunct -> TARGET_IS_THE_CALLER.contains(conjunct.replaceAll("\\s", "")));
         }
         if (node.get("all") instanceof Map<?, ?> all) {
-            return list(all.get("of")).stream().anyMatch(child -> pinsTheTargetToTheCaller(child, targetAttribute));
+            return list(all.get("of")).stream()
+                    .anyMatch(SelfJoinOrganizerPolicyConventionsTest::pinsTheTargetToTheCaller);
         }
         return false;
     }

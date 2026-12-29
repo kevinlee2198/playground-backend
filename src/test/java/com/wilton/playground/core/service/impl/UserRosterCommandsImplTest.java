@@ -107,7 +107,7 @@ class UserRosterCommandsImplTest {
     private static final Instant RECORDED_AT = Instant.parse("2026-12-01T18:00:00Z");
 
     private static final String TEAM_INSTANCE = "team-instance";
-    private static final String INDIVIDUAL_PARTICIPANT = "individual-participant";
+    private static final String GAME_SIDE = "game_side";
 
     @Mock
     private GameParticipantService gameParticipantService;
@@ -230,11 +230,11 @@ class UserRosterCommandsImplTest {
 
         @Test
         void denied_addIndividualParticipant_throwsAccessDenied_andTouchesNoLockOrWriter() {
-            stubPermission(PlaygroundResourceAction.CREATE, false);
+            stubPermission(PlaygroundResourceAction.ADD_USER, false);
 
             assertDenied(
                     () -> commands.addIndividualParticipant(individualRequest(GAME_ID, 60L), principal),
-                    "User cannot CREATE on individual-participant");
+                    "User cannot ADD_USER on game_side");
         }
 
         @Test
@@ -245,7 +245,7 @@ class UserRosterCommandsImplTest {
 
             assertDenied(
                     () -> commands.createTeamInstance(teamRequest(GAME_ID, Set.of(60L)), principal),
-                    "User cannot CREATE on team-instance");
+                    "User cannot CREATE on game_side");
         }
 
         @Test
@@ -253,8 +253,7 @@ class UserRosterCommandsImplTest {
             stubPermission(PlaygroundResourceAction.ADD_USER, false);
 
             assertDenied(
-                    () -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal),
-                    "User cannot ADD_USER on team-instance");
+                    () -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal), "User cannot ADD_USER on game_side");
         }
 
         @Test
@@ -264,9 +263,9 @@ class UserRosterCommandsImplTest {
             commands.addUserToTeamInstance(TEAM_ID, 60L, principal);
 
             assertThat(checked).singleElement().satisfies(resource -> {
-                assertThat(resource.getKind()).isEqualTo(TEAM_INSTANCE);
+                assertThat(resource.getKind()).isEqualTo(GAME_SIDE);
                 assertThat(resource.getId()).isEqualTo("10");
-                assertThat(stringListAttribute(resource, "team_member_ids")).containsExactlyInAnyOrder("50", "51");
+                assertThat(stringListAttribute(resource, "side_member_ids")).containsExactlyInAnyOrder("50", "51");
                 assertThat(stringAttribute(resource, "game_owner_id")).isEqualTo("100");
                 assertThat(stringAttribute(resource, "target_user_id")).isEqualTo("60");
             });
@@ -281,13 +280,13 @@ class UserRosterCommandsImplTest {
 
             assertThat(checked)
                     .singleElement()
-                    .satisfies(resource -> assertThat(stringListAttribute(resource, "team_member_ids"))
+                    .satisfies(resource -> assertThat(stringListAttribute(resource, "side_member_ids"))
                             .isEmpty());
         }
 
         @Test
         void addIndividualParticipant_sendsTheirId_andReturnsTheNewPlace() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
             CreateIndividualParticipantRequest request = individualRequest(GAME_ID, 60L);
             IndividualParticipant created = new IndividualParticipant();
             when(gameParticipantService.createIndividualParticipant(lockOn(GAME_ID), eq(60L), eq(principal)))
@@ -296,9 +295,10 @@ class UserRosterCommandsImplTest {
             assertThat(commands.addIndividualParticipant(request, principal)).isSameAs(created);
 
             assertThat(checked).singleElement().satisfies(resource -> {
-                assertThat(resource.getKind()).isEqualTo(INDIVIDUAL_PARTICIPANT);
+                assertThat(resource.getKind()).isEqualTo(GAME_SIDE);
                 assertThat(resource.getId()).isNull();
-                assertThat(stringAttribute(resource, "participant_user_id")).isEqualTo("60");
+                assertThat(stringListAttribute(resource, "side_member_ids")).isEmpty();
+                assertThat(stringAttribute(resource, "target_user_id")).isEqualTo("60");
             });
         }
 
@@ -352,9 +352,9 @@ class UserRosterCommandsImplTest {
             commands.createTeamInstance(request, principal);
 
             assertThat(checked).singleElement().satisfies(resource -> {
-                assertThat(resource.getKind()).isEqualTo(TEAM_INSTANCE);
+                assertThat(resource.getKind()).isEqualTo(GAME_SIDE);
                 assertThat(resource.getId()).isNull();
-                assertThat(resource.getAttributes()).doesNotContainKeys("team_member_ids", "target_user_id");
+                assertThat(resource.getAttributes()).doesNotContainKeys("side_member_ids", "target_user_id");
             });
             verify(gameParticipantService).createTeamInstance(lockOn(GAME_ID), eq(request), eq(principal));
         }
@@ -376,7 +376,7 @@ class UserRosterCommandsImplTest {
         @Test
         void editorAdds_checksAgainstTheCallerOnly_notTheOwner() {
             PlaygroundPrincipal editor = TestConstants.principal(EDITOR_ID);
-            stubPermission(PlaygroundResourceAction.CREATE, true);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
             CreateIndividualParticipantRequest request = individualRequest(GAME_ID, 30L);
 
             commands.addIndividualParticipant(request, editor);
@@ -678,7 +678,7 @@ class UserRosterCommandsImplTest {
 
         @Test
         void recordedSingles_full_ownerWithARow_addsThemselvesAgain_getsTheirRow() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
             IndividualParticipant there = new IndividualParticipant();
             there.setUserId(CALLER_ID);
             when(individualParticipantRepository.findByGame_IdAndUserId(RECORDED_SINGLES_ID, CALLER_ID))
@@ -706,7 +706,7 @@ class UserRosterCommandsImplTest {
 
         @Test
         void recordedSingles_twoRows_ownerAddsThemselves_full() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
             when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
                     .thenReturn(2L);
 
@@ -799,7 +799,7 @@ class UserRosterCommandsImplTest {
 
         @Test
         void recordedSingles_oneRowAfterADelete_ownerAddsThemselves_isDelegated() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
             when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
                     .thenReturn(1L);
             CreateIndividualParticipantRequest request = individualRequest(RECORDED_SINGLES_ID, CALLER_ID);
@@ -892,7 +892,7 @@ class UserRosterCommandsImplTest {
 
         @Test
         void addIndividualParticipant_selfRemovedAccount_playerLeftGame() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
             when(recordedGamePlayers.selfRemoved(RECORDED_SINGLES_ID, Set.of(60L)))
                     .thenReturn(Set.of(60L));
 
@@ -1102,7 +1102,7 @@ class UserRosterCommandsImplTest {
 
         @Test
         void addIndividualParticipant_locksTheGame() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
             CreateIndividualParticipantRequest request = individualRequest(GAME_ID, 60L);
 
             commands.addIndividualParticipant(request, principal);

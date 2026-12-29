@@ -24,7 +24,7 @@ public interface GameParticipantService {
     /**
      * Adds a named, account-less guest to an INDIVIDUAL-participation game. Guests are added by
      * game managers, so this is authorized as {@code update} on the game (not the self-join
-     * {@code individual-participant.create} rules).
+     * {@code game_side.add_user} rules).
      */
     IndividualParticipant createGuestParticipant(
             LockedGame locked,

@@ -353,6 +353,63 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
                     .entityList(Object.class)
                     .hasSize(0);
         }
+
+        @Test
+        void aPlayer_canNeitherAddATeam_norRemoveTheirOwn_andTheOwnerCan() {
+            Account owner = account("integ-participant-team-owner");
+            Account player = account("integ-participant-team-player");
+            String gameId = createBasketball5v5GameAndGetId(owner.tester());
+            String teamId = addTeamInstanceAndGetId(owner.tester(), gameId, "Home");
+            addUserToTeamInstance(owner.tester(), teamId, player.id().toString());
+            String addTeam =
+                    "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Away\" } })"
+                            .formatted(UUID.randomUUID(), gameId);
+            String removeTeam = "removeGameParticipant(input: { teamInstance: { id: %s } })".formatted(teamId);
+
+            assertThat(mutationTypename(player, addTeam)).isEqualTo("RefusedError");
+            assertThat(mutationTypename(player, removeTeam)).isEqualTo("RefusedError");
+            assertThat(rosters.sidesOf(Long.valueOf(gameId))).containsExactly(Long.valueOf(teamId));
+
+            assertThat(mutationTypename(owner, addTeam)).isEqualTo("AddGameParticipantResponse");
+            assertThat(mutationTypename(owner, removeTeam)).isEqualTo("RemoveGameParticipantResponse");
+        }
+
+        @Test
+        void aSinglesPlayer_canNeitherRemoveTheOther_norTheSideTheyLeft_andTheOwnerCan() {
+            Account owner = account("integ-participant-singles-owner");
+            Account opponent = account("integ-participant-singles-opponent");
+            Long gameId = Long.valueOf(logTennisSingles(owner, me(), player(opponent), true));
+            Long ownersPlace = rosters.sideOrNull(owner.id(), gameId);
+
+            assertThat(mutationTypename(opponent, removeSingles(ownersPlace))).isEqualTo("RefusedError");
+            assertThat(rosters.singlesSideHasNoPlayer(ownersPlace)).isFalse();
+
+            assertThat(mutationTypename(owner, removeSingles(ownersPlace))).isEqualTo("RemoveGameParticipantResponse");
+            assertThat(rosters.singlesSideHasNoPlayer(ownersPlace)).isTrue();
+            assertThat(mutationTypename(opponent, removeSingles(ownersPlace))).isEqualTo("RefusedError");
+            assertThat(rosters.sidesOf(gameId)).hasSize(2);
+
+            assertThat(mutationTypename(owner, removeSingles(ownersPlace))).isEqualTo("RemoveGameParticipantResponse");
+            assertThat(rosters.sidesOf(gameId)).hasSize(1);
+        }
+
+        @Test
+        void aGuestInASinglesGame_isRemovedByTheOwner_notBySomebodyElse() {
+            Account owner = account("integ-participant-guest-owner");
+            Account outsider = account("integ-participant-guest-outsider");
+            Long gameId = Long.valueOf(logTennisSingles(owner, me(), guest("Cy"), true));
+            Long guestsPlace = rosters.sidesOf(gameId).getLast();
+
+            assertThat(mutationTypename(outsider, removeSingles(guestsPlace))).isEqualTo("RefusedError");
+            assertThat(rosters.sidesOf(gameId)).hasSize(2);
+
+            assertThat(mutationTypename(owner, removeSingles(guestsPlace))).isEqualTo("RemoveGameParticipantResponse");
+            assertThat(rosters.sidesOf(gameId)).containsExactly(rosters.sideOrNull(owner.id(), gameId));
+        }
+
+        private static String removeSingles(Long placeId) {
+            return "removeGameParticipant(input: { individual: { id: %s } })".formatted(placeId);
+        }
     }
 
     @Nested
