@@ -181,16 +181,9 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
         }
 
         private static List<Map<String, Object>> individualRoster(GraphQlTester reader, String gameId) {
-            GraphQlTester.Response response =
-                    reader.document("""
-                            query {
-                              game(id: %s) {
-                                participants(first: 10) {
-                                  edges { node { ... on IndividualParticipant { participant { ... on User { %s } } } } }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, NAME_FIELDS)).execute();
+            GraphQlTester.Response response = reader.document(RosterQueries.ofGame(
+                            gameId, RosterQueries.singles("... on User { %s }".formatted(NAME_FIELDS))))
+                    .execute();
             response.errors().verify();
             return response.path("game.participants.edges[*].node.participant")
                     .entityList(USER_FIELDS)
@@ -198,18 +191,10 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
         }
 
         private static GraphQlTester.Response teamGame(GraphQlTester reader, String gameId) {
-            GraphQlTester.Response response = reader.document("""
-                            query {
-                              game(id: %s) {
-                                participants(first: 10) {
-                                  edges { node { ... on TeamInstance {
-                                    roster { ... on User { %s } }
-                                    guests { addedBy { %s } }
-                                  } } }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, NAME_FIELDS, NAME_FIELDS))
+            GraphQlTester.Response response = reader.document(RosterQueries.ofGame(
+                            gameId,
+                            RosterQueries.teams("roster { ... on User { %1$s } } guests { addedBy { %1$s } }"
+                                    .formatted(NAME_FIELDS))))
                     .execute();
             response.errors().verify();
             return response;

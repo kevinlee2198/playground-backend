@@ -451,17 +451,8 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static List<Map<String, Object>> singlesSides(HttpGraphQlTester reader, String gameId) {
-        return reader.document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) {
-                              edges { node { ... on IndividualParticipant {
-                                participant { __typename ... on User { id gameHistoryVisible } }
-                              } } }
-                            }
-                          }
-                        }
-                        """.formatted(gameId))
+        return reader.document(RosterQueries.ofGame(
+                        gameId, RosterQueries.singles("__typename ... on User { id gameHistoryVisible }")))
                 .execute()
                 .path("game.participants.edges[*].node.participant")
                 .entityList(new ParameterizedTypeReference<Map<String, Object>>() {})
@@ -469,17 +460,9 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static Boolean gameHistoryVisibleOnRoster(HttpGraphQlTester reader, String gameId, Account player) {
-        GraphQlTester.Response response = reader.document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) {
-                              edges { node { ... on IndividualParticipant {
-                                participant { ... on User { id gameHistoryVisible } }
-                              } } }
-                            }
-                          }
-                        }
-                        """.formatted(gameId)).execute();
+        GraphQlTester.Response response = reader.document(
+                        RosterQueries.ofGame(gameId, RosterQueries.singles("... on User { id gameHistoryVisible }")))
+                .execute();
         List<String> ids = response.path("game.participants.edges[*].node.participant.id")
                 .entityList(String.class)
                 .get();

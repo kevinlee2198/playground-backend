@@ -119,22 +119,7 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
                     .path("addGameParticipant.participant.id")
                     .hasValue();
 
-            tester.document("""
-                            query {
-                              game(id: %s) {
-                                participants(first: 10) {
-                                  edges {
-                                    node {
-                                      ... on TeamInstance {
-                                        id
-                                        name
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId))
+            tester.document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_NAMES))
                     .execute()
                     .path("game.participants.edges[0].node.name")
                     .entity(String.class)
@@ -153,24 +138,9 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
             String second = addTeamInstanceAndGetId(tester, gameId, "Team Omega", requestId);
 
             assertThat(second).isEqualTo(first);
-            GraphQlTester.Response participants =
-                    tester.document("""
-                            query {
-                              game(id: %s) {
-                                participants(first: 10) {
-                                  edges {
-                                    node {
-                                      ... on TeamInstance {
-                                        id
-                                        name
-                                        roster { ... on User { id } }
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId)).execute();
+            GraphQlTester.Response participants = tester.document(
+                            RosterQueries.ofGame(gameId, RosterQueries.TEAM_ROSTERS))
+                    .execute();
             participants
                     .path("game.participants.edges[*].node.name")
                     .entityList(String.class)

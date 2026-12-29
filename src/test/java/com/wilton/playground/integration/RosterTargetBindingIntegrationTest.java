@@ -381,15 +381,7 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
 
     private List<String> roster(String gameId) {
         return owner.tester()
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) {
-                              edges { node { ... on TeamInstance { roster { ... on User { id } } } } }
-                            }
-                          }
-                        }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_ROSTERS))
                 .execute()
                 .path("game.participants.edges[0].node.roster[*].id")
                 .entityList(String.class)
@@ -398,15 +390,7 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
 
     private List<String> individuals(String gameId) {
         return owner.tester()
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) {
-                              edges { node { ... on IndividualParticipant { participant { ... on User { id } } } } }
-                            }
-                          }
-                        }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.SINGLES_ACCOUNTS))
                 .execute()
                 .path("game.participants.edges[*].node.participant.id")
                 .entityList(String.class)

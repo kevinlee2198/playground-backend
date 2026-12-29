@@ -170,12 +170,10 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     subscription {
                       gameEvents(gameId: %s) {
                         __typename
-                        ... on GameChangedEvent { game { participants(first: 10) { edges { node { ... on TeamInstance {
-                          roster { __typename ... on User { id } ... on HiddenUser { id } }
-                        } } } } } }
+                        ... on GameChangedEvent { game { %s } }
                       }
                     }
-                    """.formatted(gameId);
+                    """.formatted(gameId, RosterQueries.TEAM_ROSTERS);
             AtomicReference<Object> eventHandle = new AtomicReference<>();
             StepVerifier viewerVerifier = StepVerifier.create(authenticatedWsTester(viewerSub)
                             .document(subscription)
@@ -235,13 +233,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             bystanderVerifier.verify(VERIFY_TIMEOUT);
 
             List<Map<String, Object>> queried = viewerHttp
-                    .document("""
-                            query {
-                              game(id: %s) { participants(first: 10) { edges { node { ... on TeamInstance {
-                                id roster { __typename ... on User { id } ... on HiddenUser { id } }
-                              } } } } }
-                            }
-                            """.formatted(gameId))
+                    .document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_ROSTERS))
                     .execute()
                     .path("game.participants.edges[*].node")
                     .entityList(MAP)
@@ -295,10 +287,8 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("AddUserToTeamInstanceResponse");
 
             List<List<Map<String, Object>>> events = new CopyOnWriteArrayList<>();
-            Disposable subscription =
-                    rosterEvents(viewerSub, gameId, """
-                            roster { __typename ... on User { id } ... on HiddenUser { id } }
-                            """, "roster").subscribe(events::add);
+            Disposable subscription = rosterEvents(viewerSub, gameId, RosterQueries.ROSTER, "roster")
+                    .subscribe(events::add);
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
             addGuest(ownerHttp, teamId, "First guest");
@@ -377,11 +367,11 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                               gameEvents(gameId: %s) {
                                 __typename
                                 ... on GameChangedEvent {
-                                  game { participants(first: 10) { edges { node { ... on TeamInstance { %s } } } } }
+                                  game { %s }
                                 }
                               }
                             }
-                            """.formatted(gameId, teamInstanceSelection))
+                            """.formatted(gameId, RosterQueries.teams(teamInstanceSelection)))
                     .executeSubscription()
                     .toFlux()
                     .filter(response -> "GameChangedEvent"

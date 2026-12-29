@@ -313,11 +313,8 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Map<String, Map<String, Object>> teamInstancesByName(HttpGraphQlTester tester, String gameId) {
-        List<Map<String, Object>> nodes = maps(tester.document("""
-                        query { game(id: "%s") { participants(first: 10) { edges { node {
-                          ... on TeamInstance { id name roster { ... on User { id } } }
-                        } } } } }
-                        """.formatted(gameId))
+        String teams = RosterQueries.teams("id name roster { ... on User { id } }");
+        List<Map<String, Object>> nodes = maps(tester.document(RosterQueries.ofGame(gameId, teams))
                 .execute()
                 .path("game.participants.edges[*].node")
                 .entityList(Map.class)

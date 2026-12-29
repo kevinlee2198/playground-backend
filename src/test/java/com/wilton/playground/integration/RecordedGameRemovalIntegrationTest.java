@@ -261,13 +261,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
     private Map<String, String> teams(String gameId) {
         List<Map<String, Object>> nodes = owner.tester()
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) { edges { node { ... on TeamInstance { id name } } } }
-                          }
-                        }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_NAMES))
                 .execute()
                 .path("game.participants.edges[*].node")
                 .entityList(MAP)
@@ -281,15 +275,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
     private List<String> participantTypenames(String gameId) {
         Map<String, Object> response = owner.tester()
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) {
-                              edges { node { ... on IndividualParticipant { participant { __typename } } } }
-                            }
-                          }
-                        }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.singles("__typename")))
                 .execute()
                 .returnResponse()
                 .toMap();

@@ -346,9 +346,9 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     private Map<String, Object> playersOfTheHomeTeam() {
         GraphQlTester.Response game = owner.tester()
-                .document("query { games(input: { myGames: true }) { edges { node { participants(first: 2) { edges {"
-                        + " node { ... on TeamInstance { name roster { ... on User { id } } guests { displayName } }"
-                        + " } } } } } } }")
+                .document("query { games(input: { myGames: true }) { edges { node { "
+                        + RosterQueries.teams("name " + RosterQueries.ROSTER + " guests { displayName }")
+                        + " } } } }")
                 .execute();
         String home = "games.edges[*].node.participants.edges[?(@.node.name == 'Home')].node.";
         return Map.of(

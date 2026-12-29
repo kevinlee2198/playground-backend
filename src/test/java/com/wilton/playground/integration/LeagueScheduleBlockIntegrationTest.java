@@ -30,21 +30,13 @@ class LeagueScheduleBlockIntegrationTest extends AbstractIntegrationTest {
 
         String redsInstanceId = fixtures.teamInstanceId(gameId, "Reds");
         String redsRoster = "game.participants.edges[?(@.node.id == '%s')].node.roster".formatted(redsInstanceId);
-        player.document("""
-                        query { game(id: "%s") { participants(first: 10) { edges { node {
-                          id ... on TeamInstance { roster { ... on User { id } } }
-                        } } } } }
-                        """.formatted(gameId))
+        player.document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_ROSTERS))
                 .execute()
                 .path(redsRoster + "[*].id")
                 .entityList(String.class)
                 .containsExactly(playerId.toString());
         leagueOwner
-                .document("""
-                        query { game(id: "%s") { participants(first: 10) { edges { node {
-                          id ... on TeamInstance { roster { __typename ... on User { id } } }
-                        } } } } }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_ROSTERS))
                 .execute()
                 .path(redsRoster + "[*].__typename")
                 .entityList(String.class)

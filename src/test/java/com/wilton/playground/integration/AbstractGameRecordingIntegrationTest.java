@@ -25,10 +25,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
     static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
     static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
-    static final String ROSTER = "roster { __typename ... on User { id } ... on HiddenUser { id } }";
-    static final String GAME_ROSTERS =
-            "query { game(id: %s) { participants(first: 50) { edges { node { ... on TeamInstance { id name " + ROSTER
-                    + " } } } } } }";
     static final String REMOVE_HIDDEN_USER = """
             mutation {
               removeHiddenUserFromTeamInstance(input: { teamInstanceId: %s, hiddenUserId: "%s" }) {
@@ -406,7 +402,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     static Map<String, Object> removeByHandle(Account caller, String teamId, String handle) {
-        return body(caller, REMOVE_HIDDEN_USER.formatted(teamId, handle, ROSTER));
+        return body(caller, REMOVE_HIDDEN_USER.formatted(teamId, handle, RosterQueries.ROSTER));
     }
 
     static Pattern idPattern(Account account) {
@@ -414,7 +410,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     static String hiddenHandle(Account reader, String gameId, String teamName) {
-        Map<String, Object> game = field(body(reader, GAME_ROSTERS.formatted(gameId)), "game");
+        Map<String, Object> game =
+                field(body(reader, RosterQueries.ofGame(gameId, RosterQueries.TEAM_ROSTERS)), "game");
         List<Map<String, Object>> hidden = rosterOfTeamNamed(game, teamName).stream()
                 .filter(entry -> "HiddenUser".equals(entry.get("__typename")))
                 .toList();

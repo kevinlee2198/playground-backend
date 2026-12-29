@@ -273,17 +273,14 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                                 ... on AddedToGameNotification {
                                   game {
                                     id
-                                    participants(first: 10) { edges { node { ... on TeamInstance {
-                                      name
-                                      roster { __typename ... on User { id } ... on HiddenUser { id } }
-                                    } } } }
+                                    %s
                                   }
                                 }
                               }
                             }
                           }
                         }
-                        """)
+                        """.formatted(RosterQueries.TEAM_ROSTERS))
                 .execute()
                 .path("notifications.edges[*].node")
                 .entityList(MAP)
@@ -565,13 +562,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
     private Map<String, String> teams(String gameId) {
         List<Map<String, Object>> nodes = owner.tester()
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) { edges { node { ... on TeamInstance { id name } } } }
-                          }
-                        }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_NAMES))
                 .execute()
                 .path("game.participants.edges[*].node")
                 .entityList(MAP)

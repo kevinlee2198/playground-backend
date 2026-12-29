@@ -43,11 +43,7 @@ class OtherKindOfSideIntegrationTest extends AbstractGameRecordingIntegrationTes
         String gameId = startedGame(owner, "tennis", "format: SINGLES", player);
         block(player, owner);
         String handle = owner.tester()
-                .document("""
-                        query { game(id: %s) { participants(first: 1) { edges { node {
-                          ... on IndividualParticipant { participant { ... on HiddenUser { id } } }
-                        } } } } }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.singles("... on HiddenUser { id }")))
                 .execute()
                 .path("game.participants.edges[0].node.participant.id")
                 .entity(String.class)

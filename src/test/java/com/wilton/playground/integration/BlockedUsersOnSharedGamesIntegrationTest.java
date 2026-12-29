@@ -24,45 +24,17 @@ import reactor.core.Disposable;
 class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String USER = "id username displayName profilePicture { __typename }";
-    private static final String PARTICIPANTS = """
-            participants(first: 50) {
-              edges {
-                node {
-                  __typename
-                  ... on TeamInstance {
-                    id
-                    name
-                    roster { __typename ... on User { %1$s } ... on HiddenUser { id } }
-                    guests { id displayName }
-                  }
-                  ... on IndividualParticipant {
-                    id
-                    participant {
-                      __typename
-                      ... on User { %1$s }
-                      ... on GuestParticipant { id displayName }
-                      ... on HiddenUser { id }
-                    }
-                  }
-                }
-              }
-            }
-            """.formatted(USER);
+    private static final String PARTICIPANTS = RosterQueries.everybody(USER);
     private static final String GAME_PAGE = "query { game(id: %s) { id " + PARTICIPANTS + " } }";
     private static final String MY_GAMES =
             "query { games(input: { myGames: true }, first: 20) { edges { node { id " + PARTICIPANTS + " } } } }";
     private static final String FEED =
             "query { followingActivityFeed(first: 20) { edges { node { id " + PARTICIPANTS + " } } } }";
-    private static final String ROSTER_IDS = """
-            participants(first: 50) { edges { node {
-              ... on TeamInstance { id name roster { __typename ... on User { id } ... on HiddenUser { id } } }
-            } } }
-            """;
-    private static final String ROSTER_IDS_PAGE = "query { game(id: %s) { id " + ROSTER_IDS + " } }";
+    private static final String ROSTER_IDS_PAGE = "query { game(id: %s) { id " + RosterQueries.TEAM_ROSTERS + " } }";
     private static final String MY_GAMES_ROSTER_IDS =
-            "query { games(input: { myGames: true }, first: 20) { edges { node { id " + ROSTER_IDS + " } } } }";
-    private static final String TEAM_ROSTER =
-            "id name roster { __typename ... on User { id } ... on HiddenUser { id } }";
+            "query { games(input: { myGames: true }, first: 20) { edges { node { id " + RosterQueries.TEAM_ROSTERS
+                    + " } } } }";
+    private static final String TEAM_ROSTER = "id name " + RosterQueries.ROSTER;
     private static final String ADDED = "AddUserToTeamInstanceResponse";
     private static final String HANDLE_PATTERN = "[A-Za-z0-9_-]{22}";
 

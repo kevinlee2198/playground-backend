@@ -283,15 +283,8 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("AddGuestToTeamInstanceResponse");
 
         otherMember
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) { edges { node { ... on TeamInstance {
-                              name roster { ... on User { id } } guests { displayName addedBy { id } }
-                            } } } }
-                          }
-                        }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(
+                        gameId, RosterQueries.teams(RosterQueries.ROSTER + " guests { displayName addedBy { id } }")))
                 .execute()
                 .path("game.participants.edges[0].node.roster[0].id")
                 .entity(String.class)
@@ -344,15 +337,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<String> playerIds(String gameId) {
-        return admin.document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) { edges { node { ... on IndividualParticipant {
-                              participant { ... on User { id } }
-                            } } } }
-                          }
-                        }
-                        """.formatted(gameId))
+        return admin.document(RosterQueries.ofGame(gameId, RosterQueries.SINGLES_ACCOUNTS))
                 .execute()
                 .path("game.participants.edges[*].node.participant.id")
                 .entityList(String.class)

@@ -43,11 +43,7 @@ class SidesOfAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         giveLowerIdToTheSecondSide(gameId);
 
         List<String> types = owner.tester()
-                .document("""
-                        query { game(id: %s) { participants(first: 10) { edges { node {
-                          ... on IndividualParticipant { participant { __typename } }
-                        } } } } }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.singles("__typename")))
                 .execute()
                 .path("game.participants.edges[*].node.participant.__typename")
                 .entityList(String.class)
