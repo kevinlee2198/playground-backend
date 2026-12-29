@@ -71,15 +71,11 @@ class GameSideRepositoryTest extends AbstractDataJpaTest {
             List<SideRosterRow> rows = gameSideRepository.findRosterRowsByGameId(gameId);
 
             assertThat(rows)
-                    .extracting(
-                            SideRosterRow::getSideId,
-                            SideRosterRow::getGameId,
-                            SideRosterRow::getPlayerId,
-                            SideRosterRow::getUserId)
+                    .extracting(SideRosterRow::getSideId, SideRosterRow::getPlayerId, SideRosterRow::getUserId)
                     .containsExactlyInAnyOrder(
-                            tuple(teamId, gameId, accountPlaceId, user1Id),
-                            tuple(teamId, gameId, guestPlaceId, null),
-                            tuple(emptyTeamId, gameId, null, null));
+                            tuple(teamId, accountPlaceId, user1Id),
+                            tuple(teamId, guestPlaceId, null),
+                            tuple(emptyTeamId, null, null));
         }
     }
 

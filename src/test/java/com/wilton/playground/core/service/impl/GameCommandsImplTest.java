@@ -111,10 +111,10 @@ class GameCommandsImplTest {
             when(gameSideRepository.findWithLockById(SIDE_ID)).thenReturn(Optional.of(side));
             when(gameSideRepository.findRosterRowsByGameId(GAME_ID))
                     .thenReturn(List.of(
-                            new RosterRow(SIDE_ID, GAME_ID, 1L, 20L),
-                            new RosterRow(SIDE_ID, GAME_ID, 2L, 21L),
-                            new RosterRow(SIDE_ID, GAME_ID, 3L, null),
-                            new RosterRow(OTHER_SIDE_ID, GAME_ID, 4L, 30L)));
+                            new RosterRow(SIDE_ID, 1L, 20L),
+                            new RosterRow(SIDE_ID, 2L, 21L),
+                            new RosterRow(SIDE_ID, 3L, null),
+                            new RosterRow(OTHER_SIDE_ID, 4L, 30L)));
         }
 
         @Test
@@ -160,8 +160,7 @@ class GameCommandsImplTest {
             verifyNoInteractions(gameAthleteRepository, gameEventPublisher);
         }
 
-        private record RosterRow(Long getSideId, Long getGameId, Long getPlayerId, Long getUserId)
-                implements SideRosterRow {}
+        private record RosterRow(Long getSideId, Long getPlayerId, Long getUserId) implements SideRosterRow {}
     }
 
     @Nested

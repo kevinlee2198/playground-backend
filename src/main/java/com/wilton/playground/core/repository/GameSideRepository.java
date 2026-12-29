@@ -36,7 +36,7 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
             + " where p.game.id = :gameId and p.person.userId = :userId and p.side.leagueTeamId is not null")
     Set<Long> findLeagueTeamIdsByGameIdAndUserId(@Param("gameId") Long gameId, @Param("userId") Long userId);
 
-    @Query("select s.id as sideId, s.game.id as gameId, p.id as playerId, person.userId as userId"
+    @Query("select s.id as sideId, p.id as playerId, person.userId as userId"
             + " from GameSide s left join GameAthlete p on p.side = s left join p.person person"
             + " where s.game.id = :gameId")
     List<SideRosterRow> findRosterRowsByGameId(@Param("gameId") Long gameId);

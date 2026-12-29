@@ -383,11 +383,10 @@ class GameParticipantServiceImplTest {
     }
 
     private static SideRosterRow place(Long id, Long userId) {
-        return new RosterRow(SIDE_ID, GAME_ID, id, userId);
+        return new RosterRow(SIDE_ID, id, userId);
     }
 
-    private record RosterRow(Long getSideId, Long getGameId, Long getPlayerId, Long getUserId)
-            implements SideRosterRow {}
+    private record RosterRow(Long getSideId, Long getPlayerId, Long getUserId) implements SideRosterRow {}
 
     private record AuthRow(
             Long getId,
