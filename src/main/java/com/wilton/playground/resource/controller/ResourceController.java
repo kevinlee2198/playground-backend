@@ -137,8 +137,8 @@ class ResourceController {
         return resourceService.generateDownloadUrl(resource.getId());
     }
 
-    @SchemaMapping(typeName = "FileResource", field = "downloadUrl")
-    public String fileResourceDownloadUrl(ResourceGraphQLDto resource) {
+    @SchemaMapping(typeName = "VideoResource", field = "downloadUrl")
+    public String videoResourceDownloadUrl(ResourceGraphQLDto resource) {
         return resourceService.generateDownloadUrl(resource.getId());
     }
 }

@@ -101,6 +101,28 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aVideoSentToAChat_isAnsweredAsAVideoResource() {
+        String resourceId = fixtures.requestUpload(member, chatMedia(roomA), "video/webm");
+        fixtures.stubStoredObject(SniffFixtures.ebml("webm"), 1024);
+
+        member.document("""
+                        mutation {
+                          sendChatMessage(input: { %s }) {
+                            ... on SendChatMessageResponse {
+                              chatMessage { ... on MediaChatMessage { resource { __typename } } }
+                            }
+                          }
+                        }
+                        """.formatted(mediaMessage(roomA, resourceId, UUID.randomUUID())))
+                .execute()
+                .errors()
+                .verify()
+                .path("sendChatMessage.chatMessage.resource.__typename")
+                .entity(String.class)
+                .isEqualTo("VideoResource");
+    }
+
+    @Test
     void uploaderDeleteResource_onOwnSentChatMedia_isRefused_messageKeepsResource() {
         String resourceId = fixtures.requestUpload(member, chatMedia(roomA), MIME);
         assertThat(send(member, roomA, resourceId)).isEqualTo("SendChatMessageResponse");

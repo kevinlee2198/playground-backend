@@ -40,9 +40,9 @@ type ImageResource implements Resource & Node {
 }
 
 """
-A non-image file resource, such as a video.
+An uploaded video.
 """
-type FileResource implements Resource & Node {
+type VideoResource implements Resource & Node {
   id: ID!
   size: Long!
   mimeType: String!

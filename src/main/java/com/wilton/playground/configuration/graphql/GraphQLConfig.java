@@ -43,8 +43,8 @@ import com.wilton.playground.notification.controller.dto.NewFollowerNotification
 import com.wilton.playground.notification.controller.dto.RsvpWaitlistPromotedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
-import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
+import com.wilton.playground.resource.controller.dto.VideoResourceGraphQLDto;
 import graphql.ExecutionInput;
 import graphql.GraphQL;
 import graphql.execution.instrumentation.Instrumentation;
@@ -229,8 +229,8 @@ class GraphQLConfig {
                             return switch (javaObject) {
                                 case ImageResourceGraphQLDto ignored ->
                                     env.getSchema().getObjectType("ImageResource");
-                                case FileResourceGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("FileResource");
+                                case VideoResourceGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("VideoResource");
                                 case null, default -> null;
                             };
                         }))
