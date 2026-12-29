@@ -127,7 +127,6 @@ class OwnedGuestRepositoryTest extends AbstractDataJpaTest {
                 .satisfies(row -> {
                     assertThat(row.getId()).isEqualTo(guestId);
                     assertThat(row.getDisplayName()).isEqualTo("MiXed Case");
-                    assertThat(row.getAddedByUserId()).isEqualTo(ownerId);
                     assertThat(row.getSortName()).isEqualTo("mixed case");
                     assertThat(row.getGameCount()).isEqualTo(1L);
                 });

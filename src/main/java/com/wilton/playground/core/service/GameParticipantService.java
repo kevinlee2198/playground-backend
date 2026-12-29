@@ -1,31 +1,20 @@
 package com.wilton.playground.core.service;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
-import com.wilton.playground.user.domain.Person;
-import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.core.service.dto.CreateSideRequest;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-import org.springframework.data.domain.Window;
 
 public interface GameParticipantService {
     Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
 
-    GameSide createIndividualParticipant(LockedGame locked, Long userId, PlaygroundPrincipal principal);
-
-    GameSide addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal);
-
-    Map<Long, List<Person>> getGuestsBySideId(Set<Long> sideIds);
-
-    GameSide createTeamInstance(LockedGame locked, CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
+    GameSide createSide(LockedGame locked, CreateSideRequest request, PlaygroundPrincipal principal);
 
     GameSide addAthlete(LockedGame locked, AddAthleteRequest request, PlaygroundPrincipal principal);
 
@@ -46,12 +35,6 @@ public interface GameParticipantService {
      */
     Long removeSide(Long id, PlaygroundPrincipal principal);
 
-    Optional<GameSide> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal);
-
-    Optional<GameSide> deleteTeamInstance(Long id, PlaygroundPrincipal principal);
-
-    Window<GameSide> getSidesByGameId(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
-
     /** The sides of each game that has any, by side number. */
     Map<Long, List<GameSide>> getSidesByGameIds(Set<Long> gameIds);
 
@@ -60,29 +43,6 @@ public interface GameParticipantService {
 
     /** The athletes of each side that has any, with their persons, in the order they were placed. */
     Map<Long, List<GameAthlete>> getAthletesBySideId(Set<Long> sideIds);
-
-    Map<Long, List<PlaygroundUser>> getRosterBySideId(Set<Long> sideIds, PlaygroundPrincipal principal);
-
-    GameSide addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
-            throws ResourceNotFoundException;
-
-    /**
-     * Remove a user from a team instance. Removing a user not on the team is a no-op.
-     *
-     * @param teamInstanceId the team instance to remove the user from
-     * @param userId the user to remove
-     * @param principal the authenticated user
-     * @return the updated team instance
-     * @throws ResourceNotFoundException if the team instance does not exist
-     */
-    GameSide removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
-            throws ResourceNotFoundException;
-
-    GameSide removeHiddenUserFromTeamInstance(Long teamInstanceId, String hiddenUserId, PlaygroundPrincipal principal)
-            throws ResourceNotFoundException;
-
-    GameSide removeUsersFromTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal)
-            throws ResourceNotFoundException;
 
     Map<Long, List<Long>> getSelfRemovedUserIds(Collection<Long> gameIds, PlaygroundPrincipal principal);
 }

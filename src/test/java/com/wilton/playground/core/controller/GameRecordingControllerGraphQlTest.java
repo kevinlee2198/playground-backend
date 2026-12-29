@@ -57,7 +57,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final String REQUEST_ID = "0b6f0c4e-8d1a-4c3e-9a57-2f1d6c9e4b11";
     private static final String TWO_SIDES =
-            "[{ players: [{ userId: \"1\" }] }, { players: [{ newGuestName: \"Dave\" }] }]";
+            "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ newGuestName: \"Dave\" }] }]";
     private static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
 
     @MockitoBean
@@ -178,8 +178,8 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         expectBadRequest(logGame(
                 REQUEST_ID,
-                "[{ players: [{ userId: \"1\" }] }, { players: [{ newGuestName: \"Dave\" }] },"
-                        + " { players: [{ newGuestName: \"Ann\" }] }]",
+                "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ newGuestName: \"Dave\" }] },"
+                        + " { athletes: [{ newGuestName: \"Ann\" }] }]",
                 ""));
     }
 
@@ -190,7 +190,9 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         graphQlTester
                 .document(logGame(
-                        REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [{ newGuestName: \"   \" }] }]", ""))
+                        REQUEST_ID,
+                        "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ newGuestName: \"   \" }] }]",
+                        ""))
                 .execute()
                 .path("logGame.__typename")
                 .entity(String.class)
@@ -209,7 +211,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         graphQlTester
                 .document(logGame(
-                        REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [{ guestId: \"12\" }] }]", ""))
+                        REQUEST_ID, "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ guestId: \"12\" }] }]", ""))
                 .execute()
                 .path("logGame.__typename")
                 .entity(String.class)
@@ -228,7 +230,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document(logGame(
                         REQUEST_ID,
-                        "[{ players: [{ userId: \"1\" }] }, { players: [{ guestId: \"12\", newGuestName: \"Ann\" }] }]",
+                        "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ guestId: \"12\", newGuestName: \"Ann\" }] }]",
                         ""))
                 .execute()
                 .errors()
@@ -236,7 +238,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                         && "ValidationError".equals(error.getErrorType().toString())
                         && error.getMessage() != null
                         && error.getMessage()
-                                .contains("Exactly one key must be specified for OneOf type 'GamePlayerInput'."))
+                                .contains("Exactly one key must be specified for OneOf type 'LogGameAthleteInput'."))
                 .verify()
                 .path("logGame")
                 .pathDoesNotExist();
@@ -251,7 +253,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                 .collect(Collectors.joining(", "));
 
         expectBadRequest(
-                logGame(REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [%s] }]".formatted(guests), ""));
+                logGame(REQUEST_ID, "[{ athletes: [{ userId: \"1\" }] }, { athletes: [%s] }]".formatted(guests), ""));
     }
 
     @Test
@@ -273,7 +275,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         expectValidationError(
-                logGame(REQUEST_ID, "[{ players: [{}] }, { players: [{ newGuestName: \"Dave\" }] }]", ""));
+                logGame(REQUEST_ID, "[{ athletes: [{}] }, { athletes: [{ newGuestName: \"Dave\" }] }]", ""));
     }
 
     @Test
@@ -282,7 +284,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         expectValidationError(logGame(
                 REQUEST_ID,
-                "[{ players: [{ userId: \"1\", newGuestName: \"Ann\" }] }, { players: [{ newGuestName: \"Dave\" }] }]",
+                "[{ athletes: [{ userId: \"1\", newGuestName: \"Ann\" }] }, { athletes: [{ newGuestName: \"Dave\" }] }]",
                 ""));
     }
 

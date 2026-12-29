@@ -27,12 +27,12 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
     private static final String SCORES = """
             revision
-            participants(first: 10) { edges { node { id score {
+            sides { id score {
               __typename
               ... on PointsScore { points }
               ... on SetsScore { setsWon sets { points } }
               ... on TennisScore { setsWon sets { games tiebreakPoints } }
-            } } } }
+            } }
             """;
 
     @Autowired
@@ -333,8 +333,7 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static List<Object> scoresIn(Map<String, Object> game) {
-        return ((List<?>) map(game.get("participants")).get("edges"))
-                .stream().map(edge -> map(map(edge).get("node")).get("score")).toList();
+        return listOf(game.get("sides")).stream().map(side -> side.get("score")).toList();
     }
 
     private Sides basketball(String visibility) {

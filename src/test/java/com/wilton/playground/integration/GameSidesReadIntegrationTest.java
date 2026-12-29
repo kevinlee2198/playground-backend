@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,34 +23,6 @@ class GameSidesReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
               athletes { id person { name user { id displayName } } }
             }
             """.formatted(SCORE);
-    private static final String PARTICIPANTS = """
-            participants(first: 50) { edges { node {
-              id
-              %s
-              ... on TeamInstance {
-                name description can(action: JOIN)
-                roster { __typename ... on User { id displayName } }
-                guests { __typename displayName }
-              }
-              ... on IndividualParticipant {
-                participant {
-                  __typename
-                  ... on User { id displayName }
-                  ... on GuestParticipant { displayName }
-                }
-              }
-            } } }
-            """.formatted(SCORE);
-
-    private record Seen(
-            Object id,
-            Object name,
-            Object description,
-            Object score,
-            boolean canJoin,
-            List<Object> accounts,
-            List<Object> guestNames,
-            int withoutAName) {}
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -125,18 +95,18 @@ class GameSidesReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
 
         @Test
-        void everyViewer_seesWhatTheParticipantsShowThem() {
+        void everyViewer_readsWhatASideIsCalled_andItsScore_butAVisitorJoinsNone() {
             for (Account viewer : List.of(athlete, organizer, inABlock, stranger, visitor)) {
-                List<Seen> seen = seenInSides(viewer, sides.gameId());
+                List<Map<String, Object>> seen = sidesFor(viewer, sides.gameId());
 
-                assertThat(seen).isEqualTo(seenInParticipants(viewer, sides.gameId()));
-                assertThat(seen).extracting(Seen::name).containsExactly("Home", "Away");
-                assertThat(seen).extracting(Seen::description).containsExactly("In red", null);
-                assertThat(seen.getFirst().score()).isEqualTo(Map.of("__typename", "PointsScore", "points", 21));
-                assertThat(seen.getLast().score()).isNull();
+                assertThat(seen).extracting(side -> side.get("name")).containsExactly("Home", "Away");
+                assertThat(seen).extracting(side -> side.get("description")).containsExactly("In red", null);
+                assertThat(seen)
+                        .extracting(side -> side.get("score"))
+                        .containsExactly(Map.of("__typename", "PointsScore", "points", 21), null);
             }
-            assertThat(seenInSides(organizer, sides.gameId())).allMatch(Seen::canJoin);
-            assertThat(seenInSides(visitor, sides.gameId())).noneMatch(Seen::canJoin);
+            assertThat(mayJoin(organizer, sides.gameId())).containsExactly(true, true);
+            assertThat(mayJoin(visitor, sides.gameId())).containsExactly(false, false);
         }
 
         @Test
@@ -187,25 +157,19 @@ class GameSidesReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                     .containsExactly(
                             List.of(shown(rosters.placesOn(sides.first()).getFirst(), organizer)),
                             List.of(place(rosters.placesOn(sides.second()).getFirst(), null, null)));
-            assertThat(seenInSides(organizer, sides.gameId()))
-                    .isEqualTo(seenInParticipants(organizer, sides.gameId()))
-                    .noneMatch(Seen::canJoin);
+            assertThat(mayJoin(organizer, sides.gameId())).containsExactly(false, false);
         }
 
         @Test
         void theSideOfSomeoneWhoLeft_keepsItsScore_withoutAnAthlete() {
             String gameId = logTennisSingles(organizer, guest("Dave"), player(athlete), true);
-            assertThat(mutationTypename(
-                            athlete,
-                            "removeGameParticipant(input: { individual: { id: %d } })"
-                                    .formatted(sidesOf(gameId).second())))
-                    .isEqualTo("RemoveGameParticipantResponse");
+            assertThat(mutationTypename(athlete, rosters.takeOff(sidesOf(gameId).second(), athlete.id())))
+                    .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
-            List<Seen> seen = seenInSides(organizer, gameId);
+            List<Map<String, Object>> seen = sidesFor(organizer, gameId);
 
-            assertThat(seen).isEqualTo(seenInParticipants(organizer, gameId));
-            assertThat(seen.getFirst().guestNames()).containsExactly("Dave");
-            assertThat(sidesFor(organizer, gameId).getLast())
+            assertThat(guestNamesOf(seen.getFirst())).containsExactly("Dave");
+            assertThat(seen.getLast())
                     .containsEntry("athletes", List.of())
                     .containsEntry("score", Map.of("__typename", "TennisScore", "setsWon", 0));
         }
@@ -228,71 +192,8 @@ class GameSidesReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
         return sides.stream().map(side -> listOf(side.get("athletes"))).toList();
     }
 
-    private static List<Seen> seenInSides(Account viewer, String gameId) {
-        return sidesFor(viewer, gameId).stream()
-                .map(side -> {
-                    List<Map<String, Object>> persons = listOf(side.get("athletes")).stream()
-                            .map(place -> map(place.get("person")))
-                            .toList();
-                    return new Seen(
-                            side.get("id"),
-                            side.get("name"),
-                            side.get("description"),
-                            side.get("score"),
-                            Boolean.TRUE.equals(side.get("can")),
-                            persons.stream()
-                                    .map(person -> person.get("user"))
-                                    .filter(Objects::nonNull)
-                                    .toList(),
-                            persons.stream()
-                                    .filter(person -> person.get("user") == null && person.get("name") != null)
-                                    .map(person -> person.get("name"))
-                                    .toList(),
-                            (int) persons.stream()
-                                    .filter(person -> person.get("name") == null)
-                                    .count());
-                })
-                .toList();
-    }
-
-    private static List<Seen> seenInParticipants(Account viewer, String gameId) {
-        return listOf(map(gameFor(viewer, gameId, PARTICIPANTS).get("participants"))
-                        .get("edges"))
-                .stream()
-                .map(edge -> map(edge.get("node")))
-                .map(side -> {
-                    List<Map<String, Object>> persons = Stream.of("roster", "guests", "participant")
-                            .map(side::get)
-                            .flatMap(GameSidesReadIntegrationTest::persons)
-                            .toList();
-                    return new Seen(
-                            side.get("id"),
-                            side.get("name"),
-                            side.get("description"),
-                            side.get("score"),
-                            Boolean.TRUE.equals(side.get("can")),
-                            ofKind(persons, "User")
-                                    .map(user -> (Object)
-                                            Map.of("id", user.get("id"), "displayName", user.get("displayName")))
-                                    .toList(),
-                            ofKind(persons, "GuestParticipant")
-                                    .map(guest -> guest.get("displayName"))
-                                    .toList(),
-                            (int) ofKind(persons, "HiddenUser").count());
-                })
-                .toList();
-    }
-
-    private static Stream<Map<String, Object>> persons(Object given) {
-        return switch (given) {
-            case null -> Stream.empty();
-            case List<?> several -> listOf(several).stream();
-            default -> Stream.of(map(given));
-        };
-    }
-
-    private static Stream<Map<String, Object>> ofKind(List<Map<String, Object>> persons, String type) {
-        return persons.stream().filter(person -> type.equals(person.get("__typename")));
+    private static List<Object> mayJoin(Account viewer, String gameId) {
+        return sidesFor(viewer, gameId).stream().map(side -> side.get("can")).toList();
     }
 
     private static List<Map<String, Object>> sidesFor(Account viewer, String gameId) {

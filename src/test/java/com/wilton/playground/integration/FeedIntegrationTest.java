@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -21,23 +20,6 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    private void addIndividualParticipant(HttpGraphQlTester tester, String gameId, String userId) {
-        tester.document("""
-                        mutation {
-                          addGameParticipant(input: {
-                            individual: { gameId: %s, userId: %s }
-                          }) {
-                            ... on AddGameParticipantResponse {
-                              participant { id }
-                            }
-                          }
-                        }
-                        """.formatted(gameId, userId))
-                .execute()
-                .path("addGameParticipant")
-                .hasValue();
-    }
 
     @Nested
     class FollowingActivityFeed {
@@ -57,7 +39,7 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
             String userId = getCurrentUserId(user2).toString();
             String gameId = createTennisSinglesGameAndGetId(user2);
-            addIndividualParticipant(user2, gameId, userId);
+            RosterMutations.sideFrom(user2, RosterMutations.addToSingles(gameId, userId));
 
             user1.document("""
                             query {
@@ -85,7 +67,7 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
             String userId = getCurrentUserId(user3).toString();
             String gameId = createTennisSinglesGameAndGetId(user3);
-            addIndividualParticipant(user3, gameId, userId);
+            RosterMutations.sideFrom(user3, RosterMutations.addToSingles(gameId, userId));
 
             user1.document("""
                             query {
@@ -627,11 +609,8 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 sport: { tennis: { format: SINGLES } }, requestId: "%s", localStart: "%s", timeZone: "UTC", visibility: %s
                 """.formatted(UUID.randomUUID(), startIso, visibility));
         for (Account player : players) {
-            assertThat(mutationTypename(
-                            owner,
-                            "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
-                                    .formatted(gameId, player.id())))
-                    .isEqualTo("AddGameParticipantResponse");
+            assertThat(mutationTypename(owner, RosterMutations.addToSingles(gameId, player.id())))
+                    .isEqualTo(RosterMutations.ATHLETE_ADDED);
         }
         return gameId;
     }
@@ -649,20 +628,9 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static void addTeam(Account owner, String gameId, String name, Account... members) {
-        owner.tester()
-                .document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s", gameId: %s, name: "%s", userIds: [%s]
-                          } }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId, name, userIds(members)))
-                .execute()
-                .path("addGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameParticipantResponse");
+        Object[] userIds = Arrays.stream(members).map(Account::id).toArray();
+        assertThat(mutationTypename(owner, RosterMutations.addSide(gameId, name, userIds)))
+                .isEqualTo(RosterMutations.SIDE_ADDED);
     }
 
     private static String createGame(Account owner, String input) {
@@ -678,10 +646,6 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .path("createGame.game.id")
                 .entity(String.class)
                 .get();
-    }
-
-    private static String userIds(Account... accounts) {
-        return Arrays.stream(accounts).map(account -> account.id().toString()).collect(Collectors.joining(", "));
     }
 
     private static String invite(Account owner, String gameId, Account invitee) {
@@ -742,27 +706,10 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private String loggedGameTheViewerPlaysIn(Account recorder, Account viewer) {
         String gameId = logBasketball(recorder, named("A", me()), named("B", guest("Bo")), false);
         addEditor(recorder, gameId, viewer);
-        viewer.tester()
-                .document("mutation { addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename } }"
-                        .formatted(teamId(recorder, gameId, "B"), viewer.id()))
-                .execute()
-                .path("addUserToTeamInstance.__typename")
-                .entity(String.class)
-                .isEqualTo("AddUserToTeamInstanceResponse");
+        Long teamId = rosters.teamNamed("B", Long.valueOf(gameId));
+        assertThat(mutationTypename(viewer, RosterMutations.addToTeam(gameId, teamId, viewer.id())))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
         return gameId;
-    }
-
-    private static String teamId(Account caller, String gameId, String name) {
-        return caller.tester()
-                .document(
-                        "query { game(id: %s) { participants(first: 10) { edges { node { ... on TeamInstance { id name } } } } } }"
-                                .formatted(gameId))
-                .execute()
-                .path("game.participants.edges[?(@.node.name == '%s')].node.id".formatted(name))
-                .entityList(String.class)
-                .hasSize(1)
-                .get()
-                .getFirst();
     }
 
     private static void transferOwnership(Account owner, String gameId, Account newOwner) {

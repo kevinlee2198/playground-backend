@@ -44,9 +44,10 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     class AuthorizeFirst {
 
         @Test
-        void stranger_addUserToTeamInstance_forAnother_whileTheTeamRowIsLocked_isRefusedAtOnce() throws SQLException {
+        void stranger_addAthlete_forAnother_whileTheTeamRowIsLocked_isRefusedAtOnce() throws SQLException {
             String gameId = createBasketballGame();
             String teamId = createTeam(gameId);
+            String call = addUserCall(teamId, other);
 
             GraphQlTester.Response response;
             Duration elapsed;
@@ -57,11 +58,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                             .lockSide(Long.valueOf(teamId));
                     long start = System.nanoTime();
                     response = stranger.tester()
-                            .document("""
-                                    mutation {
-                                      addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename }
-                                    }
-                                    """.formatted(teamId, other.id()))
+                            .document("mutation { %s { __typename } }".formatted(call))
                             .execute();
                     elapsed = Duration.ofNanos(System.nanoTime() - start);
                 } finally {
@@ -74,7 +71,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void stranger_addGameParticipant_teamWithUserIds_whileTheGameRowIsLocked_isRefusedAtOnce() throws SQLException {
+        void stranger_addSide_withUserIds_whileTheGameRowIsLocked_isRefusedAtOnce() throws SQLException {
             String gameId = createBasketballGame();
 
             GraphQlTester.Response response;
@@ -85,13 +82,8 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                     lockRow(holder, "select id from game where id = ? for update", gameId);
                     long start = System.nanoTime();
                     response = stranger.tester()
-                            .document("""
-                                    mutation {
-                                      addGameParticipant(input: { teamInstance: {
-                                        requestId: "%s", gameId: %s, name: "Team", userIds: [%s]
-                                      } }) { __typename }
-                                    }
-                                    """.formatted(UUID.randomUUID(), gameId, other.id()))
+                            .document("mutation { %s { __typename } }"
+                                    .formatted(RosterMutations.addSide(gameId, "Team", other.id())))
                             .execute();
                     elapsed = Duration.ofNanos(System.nanoTime() - start);
                 } finally {
@@ -132,8 +124,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             Account editor = editor(gameId);
             block(other, owner);
 
-            assertTypename(
-                    editor, addUserCall(teamId, other), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            assertAdded(editor, addUserCall(teamId, other));
             assertThat(roster(teamId)).containsExactly(other.id());
         }
 
@@ -153,16 +144,8 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             block(newOwner, blockedByTheNewOwner);
             block(blockerOfTheNewOwner, newOwner);
 
-            assertTypename(
-                    owner,
-                    addIndividualCall(gameId, blockedByTheNewOwner),
-                    "addGameParticipant",
-                    "AddGameParticipantResponse");
-            assertTypename(
-                    owner,
-                    addIndividualCall(gameId, blockerOfTheNewOwner),
-                    "addGameParticipant",
-                    "AddGameParticipantResponse");
+            assertAdded(owner, addIndividualCall(gameId, blockedByTheNewOwner));
+            assertAdded(owner, addIndividualCall(gameId, blockerOfTheNewOwner));
             assertThat(individualRows(gameId))
                     .containsExactlyInAnyOrder(blockedByTheNewOwner.id(), blockerOfTheNewOwner.id());
         }
@@ -190,14 +173,11 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void owner_addGameParticipant_teamWithABlockedAccount_noTeamCreated() {
+        void owner_addSide_withABlockedAccount_noTeamCreated() {
             String gameId = createBasketballGame();
             block(other, owner);
 
-            assertRefused(
-                    owner,
-                    "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team\", userIds: [%s, %s] } })"
-                            .formatted(UUID.randomUUID(), gameId, stranger.id(), other.id()));
+            assertRefused(owner, RosterMutations.addSide(gameId, "Team", stranger.id(), other.id()));
             assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
         }
 
@@ -207,8 +187,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             block(stranger, other);
 
             for (Account player : List.of(stranger, other)) {
-                assertTypename(
-                        owner, addUserCall(teamId, player), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+                assertAdded(owner, addUserCall(teamId, player));
             }
             assertThat(roster(teamId)).containsExactlyInAnyOrder(stranger.id(), other.id());
         }
@@ -248,13 +227,8 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
 
             assertRefused(
                     owner,
-                    "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team\", userIds: [%s, %s, %s] } })"
-                            .formatted(
-                                    UUID.randomUUID(),
-                                    gameId,
-                                    other.id(),
-                                    unknownAccount().id(),
-                                    stranger.id()));
+                    RosterMutations.addSide(
+                            gameId, "Team", other.id(), unknownAccount().id(), stranger.id()));
             assertThat(rosters.sidesOf(Long.valueOf(gameId))).isEmpty();
             awaitEventPublicationsDrained();
             awaitNotificationCount(other.tester(), 0);
@@ -281,21 +255,21 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                 .execute());
     }
 
-    private static void assertTypename(Account caller, String call, String field, String typename) {
+    private static void assertAdded(Account caller, String call) {
         caller.tester()
                 .document("mutation { " + call + " { __typename } }")
                 .execute()
-                .path(field + ".__typename")
+                .path("addAthlete.__typename")
                 .entity(String.class)
-                .isEqualTo(typename);
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
     }
 
-    private static String addUserCall(String teamId, Account account) {
-        return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
+    private String addUserCall(String teamId, Account account) {
+        return rosters.addToTeam(teamId, account.id());
     }
 
     private static String addIndividualCall(String gameId, Account account) {
-        return "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, account.id());
+        return RosterMutations.addToSingles(gameId, account.id());
     }
 
     private static void block(Account blocker, Account blocked) {
@@ -365,17 +339,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createTeam(String gameId) {
-        return owner.tester()
-                .document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Team" } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
+        return RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(gameId, "Team"));
     }
 }

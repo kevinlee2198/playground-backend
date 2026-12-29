@@ -517,69 +517,6 @@ type Mutation {
   """
   removeSide(input: RemoveSideInput!): RemoveSideResult!
   """
-  Add a participant to a game.
-  Use teamInstance for team sports, individual for individual competition formats.
-  individual: a caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
-  Each account added by someone else to a game whose result was entered after it was played is told with an
-  AddedToGameNotification the first time it is added to that game.
-  Refused when the game is gone, cancelled, forfeited or takes the other kind of participant, the caller may not add one
-  of the accounts, one of them took itself off a game whose result was entered after it was played, the game
-  has no room for another team or person, or the Game's League or Group is archived.
-  Someone who is in the singles game already counts as added.
-  """
-  addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
-  """
-  Remove a participant from a game.
-  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
-  takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
-  player, and the id returned is that side's.
-  Refused when the participant is gone, the caller may not remove it, it is a team of a forfeited game, or the Game's
-  League or Group is archived.
-  """
-  removeGameParticipant(input: RemoveGameParticipantInput!): RemoveGameParticipantResult!
-  """
-  Add a user to an existing team instance.
-  A caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
-  Each account added by someone else to a game whose result was entered after it was played is told with an
-  AddedToGameNotification the first time it is added to that game.
-  Refused when the team is full or gone, the Game is cancelled or forfeited, the caller may not add the account, the
-  caller joins while on another team of the Game, the account took itself off a game whose result was entered after it
-  was played, or the Game's League or Group is archived.
-  Someone who is on the team already counts as added.
-  """
-  addUserToTeamInstance(input: AddUserToTeamInstanceInput!): AddUserToTeamInstanceResult!
-  """
-  Add a named guest (no account) to an existing team instance.
-  Refused when the team is gone, the caller does not manage the Game, its League or Group is archived, or the team is
-  full on a game whose result was entered after it was played.
-  """
-  addGuestToTeamInstance(input: AddGuestToTeamInstanceInput!): AddGuestToTeamInstanceResult!
-  """
-  Remove a user from a team instance.
-  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
-  takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
-  player, and the id returned is that side's.
-  A caller who is not the Game's owner, an editor, or an admin of its League or Group may remove only themselves.
-  Refused when the team is gone, the caller may not remove the user, or the Game's League or Group is archived.
-  """
-  removeUserFromTeamInstance(input: RemoveUserFromTeamInstanceInput!): RemoveUserFromTeamInstanceResult!
-  """
-  Remove a team member shown to you as a HiddenUser.
-  On a game whose result was entered after it was played, an account taken off it loses its stats for that game.
-  Refused when the caller is not the Game's owner, an editor, or an admin of its League or Group, that person is no
-  longer on the team, or the League or Group is archived.
-  """
-  removeHiddenUserFromTeamInstance(input: RemoveHiddenUserFromTeamInstanceInput!): RemoveHiddenUserFromTeamInstanceResult!
-  """
-  Remove multiple users from a team instance.
-  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
-  takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
-  player, and the id returned is that side's.
-  A caller who is not the Game's owner, an editor, or an admin of its League or Group may remove only themselves.
-  Refused when the team is gone, the caller may not remove one of the users, or the Game's League or Group is archived.
-  """
-  removeUsersFromTeamInstance(input: RemoveUsersFromTeamInstanceInput!): RemoveUsersFromTeamInstanceResult!
-  """
   Update your athletic profile (birth date, height, weight, visibility). Refused when the visibility is null.
   """
   updateAthleticProfile(input: UpdateAthleticProfileInput!): UpdateAthleticProfileResult!

@@ -7,10 +7,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -18,8 +14,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface GameSideRepository extends JpaRepository<GameSide, Long> {
-    Window<GameSide> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
-
     Optional<GameSide> findByGame_IdAndRequestId(Long gameId, UUID requestId);
 
     @Query("select p.side from GameAthlete p where p.game.id = :gameId and p.person.userId = :userId")
@@ -41,10 +35,6 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     @Query("select p.side.leagueTeamId from GameAthlete p"
             + " where p.game.id = :gameId and p.person.userId = :userId and p.side.leagueTeamId is not null")
     Set<Long> findLeagueTeamIdsByGameIdAndUserId(@Param("gameId") Long gameId, @Param("userId") Long userId);
-
-    @Query("select s.id as sideId, s.game.id as gameId, p.id as playerId, person.userId as userId"
-            + " from GameSide s left join GameAthlete p on p.side = s left join p.person person where s.id in :ids")
-    List<SideRosterRow> findRosterRowsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Query("select s.id as sideId, s.game.id as gameId, p.id as playerId, person.userId as userId"
             + " from GameSide s left join GameAthlete p on p.side = s left join p.person person"

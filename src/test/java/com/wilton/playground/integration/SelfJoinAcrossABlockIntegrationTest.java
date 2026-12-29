@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,8 +31,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ExtendWith(OutputCaptureExtension.class)
 class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
-    private static final String ADD_USER = "addUserToTeamInstance";
-    private static final String ADD_PARTICIPANT = "addGameParticipant";
+    private static final String ADD_ATHLETE = "addAthlete";
     private static final Pattern LOG_LINE_PREFIX = Pattern.compile("^.*?\\[uid:[^\\]]*\\] \\S+ - ");
     private static final Pattern REFUSED_LINE =
             Pattern.compile(": WrongStateException at [A-Za-z]+\\.[A-Za-z]+, reference \\S+$");
@@ -52,7 +52,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void loopClosed_joinBlockOwnerRemovedByHandle_rejoinRefused_nothingWritten() {
+    void loopClosed_joinBlockRemovedByTheOwner_rejoinRefused_nothingWritten() {
         assertLoopClosed(joiner, owner);
     }
 
@@ -71,8 +71,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         block(joiner, editor);
         block(editor, blockedByEditor);
 
-        assertRefused(selfJoin(joiner, teamId), ADD_USER);
-        assertRefused(selfJoin(blockedByEditor, teamId), ADD_USER);
+        assertRefused(selfJoin(joiner, teamId), ADD_ATHLETE);
+        assertRefused(selfJoin(blockedByEditor, teamId), ADD_ATHLETE);
         assertThat(rosterOf(teamId).isEmpty()).as("nothing written").isTrue();
     }
 
@@ -88,7 +88,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         Account bystander = account("sjb-group-bystander");
         block(admin, joiner);
 
-        assertRefused(selfJoin(joiner, teamId), ADD_USER);
+        assertRefused(selfJoin(joiner, teamId), ADD_ATHLETE);
         assertJoined(bystander, teamId);
         assertThat(rosterOf(teamId).contains(joiner.id()))
                 .as("the joiner is not on the team")
@@ -146,8 +146,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         String teamId = addTeam(plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC"), "Away");
         String singlesId = plannedGame("tennis", "SINGLES", "PUBLIC");
         block(joiner, owner);
-        assertRefused(selfJoin(joiner, teamId), ADD_USER);
-        assertRefused(selfJoinSingles(joiner, singlesId), ADD_PARTICIPANT);
+        assertRefused(selfJoin(joiner, teamId), ADD_ATHLETE);
+        assertRefused(selfJoinSingles(joiner, singlesId), ADD_ATHLETE);
 
         Account stranger = account("sjb-stranger");
         String loggedTeamGameId =
@@ -155,8 +155,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         String rivalsId = new LeagueTestFixtures(owner.tester()).teamInstanceId(loggedTeamGameId, "Rivals");
         String loggedSinglesId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
 
-        assertRefused(selfJoin(stranger, rivalsId), ADD_USER);
-        assertRefused(selfJoinSingles(stranger, loggedSinglesId), ADD_PARTICIPANT);
+        assertRefused(selfJoin(stranger, rivalsId), ADD_ATHLETE);
+        assertRefused(selfJoinSingles(stranger, loggedSinglesId), ADD_ATHLETE);
     }
 
     @Test
@@ -166,20 +166,18 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         block(joiner, owner);
         int logStart = output.getAll().length();
 
-        assertRefused(selfJoin(joiner, teamId), ADD_USER);
-        assertRefused(selfJoinSingles(joiner, singlesId), ADD_PARTICIPANT);
+        assertRefused(selfJoin(joiner, teamId), ADD_ATHLETE);
+        assertRefused(selfJoinSingles(joiner, singlesId), ADD_ATHLETE);
 
         String logged = output.getAll().substring(logStart);
         List<String> refused = logged.lines()
                 .filter(line -> line.contains("Refused Mutation."))
                 .toList();
         assertThat(refused.size()).as("one line per refusal").isEqualTo(2);
-        assertThat(REFUSED_LINE.matcher(refused.get(0)).replaceFirst(""))
-                .as("the team refusal logs only the mutation, the class, the place and the reference")
-                .endsWith("Refused Mutation.addUserToTeamInstance");
-        assertThat(REFUSED_LINE.matcher(refused.get(1)).replaceFirst(""))
-                .as("the singles refusal logs only the mutation, the class, the place and the reference")
-                .endsWith("Refused Mutation.addGameParticipant");
+        assertThat(refused)
+                .extracting(line -> REFUSED_LINE.matcher(line).replaceFirst(""))
+                .as("a refusal logs only the mutation, the class, the place and the reference")
+                .allMatch(line -> line.endsWith("Refused Mutation.addAthlete"));
         List<String> names = new ArrayList<>(namesOf(owner));
         names.addAll(namesOf(joiner));
         assertThat(names.stream().noneMatch(logged::contains))
@@ -206,7 +204,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         acceptInvitation(invitee, sendInvitation(gameId, invitee));
         block(joiner, owner);
 
-        assertRefused(selfJoin(joiner, teamId), ADD_USER);
+        assertRefused(selfJoin(joiner, teamId), ADD_ATHLETE);
         assertJoined(invitee, teamId);
         assertThat(rosterOf(teamId).contains(joiner.id()))
                 .as("the blocked invitee is not on the team")
@@ -284,7 +282,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(rosterOf(teamId).contains(joiner.id()))
                 .as("the player stays")
                 .isTrue();
-        assertThat(hiddenHandle(owner, gameId, "Away")).isNotBlank();
+        assertThat(namelessAthlete(owner, gameId, "Away")).isNotBlank();
     }
 
     @Test
@@ -300,13 +298,12 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void selfAddWaitingOnARemovalByHandle_refusedAfterTheRemovalCommits_staysOff() throws Exception {
+    void selfAddWaitingOnTheirRemoval_refusedAfterTheRemovalCommits_staysOff() throws Exception {
         String gameId = plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC");
         String teamId = addTeam(gameId, "Home");
         assertJoined(joiner, teamId);
         block(joiner, owner);
-        String handle = hiddenHandle(owner, gameId, "Home");
-        Long homeId = Long.parseLong(teamId);
+        Set<Long> nameless = Set.of(Long.valueOf(namelessAthlete(owner, gameId, "Home")));
         PlaygroundPrincipal removing = principal(new Caller(owner.tester(), owner.id(), "sjb-removing"));
 
         Map<String, Object> raced;
@@ -314,8 +311,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 GameRowLockGate gate = GameRowLockGate.holding(
                         transactionManager,
                         jdbcTemplate,
-                        "owner removes by handle",
-                        () -> gameParticipantService.removeHiddenUserFromTeamInstance(homeId, handle, removing))) {
+                        "owner removes the athlete",
+                        () -> gameParticipantService.removeAthletes(Long.valueOf(gameId), nameless, removing))) {
             gate.hold();
             Future<Map<String, Object>> selfAdd = pool.submit(() -> selfJoin(joiner, teamId));
             gate.awaitWaiters(1);
@@ -323,7 +320,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
             raced = selfAdd.get(WAITER_SECONDS, TimeUnit.SECONDS);
         }
 
-        assertRefused(raced, ADD_USER);
+        assertRefused(raced, ADD_ATHLETE);
         assertThat(rosterOf(teamId).contains(joiner.id()))
                 .as("the removed member stays off")
                 .isFalse();
@@ -337,7 +334,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         assertJoined(joiner, homeId);
         block(joiner, owner);
 
-        assertRefused(selfJoin(joiner, awayId), ADD_USER);
+        assertRefused(selfJoin(joiner, awayId), ADD_ATHLETE);
         assertThat(rosterOf(homeId).contains(joiner.id()))
                 .as("still on their team")
                 .isTrue();
@@ -355,7 +352,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         block(newcomer, owner);
 
         assertSinglesJoined(joiner, singlesId);
-        assertRefused(selfJoinSingles(newcomer, singlesId), ADD_PARTICIPANT);
+        assertRefused(selfJoinSingles(newcomer, singlesId), ADD_ATHLETE);
         assertThat(sidesOf(singlesId, joiner)).isOne();
         assertThat(sidesOf(singlesId, newcomer)).isZero();
     }
@@ -367,11 +364,11 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         String teamId = addTeam(gameId, "Away");
         assertJoined(joiner, teamId);
         block(blocker, blocked);
-        String handle = hiddenHandle(owner, gameId, "Away");
-        assertThat(typename(removeByHandle(owner, teamId, handle), "removeHiddenUserFromTeamInstance"))
-                .isEqualTo("RemoveHiddenUserFromTeamInstanceResponse");
+        String nameless = namelessAthlete(owner, gameId, "Away");
+        assertThat(mutationTypename(owner, RosterMutations.removeAthletes(gameId, nameless)))
+                .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
-        assertRefused(selfJoin(joiner, teamId), ADD_USER);
+        assertRefused(selfJoin(joiner, teamId), ADD_ATHLETE);
         assertThat(rosterOf(teamId).isEmpty()).as("nothing written").isTrue();
     }
 
@@ -382,8 +379,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         block(blocker, blocked);
 
         assertJoined(secondOn, teamId);
-        assertThat(hiddenHandle(firstOn, gameId, "Away")).isNotBlank();
-        assertThat(hiddenHandle(secondOn, gameId, "Away")).isNotBlank();
+        assertThat(namelessAthlete(firstOn, gameId, "Away")).isNotBlank();
+        assertThat(namelessAthlete(secondOn, gameId, "Away")).isNotBlank();
     }
 
     private LeagueGame leagueGame(LeagueTestFixtures leagues) {
@@ -420,13 +417,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private String addTeam(String gameId, String name) {
-        Map<String, Object> payload = mutation(
-                owner,
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
-                        .formatted(UUID.randomUUID(), gameId, name),
-                "... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }");
-        assertThat(payload.get("__typename")).isEqualTo("AddGameParticipantResponse");
-        return (String) map(payload.get("participant")).get("id");
+        return RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(gameId, name));
     }
 
     private void addEditor(String gameId, Account editor) {
@@ -450,12 +441,12 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 .isEqualTo("AcceptGameInvitationResponse");
     }
 
-    private static void assertJoined(Account caller, String teamId) {
-        assertThat(typename(selfJoin(caller, teamId), ADD_USER)).isEqualTo("AddUserToTeamInstanceResponse");
+    private void assertJoined(Account caller, String teamId) {
+        assertThat(typename(selfJoin(caller, teamId), ADD_ATHLETE)).isEqualTo(RosterMutations.ATHLETE_ADDED);
     }
 
     private static void assertSinglesJoined(Account caller, String gameId) {
-        assertThat(typename(selfJoinSingles(caller, gameId), ADD_PARTICIPANT)).isEqualTo("AddGameParticipantResponse");
+        assertThat(typename(selfJoinSingles(caller, gameId), ADD_ATHLETE)).isEqualTo(RosterMutations.ATHLETE_ADDED);
     }
 
     private static void assertRefused(Map<String, Object> body, String field) {
@@ -475,17 +466,12 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         return Collections.frequency(rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId)), player.id());
     }
 
-    private static Map<String, Object> selfJoin(Account caller, String teamId) {
-        return body(
-                caller,
-                "mutation { addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename } }"
-                        .formatted(teamId, caller.id()));
+    private Map<String, Object> selfJoin(Account caller, String teamId) {
+        return body(caller, "mutation { %s { __typename } }".formatted(rosters.addToTeam(teamId, caller.id())));
     }
 
     private static Map<String, Object> selfJoinSingles(Account caller, String gameId) {
         return body(
-                caller,
-                "mutation { addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename } }"
-                        .formatted(gameId, caller.id()));
+                caller, "mutation { %s { __typename } }".formatted(RosterMutations.addToSingles(gameId, caller.id())));
     }
 }

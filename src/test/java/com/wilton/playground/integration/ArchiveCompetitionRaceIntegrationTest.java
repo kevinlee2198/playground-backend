@@ -24,8 +24,9 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.UserRosterCommands;
+import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
@@ -92,7 +93,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private GameLifecycleService gameLifecycleService;
 
     @Autowired
-    private GameParticipantService gameParticipantService;
+    private UserRosterCommands userRosterCommands;
 
     @Autowired
     private GameRepository gameRepository;
@@ -346,8 +347,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 LEAGUE_SHARE_LOCK,
                 () -> typename(
                         admin,
-                        "addUserToTeamInstance(input: { teamInstanceId: \"%d\", userId: \"%d\" })"
-                                .formatted(competition.homeTeamInstanceId(), added.id())),
+                        RosterMutations.addToTeam(competition.gameId(), competition.homeTeamInstanceId(), added.id())),
                 () -> assertTeamInstanceRowFree(transactionManager, jdbcTemplate, competition.homeTeamInstanceId()));
 
         assertThat(answer).isEqualTo("RefusedError");
@@ -800,9 +800,15 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "addUserToTeamInstance " + competition.homeTeamInstanceId(),
-                () -> gameParticipantService.addUserToTeamInstance(
-                        competition.homeTeamInstanceId(), added.id(), principal(admin)),
+                "addAthlete " + competition.homeTeamInstanceId(),
+                () -> userRosterCommands.addAthlete(
+                        new AddAthleteRequest(
+                                UUID.randomUUID(),
+                                competition.gameId(),
+                                competition.homeTeamInstanceId(),
+                                added.id(),
+                                null),
+                        principal(admin)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
 

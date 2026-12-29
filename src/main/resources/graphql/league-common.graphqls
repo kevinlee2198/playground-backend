@@ -155,11 +155,9 @@ type LeaguePlayerNotFoundError implements Error {
 
 """
 The target `LeagueTeam` is archived (`archivedAt` is set) and cannot accept
-roster writes. Archived teams exist to preserve historical
-`TeamInstance.sourceTeamId` references on already-played games; they are
-read-only from the roster perspective. Hard-delete the team if it truly has
-no game references (the service decides archive-vs-hard-delete transparently
-in `deleteLeagueTeam`).
+roster writes. An archived team is kept because a side of a game was made from
+it; it is read-only from the roster perspective. `deleteLeagueTeam` decides
+between archiving and deleting.
 """
 type ArchivedLeagueTeamError implements Error {
   message: String!

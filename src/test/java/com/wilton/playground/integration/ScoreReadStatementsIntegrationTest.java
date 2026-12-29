@@ -1,6 +1,5 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.integration.RequestThreadResumption.completingFirst;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.integration.StatementCounter.Statement;
@@ -50,11 +49,6 @@ class ScoreReadStatementsIntegrationTest extends AbstractGameRecordingIntegratio
     private void assertOneReadOf(String table, String sport) {
         assertThat(readsOf(table, sport, 1)).hasSize(1);
         assertThat(readsOf(table, sport, MANY_GAMES)).hasSize(1);
-        completingFirst(
-                path -> path.toString().equals("/games/edges[0]/node/participants"),
-                () -> assertThat(readsOf(table, sport, MANY_GAMES))
-                        .as("when the sides of one game are there before those of the others")
-                        .hasSize(1));
     }
 
     private List<Statement> readsOf(String table, String sport, int games) {
@@ -63,10 +57,10 @@ class ScoreReadStatementsIntegrationTest extends AbstractGameRecordingIntegratio
                     .document("""
                             query {
                               games(input: { organizedByMe: true, sportType: %s }, first: %d) { edges { node {
-                                participants(first: 10) { edges { node {
+                                sides {
                                   score { ...Totals }
                                   again: score { ...Totals }
-                                } } }
+                                }
                               } } }
                             }
                             fragment Totals on SideScore {
@@ -75,7 +69,7 @@ class ScoreReadStatementsIntegrationTest extends AbstractGameRecordingIntegratio
                             }
                             """.formatted(sport, games))
                     .execute()
-                    .path("games.edges[*].node.participants.edges[*].node.score.setsWon")
+                    .path("games.edges[*].node.sides[*].score.setsWon")
                     .entityList(Object.class)
                     .get();
             assertThat(scores).hasSize(2 * games);

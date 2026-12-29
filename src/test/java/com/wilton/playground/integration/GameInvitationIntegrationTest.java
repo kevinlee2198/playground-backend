@@ -27,11 +27,8 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
         String openInvitationId = sendInvitation(owner.tester(), gameId, invited.id());
         block(blocked, owner);
-        assertThat(mutationTypename(
-                        player,
-                        "addGameParticipant(input: { individual: { gameId: %s, userId: %d } })"
-                                .formatted(gameId, player.id())))
-                .isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(player, RosterMutations.addToSingles(gameId, player.id())))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
         assertThat(mutationTypename(
                         owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, editor.id())))
                 .isEqualTo("AddGameEditorResponse");
@@ -616,25 +613,11 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
             String userId = getCurrentUserId(inviteeTester).toString();
 
             inviteeTester
-                    .document("""
-                            mutation {
-                              addGameParticipant(input: { individual: {
-                                gameId: %s,
-                                userId: %s
-                              }}) {
-                                __typename
-                                ... on AddGameParticipantResponse {
-                                  participant {
-                                    id
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, userId))
+                    .document("mutation { %s { __typename } }".formatted(RosterMutations.addToSingles(gameId, userId)))
                     .execute()
-                    .path("addGameParticipant.__typename")
+                    .path("addAthlete.__typename")
                     .entity(String.class)
-                    .isEqualTo("AddGameParticipantResponse");
+                    .isEqualTo(RosterMutations.ATHLETE_ADDED);
         }
     }
 

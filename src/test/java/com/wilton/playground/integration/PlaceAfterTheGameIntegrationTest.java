@@ -284,9 +284,7 @@ class PlaceAfterTheGameIntegrationTest extends AbstractGameRecordingIntegrationT
         Account invited = account("place-after-invited");
         readers.put(Reader.EDITOR, editor.tester());
         readers.put(Reader.INVITED, invited.tester());
-        change(
-                organizer,
-                "addGameParticipant(input: { individual: { gameId: %s, userId: %d } })".formatted(gameId, player.id()));
+        change(organizer, RosterMutations.addToSingles(gameId, player.id()));
         change(organizer, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, editor.id()));
         change(organizer, "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invited.id()));
         return gameId;

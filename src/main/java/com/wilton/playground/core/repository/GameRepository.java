@@ -39,8 +39,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * before its cascade deletes the child rows, and changes of the owner or the editors, which write no {@code game}
      * row but decide on the members the lock protects. Sending game invitations takes it too, so that two
      * senders never insert invitations to one game at the same time. Roster writers (adds through
-     * {@code UserRosterCommands}, guests added to a team, member removal, deletes of a side, the refresh of a side
-     * from its league team) and score writers take this lock before loading any side. The mutations
+     * {@code UserRosterCommands}, removals of athletes, deletes of a side, the refresh of a side from its league team) and score writers take this lock before loading any side. The mutations
      * of a game's sides, a league's result report and that refresh authorize on scalar rows before taking it, so
      * that a caller without rights does not wait for a game, and again after it, with the caller's roles read again
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
@@ -48,10 +47,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * its score included, authorize only after it. Writers of one game in the core, and the league's refresh of a side,
      * come here through {@code GameWriteGate.lockForWrite}, which locks the parent first, except the three steps of
      * {@code GameLifecycleService} for a confirmed result, a voided one and a forfeit, whose caller holds the league.
-     * The methods of {@code GameParticipantService} that create a side and {@code GameCommands.refreshSide} take the
-     * {@code LockedGame} it returns.
-     * An add to a team takes the parent lock, then the game and then the side, before any admission read; the
-     * service repeats the three in the same transaction. {@code deleteSeason} locks league →
+     * The methods of {@code GameParticipantService} that add a side or an athlete and {@code GameCommands.refreshSide}
+     * take the {@code LockedGame} it returns. An add to a team locks the side after the game, before it counts the
+     * athletes there. {@code deleteSeason} locks league →
      * season → the season's games and the games whose sides name one of its teams (one read, id order), and then the
      * season's {@code league_team} rows and their rosters, which its delete cascades to, and the {@code game_side} rows
      * whose link to such a team it empties. Writing a side of a league game takes {@code FOR KEY SHARE} on its

@@ -31,15 +31,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
     static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
     static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
-    static final String REMOVE_HIDDEN_USER = """
-            mutation {
-              removeHiddenUserFromTeamInstance(input: { teamInstanceId: %s, hiddenUserId: "%s" }) {
-                __typename
-                ... on Error { message }
-                ... on RemoveHiddenUserFromTeamInstanceResponse { teamInstance { id %s } }
-              }
-            }
-            """;
 
     record Account(HttpGraphQlTester tester, Long id) {}
 
@@ -342,7 +333,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     static String side(Account logger, LogSide side, String score) {
-        String players = side.players().stream()
+        String athletes = side.players().stream()
                 .map(player -> {
                     Long userId = player.me() ? logger.id() : player.userId();
                     if (userId != null) {
@@ -354,7 +345,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                 })
                 .collect(Collectors.joining(", "));
         StringBuilder literal =
-                new StringBuilder("{ players: [").append(players).append("]");
+                new StringBuilder("{ athletes: [").append(athletes).append("]");
         if (side.name() != null) {
             literal.append(", name: \"").append(side.name()).append("\"");
         }
@@ -389,22 +380,22 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return (String) map(created.get("game")).get("id");
     }
 
-    static Map<String, Object> removeByHandle(Account caller, String teamId, String handle) {
-        return body(caller, REMOVE_HIDDEN_USER.formatted(teamId, handle, RosterQueries.ROSTER));
-    }
-
     static Pattern idPattern(Account account) {
         return Pattern.compile("(?<![0-9])" + account.id() + "(?![0-9])");
     }
 
-    static String hiddenHandle(Account reader, String gameId, String teamName) {
-        Map<String, Object> game =
-                field(body(reader, RosterQueries.ofGame(gameId, RosterQueries.TEAM_ROSTERS)), "game");
-        List<Map<String, Object>> hidden = rosterOfTeamNamed(game, teamName).stream()
-                .filter(entry -> "HiddenUser".equals(entry.get("__typename")))
+    /** The id of the one athlete on this team who has neither a name nor an account for this reader. */
+    static String namelessAthlete(Account reader, String gameId, String teamName) {
+        Map<String, Object> game = field(body(reader, RosterQueries.ofGame(gameId, RosterQueries.ATHLETES)), "game");
+        List<Map<String, Object>> nameless = athletesOfTeamNamed(game, teamName).stream()
+                .filter(athlete -> isNameless(map(athlete.get("person"))))
                 .toList();
-        assertThat(hidden.size()).as("one hidden entry").isEqualTo(1);
-        return (String) hidden.getFirst().get("id");
+        assertThat(nameless.size()).as("one athlete without a name").isEqualTo(1);
+        return (String) nameless.getFirst().get("id");
+    }
+
+    static boolean isNameless(Map<String, Object> person) {
+        return person.get("name") == null && person.get("user") == null;
     }
 
     static Map<String, Object> body(Account caller, String document) {
@@ -432,15 +423,27 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return new Refusal(error.get("message"), map(error.get("extensions")).get("classification"));
     }
 
-    @SuppressWarnings("unchecked")
-    static List<Map<String, Object>> rosterOfTeamNamed(Map<String, Object> game, String teamName) {
-        for (Object edge : (List<?>) map(game.get("participants")).get("edges")) {
-            Map<String, Object> node = map(map(edge).get("node"));
-            if (teamName.equals(node.get("name"))) {
-                return (List<Map<String, Object>>) node.get("roster");
-            }
-        }
-        return List.of();
+    static List<Map<String, Object>> athletesOfTeamNamed(Map<String, Object> game, String teamName) {
+        return listOf(game.get("sides")).stream()
+                .filter(side -> teamName.equals(side.get("name")))
+                .flatMap(side -> listOf(side.get("athletes")).stream())
+                .toList();
+    }
+
+    static List<Object> guestNamesOf(Map<String, Object> side) {
+        return listOf(side.get("athletes")).stream()
+                .map(athlete -> map(athlete.get("person")))
+                .filter(person -> person.get("user") == null)
+                .map(person -> person.get("name"))
+                .toList();
+    }
+
+    static List<Object> userIdsOf(Map<String, Object> side) {
+        return listOf(side.get("athletes")).stream()
+                .map(athlete -> map(athlete.get("person")).get("user"))
+                .filter(Objects::nonNull)
+                .map(user -> map(user).get("id"))
+                .toList();
     }
 
     @SuppressWarnings("unchecked")

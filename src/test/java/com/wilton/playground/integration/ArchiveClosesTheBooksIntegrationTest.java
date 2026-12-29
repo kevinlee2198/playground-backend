@@ -340,15 +340,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     @Test
     void archiveGroup_noOneIsNotified() {
         GroupGame groupGame = groupGame();
-        member.document("""
-                        mutation { addGameParticipant(input: {
-                          teamInstance: { requestId: "%s", gameId: %d, name: "Home", userIds: [%d] }
-                        }) { __typename } }
-                        """.formatted(UUID.randomUUID(), groupGame.gameId(), memberId))
-                .execute()
-                .path("addGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameParticipantResponse");
+        RosterMutations.sideFrom(member, RosterMutations.addSide(groupGame.gameId(), "Home", memberId));
         awaitNoIncompletePublications();
         List<String> adminBefore = notificationTypenames(admin);
         List<String> memberBefore = notificationTypenames(member);

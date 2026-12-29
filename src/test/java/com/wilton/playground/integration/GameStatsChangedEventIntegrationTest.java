@@ -412,11 +412,8 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     private String privateGameOf(GroupTestFixtures groups, String groupId, Account player) {
         String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
         updateGame(gameId, "visibility: PRIVATE");
-        assertThat(mutationTypename(
-                        owner,
-                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\", userIds: [%s] } })"
-                                .formatted(UUID.randomUUID(), gameId, player.id())))
-                .isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(owner, RosterMutations.addSide(gameId, "Home", player.id())))
+                .isEqualTo(RosterMutations.SIDE_ADDED);
         assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
                 .isEqualTo("StartGameResponse");
         return gameId;
@@ -454,11 +451,8 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
 
     private void removeFromHome(String gameId, Account player) {
         Long teamId = rosters.teamNamed("Home", Long.valueOf(gameId));
-        assertThat(mutationTypename(
-                        owner,
-                        "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"
-                                .formatted(teamId, player.id())))
-                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+        assertThat(mutationTypename(owner, rosters.takeOff(teamId, player.id())))
+                .isEqualTo(RosterMutations.ATHLETES_REMOVED);
     }
 
     private void saveAssists(String gameId, int assists, Account... players) {

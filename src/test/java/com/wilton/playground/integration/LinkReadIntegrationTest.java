@@ -86,10 +86,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(map(game.get("metadata")))
                 .containsEntry("__typename", "TennisGameMetadata")
                 .containsEntry("format", "SINGLES");
-        assertThat(participants(game))
-                .containsExactlyInAnyOrder(
-                        Map.of("__typename", "User", "id", String.valueOf(logger.id())),
-                        Map.of("__typename", "GuestParticipant", "displayName", "Dave"));
+        assertShowsBothSides(game, logger);
         assertThat(nodes(map(game.get("media")))).hasSize(1);
     }
 
@@ -101,10 +98,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Map<String, Object> game = gameOf(readGame(graphQlTester, gameId, tokenOf(logger, gameId)));
 
         assertThat(game).containsEntry("id", gameId);
-        assertThat(participants(game))
-                .containsExactlyInAnyOrder(
-                        Map.of("__typename", "User", "id", String.valueOf(logger.id())),
-                        Map.of("__typename", "GuestParticipant", "displayName", "Dave"));
+        assertShowsBothSides(game, logger);
     }
 
     @Test
@@ -383,11 +377,8 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = createdGameId(player, """
                 requestId: "%s", sport: { tennis: { format: SINGLES } }, localStart: "2026-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
                 """.formatted(UUID.randomUUID()));
-        assertThat(mutationTypename(
-                        player,
-                        "addGameParticipant(input: { individual: { gameId: %s, userId: %d } })"
-                                .formatted(gameId, player.id())))
-                .isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(player, RosterMutations.addToSingles(gameId, player.id())))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
         return gameId;
     }
 
@@ -462,17 +453,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             id
                             origin
                             metadata { __typename ... on TennisGameMetadata { format } }
-                            participants(first: 10) {
-                              edges { node {
-                                ... on IndividualParticipant {
-                                  participant {
-                                    __typename
-                                    ... on User { id }
-                                    ... on GuestParticipant { displayName }
-                                  }
-                                }
-                              } }
-                            }
+                            sides { athletes { person { name user { id } } } }
                             media(first: 10) { edges { node { id } } }
                             %s
                           }
@@ -522,10 +503,14 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 """.formatted(UUID.randomUUID()));
     }
 
-    private static List<Map<String, Object>> participants(Map<String, Object> game) {
-        return nodes(map(game.get("participants"))).stream()
-                .map(node -> map(node.get("participant")))
-                .toList();
+    private static void assertShowsBothSides(Map<String, Object> game, Account logger) {
+        List<Map<String, Object>> sides = listOf(game.get("sides"));
+        assertThat(sides)
+                .extracting(AbstractGameRecordingIntegrationTest::userIdsOf)
+                .containsExactly(List.of(logger.id().toString()), List.of());
+        assertThat(sides)
+                .extracting(AbstractGameRecordingIntegrationTest::guestNamesOf)
+                .containsExactly(List.of(), List.of("Dave"));
     }
 
     @SuppressWarnings("unchecked")

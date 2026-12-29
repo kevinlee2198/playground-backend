@@ -5,7 +5,6 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
 import graphql.schema.DataFetchingEnvironment;
@@ -24,13 +23,13 @@ import reactor.core.publisher.Mono;
 class ActionController {
 
     // graphql-java dispatches a level's loader once for each question of that level. With one loader for both,
-    // the later dispatches of the game's level take the teams' questions as they come in, in one batch or more.
+    // the later dispatches of the game's level take the sides' questions as they come in, in one batch or more.
     private static final String GAME_ACTIONS_LOADER = "gameActions";
-    private static final String TEAM_ACTIONS_LOADER = "teamActions";
+    private static final String SIDE_ACTIONS_LOADER = "sideActions";
 
     @Autowired
     ActionController(GameActions gameActions, BatchLoaderRegistry batchLoaderRegistry) {
-        for (String loader : List.of(GAME_ACTIONS_LOADER, TEAM_ACTIONS_LOADER)) {
+        for (String loader : List.of(GAME_ACTIONS_LOADER, SIDE_ACTIONS_LOADER)) {
             batchLoaderRegistry
                     .<GameQuestion, Boolean>forName(loader)
                     .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(
@@ -47,19 +46,6 @@ class ActionController {
         return answer(GAME_ACTIONS_LOADER, GameQuestion.ofGame(game.getId(), action), principal, environment);
     }
 
-    @SchemaMapping(typeName = "TeamInstance", field = "can")
-    public CompletableFuture<Boolean> teamCan(
-            TeamInstanceGraphQLDto team,
-            @Argument Action action,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            DataFetchingEnvironment environment) {
-        return answer(
-                TEAM_ACTIONS_LOADER,
-                GameQuestion.ofTeam(team.getGameId(), team.getId(), action),
-                principal,
-                environment);
-    }
-
     @SchemaMapping(typeName = "GameSide", field = "can")
     public CompletableFuture<Boolean> sideCan(
             GameSideGraphQLDto side,
@@ -67,7 +53,7 @@ class ActionController {
             @ContextValue(required = false) PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
         return answer(
-                TEAM_ACTIONS_LOADER, GameQuestion.ofTeam(side.gameId(), side.id(), action), principal, environment);
+                SIDE_ACTIONS_LOADER, GameQuestion.ofSide(side.gameId(), side.id(), action), principal, environment);
     }
 
     private static CompletableFuture<Boolean> answer(

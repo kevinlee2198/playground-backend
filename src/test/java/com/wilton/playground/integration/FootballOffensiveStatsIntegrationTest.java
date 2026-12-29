@@ -31,46 +31,6 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                 .get();
     }
 
-    private String addTeamInstanceAndGetId(HttpGraphQlTester tester, String gameId, String name) {
-        return tester.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s",
-                            gameId: %s,
-                            name: "%s"
-                          }}) {
-                            ... on AddGameParticipantResponse {
-                              participant {
-                                ... on TeamInstance { id }
-                              }
-                            }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId, name))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private void addUserToTeamInstance(HttpGraphQlTester tester, String teamInstanceId, String userId) {
-        tester.document("""
-                        mutation {
-                          addUserToTeamInstance(input: {
-                            teamInstanceId: %s,
-                            userId: %s
-                          }) {
-                            ... on AddUserToTeamInstanceResponse {
-                              teamInstance { id }
-                            }
-                          }
-                        }
-                        """.formatted(teamInstanceId, userId))
-                .execute()
-                .path("addUserToTeamInstance.teamInstance.id")
-                .hasValue();
-    }
-
     private void startGame(HttpGraphQlTester tester, String gameId) {
         tester.document("""
                         mutation {
@@ -109,8 +69,7 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
 
             String userId = getCurrentUserId(tester).toString();
             String gameId = createFootballFlagGameAndGetId(tester);
-            String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
-            addUserToTeamInstance(tester, teamId, userId);
+            RosterMutations.sideFrom(tester, RosterMutations.addSide(gameId, "Team A", userId));
             startGame(tester, gameId);
 
             save(tester, FOOTBALL_OFFENSIVE, gameId, """

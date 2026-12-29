@@ -3,8 +3,7 @@ package com.wilton.playground.core.service;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
-import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
+import com.wilton.playground.core.service.dto.CreateSideRequest;
 
 public interface UserRosterCommands {
     /**
@@ -13,9 +12,6 @@ public interface UserRosterCommands {
      */
     GameSide addAthlete(AddAthleteRequest request, PlaygroundPrincipal principal);
 
-    GameSide addIndividualParticipant(CreateIndividualParticipantRequest request, PlaygroundPrincipal principal);
-
-    GameSide createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
-
-    GameSide addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal);
+    /** Gives the new side, or the one that the same request made before. */
+    GameSide createSide(CreateSideRequest request, PlaygroundPrincipal principal);
 }

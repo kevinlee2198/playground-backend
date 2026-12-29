@@ -6,12 +6,9 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import org.awaitility.Awaitility;
@@ -24,19 +21,16 @@ import reactor.core.Disposable;
 class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String USER = "id username displayName profilePicture { __typename }";
-    private static final String PARTICIPANTS = RosterQueries.everybody(USER);
-    private static final String GAME_PAGE = "query { game(id: %s) { id " + PARTICIPANTS + " } }";
+    private static final String SIDES = RosterQueries.athletes(USER);
+    private static final String GAME_PAGE = "query { game(id: %s) { id " + SIDES + " } }";
     private static final String MY_GAMES =
-            "query { games(input: { myGames: true }, first: 20) { edges { node { id " + PARTICIPANTS + " } } } }";
+            "query { games(input: { myGames: true }, first: 20) { edges { node { id " + SIDES + " } } } }";
+    private static final String DISCOVER =
+            "query { games(input: {}, first: 20) { edges { node { id " + SIDES + " } } } }";
     private static final String FEED =
-            "query { followingActivityFeed(first: 20) { edges { node { id " + PARTICIPANTS + " } } } }";
-    private static final String ROSTER_IDS_PAGE = "query { game(id: %s) { id " + RosterQueries.TEAM_ROSTERS + " } }";
-    private static final String MY_GAMES_ROSTER_IDS =
-            "query { games(input: { myGames: true }, first: 20) { edges { node { id " + RosterQueries.TEAM_ROSTERS
-                    + " } } } }";
-    private static final String TEAM_ROSTER = "id name " + RosterQueries.ROSTER;
-    private static final String ADDED = "AddUserToTeamInstanceResponse";
-    private static final String HANDLE_PATTERN = "[A-Za-z0-9_-]{22}";
+            "query { followingActivityFeed(first: 20) { edges { node { id " + SIDES + " } } } }";
+    private static final String SIDE = "side { athletes { id person { name user { id } } } }";
+    private static final String ADDED = RosterMutations.ATHLETE_ADDED;
 
     private record Outcome(Map<String, Object> data, List<Map<String, Object>> errors) {}
 
@@ -59,11 +53,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = teamGame();
         block(viewer, member);
 
-        Outcome outcome = read(viewer, GAME_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertHiddenLast(game(outcome), "Away", member);
+        assertOnlyNameless(gamePage(viewer, gameId), "Away");
     }
 
     @Test
@@ -71,11 +61,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = teamGame();
         block(member, viewer);
 
-        Outcome outcome = read(viewer, GAME_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertHiddenLast(game(outcome), "Away", member);
+        assertOnlyNameless(gamePage(viewer, gameId), "Away");
     }
 
     @Test
@@ -83,12 +69,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = teamGame();
         block(viewer, member);
 
-        Outcome outcome = read(viewer, MY_GAMES);
-
-        assertNoErrors(outcome);
-        Map<String, Object> listed = listedGame(outcome, "games", gameId);
-        assertThat(listed != null).as("game listed").isTrue();
-        assertHiddenLast(listed, "Away", member);
+        assertOnlyNameless(listedGame(viewer, MY_GAMES, "games", gameId), "Away");
     }
 
     @Test
@@ -96,12 +77,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = teamGame();
         block(viewer, member);
 
-        Outcome outcome = read(viewer, FEED);
-
-        assertNoErrors(outcome);
-        Map<String, Object> listed = listedGame(outcome, "followingActivityFeed", gameId);
-        assertThat(listed != null).as("game listed").isTrue();
-        assertHiddenLast(listed, "Away", member);
+        assertOnlyNameless(listedGame(viewer, FEED, "followingActivityFeed", gameId), "Away");
     }
 
     @Test
@@ -110,13 +86,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = teamGame(new HashMap<>(), bystander, member);
         block(member, viewer);
 
-        Outcome outcome =
-                read(viewer, "query { games(input: {}, first: 20) { edges { node { id " + PARTICIPANTS + " } } } }");
-
-        assertNoErrors(outcome);
-        Map<String, Object> listed = listedGame(outcome, "games", gameId);
-        assertThat(listed != null).as("game listed").isTrue();
-        assertHiddenLast(listed, "Away", member);
+        assertOnlyNameless(listedGame(viewer, DISCOVER, "games", gameId), "Away");
     }
 
     @Test
@@ -124,109 +94,48 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = teamGame();
         block(member, owner);
 
-        Outcome outcome = read(owner, GAME_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertHiddenLast(game(outcome), "Away", member);
+        assertOnlyNameless(gamePage(owner, gameId), "Away");
     }
 
     @Test
-    void viewerBlocksRosterMember_bystanderWithNoBlock_readsGameWithoutError() {
+    void viewerBlocksRosterMember_bystanderWithNoBlock_readsEverybody() {
         String gameId = teamGame();
         Account bystander = account("bur-bystander");
         block(viewer, member);
 
-        Outcome outcome = read(bystander, GAME_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertEveryoneIsAUser(game(outcome));
+        assertEveryoneIsShown(gamePage(bystander, gameId));
     }
 
     @Test
-    void noBlock_viewerReadsGameWithTheClientsSelection_gameReturnedWithoutError() {
+    void noBlock_viewerReadsGameWithTheClientsSelection_readsEverybody() {
         String gameId = teamGame();
 
-        Outcome outcome = read(viewer, GAME_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertEveryoneIsAUser(game(outcome));
+        assertEveryoneIsShown(gamePage(viewer, gameId));
     }
 
     @Test
-    void viewerBlocksRosterMember_hiddenEntryCarriesNoAccountId() {
+    void anonymousReader_publicTeamGame_readsEverybody() {
         String gameId = teamGame();
         block(viewer, member);
 
-        Outcome outcome = read(viewer, ROSTER_IDS_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        List<Map<String, Object>> away = rosterOfTeamNamed(game(outcome), "Away");
-        assertThat(typenames(away)).as("roster types").containsExactly("HiddenUser");
-        assertThat(member.id().toString().equals(away.getFirst().get("id")))
-                .as("hidden entry carries the account id")
-                .isFalse();
+        assertEveryoneIsShown(gamePage(graphQlTester, gameId));
     }
 
     @Test
-    void viewerBlocksOneOfThree_rosterListsVisibleThenHidden() {
+    void viewerBlocksOneOfThree_teamListsThoseWithANameFirst() {
         Account first = account("bur-first");
         Account last = account("bur-last");
         String gameId = createPublicBasketballGameAndGetId(owner.tester());
         String homeId = addTeam(gameId, "Home", first);
-        assertThat(mutationTypename(owner, addUserCall(homeId, member))).isEqualTo(ADDED);
-        assertThat(mutationTypename(owner, addUserCall(homeId, last))).isEqualTo(ADDED);
+        assertThat(mutationTypename(owner, rosters.addToTeam(homeId, member.id())))
+                .isEqualTo(ADDED);
+        assertThat(mutationTypename(owner, rosters.addToTeam(homeId, last.id())))
+                .isEqualTo(ADDED);
         addTeam(gameId, "Away", viewer);
         block(viewer, member);
 
-        Outcome outcome = read(viewer, ROSTER_IDS_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(typenames(rosterOfTeamNamed(game(outcome), "Home")))
-                .as("roster types")
-                .containsExactly("User", "User", "HiddenUser");
-    }
-
-    @Test
-    void handle_stableOnOneGame_differsOnAnotherGameAndForAnotherViewer() {
-        String gameId = teamGame();
-        String otherGameId = teamGame();
-        Account otherViewer = account("bur-other-viewer");
-        block(viewer, member);
-        block(member, otherViewer);
-
-        String handle = hiddenId(game(read(viewer, ROSTER_IDS_PAGE.formatted(gameId))));
-        String secondRead = hiddenId(game(read(viewer, ROSTER_IDS_PAGE.formatted(gameId))));
-        String inMyGames = hiddenId(listedGame(read(viewer, MY_GAMES_ROSTER_IDS), "games", gameId));
-        String onOtherGame = hiddenId(game(read(viewer, ROSTER_IDS_PAGE.formatted(otherGameId))));
-        String forOtherViewer = hiddenId(game(read(otherViewer, ROSTER_IDS_PAGE.formatted(gameId))));
-
-        assertThat(handle.matches(HANDLE_PATTERN))
-                .as("handle is 22 base64url characters")
-                .isTrue();
-        assertThat(handle.equals(member.id().toString()))
-                .as("handle is the account id")
-                .isFalse();
-        assertThat(handle.equals(secondRead)).as("same handle on a second read").isTrue();
-        assertThat(handle.equals(inMyGames)).as("same handle in games(myGames)").isTrue();
-        assertThat(handle.equals(onOtherGame)).as("same handle on another game").isFalse();
-        assertThat(handle.equals(forOtherViewer))
-                .as("same handle for another viewer")
-                .isFalse();
-    }
-
-    @Test
-    void anonymousReader_publicTeamGame_everyoneIsAUser() {
-        String gameId = teamGame();
-        block(viewer, member);
-
-        Outcome outcome = read(graphQlTester, GAME_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertEveryoneIsAUser(game(outcome));
+        assertThat(shownAccounts(athletesOfTeamNamed(gamePage(viewer, gameId), "Home")))
+                .containsExactly(text(first), text(last), null);
     }
 
     @Test
@@ -235,120 +144,52 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = teamGame(teams);
         Account joiner = account("bur-joiner");
         block(joiner, viewer);
-        assertThat(mutationTypename(joiner, addUserCall(teams.get("Away"), joiner)))
+        assertThat(mutationTypename(joiner, rosters.addToTeam(teams.get("Away"), joiner.id())))
                 .isEqualTo(ADDED);
 
-        Outcome outcome = read(viewer, GAME_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertHiddenLast(game(outcome), "Away", joiner);
+        assertThat(shownAccounts(athletesOfTeamNamed(gamePage(viewer, gameId), "Away")))
+                .containsExactly(text(member), null);
     }
 
     @Test
-    void selfJoin_ontoATeamWithSomeoneInABlockWithTheJoiner_joinResponseCarriesTheTeam() {
+    void selfJoin_ontoATeamWithSomeoneInABlockWithTheJoiner_answersWithTheTeam() {
         Map<String, String> teams = new HashMap<>();
         teamGame(teams);
         Account joiner = account("bur-joiner");
         block(viewer, joiner);
 
-        Outcome outcome = read(joiner, """
-                mutation {
-                  %s {
-                    __typename
-                    ... on AddUserToTeamInstanceResponse {
-                      teamInstance { id name roster { __typename ... on User { id displayName } } }
-                    }
-                  }
-                }
-                """.formatted(addUserCall(teams.get("Home"), joiner)));
+        List<Map<String, Object>> team =
+                athletesInTheAnswer(joiner, rosters.addToTeam(teams.get("Home"), joiner.id()), ADDED);
 
         assertThat(rosterOf(teams.get("Home")).contains(joiner.id()))
                 .as("join written")
                 .isTrue();
-        assertNoErrors(outcome);
-        Map<String, Object> payload = map(field(outcome, "addUserToTeamInstance"));
-        assertThat(payload.get("__typename")).isEqualTo(ADDED);
-        List<Map<String, Object>> roster = rosterEntries(map(payload.get("teamInstance")));
-        assertThat(typenames(roster)).as("roster types").containsExactly("User", "HiddenUser");
-        assertThat(joiner.id().toString().equals(roster.getFirst().get("id")))
-                .as("the joiner is the visible entry")
-                .isTrue();
+        assertThat(shownAccounts(team)).containsExactly(text(joiner), null);
     }
 
     @Test
-    void viewerBlocksSinglesOpponent_viewerReadsGame_opponentReturnedWithoutError() {
+    void viewerBlocksSinglesOpponent_opponentHasNoName() {
         String gameId = singlesGame();
         block(viewer, member);
 
-        Outcome outcome = read(viewer, GAME_PAGE.formatted(gameId));
-
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertNoErrors(outcome);
-        assertOpponentHidden(game(outcome));
+        assertThat(shownAccounts(everybodyIn(gamePage(viewer, gameId)))).containsExactly(text(viewer), null);
     }
 
     @Test
-    void singlesOpponentBlocksViewer_participantIsHiddenUser() {
+    void singlesOpponentBlocksViewer_opponentHasNoName() {
         String gameId = singlesGame();
         block(member, viewer);
 
-        Outcome outcome = read(viewer, GAME_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertOpponentHidden(game(outcome));
+        assertThat(shownAccounts(everybodyIn(gamePage(viewer, gameId)))).containsExactly(text(viewer), null);
     }
 
     @Test
-    void anonymousReader_publicSinglesGame_everyoneIsAUser() {
+    void anonymousReader_publicSinglesGame_readsEverybody() {
         String gameId = singlesGame();
         block(viewer, member);
 
-        Outcome outcome = read(graphQlTester, GAME_PAGE.formatted(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(typenames(sides(game(outcome)))).as("singles side types").containsExactly("User", "User");
-    }
-
-    @Test
-    void viewerBlocksOwner_teamGuestAddedByOwner_viewerReadsGuestsAddedBy_gameReturnedWithoutError() {
-        String gameId = teamGameWithOwnersGuest();
-        block(viewer, owner);
-
-        Outcome outcome = read(viewer, guestsAddedByQuery(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertGuestAddedByNull(game(outcome));
-    }
-
-    @Test
-    void ownerBlocksViewer_guestAddedByIsNull() {
-        String gameId = teamGameWithOwnersGuest();
-        block(owner, viewer);
-
-        Outcome outcome = read(viewer, guestsAddedByQuery(gameId));
-
-        assertNoErrors(outcome);
-        assertGuestAddedByNull(game(outcome));
-    }
-
-    @Test
-    void ownGuests_addedByNeverHidden() {
-        logTennisSingles(viewer, me(), guest("Sam"), false);
-        block(viewer, owner);
-        block(member, viewer);
-
-        Outcome outcome =
-                read(viewer, "query { me { guests(first: 10) { edges { node { id displayName addedBy { id } } } } } }");
-
-        assertNoErrors(outcome);
-        List<?> edges = (List<?>) map(map(field(outcome, "me")).get("guests")).get("edges");
-        assertThat(edges.size()).as("own guests").isEqualTo(1);
-        Map<String, Object> addedBy = map(map(map(edges.getFirst()).get("node")).get("addedBy"));
-        assertThat(addedBy != null && viewer.id().toString().equals(addedBy.get("id")))
-                .as("addedBy is the viewer")
-                .isTrue();
+        assertThat(shownAccounts(everybodyIn(gamePage(graphQlTester, gameId))))
+                .containsExactly(text(viewer), text(member));
     }
 
     @Test
@@ -357,11 +198,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         joinAndLeave(hoopersOf(gameId), member);
         block(member, owner);
 
-        Outcome outcome = read(owner, selfRemovedUsersQuery(gameId));
-
-        assertNoErrors(outcome);
-        assertThat(field(outcome, "game") != null).as("game returned").isTrue();
-        assertThat(selfRemovedUsers(outcome).isEmpty())
+        assertThat(selfRemovedUsers(gameId).isEmpty())
                 .as("self-removed list empty")
                 .isTrue();
     }
@@ -375,12 +212,10 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         joinAndLeave(hoopersId, otherLeaver);
         block(owner, member);
 
-        Outcome outcome = read(owner, selfRemovedUsersQuery(gameId));
+        List<Map<String, Object>> leavers = selfRemovedUsers(gameId);
 
-        assertNoErrors(outcome);
-        List<Map<String, Object>> leavers = selfRemovedUsers(outcome);
         assertThat(leavers.size()).as("self-removed count").isEqualTo(1);
-        assertThat(otherLeaver.id().toString().equals(leavers.getFirst().get("id")))
+        assertThat(text(otherLeaver).equals(leavers.getFirst().get("id")))
                 .as("the unblocked leaver is listed")
                 .isTrue();
     }
@@ -390,10 +225,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = loggedGameWithViewer();
         block(viewer, owner);
 
-        Outcome outcome = read(viewer, recordingQuery(gameId));
-
-        assertNoErrors(outcome);
-        assertRecordedByNull(outcome);
+        assertRecordedByNull(gameId);
     }
 
     @Test
@@ -401,67 +233,18 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = loggedGameWithViewer();
         block(owner, viewer);
 
-        Outcome outcome = read(viewer, recordingQuery(gameId));
-
-        assertNoErrors(outcome);
-        assertRecordedByNull(outcome);
+        assertRecordedByNull(gameId);
     }
 
     @Test
-    void addUserToTeamInstance_responseRosterHidesTheBlocked() {
+    void addAthlete_answersWithoutTheNameOfSomeoneInABlock() {
         Account added = account("bur-added");
         String homeId = addTeam(createPublicBasketballGameAndGetId(owner.tester()), "Home", member);
         block(member, owner);
 
-        List<Map<String, Object>> roster = teamInstanceResponseRoster(
-                owner,
-                "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(homeId, added.id()),
-                "AddUserToTeamInstanceResponse");
+        List<Map<String, Object>> team = athletesInTheAnswer(owner, rosters.addToTeam(homeId, added.id()), ADDED);
 
-        assertVisibleThenHidden(roster, added, member);
-    }
-
-    @Test
-    void removeUserFromTeamInstance_viewerLeaves_responseKeepsTheHiddenMember() {
-        String homeId = homeWithViewerAndMember();
-        block(viewer, member);
-
-        List<Map<String, Object>> roster = teamInstanceResponseRoster(
-                viewer,
-                "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(homeId, viewer.id()),
-                "RemoveUserFromTeamInstanceResponse");
-
-        assertThat(typenames(roster)).as("roster types").containsExactly("HiddenUser");
-        assertHandleIsNotTheAccountId(roster.getFirst(), member);
-    }
-
-    @Test
-    void removeUsersFromTeamInstance_responseRosterHidesTheBlocked() {
-        Account removed = account("bur-removed");
-        String homeId = homeWithViewerAndMember();
-        assertThat(mutationTypename(owner, addUserCall(homeId, removed))).isEqualTo(ADDED);
-        block(owner, member);
-
-        List<Map<String, Object>> roster = teamInstanceResponseRoster(
-                owner,
-                "removeUsersFromTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })"
-                        .formatted(homeId, removed.id()),
-                "RemoveUsersFromTeamInstanceResponse");
-
-        assertVisibleThenHidden(roster, viewer, member);
-    }
-
-    @Test
-    void addGuestToTeamInstance_responseRosterHidesTheBlocked() {
-        String homeId = homeWithViewerAndMember();
-        block(member, owner);
-
-        List<Map<String, Object>> roster = teamInstanceResponseRoster(
-                owner,
-                "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Cy\" })".formatted(homeId),
-                "AddGuestToTeamInstanceResponse");
-
-        assertVisibleThenHidden(roster, viewer, member);
+        assertThat(shownAccounts(team)).containsExactly(text(added), null);
     }
 
     @Test
@@ -479,72 +262,32 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String homeId = leagues.teamInstanceId(gameId, "Home");
         block(member, owner);
 
-        Map<String, Object> refreshed = map(mutationResponse(
-                        owner,
-                        RosterMutations.refreshSide(homeId),
-                        "RefreshSideResponse",
-                        "side { athletes { person { name user { id } } } }")
-                .get("side"));
+        List<Map<String, Object>> team =
+                athletesInTheAnswer(owner, RosterMutations.refreshSide(homeId), "RefreshSideResponse");
 
-        List<Map<String, Object>> persons = listOf(refreshed.get("athletes")).stream()
-                .map(athlete -> map(athlete.get("person")))
-                .toList();
-        assertThat(persons).hasSize(2);
-        assertThat(map(persons.getFirst().get("user")))
-                .containsEntry("id", viewer.id().toString());
-        assertThat(persons.getLast()).containsEntry("name", null).containsEntry("user", null);
+        assertThat(shownAccounts(team)).containsExactly(text(viewer), null);
     }
 
     @Test
-    void oneHiddenPersonOnSeveralGames_listRead_hiddenOnEachWithThatGamesOwnHandle() {
-        List<String> gameIds = List.of(singlesGame(), singlesGame(), teamGame(), teamGame());
-        block(member, viewer);
-
-        Outcome listRead = read(viewer, MY_GAMES);
-
-        assertNoErrors(listRead);
-        List<String> listHandles = new ArrayList<>();
-        for (String gameId : gameIds) {
-            Map<String, Object> listed = listedGame(listRead, "games", gameId);
-            assertThat(listed != null).as("game listed").isTrue();
-            String listHandle = memberHandle(listed);
-            Outcome singleRead = read(viewer, GAME_PAGE.formatted(gameId));
-            assertNoErrors(singleRead);
-            assertThat(listHandle.equals(memberHandle(game(singleRead))))
-                    .as("the list read's handle equals the game read's handle for that game")
-                    .isTrue();
-            listHandles.add(listHandle);
-        }
-        assertThat(new HashSet<>(listHandles).size())
-                .as("distinct handles across the four games")
-                .isEqualTo(gameIds.size());
-    }
-
-    @Test
-    void seatHolding_selfJoinThenBlockTheOwner_ownerRemovesByHandle() {
+    void someoneWhoJoinedThenBlockedTheOwner_isTakenOffByTheOwner() {
         String gameId = createPublicBasketballGameAndGetId(owner.tester());
         String awayId = addTeam(gameId, "Away", viewer);
-        assertThat(mutationTypename(member, addUserCall(awayId, member))).isEqualTo(ADDED);
+        assertThat(mutationTypename(member, rosters.addToTeam(awayId, member.id())))
+                .isEqualTo(ADDED);
         block(member, owner);
-        Outcome ownersRead = read(owner, GAME_PAGE.formatted(gameId));
-        assertNoErrors(ownersRead);
-        assertHiddenLast(game(ownersRead), "Away", member);
-        String handle =
-                (String) rosterOfTeamNamed(game(ownersRead), "Away").getLast().get("id");
+        String athleteId = namelessAthlete(owner, gameId, "Away");
         List<GameSubscriptionEvent> events = new CopyOnWriteArrayList<>();
         Disposable subscription = gameEventPublisher
                 .subscribe(Long.parseLong(gameId), viewer.id())
                 .subscribe(events::add);
 
         try {
-            List<Map<String, Object>> roster = teamInstanceResponseRoster(
-                    owner,
-                    "removeHiddenUserFromTeamInstance(input: { teamInstanceId: %s, hiddenUserId: \"%s\" })"
-                            .formatted(awayId, handle),
-                    "RemoveHiddenUserFromTeamInstanceResponse");
+            assertThat(mutationTypename(owner, RosterMutations.removeAthletes(gameId, athleteId)))
+                    .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
-            assertThat(typenames(roster)).as("roster types").containsExactly("User");
-            assertThat(rosterOf(awayId).contains(member.id())).as("member gone").isFalse();
+            assertThat(rosterOf(awayId).equals(List.of(viewer.id())))
+                    .as("only the member is gone")
+                    .isTrue();
             Awaitility.await()
                     .atMost(Duration.ofSeconds(5))
                     .until(() -> events.stream().anyMatch(GameChangedEvent.class::isInstance));
@@ -553,159 +296,61 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         }
     }
 
-    private String memberHandle(Map<String, Object> game) {
-        List<Map<String, Object>> people = new ArrayList<>();
-        for (Object edge : (List<?>) map(game.get("participants")).get("edges")) {
-            Map<String, Object> node = map(map(edge).get("node"));
-            if (node.containsKey("roster")) {
-                people.addAll(rosterEntries(node));
-            } else {
-                people.add(map(node.get("participant")));
-            }
-        }
-        assertThat(typenames(people)).as("people types").containsExactlyInAnyOrder("User", "HiddenUser");
-        Map<String, Object> visible = people.stream()
-                .filter(entry -> "User".equals(entry.get("__typename")))
-                .findFirst()
-                .orElseThrow();
-        assertThat(viewer.id().toString().equals(visible.get("id")))
-                .as("the visible entry is the viewer")
-                .isTrue();
-        Map<String, Object> hidden = people.stream()
-                .filter(entry -> "HiddenUser".equals(entry.get("__typename")))
-                .findFirst()
-                .orElseThrow();
-        assertHandleIsNotTheAccountId(hidden, member);
-        return (String) hidden.get("id");
-    }
-
-    private String homeWithViewerAndMember() {
-        String homeId = addTeam(createPublicBasketballGameAndGetId(owner.tester()), "Home", viewer);
-        assertThat(mutationTypename(owner, addUserCall(homeId, member))).isEqualTo(ADDED);
-        return homeId;
-    }
-
-    private static List<Map<String, Object>> teamInstanceResponseRoster(
-            Account caller, String call, String responseType) {
-        Map<String, Object> payload =
-                mutationResponse(caller, call, responseType, "teamInstance { " + TEAM_ROSTER + " }");
-        return rosterEntries(map(payload.get("teamInstance")));
-    }
-
-    private static Map<String, Object> mutationResponse(
-            Account caller, String call, String responseType, String selection) {
+    private static List<Map<String, Object>> athletesInTheAnswer(Account caller, String call, String responseType) {
         Outcome outcome = read(
-                caller, "mutation { %s { __typename ... on %s { %s } } }".formatted(call, responseType, selection));
+                caller.tester(), "mutation { %s { __typename ... on %s { %s } } }".formatted(call, responseType, SIDE));
         assertNoErrors(outcome);
-        Map<String, Object> payload = map(field(outcome, call.substring(0, call.indexOf('('))));
+        Map<String, Object> payload = map(outcome.data().get(call.substring(0, call.indexOf('('))));
         assertThat(payload.get("__typename")).isEqualTo(responseType);
-        return payload;
+        return listOf(map(payload.get("side")).get("athletes"));
     }
 
-    private static void assertVisibleThenHidden(List<Map<String, Object>> roster, Account visible, Account hidden) {
-        assertThat(typenames(roster)).as("roster types").containsExactly("User", "HiddenUser");
-        assertThat(visible.id().toString().equals(roster.getFirst().get("id")))
-                .as("the visible entry is the expected account")
-                .isTrue();
-        assertHandleIsNotTheAccountId(roster.getLast(), hidden);
+    private static List<Map<String, Object>> everybodyIn(Map<String, Object> game) {
+        return listOf(game.get("sides")).stream()
+                .flatMap(side -> listOf(side.get("athletes")).stream())
+                .toList();
     }
 
-    private static void assertHandleIsNotTheAccountId(Map<String, Object> entry, Account hidden) {
-        Object handle = entry.get("id");
-        assertThat(handle != null && !handle.equals(hidden.id().toString()))
-                .as("hidden entry has an id that is not the account id")
-                .isTrue();
+    /** The account id of each athlete, or null for one who has neither a name nor an account for the reader. */
+    private static List<Object> shownAccounts(List<Map<String, Object>> athletes) {
+        return athletes.stream()
+                .map(athlete -> map(athlete.get("person")))
+                .map(person ->
+                        isNameless(person) ? null : map(person.get("user")).get("id"))
+                .toList();
+    }
+
+    private static String text(Account account) {
+        return account.id().toString();
     }
 
     private String singlesGame() {
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
         for (Account player : List.of(viewer, member)) {
-            assertThat(mutationTypename(
-                            owner,
-                            "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
-                                    .formatted(gameId, player.id())))
-                    .isEqualTo("AddGameParticipantResponse");
+            assertThat(mutationTypename(owner, RosterMutations.addToSingles(gameId, player.id())))
+                    .isEqualTo(ADDED);
         }
         return gameId;
-    }
-
-    private void assertOpponentHidden(Map<String, Object> game) {
-        List<Map<String, Object>> sides = sides(game);
-        assertThat(typenames(sides)).as("singles side types").containsExactlyInAnyOrder("User", "HiddenUser");
-        for (Map<String, Object> side : sides) {
-            if ("User".equals(side.get("__typename"))) {
-                assertThat(viewer.id().toString().equals(side.get("id")))
-                        .as("the visible side is the viewer")
-                        .isTrue();
-            } else {
-                Object handle = side.get("id");
-                assertThat(handle != null && !handle.equals(member.id().toString()))
-                        .as("hidden side has an id that is not the account id")
-                        .isTrue();
-            }
-        }
-    }
-
-    private static List<Map<String, Object>> sides(Map<String, Object> game) {
-        List<Map<String, Object>> sides = new ArrayList<>();
-        for (Object edge : (List<?>) map(game.get("participants")).get("edges")) {
-            sides.add(map(map(map(edge).get("node")).get("participant")));
-        }
-        return sides;
-    }
-
-    private String teamGameWithOwnersGuest() {
-        Map<String, String> teams = new HashMap<>();
-        String gameId = teamGame(teams);
-        assertThat(mutationTypename(
-                        owner,
-                        "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Cy\" })"
-                                .formatted(teams.get("Home"))))
-                .isEqualTo("AddGuestToTeamInstanceResponse");
-        return gameId;
-    }
-
-    private static String guestsAddedByQuery(String gameId) {
-        return """
-                query { game(id: %s) { id participants(first: 50) { edges { node {
-                  ... on TeamInstance { id guests { id displayName addedBy { %s } } }
-                } } } } }
-                """.formatted(gameId, USER);
-    }
-
-    private static void assertGuestAddedByNull(Map<String, Object> game) {
-        List<Map<String, Object>> guests = new ArrayList<>();
-        for (Object edge : (List<?>) map(game.get("participants")).get("edges")) {
-            for (Object guest : (List<?>) map(map(edge).get("node")).get("guests")) {
-                guests.add(map(guest));
-            }
-        }
-        assertThat(guests.size()).as("guests").isEqualTo(1);
-        assertThat(guests.getFirst().containsKey("addedBy") && guests.getFirst().get("addedBy") == null)
-                .as("addedBy null")
-                .isTrue();
     }
 
     private void joinAndLeave(String teamId, Account leaver) {
-        assertThat(mutationTypename(owner, addUserCall(teamId, leaver))).isEqualTo(ADDED);
-        assertThat(mutationTypename(
-                        leaver,
-                        "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"
-                                .formatted(teamId, leaver.id())))
-                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+        assertThat(mutationTypename(owner, rosters.addToTeam(teamId, leaver.id())))
+                .isEqualTo(ADDED);
+        assertThat(mutationTypename(leaver, rosters.takeOff(teamId, leaver.id())))
+                .isEqualTo(RosterMutations.ATHLETES_REMOVED);
     }
 
-    private static String selfRemovedUsersQuery(String gameId) {
-        return "query { game(id: %s) { id selfRemovedUsers { %s } } }".formatted(gameId, USER);
+    private List<Map<String, Object>> selfRemovedUsers(String gameId) {
+        Map<String, Object> game = gameIn(
+                read(owner.tester(), "query { game(id: %s) { id selfRemovedUsers { %s } } }".formatted(gameId, USER)));
+        return listOf(game.get("selfRemovedUsers"));
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> selfRemovedUsers(Outcome outcome) {
-        return (List<Map<String, Object>>) game(outcome).get("selfRemovedUsers");
-    }
-
-    private static void assertRecordedByNull(Outcome outcome) {
-        Map<String, Object> recording = map(game(outcome).get("recording"));
+    private void assertRecordedByNull(String gameId) {
+        Map<String, Object> game = gameIn(read(
+                viewer.tester(),
+                "query { game(id: %s) { id recording { recordedAt recordedBy { %s } } } }".formatted(gameId, USER)));
+        Map<String, Object> recording = map(game.get("recording"));
         assertThat(recording != null).as("recording returned").isTrue();
         assertThat(recording.get("recordedAt") != null)
                 .as("recordedAt returned")
@@ -717,7 +362,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
     private String loggedGameWithViewer() {
         String gameId = loggedTeamGame();
-        assertThat(mutationTypename(owner, addUserCall(hoopersOf(gameId), viewer)))
+        assertThat(mutationTypename(owner, rosters.addToTeam(hoopersOf(gameId), viewer.id())))
                 .isEqualTo(ADDED);
         return gameId;
     }
@@ -728,10 +373,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
     private String hoopersOf(String gameId) {
         return new LeagueTestFixtures(owner.tester()).teamInstanceId(gameId, "Hoopers");
-    }
-
-    private static String recordingQuery(String gameId) {
-        return "query { game(id: %s) { id recording { recordedAt recordedBy { %s } } } }".formatted(gameId, USER);
     }
 
     private String teamGame() {
@@ -750,21 +391,33 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     private String addTeam(String gameId, String name, Account player) {
-        Map<String, Object> payload = mutation(
-                owner,
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\", userIds: [%s] } })"
-                        .formatted(UUID.randomUUID(), gameId, name, player.id()),
-                "... on AddGameParticipantResponse { participant { id } }");
-        assertThat(payload.get("__typename")).isEqualTo("AddGameParticipantResponse");
-        return (String) map(payload.get("participant")).get("id");
+        return RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(gameId, name, player.id()));
     }
 
-    private static String addUserCall(String teamId, Account account) {
-        return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
+    private static Map<String, Object> gamePage(Account reader, String gameId) {
+        return gamePage(reader.tester(), gameId);
     }
 
-    private static Outcome read(Account reader, String document) {
-        return read(reader.tester(), document);
+    private static Map<String, Object> gamePage(HttpGraphQlTester reader, String gameId) {
+        return gameIn(read(reader, GAME_PAGE.formatted(gameId)));
+    }
+
+    private static Map<String, Object> gameIn(Outcome outcome) {
+        assertNoErrors(outcome);
+        Map<String, Object> game = map(outcome.data().get("game"));
+        assertThat(game != null).as("game returned").isTrue();
+        return game;
+    }
+
+    private static Map<String, Object> listedGame(Account reader, String list, String name, String gameId) {
+        Outcome outcome = read(reader.tester(), list);
+        assertNoErrors(outcome);
+        List<Map<String, Object>> found = listOf(map(outcome.data().get(name)).get("edges")).stream()
+                .map(edge -> map(edge.get("node")))
+                .filter(game -> gameId.equals(game.get("id")))
+                .toList();
+        assertThat(found.size()).as("game listed").isEqualTo(1);
+        return found.getFirst();
     }
 
     @SuppressWarnings("unchecked")
@@ -777,95 +430,27 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
     private static void assertNoErrors(Outcome outcome) {
         List<String> described = outcome.errors().stream()
-                .map(error -> describe(error, outcome.data()))
+                .map(BlockedUsersOnSharedGamesIntegrationTest::describe)
                 .toList();
         assertThat(described).as("errors").isEmpty();
     }
 
-    private static String describe(Map<String, Object> error, Map<String, Object> data) {
+    private static String describe(Map<String, Object> error) {
         List<?> path = (List<?>) error.get("path");
         Map<String, Object> extensions = map(error.get("extensions"));
         Object classification = extensions != null ? extensions.get("classification") : null;
         String pathText =
                 path == null ? "(no path)" : path.stream().map(String::valueOf).collect(Collectors.joining("/"));
-        return "path=" + pathText + " classification=" + classification + " firstNullOnPath="
-                + firstNullOnPath(data, path);
+        return "path=" + pathText + " classification=" + classification;
     }
 
-    private static String firstNullOnPath(Map<String, Object> data, List<?> path) {
-        if (data == null) {
-            return "data";
-        }
-        if (path == null) {
-            return "(no path)";
-        }
-        Object current = data;
-        StringBuilder walked = new StringBuilder("data");
-        for (Object segment : path) {
-            if (segment instanceof Integer index) {
-                List<?> list = (List<?>) current;
-                current = index < list.size() ? list.get(index) : null;
-                walked.append('[').append(index).append(']');
-            } else {
-                current = map(current).get(String.valueOf(segment));
-                walked.append('.').append(segment);
-            }
-            if (current == null) {
-                return walked.toString();
-            }
-        }
-        return "(none)";
+    private void assertOnlyNameless(Map<String, Object> game, String teamName) {
+        assertThat(shownAccounts(athletesOfTeamNamed(game, teamName)))
+                .as("the member in a block has no name and no account")
+                .containsExactly((Object) null);
     }
 
-    private static void assertHiddenLast(Map<String, Object> game, String teamName, Account hidden) {
-        List<Map<String, Object>> roster = rosterOfTeamNamed(game, teamName);
-        assertThat(typenames(roster)).as("roster types").endsWith("HiddenUser").containsOnlyOnce("HiddenUser");
-        assertHandleIsNotTheAccountId(roster.getLast(), hidden);
-    }
-
-    private static void assertEveryoneIsAUser(Map<String, Object> game) {
-        assertThat(typenames(rosterOfTeamNamed(game, "Home")))
-                .as("home roster types")
-                .containsExactly("User");
-        assertThat(typenames(rosterOfTeamNamed(game, "Away")))
-                .as("away roster types")
-                .containsExactly("User");
-    }
-
-    private static String hiddenId(Map<String, Object> game) {
-        List<Map<String, Object>> away = rosterOfTeamNamed(game, "Away");
-        assertThat(typenames(away)).as("roster types").containsExactly("HiddenUser");
-        return (String) away.getFirst().get("id");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> rosterEntries(Map<String, Object> teamInstance) {
-        return (List<Map<String, Object>>) teamInstance.get("roster");
-    }
-
-    private static List<Object> typenames(List<Map<String, Object>> roster) {
-        return roster.stream().map(entry -> entry.get("__typename")).toList();
-    }
-
-    private static Map<String, Object> game(Outcome outcome) {
-        return map(field(outcome, "game"));
-    }
-
-    private static Object field(Outcome outcome, String name) {
-        return outcome.data() == null ? null : outcome.data().get(name);
-    }
-
-    private static Map<String, Object> listedGame(Outcome outcome, String name, String gameId) {
-        Object connection = field(outcome, name);
-        if (connection == null) {
-            return null;
-        }
-        for (Object edge : (List<?>) map(connection).get("edges")) {
-            Map<String, Object> node = map(map(edge).get("node"));
-            if (gameId.equals(node.get("id"))) {
-                return node;
-            }
-        }
-        return null;
+    private void assertEveryoneIsShown(Map<String, Object> game) {
+        assertThat(shownAccounts(everybodyIn(game))).containsExactly(text(viewer), text(member));
     }
 }

@@ -13,7 +13,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -368,10 +367,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
     }
 
     private void addTeam(String gameId, Account player) {
-        change(
-                owner,
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team\", userIds: [%d] } })"
-                        .formatted(UUID.randomUUID(), gameId, player.id()));
+        change(owner, RosterMutations.addSide(gameId, "Team", player.id()));
     }
 
     private void setVisibility(String gameId, GameVisibility visibility) {

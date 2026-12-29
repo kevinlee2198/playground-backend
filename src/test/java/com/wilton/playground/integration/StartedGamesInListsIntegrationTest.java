@@ -206,7 +206,7 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
                         .formatted(UUID.randomUUID(), TimeZones.clockTimeOf(start, "UTC")),
                 "... on CreateGameResponse { game { id } }");
         String gameId = (String) map(created.get("game")).get("id");
-        change("addGameParticipant(input: { individual: { gameId: %s, userId: %d } })".formatted(gameId, owner.id()));
+        change(RosterMutations.addToSingles(gameId, owner.id()));
         return gameId;
     }
 

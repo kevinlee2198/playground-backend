@@ -201,14 +201,6 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.place = place;
     }
 
-    public Set<GameSide> getSides() {
-        return sides;
-    }
-
-    public void setSides(Set<GameSide> sides) {
-        this.sides = sides;
-    }
-
     public SportType getSportType() {
         return sportType;
     }

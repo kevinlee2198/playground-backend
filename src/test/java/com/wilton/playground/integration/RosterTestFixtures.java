@@ -11,7 +11,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class RosterTestFixtures {
 
     static final String SIDES = "game_side";
-    static final String TEAM_LOCK = "from " + SIDES;
     static final Long NO_PLACE = 999_999_999L;
 
     private final JdbcTemplate jdbc;
@@ -166,6 +165,13 @@ class RosterTestFixtures {
         return jdbc.queryForObject("SELECT id FROM person WHERE name = ?", Long.class, name);
     }
 
+    List<Long> guestIdsIn(Long gameId) {
+        return jdbc.queryForList("""
+                SELECT p.id FROM game_athlete gp JOIN person p ON p.id = gp.person_id
+                WHERE gp.game_id = ? AND p.user_id IS NULL ORDER BY gp.id
+                """, Long.class, gameId);
+    }
+
     void takeOffTeam(Long userId, Long teamId) {
         jdbc.update(
                 "DELETE FROM game_athlete gp USING person p WHERE p.id = gp.person_id AND gp.side_id = ? AND p.user_id = ?",
@@ -277,6 +283,10 @@ class RosterTestFixtures {
                         "SELECT * FROM tennis_score_set ORDER BY tennis_score_id, set_number")
                 .flatMap(query -> jdbc.queryForList(query).stream())
                 .toList();
+    }
+
+    void lockGameOf(Long sideId) {
+        jdbc.queryForObject("SELECT id FROM game WHERE id = ? FOR UPDATE", Long.class, gameOfTeam(sideId));
     }
 
     void lockSide(Long sideId) {

@@ -92,11 +92,11 @@ class GameRulesTest {
         @ParameterizedTest
         @EnumSource(Action.class)
         void aTeamCanBeAskedAbout_exactlyWhatItHasARuleFor(Action action) {
-            if (GameRules.TEAM_RULES.containsKey(action)) {
-                assertThat(GameQuestion.ofTeam(GAME_ID, TEAM_ID, action).action())
+            if (GameRules.SIDE_RULES.containsKey(action)) {
+                assertThat(GameQuestion.ofSide(GAME_ID, TEAM_ID, action).action())
                         .isEqualTo(action);
             } else {
-                assertThatIllegalArgumentException().isThrownBy(() -> GameQuestion.ofTeam(GAME_ID, TEAM_ID, action));
+                assertThatIllegalArgumentException().isThrownBy(() -> GameQuestion.ofSide(GAME_ID, TEAM_ID, action));
             }
         }
     }
@@ -244,7 +244,7 @@ class GameRulesTest {
         }
 
         private static boolean teamCanBeJoined(GameState state) {
-            GameQuestion question = GameQuestion.ofTeam(GAME_ID, TEAM_ID, Action.JOIN);
+            GameQuestion question = GameQuestion.ofSide(GAME_ID, TEAM_ID, Action.JOIN);
             return GameRules.ruleFor(question).possibleNow().test(question, state);
         }
     }
@@ -263,7 +263,7 @@ class GameRulesTest {
         @Test
         void joiningATeam_isRefused() {
             assertThat(GameWriteGate.isRefusedWhenArchived(
-                            GameRules.TEAM_RULES.get(Action.JOIN).write(), GameStatus.SCHEDULED))
+                            GameRules.SIDE_RULES.get(Action.JOIN).write(), GameStatus.SCHEDULED))
                     .isTrue();
         }
     }
@@ -302,7 +302,7 @@ class GameRulesTest {
         @Test
         void joiningATeam_asksForTheViewer() {
             PermissionActionsOnResource request = assertAsks(
-                    GameQuestion.ofTeam(GAME_ID, TEAM_ID, Action.JOIN),
+                    GameQuestion.ofSide(GAME_ID, TEAM_ID, Action.JOIN),
                     TEAM_GAME,
                     "game_side",
                     PlaygroundResourceAction.ADD_USER);
@@ -376,7 +376,7 @@ class GameRulesTest {
 
         static Stream<GameQuestion> everyQuestion() {
             return Stream.concat(
-                    Stream.of(GameQuestion.ofTeam(GAME_ID, TEAM_ID, Action.JOIN)),
+                    Stream.of(GameQuestion.ofSide(GAME_ID, TEAM_ID, Action.JOIN)),
                     GameQuestion.ACTIONS_ON_A_GAME.stream().map(action -> GameQuestion.ofGame(GAME_ID, action)));
         }
 

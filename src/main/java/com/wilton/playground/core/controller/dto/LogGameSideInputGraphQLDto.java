@@ -7,5 +7,5 @@ import java.util.List;
 
 public record LogGameSideInputGraphQLDto(
         String name,
-        @NotNull @Size(max = 50) List<GamePlayerInputGraphQLDto> players,
+        @NotNull @Size(max = 50) List<LogGameAthleteInputGraphQLDto> athletes,
         @Valid SideScoreInputGraphQLDto score) {}

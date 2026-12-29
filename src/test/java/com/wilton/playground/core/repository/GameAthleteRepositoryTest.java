@@ -2,11 +2,8 @@ package com.wilton.playground.core.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
-import com.wilton.playground.core.domain.GameAthlete;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -113,22 +110,6 @@ class GameAthleteRepositoryTest extends AbstractDataJpaTest {
         assertThat(gameAthleteRepository.findUserIdsInGame(gameId, Set.of(bobId, 99L)))
                 .containsExactly(bobId);
         assertThat(gameAthleteRepository.findUserIdsByGameId(insertGame())).isEmpty();
-    }
-
-    @Test
-    void thePlayersOfASide_areItsAccounts_andItsPersonsWithoutOne_inTheOrderTheyWerePlaced() {
-        insertPlayer(gameId, sideId, insertGuest("Bo", bobId));
-        insertPlayer(gameId, sideId, insertGuest("Cy", null));
-        insertPlayer(gameId, sideId, alicePersonId);
-        insertPlayer(gameId, sideId, insertGuest("Al", null));
-
-        assertThat(gameAthleteRepository.findAccountsBySideIdIn(List.of(sideId)))
-                .extracting(SideAccountRow::getSideId, row -> row.getUser().getId())
-                .containsExactly(tuple(sideId, bobId), tuple(sideId, aliceId));
-        assertThat(gameAthleteRepository.findBySide_IdInAndPerson_UserIdIsNullOrderByIdAsc(List.of(sideId)))
-                .extracting(GameAthlete::getPerson)
-                .extracting(person -> person.getName())
-                .containsExactly("Cy", "Al");
     }
 
     @Test

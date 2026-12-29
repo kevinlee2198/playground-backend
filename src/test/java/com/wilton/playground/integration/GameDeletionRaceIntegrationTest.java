@@ -13,8 +13,7 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,10 +60,10 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     void deletingATeamWhileItsGameIsDeleted_doesNotDeadlock(Parent parent) throws Exception {
         TeamGame game = teamGame(parent);
 
-        List<String> outcomes = behindTheGameDelete(
-                game, () -> gameParticipantService.deleteTeamInstance(game.teamInstanceId(), admin));
+        List<String> outcomes =
+                behindTheGameDelete(game, () -> gameParticipantService.removeSide(game.sideId(), admin));
 
-        assertThat(outcomes).containsExactly(DONE, DONE);
+        assertThat(outcomes).containsExactly(DONE, "ResourceNotFoundException");
         assertThat(gameRows(game.id())).isZero();
     }
 
@@ -72,10 +71,10 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     @EnumSource
     void removingAMemberWhileTheGameIsDeleted_doesNotDeadlock(Parent parent) throws Exception {
         TeamGame game = teamGame(parent);
+        Set<Long> members = Set.copyOf(rosters.placesOn(game.sideId()));
 
-        List<String> outcomes = behindTheGameDelete(
-                game,
-                () -> gameParticipantService.removeUserFromTeamInstance(game.teamInstanceId(), player.id(), admin));
+        List<String> outcomes =
+                behindTheGameDelete(game, () -> gameParticipantService.removeAthletes(game.id(), members, admin));
 
         assertThat(outcomes).containsExactly(DONE, "ResourceNotFoundException");
         assertThat(gameRows(game.id())).isZero();
@@ -108,14 +107,14 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deletingAPlayerWhileTheirGameIsDeleted_findsNothingToDelete() throws Exception {
+    void removingAPlayerWhileTheirGameIsDeleted_answersNotFound() throws Exception {
         SinglesGame game = groupSinglesGame();
         Long invitationId = invitation(game.id());
 
         try (GameRowLockGate gate = holding("game_invitation", invitationId)) {
             assertThat(gate.runSecondWhileFirstWaits(
-                            () -> outcome(() -> gameService.deleteGame(game.id(), admin)), () -> deletedPlayers(game)))
-                    .containsExactly(DONE, "0");
+                            () -> outcome(() -> gameService.deleteGame(game.id(), admin)), () -> removePlayer(game)))
+                    .containsExactly(DONE, "ResourceNotFoundException");
         }
         assertThat(gameRows(game.id())).isZero();
     }
@@ -124,20 +123,16 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     void deletingAGameWhileItsPlayerIsDeleted_doesNotDeadlock() throws Exception {
         SinglesGame game = groupSinglesGame();
 
-        try (GameRowLockGate gate = holdingSinglesSide(game.participantId())) {
+        try (GameRowLockGate gate = holdingSinglesSide(game.sideId())) {
             assertThat(gate.runInQueueOrder(
-                            () -> deletedPlayers(game), () -> outcome(() -> gameService.deleteGame(game.id(), admin))))
-                    .containsExactly("1", DONE);
+                            () -> removePlayer(game), () -> outcome(() -> gameService.deleteGame(game.id(), admin))))
+                    .containsExactly(DONE, DONE);
         }
         assertThat(gameRows(game.id())).isZero();
     }
 
-    private String deletedPlayers(SinglesGame game) {
-        AtomicLong deleted = new AtomicLong();
-        String outcome = outcome(() ->
-                deleted.set(gameParticipantService.deleteIndividualParticipant(game.participantId(), admin).stream()
-                        .count()));
-        return DONE.equals(outcome) ? String.valueOf(deleted.get()) : outcome;
+    private String removePlayer(SinglesGame game) {
+        return outcome(() -> gameParticipantService.removeAthletes(game.id(), Set.of(game.placeId()), admin));
     }
 
     private List<String> behindTheGameDelete(TeamGame game, Runnable rosterAction) throws Exception {
@@ -149,7 +144,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private List<String> whileTheGameDeleteWaitsForAMember(TeamGame game, Runnable call) throws Exception {
         try (GameRowLockGate gate = GameRowLockGate.holding(
-                transactionManager, jdbc, "team member", () -> rosters.lockTheOnlyMemberOf(game.teamInstanceId()))) {
+                transactionManager, jdbc, "team member", () -> rosters.lockTheOnlyMemberOf(game.sideId()))) {
             return gate.runSecondWhileFirstWaits(
                     () -> outcome(() -> gameService.deleteGame(game.id(), admin)), () -> outcome(call));
         }
@@ -197,7 +192,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                     case LEAGUE -> leagueGame();
                     case GROUP -> groupGame();
                 };
-        rosters.putOnTeam(player.id(), game.teamInstanceId());
+        rosters.putOnTeam(player.id(), game.sideId());
         return game;
     }
 
@@ -217,31 +212,16 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     private TeamGame groupGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
         Long gameId = gameOnTheFirstDate(groups.createGameSeries(groups.createGroup("Delete Group")));
-        Long teamInstanceId = adminTester
-                .document("""
-                        mutation { addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %d, name: "Home" } }) {
-                          ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                        } }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(Long.class)
-                .get();
-        return new TeamGame(gameId, teamInstanceId);
+        String sideId = RosterMutations.sideFrom(adminTester, RosterMutations.addSide(gameId, "Home"));
+        return new TeamGame(gameId, Long.valueOf(sideId));
     }
 
     private SinglesGame groupSinglesGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
         Long gameId = gameOnTheFirstDate(groups.createSinglesSeries(groups.createGroup("Delete Group")));
-        adminTester
-                .document("""
-                        mutation { addGameParticipant(input: { individual: { gameId: %d, userId: %d } }) { __typename } }
-                        """.formatted(gameId, admin.id()))
-                .execute()
-                .path("addGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameParticipantResponse");
-        return new SinglesGame(gameId, rosters.sideOrNull(admin.id(), gameId));
+        Long sideId =
+                Long.valueOf(RosterMutations.sideFrom(adminTester, RosterMutations.addToSingles(gameId, admin.id())));
+        return new SinglesGame(gameId, sideId, rosters.placesOn(sideId).getFirst());
     }
 
     private Long gameOnTheFirstDate(String seriesId) {
@@ -264,7 +244,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         GROUP
     }
 
-    private record TeamGame(Long id, Long teamInstanceId) {}
+    private record TeamGame(Long id, Long sideId) {}
 
-    private record SinglesGame(Long id, Long participantId) {}
+    private record SinglesGame(Long id, Long sideId, Long placeId) {}
 }

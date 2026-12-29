@@ -90,7 +90,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                         Failure.class,
                         failure -> assertThat(failure.error())
                                 .isInstanceOf(IllegalStateException.class)
-                                .hasMessage("team instance insert failed"));
+                                .hasMessage("side insert failed"));
         Success first = (Success) result.results().get(0);
         Success third = (Success) result.results().get(2);
         assertOnlySucceededRowsSaved(
@@ -118,11 +118,11 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
         String brokenTeamId = fixtures.createTeam(seasonId, "Broken");
         HttpGraphQlTester homePlayer = rosteredMember(fixtures, leagueId, homeTeamId, prefix + "-home-player");
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(_ -> doThrow(new IllegalStateException("team instance insert failed"))
+                .executeWithoutResult(_ -> doThrow(new IllegalStateException("side insert failed"))
                         .when(gameParticipantService)
-                        .createTeamInstance(
+                        .createSide(
                                 any(),
-                                argThat(request -> Long.valueOf(brokenTeamId).equals(request.getLeagueTeamId())),
+                                argThat(request -> Long.valueOf(brokenTeamId).equals(request.leagueTeamId())),
                                 any()));
         return new ScheduleSetup(admin, leagueId, seasonId, homeTeamId, awayTeamId, brokenTeamId, homePlayer);
     }

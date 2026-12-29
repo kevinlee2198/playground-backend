@@ -32,24 +32,22 @@ class ScoredSideDeleteIntegrationTest extends AbstractGameRecordingIntegrationTe
 
     @ParameterizedTest
     @EnumSource
-    void removeGameParticipant_deletesTheParticipantAndItsScores(Sport sport) {
+    void removeSide_ofASinglesGame_deletesItsScores(Sport sport) {
         Sides sides = scoredSingles(sport);
 
-        assertThat(mutationTypename(
-                        owner, "removeGameParticipant(input: { individual: { id: %d } })".formatted(sides.first())))
-                .isEqualTo("RemoveGameParticipantResponse");
+        assertThat(mutationTypename(owner, RosterMutations.removeSide(sides.first())))
+                .isEqualTo(RosterMutations.SIDE_REMOVED);
 
         assertThat(setRows(sport)).isOne();
     }
 
     @ParameterizedTest
     @EnumSource
-    void removeGameParticipant_deletesTheTeamAndItsScores(Sport sport) {
+    void removeSide_ofATeamGame_deletesItsScores(Sport sport) {
         Sides sides = scoredDoubles(sport);
 
-        assertThat(mutationTypename(
-                        owner, "removeGameParticipant(input: { teamInstance: { id: %d } })".formatted(sides.first())))
-                .isEqualTo("RemoveGameParticipantResponse");
+        assertThat(mutationTypename(owner, RosterMutations.removeSide(sides.first())))
+                .isEqualTo(RosterMutations.SIDE_REMOVED);
 
         assertThat(setRows(sport)).isOne();
     }

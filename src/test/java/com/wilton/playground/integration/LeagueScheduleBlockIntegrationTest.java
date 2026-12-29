@@ -28,19 +28,21 @@ class LeagueScheduleBlockIntegrationTest extends AbstractIntegrationTest {
 
         String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
 
-        String redsInstanceId = fixtures.teamInstanceId(gameId, "Reds");
-        String redsRoster = "game.participants.edges[?(@.node.id == '%s')].node.roster".formatted(redsInstanceId);
-        player.document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_ROSTERS))
+        String redsAthletes = "game.sides[?(@.name == 'Reds')].athletes[*]";
+        player.document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
-                .path(redsRoster + "[*].id")
+                .path(redsAthletes + ".person.user.id")
                 .entityList(String.class)
                 .containsExactly(playerId.toString());
         leagueOwner
-                .document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_ROSTERS))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
-                .path(redsRoster + "[*].__typename")
+                .path(redsAthletes + ".id")
                 .entityList(String.class)
-                .containsExactly("HiddenUser");
+                .hasSize(1)
+                .path(redsAthletes + ".person.user.id")
+                .entityList(String.class)
+                .hasSize(0);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

@@ -10,7 +10,6 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -247,63 +246,23 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
         String gameId = materialize(member, seriesId, today, true);
 
-        String teamInstanceId = admin.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Shirts" } }) {
-                            __typename
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-
-        admin.document("""
-                        mutation {
-                          addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename }
-                        }
-                        """.formatted(teamInstanceId, otherMemberId))
-                .execute()
-                .path("addUserToTeamInstance.__typename")
-                .entity(String.class)
-                .isEqualTo("AddUserToTeamInstanceResponse");
-
-        admin.document("""
-                        mutation {
-                          addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: "Dave" }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(teamInstanceId))
-                .execute()
-                .path("addGuestToTeamInstance.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGuestToTeamInstanceResponse");
+        String sideId = RosterMutations.sideFrom(admin, RosterMutations.addSide(gameId, "Shirts"));
+        RosterMutations.sideFrom(admin, RosterMutations.addToTeam(gameId, sideId, otherMemberId));
+        RosterMutations.sideFrom(admin, RosterMutations.addGuestToTeam(gameId, sideId, "Dave"));
 
         otherMember
-                .document(RosterQueries.ofGame(
-                        gameId, RosterQueries.teams(RosterQueries.ROSTER + " guests { displayName addedBy { id } }")))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
-                .path("game.participants.edges[0].node.roster[0].id")
+                .path("game.sides[0].athletes[0].person.user.id")
                 .entity(String.class)
                 .isEqualTo(otherMemberId.toString())
-                .path("game.participants.edges[0].node.guests[0].displayName")
+                .path("game.sides[0].athletes[1].person.name")
                 .entity(String.class)
-                .isEqualTo("Dave")
-                .path("game.participants.edges[0].node.guests[0].addedBy.id")
-                .entity(String.class)
-                .isEqualTo(getCurrentUserId(admin).toString());
+                .isEqualTo("Dave");
 
-        assertRefusedError(
-                otherMember.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Skins" } }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId)).execute());
+        assertRefusedError(otherMember
+                .document("mutation { %s { __typename } }".formatted(RosterMutations.addSide(gameId, "Skins")))
+                .execute());
     }
 
     private String createTennisSeries() {
@@ -321,25 +280,14 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String addPlayer(HttpGraphQlTester tester, String gameId, Long userId) {
-        return tester.document("""
-                        mutation {
-                          addGameParticipant(input: { individual: { gameId: %s, userId: %d } }) {
-                            __typename
-                            ... on AddGameParticipantResponse { participant { ... on IndividualParticipant { id } } }
-                          }
-                        }
-                        """.formatted(gameId, userId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
+    private static String addPlayer(HttpGraphQlTester tester, String gameId, Long userId) {
+        return RosterMutations.sideFrom(tester, RosterMutations.addToSingles(gameId, userId));
     }
 
     private List<String> playerIds(String gameId) {
-        return admin.document(RosterQueries.ofGame(gameId, RosterQueries.SINGLES_ACCOUNTS))
+        return admin.document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
-                .path("game.participants.edges[*].node.participant.id")
+                .path("game.sides[*].athletes[*].person.user.id")
                 .entityList(String.class)
                 .get();
     }
@@ -359,71 +307,33 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         String seriesId = createTennisSeries();
         String gameId = materialize(member, seriesId, today, true);
 
-        String participantId = addPlayer(admin, gameId, otherMemberId);
+        String sideId = addPlayer(admin, gameId, otherMemberId);
 
-        admin.document("""
-                        mutation {
-                          removeGameParticipant(input: { individual: { id: %s } }) { __typename }
-                        }
-                        """.formatted(participantId))
+        admin.document("mutation { %s { __typename } }".formatted(rosters.takeOff(sideId, otherMemberId)))
                 .execute()
-                .path("removeGameParticipant.__typename")
+                .path("removeAthletes.__typename")
                 .entity(String.class)
-                .isEqualTo("RemoveGameParticipantResponse");
+                .isEqualTo(RosterMutations.ATHLETES_REMOVED);
     }
 
     @Test
     void groupAdminWhoDidNotMaterialize_deletesTeams() {
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
         String gameId = materialize(member, seriesId, today, true);
-        String teamInstanceId = admin.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Shirts" } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
+        String sideId = RosterMutations.sideFrom(admin, RosterMutations.addSide(gameId, "Shirts"));
 
-        admin.document("""
-                        mutation {
-                          removeGameParticipant(input: { teamInstance: { id: %s } }) { __typename }
-                        }
-                        """.formatted(teamInstanceId))
+        admin.document("mutation { %s { __typename } }".formatted(RosterMutations.removeSide(sideId)))
                 .execute()
-                .path("removeGameParticipant.__typename")
+                .path("removeSide.__typename")
                 .entity(String.class)
-                .isEqualTo("RemoveGameParticipantResponse");
+                .isEqualTo(RosterMutations.SIDE_REMOVED);
     }
 
     @Test
     void groupMemberWhoIsNotAParticipant_seesStatsOfTheGroupGame() {
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
         String gameId = materialize(member, seriesId, today, true);
-        String teamInstanceId = admin.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Shirts" } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-        admin.document("""
-                        mutation {
-                          addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) {
-                            ... on AddUserToTeamInstanceResponse { teamInstance { score { __typename } } }
-                          }
-                        }
-                        """.formatted(teamInstanceId, otherMemberId))
-                .execute()
-                .path("addUserToTeamInstance.teamInstance.score")
-                .valueIsNull();
+        RosterMutations.sideFrom(admin, RosterMutations.addSide(gameId, "Shirts", otherMemberId));
         member.document("""
                         mutation { startGame(input: { id: %s }) { __typename } }
                         """.formatted(gameId))

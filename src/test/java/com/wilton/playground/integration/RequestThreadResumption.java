@@ -18,11 +18,7 @@ class RequestThreadResumption {
     private static volatile Predicate<ResultPath> completedFirst = NONE;
 
     static void resumingOnTheRequestThread(Runnable call) {
-        completingFirst(path -> path.getLevel() == 1, call);
-    }
-
-    static void completingFirst(Predicate<ResultPath> fields, Runnable call) {
-        completedFirst = fields;
+        completedFirst = path -> path.getLevel() == 1;
         try {
             call.run();
         } finally {

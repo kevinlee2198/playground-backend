@@ -47,7 +47,7 @@ class PlayersOfAGameConventionsTest {
 
     private static final Path SCHEMA_FILES = Path.of("src/main/resources/graphql");
 
-    private static final Set<String> A_PERSON = Set.of("User", "GuestParticipant", "HiddenUser", "Person");
+    private static final Set<String> A_PERSON = Set.of("User", "HiddenUser", "Person");
 
     private static final Map<String, String> FILLED_BY = Map.of(
             "GameAthlete.person", "GameSide.athletes",
@@ -58,7 +58,6 @@ class PlayersOfAGameConventionsTest {
 
     private static final Map<String, String> GIVE_SOMEBODY_ELSE = Map.ofEntries(
             entry("ViewerFollowingUsers.nodes", "whom the viewer follows; nobody follows across a block"),
-            entry("GuestParticipant.addedBy", "who typed the guest in"),
             entry("GameRecording.recordedBy", "who saved the game"),
             entry("GameMember.user", "an owner or editor, for whoever manages the game"),
             entry("GameInvitation.inviter", "who invites"),

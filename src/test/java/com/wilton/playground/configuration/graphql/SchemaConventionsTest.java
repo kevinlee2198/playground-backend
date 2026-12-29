@@ -143,8 +143,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("CurrentUser.firstName", TextTreatment.ACCOUNT_OWN),
             text("CurrentUser.lastName", TextTreatment.ACCOUNT_OWN),
             text("CurrentUser.biography", TextTreatment.ACCOUNT_OWN),
-            text("CurrentUser.email", TextTreatment.ACCOUNT_OWN),
-            text("GuestParticipant.displayName", TextTreatment.NOT_AN_ACCOUNT),
+            text("Guest.displayName", TextTreatment.NOT_AN_ACCOUNT),
             text(
                     "GameResultDisputedNotification.note",
                     TextTreatment.NULL_WHEN_HIDDEN,
@@ -182,8 +181,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shownText("GameSeries.name"),
             shownText("GameSeries.court"),
             shownText("Season.name"),
-            shownText("TeamInstance.name"),
-            shownText("TeamInstance.description"),
             shownText("Group.name"),
             shownText("Group.description"),
             shownText("Group.sportSubtype"),
@@ -217,22 +214,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             pinned("GameAthlete.person", BlockTreatment.PERSON, ON_SIDES),
             pinned("Person.user", BlockTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
             pinned(
-                    "TeamInstance.roster",
-                    BlockTreatment.GAME_USER,
-                    ON_SHARED_GAMES + "viewerBlocksOneOfThree_rosterListsVisibleThenHidden"),
-            pinned(
-                    "IndividualParticipant.participant",
-                    BlockTreatment.GAME_USER,
-                    ON_SHARED_GAMES + "viewerBlocksSinglesOpponent_viewerReadsGame_opponentReturnedWithoutError"),
-            pinned(
                     "GameRecording.recordedBy",
                     BlockTreatment.NULL_WHEN_HIDDEN,
                     ON_SHARED_GAMES + "recorderBlocksViewer_recordedByIsNull"),
-            pinned(
-                    "GuestParticipant.addedBy",
-                    BlockTreatment.NULL_WHEN_HIDDEN,
-                    ON_SHARED_GAMES
-                            + "viewerBlocksOwner_teamGuestAddedByOwner_viewerReadsGuestsAddedBy_gameReturnedWithoutError"),
             pinned(
                     "Game.selfRemovedUsers",
                     BlockTreatment.LEFT_OUT_WHEN_HIDDEN,
@@ -370,7 +354,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     static final Set<String> EXPLICITLY_RESOLVED = Set.of(
-            "GameParticipant",
             "SideScore",
             "ChatRoom",
             "ChatMessage",
@@ -533,7 +516,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .map(GraphQLNamedType::getName)
                     .toList();
 
-            assertThat(unionsWithHiddenUser).containsExactlyInAnyOrder("GameUser", "IndividualParticipantWho");
+            assertThat(unionsWithHiddenUser).containsExactly("GameUser");
             assertThat(fieldsWhoseTypeMatches(fieldType -> fieldType.getName().equals("HiddenUser")))
                     .as("HiddenUser is only reached through a union with User; these fields return it directly")
                     .isEmpty();
@@ -1485,7 +1468,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         void ownedGuestFields_stayOffSharedTypes() {
             GraphQLSchema schema = graphQlSource.schema();
 
-            assertThat(schema.getObjectType("GuestParticipant").getFieldDefinition("gameCount"))
+            assertThat(schema.getObjectType("Guest").getFieldDefinition("gameCount"))
                     .isNull();
             assertThat(schema.getObjectType("User").getFieldDefinition("guests"))
                     .isNull();

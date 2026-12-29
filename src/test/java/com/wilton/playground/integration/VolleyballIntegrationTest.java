@@ -64,46 +64,6 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .get();
     }
 
-    private String addTeamInstanceAndGetId(HttpGraphQlTester tester, String gameId, String name) {
-        return tester.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s",
-                            gameId: %s,
-                            name: "%s"
-                          }}) {
-                            ... on AddGameParticipantResponse {
-                              participant {
-                                ... on TeamInstance { id }
-                              }
-                            }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId, name))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private void addUserToTeamInstance(HttpGraphQlTester tester, String teamInstanceId, String userId) {
-        tester.document("""
-                        mutation {
-                          addUserToTeamInstance(input: {
-                            teamInstanceId: %s,
-                            userId: %s
-                          }) {
-                            ... on AddUserToTeamInstanceResponse {
-                              teamInstance { id }
-                            }
-                          }
-                        }
-                        """.formatted(teamInstanceId, userId))
-                .execute()
-                .path("addUserToTeamInstance.teamInstance.id")
-                .hasValue();
-    }
-
     private void startGame(HttpGraphQlTester tester, String gameId) {
         tester.document("""
                         mutation {
@@ -264,8 +224,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
             String userId = getCurrentUserId(tester).toString();
             String gameId = createVolleyballIndoorGameAndGetId(tester);
-            String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
-            addUserToTeamInstance(tester, teamId, userId);
+            RosterMutations.sideFrom(tester, RosterMutations.addSide(gameId, "Team A", userId));
             startGame(tester, gameId);
 
             save(tester, StatsMutation.VOLLEYBALL, gameId, """
@@ -323,9 +282,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String user2Id = getCurrentUserId(tester2).toString();
             String gameId = createVolleyballIndoorGameAndGetId(tester);
 
-            String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
-            addUserToTeamInstance(tester, teamId, user1Id);
-            addUserToTeamInstance(tester, teamId, user2Id);
+            RosterMutations.sideFrom(tester, RosterMutations.addSide(gameId, "Team A", user1Id, user2Id));
             startGame(tester, gameId);
 
             save(
@@ -355,8 +312,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
             String userId = getCurrentUserId(tester).toString();
             String gameId = createVolleyballBeachGameAndGetId(tester);
-            String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
-            addUserToTeamInstance(tester, teamId, userId);
+            RosterMutations.sideFrom(tester, RosterMutations.addSide(gameId, "Team A", userId));
             startGame(tester, gameId);
 
             save(tester, StatsMutation.VOLLEYBALL, gameId, "id", row(userId, "kills: 7, aces: 2, blocks: 1"))

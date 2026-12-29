@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.repository.GameLockSql;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,12 +47,12 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
         String answer = waiterBehind(
                 transactionManager,
                 jdbc,
-                "team instance",
+                "game",
                 () -> {
-                    rosters.lockSide(teamInstanceId);
+                    rosters.lockGameOf(teamInstanceId);
                     rosters.takeOffTeam(memberId, teamInstanceId);
                 },
-                RosterTestFixtures.TEAM_LOCK,
+                GameLockSql.SINGLE_GAME,
                 this::leave);
 
         assertThat(answer).isEqualTo("RefusedError");
@@ -59,11 +60,9 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String leave() {
-        return member.document("""
-                        mutation { removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d }) { __typename } }
-                        """.formatted(teamInstanceId, memberId))
+        return member.document("mutation { %s { __typename } }".formatted(rosters.takeOff(teamInstanceId, memberId)))
                 .execute()
-                .path("removeUserFromTeamInstance.__typename")
+                .path("removeAthletes.__typename")
                 .entity(String.class)
                 .get();
     }

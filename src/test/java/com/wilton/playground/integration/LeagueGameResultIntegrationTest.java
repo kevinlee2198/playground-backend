@@ -624,17 +624,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long findTeamInstanceIdByName(HttpGraphQlTester admin, Long gameId, String teamName) {
-        List<String> matches = admin.document("""
-                        query { game(id: "%d") { participants(first: 10) { edges { node {
-                          id ... on TeamInstance { name }
-                        } } } } }
-                        """.formatted(gameId))
-                .execute()
-                .path("game.participants.edges[?(@.node.name == '%s')].node.id".formatted(teamName))
-                .entityList(String.class)
-                .get();
-        assert matches.size() == 1 : "Expected exactly one TeamInstance named " + teamName + ", got " + matches;
-        return Long.parseLong(matches.get(0));
+        return Long.valueOf(new LeagueTestFixtures(admin).teamInstanceId(gameId.toString(), teamName));
     }
 
     private Long reportWithScore(

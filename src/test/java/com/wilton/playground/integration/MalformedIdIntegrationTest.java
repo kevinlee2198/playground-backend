@@ -98,12 +98,12 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
 
         HttpGraphQlTester.Response response = user.document("""
                         mutation {
-                          removeUserFromTeamInstance(input: { teamInstanceId: "1", userId: "%s" }) { __typename }
+                          addGameEditor(input: { gameId: "1", userId: "%s" }) { __typename }
                         }
                         """.formatted(id)).execute();
 
-        assertRejectedWithoutTheValue(response, "removeUserFromTeamInstance", "$.userId", id, output, logStart);
-        response.path("removeUserFromTeamInstance").pathDoesNotExist();
+        assertRejectedWithoutTheValue(response, "addGameEditor", "$.userId", id, output, logStart);
+        response.path("addGameEditor").pathDoesNotExist();
     }
 
     @ParameterizedTest
@@ -213,18 +213,14 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester.Response rejected =
                 user.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s", gameId: %s, name: "Home", userIds: [""]
-                          } }) { __typename }
+                          addSide(input: { requestId: "%s", gameId: %s, name: "Home", userIds: [""] }) { __typename }
                         }
                         """.formatted(UUID.randomUUID(), gameId)).execute();
 
-        assertRejectedWithoutTheValue(
-                rejected, "addGameParticipant", "$.teamInstance.userIds[0]", "", output, logStart);
-        user.document("query { game(id: %s) { participants(first: 10) { edges { node { __typename } } } } }"
-                        .formatted(gameId))
+        assertRejectedWithoutTheValue(rejected, "addSide", "$.userIds[0]", "", output, logStart);
+        user.document("query { game(id: %s) { sides { id } } }".formatted(gameId))
                 .execute()
-                .path("game.participants.edges")
+                .path("game.sides")
                 .entityList(Object.class)
                 .hasSize(0);
     }

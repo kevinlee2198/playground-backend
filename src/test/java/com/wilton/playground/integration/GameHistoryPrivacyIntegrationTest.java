@@ -96,7 +96,7 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void acrossABlock_readThroughARoster_isAHiddenUser() {
+        void acrossABlock_readThroughARoster_hasNoNameAndNoAccount() {
             Account organizer = account("ghp-organizer");
             String gameId = tennisGame(organizer, owner, viewer);
 
@@ -119,10 +119,11 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
                     .path("user")
                     .valueIsNull();
 
-            List<Map<String, Object>> sides = singlesSides(viewer.tester(), gameId);
-            assertThat(sides.stream().map(side -> side.get("__typename")).toList())
-                    .as("singles side types")
-                    .containsExactlyInAnyOrder("User", "HiddenUser");
+            assertThat(persons(viewer.tester(), gameId))
+                    .as("the one in a block has no name and no account")
+                    .hasSize(2)
+                    .filteredOn(person -> person.get("user") == null && person.get("name") == null)
+                    .hasSize(1);
 
             setShowGameHistory(owner, false);
 
@@ -350,16 +351,7 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
     private String tennisGame(Account owner, Account... players) {
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
         for (Account player : players) {
-            owner.tester()
-                    .document("""
-                            mutation {
-                              addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename }
-                            }
-                            """.formatted(gameId, player.id()))
-                    .execute()
-                    .path("addGameParticipant.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGameParticipantResponse");
+            RosterMutations.sideFrom(owner.tester(), RosterMutations.addToSingles(gameId, player.id()));
         }
         return gameId;
     }
@@ -380,20 +372,7 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
                 .path("createGame.game.id")
                 .entity(String.class)
                 .get();
-        player.tester()
-                .document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s", gameId: %s, name: "Team", userIds: [%d]
-                          } }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId, player.id()))
-                .execute()
-                .path("addGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameParticipantResponse");
+        RosterMutations.sideFrom(player.tester(), RosterMutations.addSide(gameId, "Team", player.id()));
         return gameId;
     }
 
@@ -450,26 +429,21 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
         return gamesPage.path("games.edges[*].node.id").entityList(String.class).get();
     }
 
-    private static List<Map<String, Object>> singlesSides(HttpGraphQlTester reader, String gameId) {
-        return reader.document(RosterQueries.ofGame(
-                        gameId, RosterQueries.singles("__typename ... on User { id gameHistoryVisible }")))
+    private static List<Map<String, Object>> persons(HttpGraphQlTester reader, String gameId) {
+        return reader.document(RosterQueries.ofGame(gameId, RosterQueries.athletes("id gameHistoryVisible")))
                 .execute()
-                .path("game.participants.edges[*].node.participant")
+                .path("game.sides[*].athletes[*].person")
                 .entityList(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .get();
     }
 
+    @SuppressWarnings("unchecked")
     private static Boolean gameHistoryVisibleOnRoster(HttpGraphQlTester reader, String gameId, Account player) {
-        GraphQlTester.Response response = reader.document(
-                        RosterQueries.ofGame(gameId, RosterQueries.singles("... on User { id gameHistoryVisible }")))
-                .execute();
-        List<String> ids = response.path("game.participants.edges[*].node.participant.id")
-                .entityList(String.class)
-                .get();
-        List<Boolean> visible = response.path("game.participants.edges[*].node.participant.gameHistoryVisible")
-                .entityList(Boolean.class)
-                .get();
-        assertThat(ids).contains(player.id().toString());
-        return visible.get(ids.indexOf(player.id().toString()));
+        return persons(reader, gameId).stream()
+                .map(person -> (Map<String, Object>) person.get("user"))
+                .filter(user -> player.id().toString().equals(user.get("id")))
+                .map(user -> (Boolean) user.get("gameHistoryVisible"))
+                .findFirst()
+                .orElseThrow();
     }
 }

@@ -84,8 +84,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nSUMMARY:Reds vs Blues — Basketball\r\n")
                 .contains("\r\nDTSTART:" + ICAL_UTC.format(firstStart) + "\r\n")
                 .contains("\r\nSTATUS:CONFIRMED\r\n");
-        Map<String, Map<String, Object>> teamInstances = teamInstancesByName(rick, gameId);
-        assertThat(teamInstances.get("Reds").get("roster")).isEqualTo(List.of(Map.of("id", playerId.toString())));
+        assertThat(athletesOf(rick, gameId, "Reds")).containsExactly(playerId.toString());
 
         Instant movedStart = firstStart.plus(1, ChronoUnit.DAYS);
         rick.document("""
@@ -101,15 +100,17 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nDTSTART:" + ICAL_UTC.format(movedStart) + "\r\n")
                 .doesNotContain(ICAL_UTC.format(firstStart));
 
+        List<Map<String, Object>> sides = maps(rick.document(RosterQueries.ofGame(gameId, "sides { id name }"))
+                .execute()
+                .path("game.sides")
+                .entityList(Map.class)
+                .get());
         rick.document("""
                         mutation { reportGameResult(input: {
                           gameId: "%s",
                           totals: [{ sideId: "%s", total: 72 }, { sideId: "%s", total: 65 }]
                         }) { __typename } }
-                        """.formatted(
-                                gameId,
-                                teamInstances.get("Reds").get("id"),
-                                teamInstances.get("Blues").get("id")))
+                        """.formatted(gameId, idByName(sides, "Reds"), idByName(sides, "Blues")))
                 .execute()
                 .path("reportGameResult.__typename")
                 .entity(String.class)
@@ -312,17 +313,12 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private Map<String, Map<String, Object>> teamInstancesByName(HttpGraphQlTester tester, String gameId) {
-        String teams = RosterQueries.teams("id name roster { ... on User { id } }");
-        List<Map<String, Object>> nodes = maps(tester.document(RosterQueries.ofGame(gameId, teams))
+    private static List<String> athletesOf(HttpGraphQlTester tester, String gameId, String team) {
+        return tester.document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
-                .path("game.participants.edges[*].node")
-                .entityList(Map.class)
-                .get());
-        assertThat(nodes).hasSize(2);
-        return Map.of(
-                (String) nodes.get(0).get("name"), nodes.get(0),
-                (String) nodes.get(1).get("name"), nodes.get(1));
+                .path("game.sides[?(@.name == '%s')].athletes[*].person.user.id".formatted(team))
+                .entityList(String.class)
+                .get();
     }
 
     private static String idByName(List<Map<String, Object>> rows, String name) {

@@ -1,7 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.exception.DuplicateException;
-import com.wilton.playground.common.exception.FullException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
@@ -9,37 +8,29 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
-import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
-import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
-import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
-import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
+import com.wilton.playground.core.service.dto.CreateSideRequest;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -49,8 +40,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class UserRosterCommandsImpl implements UserRosterCommands {
-
-    private static final String TEAM_INSTANCE = "team-instance";
 
     private final GameParticipantService gameParticipantService;
     private final GameRepository gameRepository;
@@ -65,7 +54,6 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private final RecordedGameAthletes recordedGameAthletes;
     private final GameMetadataService gameMetadataService;
     private final PlaygroundUserRepository playgroundUserRepository;
-    private final GameActions gameActions;
 
     @Autowired
     UserRosterCommandsImpl(
@@ -81,8 +69,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
             GameMetadataService gameMetadataService,
-            PlaygroundUserRepository playgroundUserRepository,
-            GameActions gameActions) {
+            PlaygroundUserRepository playgroundUserRepository) {
         this.gameParticipantService = gameParticipantService;
         this.gameRepository = gameRepository;
         this.gameWriteGate = gameWriteGate;
@@ -96,81 +83,27 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         this.recordedGameAthletes = recordedGameAthletes;
         this.gameMetadataService = gameMetadataService;
         this.playgroundUserRepository = playgroundUserRepository;
-        this.gameActions = gameActions;
     }
 
     private record GameAccess(GameAuthScope scope, GameOwnership ownership, GameInvitees invitees) {}
 
-    private record TeamAccess(GameAccess game, List<Long> rosterUserIds) {}
-
-    private record TeamAdd(Game game, Long teamInstanceId, Collection<Long> userIds, Collection<Long> roster) {
-
-        private boolean isNewTeam() {
-            return teamInstanceId == null;
-        }
-
-        private Set<Long> newcomers() {
-            Set<Long> newcomers = new HashSet<>(userIds);
-            newcomers.removeAll(roster);
-            return newcomers;
-        }
-    }
-
     @Override
     @Transactional
-    public GameSide addIndividualParticipant(
-            CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
-        Long gameId = request.getGameId();
-        Long userId = request.getUserId();
-        GameAccess game = gameAccess(gameId);
-        assertMayAddIndividual(game, userId, principal);
+    public GameSide createSide(CreateSideRequest request, PlaygroundPrincipal principal) {
+        Long gameId = request.gameId();
+        assertMayCreateSide(gameAccess(gameId), principal);
         LockedGame locked = lockedGame(gameId);
-        refuseMissingOrBlocked(List.of(userId), principal);
-        if (!ruleOf(locked.game()).isSingles()) {
-            throw new InvalidRequestException();
-        }
-        Optional<GameSide> there = gameSideRepository.findSideOfUser(gameId, userId);
-        if (there.isPresent()) {
-            return there.get();
-        }
-        admitIndividual(locked.game(), userId, principal);
-        return joining(
-                locked.game(),
-                () -> gameParticipantService.createIndividualParticipant(locked, userId, principal),
-                principal);
-    }
-
-    @Override
-    @Transactional
-    public GameSide createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
-        Long gameId = request.getGameId();
-        GameAccess game = gameAccess(gameId);
-        assertMayCreateTeam(game, principal);
-        LockedGame locked = lockedGame(gameId);
-        Optional<GameSide> created = gameSideRepository.findByGame_IdAndRequestId(gameId, request.getRequestId());
+        Optional<GameSide> created = gameSideRepository.findByGame_IdAndRequestId(gameId, request.requestId());
         if (created.isPresent()) {
             return created.get();
         }
-        admitToTeam(createdTeam(locked.game(), request), principal);
-        return joining(
-                locked.game(), () -> gameParticipantService.createTeamInstance(locked, request, principal), principal);
-    }
-
-    @Override
-    @Transactional
-    public GameSide addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
-        TeamAccess team = teamAccess(teamInstanceId);
-        assertMayAddUser(teamInstanceId, team, userId, principal);
-        Long gameId = team.game().scope().gameId();
-        LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> teamNotFound(teamInstanceId));
-        Game game = locked.game();
-        TeamAdd add = lockedTeamAdd(game, teamInstanceId, userId);
-        if (add.newcomers().contains(principal.id()) && playsIn(game, principal.id())) {
-            gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.ADD_PARTICIPANTS)), locked, principal);
+        Set<Long> userIds = request.userIds();
+        refuseMissingOrBlocked(userIds, principal);
+        refuseSecondSideOrTooMany(locked.game(), userIds);
+        if (locked.game().isRecorded()) {
+            refuseSelfRemoved(gameId, userIds, principal);
         }
-        admitToTeam(add, principal);
-        return joining(
-                game, () -> gameParticipantService.addUserToTeamInstance(teamInstanceId, userId, principal), principal);
+        return joining(locked.game(), () -> gameParticipantService.createSide(locked, request, principal), principal);
     }
 
     @Override
@@ -219,83 +152,26 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         return written;
     }
 
-    private static TeamAdd createdTeam(Game game, CreateTeamInstanceRequest request) {
-        return new TeamAdd(
-                game, null, Objects.requireNonNullElse(request.getUserIds(), Collections.emptySet()), List.of());
-    }
-
     private LockedGame lockedGame(Long gameId) {
         return gameWriteGate
                 .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
     }
 
-    private boolean playsIn(Game game, Long userId) {
-        return gameSideRepository.findSideOfUser(game.getId(), userId).isPresent();
-    }
-
     private ParticipationRule ruleOf(Game game) {
         return ParticipationRule.of(gameMetadataService.getGameMetadata(game));
     }
 
-    private TeamAdd lockedTeamAdd(Game game, Long teamInstanceId, Long userId) {
-        if (ruleOf(game).isSingles()) {
-            throw teamNotFound(teamInstanceId);
+    private void refuseSecondSideOrTooMany(Game game, Set<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return;
         }
-        gameSideRepository.findWithLockById(teamInstanceId);
-        List<SideRosterRow> rows = gameSideRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
-        if (rows.isEmpty()) {
-            throw teamNotFound(teamInstanceId);
-        }
-        return new TeamAdd(game, teamInstanceId, List.of(userId), userIdsIn(rows));
-    }
-
-    private static List<Long> userIdsIn(List<SideRosterRow> rows) {
-        return rows.stream()
-                .map(SideRosterRow::getUserId)
-                .filter(Objects::nonNull)
-                .toList();
-    }
-
-    private void admitIndividual(Game game, Long newcomer, PlaygroundPrincipal principal) {
-        if (!ParticipationRule.allowsSidesOf(gameSideRepository.countByGame_Id(game.getId()) + 1)) {
-            throw new FullException();
-        }
-        if (game.isRecorded()) {
-            refuseSelfRemoved(game.getId(), Set.of(newcomer), principal);
-        }
-    }
-
-    private void admitToTeam(TeamAdd add, PlaygroundPrincipal principal) {
-        refuseMissingOrBlocked(add.userIds(), principal);
-        refuseSecondTeamOrTooMany(add);
-        if (add.game().isRecorded()) {
-            refuseSelfRemoved(add.game().getId(), add.newcomers(), principal);
-        }
-    }
-
-    private void refuseSecondTeamOrTooMany(TeamAdd add) {
-        Game game = add.game();
-        Set<Long> newcomers = add.newcomers();
-        List<SideRosterRow> players = gameSideRepository.findRosterRowsByGameId(game.getId());
-        if (!Collections.disjoint(newcomers, userIdsIn(players))) {
+        if (!gameAthleteRepository.findUserIdsInGame(game.getId(), userIds).isEmpty()) {
             throw new DuplicateException();
         }
-
-        ParticipationRule rule = ruleOf(game);
-        if (rule.maxTeamSize() != null && !newcomers.isEmpty()) {
-            long guests = game.isRecorded() ? guestCount(players, add.teamInstanceId()) : 0;
-            if (!rule.allowsTeamOf(add.roster().size() + newcomers.size() + guests)) {
-                throw add.isNewTeam() ? new SizeException() : new FullException();
-            }
+        if (!ruleOf(game).allowsTeamOf(userIds.size())) {
+            throw new SizeException();
         }
-    }
-
-    private static long guestCount(List<SideRosterRow> players, Long teamInstanceId) {
-        return players.stream()
-                .filter(player -> player.getSideId().equals(teamInstanceId))
-                .filter(player -> player.getPlayerId() != null && player.getUserId() == null)
-                .count();
     }
 
     private void refuseSelfRemoved(Long gameId, Set<Long> newcomers, PlaygroundPrincipal principal) {
@@ -323,67 +199,27 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         return others;
     }
 
-    private void assertMayAddIndividual(GameAccess game, Long userId, PlaygroundPrincipal principal) {
-        authorize(
-                PlaygroundResourceAction.ADD_USER,
-                RosterResources.sidePerTarget(
-                        null, game.scope(), game.ownership(), game.invitees(), List.of(), List.of(userId)),
-                principal);
-    }
-
     private void assertMayAddAthlete(GameAccess game, Long userId, PlaygroundPrincipal principal) {
-        authorize(
-                PlaygroundResourceAction.ADD_USER,
-                List.of(new RosterCheck(
-                        null,
-                        RosterResources.side(game.scope(), game.ownership(), game.invitees(), List.of(), userId))),
-                principal);
-    }
-
-    private void assertMayCreateTeam(GameAccess game, PlaygroundPrincipal principal) {
-        authorize(
-                PlaygroundResourceAction.CREATE,
-                List.of(new RosterCheck(
-                        null, RosterResources.side(game.scope(), game.ownership(), game.invitees(), null, null))),
-                principal);
-    }
-
-    private void assertMayAddUser(Long teamInstanceId, TeamAccess team, Long userId, PlaygroundPrincipal principal) {
-        GameAccess game = team.game();
-        authorize(
-                PlaygroundResourceAction.ADD_USER,
-                RosterResources.sidePerTarget(
-                        teamInstanceId,
-                        game.scope(),
-                        game.ownership(),
-                        game.invitees(),
-                        team.rosterUserIds(),
-                        List.of(userId)),
-                principal);
-    }
-
-    private void authorize(PlaygroundResourceAction action, List<RosterCheck> checks, PlaygroundPrincipal principal) {
-        RosterResources.assertAllPermitted(
+        RosterResources.requirePermitted(
                 permissionService,
                 gamePermissionPrincipals.build(principal),
-                RosterResources.GAME_SIDE,
-                action,
-                checks,
-                "User cannot " + action + " on " + RosterResources.GAME_SIDE);
+                PlaygroundResourceAction.ADD_USER,
+                RosterResources.side(game.scope(), game.ownership(), game.invitees(), List.of(), userId));
     }
 
-    private static ResourceNotFoundException teamNotFound(Long teamInstanceId) {
-        return new ResourceNotFoundException(TEAM_INSTANCE, "id", teamInstanceId);
+    private void assertMayCreateSide(GameAccess game, PlaygroundPrincipal principal) {
+        RosterResources.requirePermitted(
+                permissionService,
+                gamePermissionPrincipals.build(principal),
+                PlaygroundResourceAction.CREATE,
+                RosterResources.side(game.scope(), game.ownership(), game.invitees(), null, null));
     }
 
     private GameAccess gameAccess(Long gameId) {
-        return findGameAccess(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
-    }
-
-    private Optional<GameAccess> findGameAccess(Long gameId) {
         return gameRepository.findAuthRowsByIdIn(List.of(gameId)).stream()
                 .findFirst()
-                .flatMap(this::gameAccess);
+                .flatMap(this::gameAccess)
+                .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
     }
 
     private Optional<GameAccess> gameAccess(GameAuthRow row) {
@@ -392,14 +228,5 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         return ownership.ownerId() == null
                 ? Optional.empty()
                 : Optional.of(new GameAccess(GameAuthScope.of(row), ownership, invitees));
-    }
-
-    private TeamAccess teamAccess(Long teamInstanceId) {
-        List<SideRosterRow> rows = gameSideRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
-        GameAccess game = rows.stream()
-                .findFirst()
-                .flatMap(row -> findGameAccess(row.getGameId()))
-                .orElseThrow(() -> teamNotFound(teamInstanceId));
-        return new TeamAccess(game, userIdsIn(rows));
     }
 }

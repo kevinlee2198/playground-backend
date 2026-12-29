@@ -61,13 +61,14 @@ class GameSideRepositoryTest extends AbstractDataJpaTest {
     class RosterRows {
 
         @Test
-        void findRosterRowsByIdIn_oneRowPerPlayer_andOneWithoutAPlayerForAnEmptyTeam() {
-            Long player1Id = placeAccount(gameId, teamId, user1Id);
-            Long guestPlayerId = place(gameId, teamId, insertGuest("Cy", null));
+        void findRosterRowsByGameId_oneRowPerAthlete_andOneWithoutAnAthleteForAnEmptyTeam() {
+            Long accountPlaceId = placeAccount(gameId, teamId, user1Id);
+            Long guestPlaceId = place(gameId, teamId, insertGuest("Cy", null));
+            Long emptyTeamId = insertTeam(gameId);
             Long otherGameId = insertGame();
-            Long emptyTeamId = insertTeam(otherGameId);
+            placeAccount(otherGameId, insertTeam(otherGameId), user3Id);
 
-            List<SideRosterRow> rows = gameSideRepository.findRosterRowsByIdIn(List.of(teamId, emptyTeamId, 999_999L));
+            List<SideRosterRow> rows = gameSideRepository.findRosterRowsByGameId(gameId);
 
             assertThat(rows)
                     .extracting(
@@ -76,27 +77,9 @@ class GameSideRepositoryTest extends AbstractDataJpaTest {
                             SideRosterRow::getPlayerId,
                             SideRosterRow::getUserId)
                     .containsExactlyInAnyOrder(
-                            tuple(teamId, gameId, player1Id, user1Id),
-                            tuple(teamId, gameId, guestPlayerId, null),
-                            tuple(emptyTeamId, otherGameId, null, null));
-        }
-
-        @Test
-        void findRosterRowsByGameId_everyTeamOfTheGame() {
-            placeAccount(gameId, teamId, user1Id);
-            placeAccount(gameId, teamId, user2Id);
-            Long emptyTeamId = insertTeam(gameId);
-            Long otherGameId = insertGame();
-            placeAccount(otherGameId, insertTeam(otherGameId), user3Id);
-
-            List<SideRosterRow> rows = gameSideRepository.findRosterRowsByGameId(gameId);
-
-            assertThat(rows)
-                    .extracting(SideRosterRow::getSideId, SideRosterRow::getGameId, SideRosterRow::getUserId)
-                    .containsExactlyInAnyOrder(
-                            tuple(teamId, gameId, user1Id),
-                            tuple(teamId, gameId, user2Id),
-                            tuple(emptyTeamId, gameId, null));
+                            tuple(teamId, gameId, accountPlaceId, user1Id),
+                            tuple(teamId, gameId, guestPlaceId, null),
+                            tuple(emptyTeamId, gameId, null, null));
         }
     }
 

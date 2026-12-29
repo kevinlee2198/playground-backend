@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
@@ -19,7 +18,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
             query($search: String, $first: Int, $after: String) {
               me {
                 guests(search: $search, first: $first, after: $after) {
-                  edges { cursor gameCount node { id displayName addedBy { id } } }
+                  edges { cursor gameCount node { id displayName } }
                   pageInfo { hasNextPage endCursor }
                 }
               }
@@ -78,23 +77,6 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         """.formatted(UUID.randomUUID(), start))
                 .execute()
                 .path("createGame.game.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private static String teamWith(Account owner, String gameId) {
-        return owner.tester()
-                .document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s", gameId: %s, name: "Team", userIds: [%d]
-                          } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId, owner.id()))
-                .execute()
-                .path("addGameParticipant.participant.id")
                 .entity(String.class)
                 .get();
     }
@@ -164,29 +146,18 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void guests_addedWithAddGuestToTeamInstanceOnAPlannedGame_listed() {
+    void guests_addedToAPlannedGame_listed() {
         Account organizer = account("gr-planner");
-        String teamId = teamWith(organizer, plannedBasketballGame(organizer));
-        assertThat(mutationTypename(
-                        organizer,
-                        "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Dave\" })"
-                                .formatted(teamId)))
-                .isEqualTo("AddGuestToTeamInstanceResponse");
+        String gameId = plannedBasketballGame(organizer);
+        String teamId =
+                RosterMutations.sideFrom(organizer.tester(), RosterMutations.addSide(gameId, "Team", organizer.id()));
+        assertThat(mutationTypename(organizer, RosterMutations.addGuestToTeam(gameId, teamId, "Dave")))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
 
         Map<String, Object> page = guests(organizer);
 
         assertThat(names(page)).containsExactly("Dave");
         assertThat(edges(page).getFirst()).containsEntry("gameCount", 1);
-    }
-
-    @Test
-    void guests_addedByIsTheOwner() {
-        Account logger = account("gr-owner");
-        logTennisSingles(logger, me(), guest("Sam"), false);
-
-        Map<String, Object> edge = edges(guests(logger)).getFirst();
-
-        assertThat(map(node(edge).get("addedBy"))).containsEntry("id", String.valueOf(logger.id()));
     }
 
     @Test
@@ -215,7 +186,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId =
                 logBasketball(logger, named("Hoopers", me()), named("Rivals", guestId(daveId), guest("Ann")), false);
 
-        assertThat(guestIdsOn(logger, gameId)).contains(String.valueOf(daveId));
+        assertThat(rosters.guestIdsIn(Long.valueOf(gameId))).contains(daveId);
         Map<String, Object> dave = edges(guests(logger, "dave", null, null)).getFirst();
         assertThat(node(dave)).containsEntry("id", String.valueOf(daveId));
         assertThat(dave).containsEntry("gameCount", 2);
@@ -230,7 +201,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         String gameId = logTennisSingles(logger, me(), guestId(samId), false);
 
-        assertThat(guestIdsOn(logger, gameId)).containsExactly(String.valueOf(samId));
+        assertThat(rosters.guestIdsIn(Long.valueOf(gameId))).containsExactly(samId);
         assertThat(edges(guests(logger)).getFirst()).containsEntry("gameCount", 2);
         assertThat(guestRowsOf(logger, "Sam")).isEqualTo(1L);
     }
@@ -239,10 +210,8 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void logGame_anotherOwnersGuestId_sameAnswerAsAMissingId_nothingSaved() {
         Account owner = account("gr-kim-owner");
         Account copier = account("gr-copier");
-        String publicGameId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Kim"));
-        List<String> idsOnThePublicPage = guestIdsOn(copier, publicGameId, tokenOf(owner, publicGameId));
-        assertThat(idsOnThePublicPage).hasSize(1);
-        Long kimId = Long.parseLong(idsOnThePublicPage.getFirst());
+        loggedPublic(owner, TENNIS_SINGLES, me(), guest("Kim"));
+        Long kimId = onlyGuestId(owner);
         Long neverExisted = rosters.guestIdThatNeverExisted();
         long gamesBefore = gameCount();
 
@@ -281,43 +250,6 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         List<String> ids = ids(guests(owner));
         assertThat(ids).hasSize(1);
         return Long.parseLong(ids.getFirst());
-    }
-
-    private static List<String> guestIdsOn(Account reader, String gameId) {
-        return guestIdsOn(reader, gameId, null);
-    }
-
-    private static List<String> guestIdsOn(Account reader, String gameId, String token) {
-        List<?> nodes = reader.tester()
-                .document("""
-                        query($id: ID!, $token: String) {
-                          game(id: $id, token: $token) {
-                            participants(first: 10) {
-                              edges { node {
-                                ... on TeamInstance { guests { id } }
-                                ... on IndividualParticipant { participant { ... on GuestParticipant { id } } }
-                              } }
-                            }
-                          }
-                        }
-                        """)
-                .variable("id", gameId)
-                .variable("token", token)
-                .execute()
-                .path("game.participants.edges[*].node")
-                .entityList(Object.class)
-                .get();
-        List<String> ids = new ArrayList<>();
-        for (Object value : nodes) {
-            Map<String, Object> participantNode = map(value);
-            if (participantNode.get("guests") instanceof List<?> teamGuests) {
-                teamGuests.forEach(guest -> ids.add((String) map(guest).get("id")));
-            } else if (participantNode.get("participant") instanceof Map<?, ?> participant
-                    && participant.get("id") != null) {
-                ids.add((String) participant.get("id"));
-            }
-        }
-        return ids;
     }
 
     private static String singlesAgainst(Account logger, Long guestId) {

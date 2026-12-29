@@ -9,8 +9,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.core.domain.GameSide;
-import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.UserRosterCommands;
+import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -25,19 +25,11 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
-    private GameParticipantService gameParticipantService;
-
-    @Autowired
-    private GameWriteGate gameWriteGate;
-
-    @Autowired
-    private PlatformTransactionManager transactionManager;
+    private UserRosterCommands userRosterCommands;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -130,12 +122,10 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(searchedGameIds(orgAdmin)).contains(gameId);
         orgAdmin.document("""
-                        query { game(id: "%s") { participants(first: 10) { edges { node {
-                          ... on TeamInstance { score { __typename } }
-                        } } } } }
+                        query { game(id: "%s") { sides { score { __typename } } } }
                         """.formatted(gameId))
                 .execute()
-                .path("game.participants.edges")
+                .path("game.sides")
                 .entityList(Object.class)
                 .hasSize(2);
     }
@@ -164,9 +154,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         assertThat(searchedGameIds(otherOrgAdmin)).doesNotContain(gameId);
         otherOrgAdmin
                 .document("""
-                        query { game(id: "%s") { participants(first: 10) { edges { node {
-                          ... on TeamInstance { score { __typename } }
-                        } } } } }
+                        query { game(id: "%s") { sides { score { __typename } } } }
                         """.formatted(gameId))
                 .execute()
                 .errors()
@@ -197,7 +185,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void individualParticipantCreate_leagueAdminAllowed_adminOfAnotherLeagueDenied() {
+    void addingAnAthlete_leagueAdminAllowed_adminOfAnotherLeagueDenied() {
         String gameId = createPrivateTennisGame(stranger);
         jdbcTemplate.update("update game set league_id = ? where id = ?", Long.valueOf(leagueId), Long.valueOf(gameId));
         LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
@@ -211,9 +199,8 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     private GameSide addToGame(String gameId, Long userId, PlaygroundPrincipal principal) {
-        return new TransactionTemplate(transactionManager)
-                .execute(_ -> gameParticipantService.createIndividualParticipant(
-                        gameWriteGate.lockForWrite(Long.valueOf(gameId)).orElseThrow(), userId, principal));
+        return userRosterCommands.addAthlete(
+                new AddAthleteRequest(UUID.randomUUID(), Long.valueOf(gameId), null, userId, null), principal);
     }
 
     private String createPrivateTennisGame(HttpGraphQlTester creator) {

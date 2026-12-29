@@ -18,15 +18,10 @@ class SideReadStatementsIntegrationTest extends AbstractGameRecordingIntegration
     private static final int STATEMENTS_OF_A_FEED_OF_ONE = 14;
     private static final int STATEMENTS_OF_A_LIVE_EVENT = 14;
     private static final String SIDES = """
-            participants(first: 10) { edges { node {
-              __typename id score { __typename }
-              ... on TeamInstance {
-                name roster { __typename ... on User { id displayName } } guests { id displayName }
-              }
-              ... on IndividualParticipant {
-                participant { __typename ... on User { id displayName } ... on GuestParticipant { id displayName } }
-              }
-            } } }
+            sides {
+              id name score { __typename }
+              athletes { id person { name user { id displayName } } }
+            }
             """;
 
     @Autowired
@@ -51,7 +46,7 @@ class SideReadStatementsIntegrationTest extends AbstractGameRecordingIntegration
 
         Statements page = pageOf(gameId);
         assertThat(page.count()).as("%s", page).isEqualTo(STATEMENTS_OF_A_SINGLES_PAGE);
-        assertOneMoreReadForEachFurtherGame("TENNIS");
+        assertTheListCostsTheSame("TENNIS");
     }
 
     @Test
@@ -64,7 +59,7 @@ class SideReadStatementsIntegrationTest extends AbstractGameRecordingIntegration
 
         Statements page = pageOf(gameId);
         assertThat(page.count()).as("%s", page).isEqualTo(STATEMENTS_OF_A_TEAM_PAGE);
-        assertOneMoreReadForEachFurtherGame("BASKETBALL");
+        assertTheListCostsTheSame("BASKETBALL");
     }
 
     @Test
@@ -84,7 +79,7 @@ class SideReadStatementsIntegrationTest extends AbstractGameRecordingIntegration
         Statements one = feedOf(follower, 1);
         assertThat(one.count()).as("%s", one).isEqualTo(STATEMENTS_OF_A_FEED_OF_ONE);
         Statements many = feedOf(follower, MANY_GAMES);
-        assertThat(many.count() - one.count()).as("%s", many).isEqualTo(MANY_GAMES - 1);
+        assertThat(many.count()).as("%s", many).isEqualTo(one.count());
     }
 
     @Test
@@ -116,14 +111,14 @@ class SideReadStatementsIntegrationTest extends AbstractGameRecordingIntegration
                         }
                         """.formatted(games, SIDES))
                 .execute()
-                .path("followingActivityFeed.edges[*].node.participants.edges[*].node.id")
+                .path("followingActivityFeed.edges[*].node.sides[*].id")
                 .entityList(String.class)
                 .hasSize(2 * games));
     }
 
-    private void assertOneMoreReadForEachFurtherGame(String sport) {
+    private void assertTheListCostsTheSame(String sport) {
         Statements many = listOf(sport, MANY_GAMES);
-        assertThat(many.count() - listOf(sport, 1).count()).as("%s", many).isEqualTo(MANY_GAMES - 1);
+        assertThat(many.count()).as("%s", many).isEqualTo(listOf(sport, 1).count());
     }
 
     private Statements listOf(String sport, int games) {
@@ -134,7 +129,7 @@ class SideReadStatementsIntegrationTest extends AbstractGameRecordingIntegration
                         }
                         """.formatted(sport, games, SIDES))
                 .execute()
-                .path("games.edges[*].node.participants.edges[*].node.id")
+                .path("games.edges[*].node.sides[*].id")
                 .entityList(String.class)
                 .hasSize(2 * games));
     }
@@ -143,7 +138,7 @@ class SideReadStatementsIntegrationTest extends AbstractGameRecordingIntegration
         return StatementCounter.preparedStatements(() -> owner.tester()
                 .document("query { game(id: %s) { id canJoin: can(action: JOIN) %s } }".formatted(gameId, SIDES))
                 .execute()
-                .path("game.participants.edges[*].node.id")
+                .path("game.sides[*].id")
                 .entityList(String.class)
                 .hasSize(2));
     }

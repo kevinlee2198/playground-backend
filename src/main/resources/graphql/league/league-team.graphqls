@@ -1,7 +1,6 @@
 """
-A team within a single Season. Teams are archived (soft-deleted) when they
-are referenced by a Game via `TeamInstance.sourceTeamId`; otherwise they
-can be hard-deleted.
+A team within a single Season. A team is archived (soft-deleted) when a side of
+a Game was made from it; otherwise it can be hard-deleted.
 """
 type LeagueTeam implements Node {
   id: ID!
@@ -116,7 +115,7 @@ type SetLeagueTeamCaptainResponse {
   team: LeagueTeam!
 }
 
-"""Team was hard-deleted (had no `TeamInstance.sourceTeamId` references)."""
+"""Team was hard-deleted (no side of a Game was made from it)."""
 type HardDeletedLeagueTeamResponse implements DeleteResponse {
   id: ID!
 }
@@ -198,8 +197,8 @@ extend type Mutation {
   """
   setLeagueTeamCaptain(input: SetLeagueTeamCaptainInput!): SetLeagueTeamCaptainResult!
   """
-  Hard-deletes the team when no Game references it via
-  `TeamInstance.sourceTeamId`; otherwise sets `archivedAt` (soft archive).
+  Hard-deletes the team when no side of a Game was made from it; otherwise
+  sets `archivedAt` (soft archive).
   The returned union branch signals which path was taken.
   Returns LeagueArchivedError once the League is archived.
   """

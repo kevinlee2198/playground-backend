@@ -132,15 +132,15 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
             String gameId = tennisGame(target, target, stranger);
             setProfileVisibility(target, "PRIVATE");
 
-            List<Map<String, Object>> strangerView = individualRoster(stranger.tester(), gameId);
+            List<Map<String, Object>> strangerView = accountsIn(stranger.tester(), gameId);
             assertNameFields(byId(strangerView, target), false);
             assertNameFields(byId(strangerView, stranger), true);
 
-            List<Map<String, Object>> signedOutView = individualRoster(graphQlTester, gameId);
+            List<Map<String, Object>> signedOutView = accountsIn(graphQlTester, gameId);
             assertNameFields(byId(signedOutView, target), false);
             assertNameFields(byId(signedOutView, stranger), true);
 
-            List<Map<String, Object>> followerView = individualRoster(follower.tester(), gameId);
+            List<Map<String, Object>> followerView = accountsIn(follower.tester(), gameId);
             assertNameFields(byId(followerView, target), true);
             assertNameFields(byId(followerView, stranger), true);
         }
@@ -150,23 +150,20 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
             String gameId = tennisGame(target, target, stranger);
             setProfileVisibility(target, "PRIVATE");
 
-            List<Map<String, Object>> anonymousView = individualRoster(unauthenticatedWsTester(), gameId);
+            List<Map<String, Object>> anonymousView = accountsIn(unauthenticatedWsTester(), gameId);
 
             assertNameFields(byId(anonymousView, target), false);
             assertNameFields(byId(anonymousView, stranger), true);
         }
 
         @Test
-        void teamRosterAndGuestAddedBy_privateHiddenFromStranger_shownToFollower() {
+        void teamMember_privateHiddenFromStranger_shownToFollower() {
             String gameId = basketballGame(target);
-            String teamId = addTeam(target, gameId, target);
-            addGuest(target, teamId);
+            RosterMutations.sideFrom(target.tester(), RosterMutations.addSide(gameId, "Team", target.id()));
             setProfileVisibility(target, "PRIVATE");
 
-            assertNameFields(teamRosterUser(stranger.tester(), gameId), false);
-            assertNameFields(guestAddedBy(stranger.tester(), gameId), false);
-            assertNameFields(teamRosterUser(follower.tester(), gameId), true);
-            assertNameFields(guestAddedBy(follower.tester(), gameId), true);
+            assertNameFields(byId(accountsIn(stranger.tester(), gameId), target), false);
+            assertNameFields(byId(accountsIn(follower.tester(), gameId), target), true);
         }
 
         @Test
@@ -180,37 +177,13 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
             assertNameFields(inviter(follower.tester(), gameId), true);
         }
 
-        private static List<Map<String, Object>> individualRoster(GraphQlTester reader, String gameId) {
-            GraphQlTester.Response response = reader.document(RosterQueries.ofGame(
-                            gameId, RosterQueries.singles("... on User { %s }".formatted(NAME_FIELDS))))
+        private static List<Map<String, Object>> accountsIn(GraphQlTester reader, String gameId) {
+            GraphQlTester.Response response = reader.document(
+                            RosterQueries.ofGame(gameId, RosterQueries.athletes(NAME_FIELDS)))
                     .execute();
             response.errors().verify();
-            return response.path("game.participants.edges[*].node.participant")
+            return response.path("game.sides[*].athletes[*].person.user")
                     .entityList(USER_FIELDS)
-                    .get();
-        }
-
-        private static GraphQlTester.Response teamGame(GraphQlTester reader, String gameId) {
-            GraphQlTester.Response response = reader.document(RosterQueries.ofGame(
-                            gameId,
-                            RosterQueries.teams("roster { ... on User { %1$s } } guests { addedBy { %1$s } }"
-                                    .formatted(NAME_FIELDS))))
-                    .execute();
-            response.errors().verify();
-            return response;
-        }
-
-        private static Map<String, Object> teamRosterUser(GraphQlTester reader, String gameId) {
-            return teamGame(reader, gameId)
-                    .path("game.participants.edges[0].node.roster[0]")
-                    .entity(USER_FIELDS)
-                    .get();
-        }
-
-        private static Map<String, Object> guestAddedBy(GraphQlTester reader, String gameId) {
-            return teamGame(reader, gameId)
-                    .path("game.participants.edges[0].node.guests[0].addedBy")
-                    .entity(USER_FIELDS)
                     .get();
         }
 
@@ -385,11 +358,7 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
     private String tennisGame(Account owner, Account... players) {
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
         for (Account player : players) {
-            assertTypename(
-                    owner,
-                    "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
-                            .formatted(gameId, player.id()),
-                    "AddGameParticipantResponse");
+            assertTypename(owner, RosterMutations.addToSingles(gameId, player.id()), RosterMutations.ATHLETE_ADDED);
         }
         return gameId;
     }
@@ -408,30 +377,6 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
                 .path("createGame.game.id")
                 .entity(String.class)
                 .get();
-    }
-
-    private static String addTeam(Account owner, String gameId, Account player) {
-        return owner.tester()
-                .document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s", gameId: %s, name: "Team", userIds: [%d]
-                          } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId, player.id()))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private static void addGuest(Account owner, String teamId) {
-        assertTypename(
-                owner,
-                "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Dave\" })".formatted(teamId),
-                "AddGuestToTeamInstanceResponse");
     }
 
     private static void invite(Account owner, String gameId, Account invitee) {

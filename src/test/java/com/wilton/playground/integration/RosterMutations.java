@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 final class RosterMutations {
 
@@ -61,6 +62,17 @@ final class RosterMutations {
 
     static String refreshSide(Object sideId) {
         return "refreshSideFromTeam(input: { sideId: %s })".formatted(sideId);
+    }
+
+    /** Makes this call to add a side or an athlete, and gives the id of the side in its answer. */
+    static String sideFrom(HttpGraphQlTester caller, String call) {
+        String field = call.substring(0, call.indexOf('('));
+        String response = field.equals("addSide") ? SIDE_ADDED : ATHLETE_ADDED;
+        return caller.document("mutation { %s { ... on %s { side { id } } } }".formatted(call, response))
+                .execute()
+                .path(field + ".side.id")
+                .entity(String.class)
+                .get();
     }
 
     private static String listed(Object... ids) {
