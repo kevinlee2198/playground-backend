@@ -4,9 +4,7 @@ import com.wilton.playground.common.exception.FullException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
@@ -14,15 +12,11 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
-import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
-import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -30,13 +24,13 @@ import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.CreateSideRequest;
+import com.wilton.playground.core.service.impl.SidePermissions.GameAccess;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -51,14 +45,10 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private final GameSideRepository gameSideRepository;
     private final GameAthleteRepository gameAthleteRepository;
     private final GameAthleteAdder gameAthleteAdder;
-    private final GameRepository gameRepository;
-    private final PermissionService permissionService;
+    private final SidePermissions sidePermissions;
     private final GameMetadataService gameMetadataService;
-    private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
-    private final GameInviteeResolver gameInviteeResolver;
     private final PersonService personService;
-    private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameWriteGate gameWriteGate;
     private final RecordedGameAthletes recordedGameAthletes;
     private final GameActions gameActions;
@@ -68,28 +58,20 @@ class GameParticipantServiceImpl implements GameParticipantService {
             GameSideRepository gameSideRepository,
             GameAthleteRepository gameAthleteRepository,
             GameAthleteAdder gameAthleteAdder,
-            GameRepository gameRepository,
-            PermissionService permissionService,
+            SidePermissions sidePermissions,
             GameMetadataService gameMetadataService,
-            GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher,
-            GameInviteeResolver gameInviteeResolver,
             PersonService personService,
-            GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
             RecordedGameAthletes recordedGameAthletes,
             GameActions gameActions) {
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
         this.gameAthleteAdder = gameAthleteAdder;
-        this.gameRepository = gameRepository;
-        this.permissionService = permissionService;
+        this.sidePermissions = sidePermissions;
         this.gameMetadataService = gameMetadataService;
-        this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
-        this.gameInviteeResolver = gameInviteeResolver;
         this.personService = personService;
-        this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameWriteGate = gameWriteGate;
         this.recordedGameAthletes = recordedGameAthletes;
         this.gameActions = gameActions;
@@ -165,14 +147,12 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public void removeAthletes(Long gameId, Set<Long> athleteIds, PlaygroundPrincipal principal) {
-        UnlockedGameAccess unlocked = unlockedGameAccess(gameId).orElseThrow(() -> gameNotFound(gameId));
-        List<SideRosterRow> unlockedPlaces = gameAthleteRepository.findRosterRowsByIdIn(athleteIds);
-        requirePermitted(
-                PlaygroundResourceAction.REMOVE_USER,
-                areOwnPlaces(unlockedPlaces, gameId, athleteIds, principal)
-                        ? leaving(unlocked, principal)
-                        : organizing(unlocked),
-                principal);
+        GameAccess unlocked = sidePermissions.beforeTheLock(gameId).orElseThrow(() -> gameNotFound(gameId));
+        if (areOwnPlaces(gameAthleteRepository.findRosterRowsByIdIn(athleteIds), gameId, athleteIds, principal)) {
+            sidePermissions.requireLeaving(unlocked, principal);
+        } else {
+            sidePermissions.requireOrganizer(PlaygroundResourceAction.REMOVE_USER, unlocked, principal);
+        }
 
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> gameNotFound(gameId));
         Game game = locked.game();
@@ -180,7 +160,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
         if (areOwnPlaces(places, gameId, athleteIds, principal)) {
             requireMayLeave(locked, principal);
         } else {
-            requirePermitted(PlaygroundResourceAction.REMOVE_USER, organizing(accessTo(game)), principal);
+            sidePermissions.requireOrganizer(
+                    PlaygroundResourceAction.REMOVE_USER, sidePermissions.behindTheLock(locked), principal);
             locked.requireWritable(GameWriteKind.ROSTER);
             if (places.stream().anyMatch(place -> !place.getGameId().equals(gameId))) {
                 throw new ResourceNotFoundException("game-athlete", "id", athleteIds);
@@ -226,13 +207,14 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public Long removeSide(Long id, PlaygroundPrincipal principal) {
         Long gameId = gameSideRepository.findGameIdById(id).orElseThrow(() -> sideNotFound(id));
-        UnlockedGameAccess unlocked = unlockedGameAccess(gameId).orElseThrow(() -> sideNotFound(id));
-        requirePermitted(PlaygroundResourceAction.DELETE, organizing(unlocked), principal);
+        GameAccess unlocked = sidePermissions.beforeTheLock(gameId).orElseThrow(() -> sideNotFound(id));
+        sidePermissions.requireOrganizer(PlaygroundResourceAction.DELETE, unlocked, principal);
 
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> sideNotFound(id));
         GameSide side = gameSideRepository.findWithLockById(id).orElseThrow(() -> sideNotFound(id));
         Game game = locked.game();
-        requirePermitted(PlaygroundResourceAction.DELETE, organizing(accessTo(game)), principal);
+        sidePermissions.requireOrganizer(
+                PlaygroundResourceAction.DELETE, sidePermissions.behindTheLock(locked), principal);
         locked.requireWritable(GameWriteKind.ROSTER);
         if (game.getGameStatus() == GameStatus.FORFEITED) {
             throw new WrongStateException();
@@ -244,20 +226,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         gameEventPublisher.pushGameChanged(gameId);
         return gameId;
-    }
-
-    private static ResourceAttributeEnricher leaving(UnlockedGameAccess game, PlaygroundPrincipal principal) {
-        return RosterResources.side(
-                game.scope(), game.ownership(), game.invitees(), List.of(principal.id()), principal.id());
-    }
-
-    private static ResourceAttributeEnricher organizing(UnlockedGameAccess game) {
-        return RosterResources.side(game.scope(), game.ownership(), game.invitees(), List.of(), null);
-    }
-
-    private void requirePermitted(
-            PlaygroundResourceAction action, ResourceAttributeEnricher side, PlaygroundPrincipal principal) {
-        RosterResources.requirePermitted(permissionService, gamePermissionPrincipals.build(principal), action, side);
     }
 
     private static ResourceNotFoundException gameNotFound(Long id) {
@@ -326,28 +294,4 @@ class GameParticipantServiceImpl implements GameParticipantService {
             recordedGameAthletes.left(game, left, principal.id());
         }
     }
-
-    private UnlockedGameAccess accessTo(Game game) {
-        return new UnlockedGameAccess(
-                GameAuthScope.of(game),
-                gameOwnershipResolver.resolve(game.getId()),
-                gameInviteeResolver.resolve(game.getId()));
-    }
-
-    private Optional<UnlockedGameAccess> unlockedGameAccess(Long gameId) {
-        return gameRepository.findAuthRowsByIdIn(List.of(gameId)).stream()
-                .findFirst()
-                .flatMap(row -> {
-                    var invitees = gameInviteeResolver.resolve(gameId);
-                    var ownership = gameOwnershipResolver.resolve(gameId);
-                    return ownership.ownerId() == null
-                            ? Optional.empty()
-                            : Optional.of(new UnlockedGameAccess(GameAuthScope.of(row), ownership, invitees));
-                });
-    }
-
-    private record UnlockedGameAccess(
-            GameAuthScope scope,
-            GameOwnershipResolver.GameOwnership ownership,
-            GameInviteeResolver.GameInvitees invitees) {}
 }

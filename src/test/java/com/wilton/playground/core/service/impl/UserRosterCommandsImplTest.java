@@ -118,14 +118,15 @@ class UserRosterCommandsImplTest {
         MockitoAnnotations.openMocks(this);
         commands = new UserRosterCommandsImpl(
                 gameParticipantService,
-                gameRepository,
                 gameWriteGate,
                 gameSideRepository,
                 gameAthleteRepository,
-                gameOwnershipResolver,
-                gameInviteeResolver,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
-                permissionService,
+                new SidePermissions(
+                        gameRepository,
+                        gameOwnershipResolver,
+                        gameInviteeResolver,
+                        new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                        permissionService),
                 followService,
                 recordedGameAthletes,
                 gameMetadataService,
