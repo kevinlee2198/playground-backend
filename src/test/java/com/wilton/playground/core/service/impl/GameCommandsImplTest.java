@@ -96,7 +96,6 @@ class GameCommandsImplTest {
     class RefreshSide {
         private static final Long GAME_ID = 1L;
         private static final Long SIDE_ID = 10L;
-
         private static final Long OTHER_SIDE_ID = 11L;
 
         private final GameSide side = new GameSide();

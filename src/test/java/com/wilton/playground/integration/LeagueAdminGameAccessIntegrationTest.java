@@ -207,11 +207,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         assertThatThrownBy(() -> addToGame(gameId, memberId, principalOf(otherOrgAdmin)))
                 .isInstanceOf(AccessDeniedException.class);
         Long sideId = addToGame(gameId, memberId, principalOf(orgAdmin)).getId();
-        assertThat(jdbcTemplate.queryForList(
-                        "select p.user_id from game_player gp join person p on p.id = gp.person_id where gp.side_id = ?",
-                        Long.class,
-                        sideId))
-                .containsExactly(memberId);
+        assertThat(rosters.membersOfTeam(sideId)).containsExactly(memberId);
     }
 
     private GameSide addToGame(String gameId, Long userId, PlaygroundPrincipal principal) {

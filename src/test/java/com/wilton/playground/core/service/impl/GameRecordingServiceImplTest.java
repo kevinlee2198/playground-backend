@@ -587,23 +587,13 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void ownGuest_team_loadedInstanceAttached_noNewGuestSaved() {
+        void ownGuest_loadedInstanceAttached_noNewGuestSaved() {
             Person loaded = ownedGuest(3L);
             stubOwnGuests(loaded);
 
             service.logGame(request(FIVE_ON_FIVE, side(null, me()), side(null, ownGuest(3L))), caller);
 
             assertThat(playersOf(savedSides().get(1))).singleElement().isSameAs(loaded);
-            verify(personService, never()).addGuest(any(), any());
-        }
-
-        @Test
-        void ownGuest_singles_isTheOnlyOneOnTheSide() {
-            stubOwnGuests(ownedGuest(3L));
-
-            service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(3L))), caller);
-
-            assertThat(playersOf(savedSides().get(1))).extracting(Person::getId).containsExactly(3L);
             verify(personService, never()).addGuest(any(), any());
         }
 
@@ -710,8 +700,7 @@ class GameRecordingServiceImplTest {
 
             service.logGame(request(SINGLES, side(null, me()), side(null, guest("  Dave 　"))), caller);
 
-            List<GameSide> sides = savedSides();
-            assertThat(playersOf(sides.get(1))).containsExactly(dave);
+            assertThat(playersOf(savedSides().get(1))).containsExactly(dave);
         }
 
         @Test

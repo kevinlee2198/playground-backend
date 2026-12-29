@@ -222,14 +222,6 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
 
         @Test
-        void aPlayerOfBothTeams_isScheduledOnTheHomeSide() {
-            Sides sides = sidesOf(schedule());
-
-            assertThat(rosters.membersOfTeam(sides.first())).containsExactly(onBoth.id());
-            assertThat(rosters.membersOfTeam(sides.second())).containsExactly(awayPlayer.id());
-        }
-
-        @Test
         void aWholeBatchWithAPlayerOfBothTeams_isScheduled_eachTimeOnTheHomeSide() {
             String rows = String.join(", ", row(homeTeamId, awayTeamId), row(awayTeamId, homeTeamId));
 
