@@ -67,7 +67,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     private final GameSideRepository gameSideRepository;
     private final GamePlayerRepository gamePlayerRepository;
-    private final GamePlaces gamePlaces;
+    private final GamePlayerAdder gamePlayerAdder;
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
@@ -87,7 +87,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     GameParticipantServiceImpl(
             GameSideRepository gameSideRepository,
             GamePlayerRepository gamePlayerRepository,
-            GamePlaces gamePlaces,
+            GamePlayerAdder gamePlayerAdder,
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
@@ -104,7 +104,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             GameActions gameActions) {
         this.gameSideRepository = gameSideRepository;
         this.gamePlayerRepository = gamePlayerRepository;
-        this.gamePlaces = gamePlaces;
+        this.gamePlayerAdder = gamePlayerAdder;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
@@ -155,7 +155,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     private GameSide saveNewSide(GameSide side, Set<Long> userIds) {
         GameSide saved = gameSideRepository.save(side);
-        gamePlaces.addAccounts(saved, userIds);
+        gamePlayerAdder.addAccounts(saved, userIds);
         gameEventPublisher.pushGameChanged(side.getGame().getId());
         return saved;
     }
@@ -176,7 +176,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             requirePlaceForOneMore(teamInstance);
         }
 
-        gamePlaces.add(teamInstance, List.of(personService.addGuest(displayName, principal.id())));
+        gamePlayerAdder.add(teamInstance, List.of(personService.addGuest(displayName, principal.id())));
 
         gameEventPublisher.pushGameChanged(game.getId());
         return getSideStrict(teamInstanceId);
@@ -338,7 +338,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         requireMayAdd(userId, GameQuestion.ofTeam(gameId, teamInstanceId, Action.JOIN), locked.lockedGame(), principal);
         validateUserExists(userId);
 
-        gamePlaces.addAccounts(locked.side(), Set.of(userId));
+        gamePlayerAdder.addAccounts(locked.side(), Set.of(userId));
 
         gameEventPublisher.pushGameChanged(gameId);
         return getSideStrict(teamInstanceId);

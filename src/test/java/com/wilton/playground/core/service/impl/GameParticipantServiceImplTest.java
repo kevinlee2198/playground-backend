@@ -115,7 +115,7 @@ class GameParticipantServiceImplTest {
     private GamePlayerRepository gamePlayerRepository;
 
     @Mock
-    private GamePlaces gamePlaces;
+    private GamePlayerAdder gamePlayerAdder;
 
     @Mock
     private GameRepository gameRepository;
@@ -172,7 +172,7 @@ class GameParticipantServiceImplTest {
         service = new GameParticipantServiceImpl(
                 gameSideRepository,
                 gamePlayerRepository,
-                gamePlaces,
+                gamePlayerAdder,
                 gameRepository,
                 playgroundUserRepository,
                 permissionService,
@@ -236,7 +236,7 @@ class GameParticipantServiceImplTest {
             assertThat(result.getGame()).isSameAs(game);
             assertThat(result.getSideNumber()).isEqualTo(2);
             assertThat(result.getName()).isNull();
-            verify(gamePlaces).addAccounts(result, Set.of(10L));
+            verify(gamePlayerAdder).addAccounts(result, Set.of(10L));
             verify(gameEventPublisher).pushGameChanged(1L);
         }
 
@@ -314,7 +314,7 @@ class GameParticipantServiceImplTest {
             verify(gameSideRepository, never()).save(any());
             verify(gameSideRepository, never()).delete(any());
             verify(gameSideRepository, never()).deleteById(any());
-            verifyNoInteractions(gamePlaces, gamePlayerRepository, personService, gameEventPublisher);
+            verifyNoInteractions(gamePlayerAdder, gamePlayerRepository, personService, gameEventPublisher);
         }
     }
 
@@ -346,7 +346,7 @@ class GameParticipantServiceImplTest {
 
             service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(1L));
 
-            verify(gamePlaces).add(ti, List.of(dave));
+            verify(gamePlayerAdder).add(ti, List.of(dave));
         }
 
         @Test
@@ -415,7 +415,7 @@ class GameParticipantServiceImplTest {
             assertThrows(
                     FullException.class, () -> service.addGuestToTeamInstance(10L, "Bo", TestConstants.principal(1L)));
 
-            verify(gamePlaces).add(any(), any());
+            verify(gamePlayerAdder).add(any(), any());
             verify(personService).addGuest(any(), any());
         }
 
@@ -440,7 +440,7 @@ class GameParticipantServiceImplTest {
 
             assertReadOnly(() -> service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(1L)));
             verify(personService, never()).addGuest(any(), any());
-            verifyNoInteractions(gamePlaces);
+            verifyNoInteractions(gamePlayerAdder);
         }
 
         @Test
@@ -739,7 +739,8 @@ class GameParticipantServiceImplTest {
 
             service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L));
 
-            InOrder order = inOrder(gameWriteGate, gameSideRepository, gamePlayerRepository, gameActions, gamePlaces);
+            InOrder order =
+                    inOrder(gameWriteGate, gameSideRepository, gamePlayerRepository, gameActions, gamePlayerAdder);
             order.verify(gameWriteGate).lockForWrite(1L);
             order.verify(gameSideRepository).findWithLockById(10L);
             order.verify(gamePlayerRepository).existsBySide_IdAndPerson_UserId(10L, 20L);
@@ -748,7 +749,7 @@ class GameParticipantServiceImplTest {
                             eq(Set.of(GameQuestion.ofTeam(1L, 10L, Action.JOIN), ADDING)),
                             lockOf(game),
                             eq(TestConstants.principal(20L)));
-            order.verify(gamePlaces).addAccounts(any(GameSide.class), eq(Set.of(20L)));
+            order.verify(gamePlayerAdder).addAccounts(any(GameSide.class), eq(Set.of(20L)));
         }
 
         @Test
@@ -770,7 +771,7 @@ class GameParticipantServiceImplTest {
 
             assertReadOnly(() -> service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L)));
             verify(playgroundUserRepository, never()).existsById(any());
-            verifyNoInteractions(gamePlaces, gameEventPublisher);
+            verifyNoInteractions(gamePlayerAdder, gameEventPublisher);
         }
 
         @Test
@@ -782,7 +783,7 @@ class GameParticipantServiceImplTest {
             GameSide result = service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L));
 
             assertThat(result.getId()).isEqualTo(10L);
-            verifyNoInteractions(gamePlaces, gameActions, gameEventPublisher);
+            verifyNoInteractions(gamePlayerAdder, gameActions, gameEventPublisher);
         }
     }
 

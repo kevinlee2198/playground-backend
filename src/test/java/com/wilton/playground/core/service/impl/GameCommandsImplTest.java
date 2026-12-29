@@ -62,7 +62,7 @@ class GameCommandsImplTest {
     private GamePlayerRepository gamePlayerRepository;
 
     @Mock
-    private GamePlaces gamePlaces;
+    private GamePlayerAdder gamePlayerAdder;
 
     @Mock
     private GameEventPublisher gameEventPublisher;
@@ -85,7 +85,7 @@ class GameCommandsImplTest {
                 gameRepository,
                 gameSideRepository,
                 gamePlayerRepository,
-                gamePlaces,
+                gamePlayerAdder,
                 gameEventPublisher,
                 gameWriteGate,
                 new GameMover(placeTimeZones, applicationEventPublisher),
@@ -123,7 +123,7 @@ class GameCommandsImplTest {
 
             assertThat(refreshed).isSameAs(side);
             verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(SIDE_ID, Set.of(21L));
-            verify(gamePlaces).addAccounts(side, Set.of(22L));
+            verify(gamePlayerAdder).addAccounts(side, Set.of(22L));
             verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
@@ -131,7 +131,7 @@ class GameCommandsImplTest {
         void aPlayerOfTheOtherSide_staysThere_andNothingIsNew() {
             gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L, 30L));
 
-            verify(gamePlaces).addAccounts(side, Set.of());
+            verify(gamePlayerAdder).addAccounts(side, Set.of());
             verifyNoInteractions(gamePlayerRepository, gameEventPublisher);
         }
 

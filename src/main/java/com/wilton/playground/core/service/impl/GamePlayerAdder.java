@@ -17,13 +17,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-class GamePlaces {
+class GamePlayerAdder {
 
     private final GamePlayerRepository gamePlayerRepository;
     private final PersonService personService;
 
     @Autowired
-    GamePlaces(GamePlayerRepository gamePlayerRepository, PersonService personService) {
+    GamePlayerAdder(GamePlayerRepository gamePlayerRepository, PersonService personService) {
         this.gamePlayerRepository = gamePlayerRepository;
         this.personService = personService;
     }

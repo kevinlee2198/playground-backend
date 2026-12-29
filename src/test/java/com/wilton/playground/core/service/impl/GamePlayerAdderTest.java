@@ -24,7 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-class GamePlacesTest {
+class GamePlayerAdderTest {
 
     private static final Long GAME_ID = 1L;
     private static final Long ACCOUNT_ID = 7L;
@@ -38,12 +38,12 @@ class GamePlacesTest {
     private final GameSide side = new GameSide();
     private final Person account = person(70L, ACCOUNT_ID);
     private final Person guest = person(71L, null);
-    private GamePlaces gamePlaces;
+    private GamePlayerAdder gamePlayerAdder;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        gamePlaces = new GamePlaces(gamePlayerRepository, personService);
+        gamePlayerAdder = new GamePlayerAdder(gamePlayerRepository, personService);
         Game game = new Game();
         game.setId(GAME_ID);
         side.setGame(game);
@@ -54,7 +54,7 @@ class GamePlacesTest {
         List<Person> playing = List.of(person(72L, null));
         when(gamePlayerRepository.findPersonsByGameId(GAME_ID)).thenReturn(playing);
 
-        gamePlaces.add(side, List.of(account, guest));
+        gamePlayerAdder.add(side, List.of(account, guest));
 
         ArgumentCaptor<List<GamePlayer>> saved = ArgumentCaptor.captor();
         verify(gamePlayerRepository).saveAll(saved.capture());
@@ -69,7 +69,7 @@ class GamePlacesTest {
     void anAccountIsPlacedAsItsOwnPerson() {
         when(personService.getOwnPersons(Set.of(ACCOUNT_ID))).thenReturn(List.of(account));
 
-        gamePlaces.addAccounts(side, Set.of(ACCOUNT_ID));
+        gamePlayerAdder.addAccounts(side, Set.of(ACCOUNT_ID));
 
         ArgumentCaptor<List<GamePlayer>> saved = ArgumentCaptor.captor();
         verify(gamePlayerRepository).saveAll(saved.capture());
@@ -99,13 +99,13 @@ class GamePlacesTest {
 
     @Test
     void nobodyToPlace_readsAndWritesNothing() {
-        gamePlaces.add(side, List.of());
+        gamePlayerAdder.add(side, List.of());
 
         verifyNoInteractions(gamePlayerRepository);
     }
 
     private void assertDuplicate(List<Person> persons) {
-        assertThatThrownBy(() -> gamePlaces.add(side, persons)).isInstanceOf(DuplicateException.class);
+        assertThatThrownBy(() -> gamePlayerAdder.add(side, persons)).isInstanceOf(DuplicateException.class);
         verify(gamePlayerRepository, never()).saveAll(any());
     }
 

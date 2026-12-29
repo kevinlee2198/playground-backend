@@ -75,7 +75,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final GameMetadataService gameMetadataService;
     private final GameScoreService gameScoreService;
     private final GameSideRepository gameSideRepository;
-    private final GamePlaces gamePlaces;
+    private final GamePlayerAdder gamePlayerAdder;
     private final PersonService personService;
     private final FollowService followService;
     private final RecordedGamePlayers recordedGamePlayers;
@@ -92,7 +92,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
             GameSideRepository gameSideRepository,
-            GamePlaces gamePlaces,
+            GamePlayerAdder gamePlayerAdder,
             PersonService personService,
             FollowService followService,
             RecordedGamePlayers recordedGamePlayers) {
@@ -106,7 +106,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 gameMetadataService,
                 gameScoreService,
                 gameSideRepository,
-                gamePlaces,
+                gamePlayerAdder,
                 personService,
                 followService,
                 recordedGamePlayers,
@@ -123,7 +123,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             GameMetadataService gameMetadataService,
             GameScoreService gameScoreService,
             GameSideRepository gameSideRepository,
-            GamePlaces gamePlaces,
+            GamePlayerAdder gamePlayerAdder,
             PersonService personService,
             FollowService followService,
             RecordedGamePlayers recordedGamePlayers,
@@ -137,7 +137,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.gameMetadataService = gameMetadataService;
         this.gameScoreService = gameScoreService;
         this.gameSideRepository = gameSideRepository;
-        this.gamePlaces = gamePlaces;
+        this.gamePlayerAdder = gamePlayerAdder;
         this.personService = personService;
         this.followService = followService;
         this.recordedGamePlayers = recordedGamePlayers;
@@ -369,7 +369,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             }
         }
         players.addAll(personService.getOwnPersons(userIds));
-        gamePlaces.add(side, players);
+        gamePlayerAdder.add(side, players);
         return side.getId();
     }
 }

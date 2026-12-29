@@ -36,7 +36,7 @@ class GameCommandsImpl implements GameCommands {
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
     private final GamePlayerRepository gamePlayerRepository;
-    private final GamePlaces gamePlaces;
+    private final GamePlayerAdder gamePlayerAdder;
     private final GameEventPublisher gameEventPublisher;
     private final GameWriteGate gameWriteGate;
     private final GameMover gameMover;
@@ -47,7 +47,7 @@ class GameCommandsImpl implements GameCommands {
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
             GamePlayerRepository gamePlayerRepository,
-            GamePlaces gamePlaces,
+            GamePlayerAdder gamePlayerAdder,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover) {
@@ -55,7 +55,7 @@ class GameCommandsImpl implements GameCommands {
                 gameRepository,
                 gameSideRepository,
                 gamePlayerRepository,
-                gamePlaces,
+                gamePlayerAdder,
                 gameEventPublisher,
                 gameWriteGate,
                 gameMover,
@@ -66,7 +66,7 @@ class GameCommandsImpl implements GameCommands {
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
             GamePlayerRepository gamePlayerRepository,
-            GamePlaces gamePlaces,
+            GamePlayerAdder gamePlayerAdder,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover,
@@ -74,7 +74,7 @@ class GameCommandsImpl implements GameCommands {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.gamePlayerRepository = gamePlayerRepository;
-        this.gamePlaces = gamePlaces;
+        this.gamePlayerAdder = gamePlayerAdder;
         this.gameEventPublisher = gameEventPublisher;
         this.gameWriteGate = gameWriteGate;
         this.gameMover = gameMover;
@@ -147,7 +147,7 @@ class GameCommandsImpl implements GameCommands {
         if (!leaving.isEmpty()) {
             gamePlayerRepository.deleteBySideIdAndUserIdIn(sideId, leaving);
         }
-        gamePlaces.addAccounts(side, joining);
+        gamePlayerAdder.addAccounts(side, joining);
 
         if (differs) {
             gameEventPublisher.pushGameChanged(gameId);

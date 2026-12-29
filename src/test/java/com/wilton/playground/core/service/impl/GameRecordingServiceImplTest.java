@@ -136,7 +136,7 @@ class GameRecordingServiceImplTest {
     private GameSideRepository gameSideRepository;
 
     @Mock
-    private GamePlaces gamePlaces;
+    private GamePlayerAdder gamePlayerAdder;
 
     @Mock
     private PersonService personService;
@@ -165,7 +165,7 @@ class GameRecordingServiceImplTest {
                 gameMetadataService,
                 gameScoreService,
                 gameSideRepository,
-                gamePlaces,
+                gamePlayerAdder,
                 personService,
                 followService,
                 recordedGamePlayers,
@@ -478,15 +478,15 @@ class GameRecordingServiceImplTest {
                     .containsExactly(CALLER_ID, FRIEND_ID);
             verify(playgroundUserRepository).findIdsByIdIn(Set.of(FRIEND_ID));
             verify(followService).blockedAmong(Set.of(FRIEND_ID), Set.of(CALLER_ID));
-            InOrder order = inOrder(gamePlaces, recordedGamePlayers);
-            order.verify(gamePlaces, times(2)).add(any(), any());
+            InOrder order = inOrder(gamePlayerAdder, recordedGamePlayers);
+            order.verify(gamePlayerAdder, times(2)).add(any(), any());
             order.verify(recordedGamePlayers).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
             verifyNoMoreInteractions(recordedGamePlayers);
         }
 
         @Test
         void aPlayerWhoCannotHaveAPlace_isRefused_andNobodyIsToldOfTheGame() {
-            doThrow(new DuplicateException()).when(gamePlaces).add(any(), any());
+            doThrow(new DuplicateException()).when(gamePlayerAdder).add(any(), any());
 
             assertThatThrownBy(() ->
                             service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller))
@@ -866,7 +866,7 @@ class GameRecordingServiceImplTest {
 
     private Collection<Person> playersOf(GameSide side) {
         ArgumentCaptor<Collection<Person>> players = ArgumentCaptor.captor();
-        verify(gamePlaces).add(same(side), players.capture());
+        verify(gamePlayerAdder).add(same(side), players.capture());
         return players.getValue();
     }
 
