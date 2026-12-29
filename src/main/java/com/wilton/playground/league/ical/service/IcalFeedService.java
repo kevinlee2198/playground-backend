@@ -4,7 +4,7 @@ import com.wilton.playground.league.ical.service.dto.IcalCalendar;
 
 public interface IcalFeedService {
 
-    IcalCalendar leagueFeed(String token, String orgSlug, String leagueSlug);
+    IcalCalendar leagueFeed(String token, Long leagueId);
 
-    IcalCalendar groupFeed(String token, String groupSlug);
+    IcalCalendar groupFeed(String token, Long groupId);
 }

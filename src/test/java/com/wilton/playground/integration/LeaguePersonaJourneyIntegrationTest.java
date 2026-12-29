@@ -2,7 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
 import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
-import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownGroupSlug;
+import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownOwner;
 import static com.wilton.playground.integration.CalendarFeedUrls.withUserId;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -178,13 +178,11 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                           createGroup(input: {
                             requestId: "%s", name: "Maya Tennis", timezone: "America/New_York"
                           }) {
-                            ... on CreateGroupResponse { group { id slug } }
+                            ... on CreateGroupResponse { group { id } }
                           }
                         }
                         """.formatted(UUID.randomUUID())).execute();
         String groupId = group.path("createGroup.group.id").entity(String.class).get();
-        String groupSlug =
-                group.path("createGroup.group.slug").entity(String.class).get();
         inviteAndAccept(maya, "groupId: " + groupId, bob, bobId);
 
         LocalDate next = LocalDate.now(NEW_YORK).plusDays(1);
@@ -237,7 +235,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nSUMMARY:Cancelled: Weekly Singles — Tennis\r\n");
         assertThat(vevent(bobFeed, seriesUid(seriesId, following.plusWeeks(1))))
                 .contains("\r\nSTATUS:CONFIRMED\r\n")
-                .contains("\r\nURL:http://localhost:3000/group/" + groupSlug + "\r\n");
+                .contains("\r\nURL:http://localhost:3000/group/" + groupId + "\r\n");
 
         maya.document("""
                         mutation { removeGroupMember(input: { groupId: %s, userId: %d }) { __typename } }
@@ -246,7 +244,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .path("removeGroupMember.__typename")
                 .entity(String.class)
                 .isEqualTo("RemoveGroupMemberResponse");
-        assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(bobFeedPath)), http("GET", bobFeedPath));
+        assertSameAsUnknownFeed(http("GET", withUnknownOwner(bobFeedPath)), http("GET", bobFeedPath));
         assertThat(http("GET", groupFeedPath(maya, groupId)).body()).containsOnlyOnce("\r\nUID:" + nextUid + "\r\n");
     }
 

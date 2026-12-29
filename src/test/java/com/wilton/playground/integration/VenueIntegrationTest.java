@@ -183,9 +183,8 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
 
         assertThat(seriesOf(groupId, nowhere)).containsEntry("place", null).containsEntry("court", null);
         assertThat(owner.tester()
-                        .document(
-                                "query { group(idOrSlug: \"%s\") { gameSeries(first: 10) { edges { node { id %s } } } } }"
-                                        .formatted(groupId, PLACE))
+                        .document("query { group(id: \"%s\") { gameSeries(first: 10) { edges { node { id %s } } } } }"
+                                .formatted(groupId, PLACE))
                         .execute()
                         .path("group.gameSeries.edges[*].node")
                         .entityList(MAP)
@@ -264,8 +263,7 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
 
     private Map<String, Object> seriesOf(String groupId, String seriesId) {
         return owner.tester()
-                .document("query { group(idOrSlug: \"%s\") { series(id: %s) { %s } } }"
-                        .formatted(groupId, seriesId, PLACE))
+                .document("query { group(id: \"%s\") { series(id: %s) { %s } } }".formatted(groupId, seriesId, PLACE))
                 .execute()
                 .path("group.series")
                 .entity(MAP)
@@ -296,9 +294,8 @@ class VenueIntegrationTest extends AbstractVenueIntegrationTest {
 
     private long statementsOfTheSeriesOf(String groupId, int series) {
         return StatementCounter.preparedStatements(() -> owner.tester()
-                        .document(
-                                "query { group(idOrSlug: \"%s\") { gameSeries(first: 10) { edges { node { %s } } } } }"
-                                        .formatted(groupId, PLACE))
+                        .document("query { group(id: \"%s\") { gameSeries(first: 10) { edges { node { %s } } } } }"
+                                .formatted(groupId, PLACE))
                         .execute()
                         .path("group.gameSeries.edges[*].node.place.venue.id")
                         .entityList(String.class)

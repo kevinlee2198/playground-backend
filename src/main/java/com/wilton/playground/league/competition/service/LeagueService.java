@@ -26,7 +26,7 @@ public interface LeagueService {
 
     ArchivedLeague archiveLeague(Long leagueId, PlaygroundPrincipal principal);
 
-    Optional<League> resolveByIdOrSlug(String idOrSlug, PlaygroundPrincipal principal);
+    Optional<League> findReadable(Long leagueId, PlaygroundPrincipal principal);
 
     League requireById(Long leagueId);
 

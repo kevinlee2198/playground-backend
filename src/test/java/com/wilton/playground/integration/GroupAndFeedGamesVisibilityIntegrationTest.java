@@ -1,7 +1,7 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
-import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownGroupSlug;
+import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownOwner;
 import static com.wilton.playground.integration.CalendarFeedUrls.withUserId;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -113,7 +113,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
                     withoutToken(path),
                     withoutToken(path) + "?token=",
                     withoutToken(path) + "?token=nonsense")) {
-                assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(path)), http("GET", wrong));
+                assertSameAsUnknownFeed(http("GET", withUnknownOwner(path)), http("GET", wrong));
             }
         }
 
@@ -147,7 +147,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
 
         private List<String> listed(HttpGraphQlTester reader) {
             GraphQlTester.Response response = reader.document(
-                            "query { group(idOrSlug: \"%s\") { games(first: 10) { edges { node { id } } } } }"
+                            "query { group(id: \"%s\") { games(first: 10) { edges { node { id } } } } }"
                                     .formatted(groupId))
                     .execute();
             if (reader == graphQlTester) {

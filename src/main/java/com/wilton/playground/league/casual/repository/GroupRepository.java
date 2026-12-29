@@ -15,10 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface GroupRepository extends JpaRepository<Group, Long> {
 
-    Optional<Group> findBySlug(String slug);
-
-    boolean existsBySlug(String slug);
-
     Optional<Group> findByCreatedByUserIdAndRequestId(Long createdByUserId, UUID requestId);
 
     List<Group> findByIdIn(Collection<Long> ids);

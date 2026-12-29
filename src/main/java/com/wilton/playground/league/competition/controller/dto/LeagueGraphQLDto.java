@@ -8,7 +8,6 @@ import com.wilton.playground.league.competition.domain.LeagueVisibility;
 public class LeagueGraphQLDto {
     private Long id;
     private Long organizationId;
-    private String slug;
     private String name;
     private SportType sportType;
     private String sportSubtype;
@@ -34,14 +33,6 @@ public class LeagueGraphQLDto {
 
     public void setOrganizationId(Long organizationId) {
         this.organizationId = organizationId;
-    }
-
-    public String getSlug() {
-        return slug;
-    }
-
-    public void setSlug(String slug) {
-        this.slug = slug;
     }
 
     public String getName() {

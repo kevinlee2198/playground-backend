@@ -63,7 +63,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void unlistedLeague_byIdOrSlug_onlyMembersAndOrgAdmins() {
+    void unlistedLeague_onlyMembersAndOrgAdmins() {
         assertHidden(graphQlTester, hiddenLeagueId);
         assertHidden(stranger, hiddenLeagueId);
         assertVisible(member, hiddenLeagueId);
@@ -158,7 +158,7 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
 
     private List<String> organizationLeagueIds(GraphQlTester tester) {
         return tester.document("""
-                        query { organization(idOrSlug: "%s") { leagues(first: 10) { edges { node { id } } } } }
+                        query { organization(id: "%s") { leagues(first: 10) { edges { node { id } } } } }
                         """.formatted(orgId))
                 .execute()
                 .path("organization.leagues.edges[*].node.id")

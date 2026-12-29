@@ -6,9 +6,7 @@ import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.service.LeagueService;
-import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.ical.controller.dto.CalendarFeedGraphQLDto;
 import com.wilton.playground.league.ical.service.IcalFeedTokenCodec;
 import com.wilton.playground.league.ical.service.IcalUrlBuilder;
@@ -28,7 +26,6 @@ import org.springframework.stereotype.Controller;
 class CalendarFeedController {
 
     private final LeagueService leagueService;
-    private final OrganizationService organizationService;
     private final GroupMembershipService groupMembershipService;
     private final UserIcalTokenService userIcalTokenService;
     private final IcalFeedTokenCodec tokenCodec;
@@ -37,13 +34,11 @@ class CalendarFeedController {
     @Autowired
     CalendarFeedController(
             LeagueService leagueService,
-            OrganizationService organizationService,
             GroupMembershipService groupMembershipService,
             UserIcalTokenService userIcalTokenService,
             IcalFeedTokenCodec tokenCodec,
             IcalUrlBuilder urlBuilder) {
         this.leagueService = leagueService;
-        this.organizationService = organizationService;
         this.groupMembershipService = groupMembershipService;
         this.userIcalTokenService = userIcalTokenService;
         this.tokenCodec = tokenCodec;
@@ -58,21 +53,19 @@ class CalendarFeedController {
             leagueIds.add(league.getId());
         }
         Set<Long> readable = leagueService.readableLeagueIds(leagueIds, principal);
-        Map<Long, String> orgSlugs = orgSlugsOfReadable(sources, readable);
         String icalToken = null;
         Map<LeagueGraphQLDto, CalendarFeedGraphQLDto> result = new HashMap<>();
         for (LeagueGraphQLDto league : sources) {
             CalendarFeedGraphQLDto feed = null;
             if (readable.contains(league.getId())) {
-                String orgSlug = orgSlugs.get(league.getOrganizationId());
                 if (league.getVisibility() == LeagueVisibility.PUBLIC) {
-                    feed = new CalendarFeedGraphQLDto(urlBuilder.leagueFeedUrl(orgSlug, league.getSlug(), null), false);
+                    feed = new CalendarFeedGraphQLDto(urlBuilder.leagueFeedUrl(league.getId(), null), false);
                 } else if (principal != null) {
                     if (icalToken == null) {
                         icalToken = icalTokenFor(principal.id());
                     }
                     String token = tokenCodec.issue(principal.id(), OwnerType.LEAGUE, league.getId(), icalToken);
-                    feed = new CalendarFeedGraphQLDto(urlBuilder.leagueFeedUrl(orgSlug, league.getSlug(), token), true);
+                    feed = new CalendarFeedGraphQLDto(urlBuilder.leagueFeedUrl(league.getId(), token), true);
                 }
             }
             result.put(league, feed);
@@ -103,27 +96,11 @@ class CalendarFeedController {
                     icalToken = icalTokenFor(principal.id());
                 }
                 String token = tokenCodec.issue(principal.id(), OwnerType.GROUP, group.getId(), icalToken);
-                feed = new CalendarFeedGraphQLDto(urlBuilder.groupFeedUrl(group.getSlug(), token), true);
+                feed = new CalendarFeedGraphQLDto(urlBuilder.groupFeedUrl(group.getId(), token), true);
             }
             result.put(group, feed);
         }
         return result;
-    }
-
-    private Map<Long, String> orgSlugsOfReadable(List<LeagueGraphQLDto> leagues, Set<Long> readableLeagueIds) {
-        Set<Long> orgIds = new HashSet<>();
-        for (LeagueGraphQLDto league : leagues) {
-            if (readableLeagueIds.contains(league.getId())) {
-                orgIds.add(league.getOrganizationId());
-            }
-        }
-        Map<Long, String> orgSlugs = new HashMap<>();
-        if (!orgIds.isEmpty()) {
-            for (Organization org : organizationService.findAllByIds(orgIds)) {
-                orgSlugs.put(org.getId(), org.getSlug());
-            }
-        }
-        return orgSlugs;
     }
 
     private String icalTokenFor(Long userId) {

@@ -17,7 +17,7 @@ enum LeagueRole {
 """
 Discovery visibility for a League.
 
-- `PUBLIC`: discoverable via the `leagues` query and resolvable by slug to
+- `PUBLIC`: discoverable via the `leagues` query and resolvable by id to
   any caller, including anonymous ones. Standings and schedules are
   readable without authentication.
 - `UNLISTED`: not returned by discovery queries. Resolvable only to members
@@ -51,8 +51,6 @@ chat room.
 type League implements Owner & Node {
   id: ID!
   organization: Organization!
-  """Unique within `organization.id`. Immutable post-create."""
-  slug: String!
   name: String!
   """Sport played. Immutable post-create."""
   sportType: SportType!
@@ -348,9 +346,8 @@ union LeaveLeagueResult =
 
 extend type Query {
   """
-  Resolve a single League. Accepts either a numeric id or the form
-  `{orgSlug}/{leagueSlug}`. Returns null for unknown ids/slugs and for
-  UNLISTED Leagues when the caller is unauthenticated or not a member.
+  Resolve a single League by its id. The argument takes nothing else, whatever its name says. Returns null for
+  anything that is not the id of a League, and for an UNLISTED League when the caller is unauthenticated or not a member.
   Readable without authentication for PUBLIC Leagues.
   """
   league(idOrSlug: ID!): League
@@ -385,13 +382,13 @@ extend type Mutation {
   committed together, or rolled back together. Emits
   `LeagueMembershipChangedEvent`.
   Admins of the Organization only. Refused once the Organization is archived.
-  A name without a letter or digit from A to Z or 0 to 9 and an unknown timezone must be fixed.
+  An empty name and an unknown timezone must be fixed.
   """
   createLeague(input: CreateLeagueInput!): CreateLeagueResult!
   """
   Edit the League's settings. League admins only. A field that is left out or null stays as it is. When two people
   edit different fields at once, both changes are kept; of the same field the last one is.
-  Refused once the League is archived, an empty input included.
+  Refused once the League is archived, an empty input included. An empty name and an unknown timezone must be fixed.
   """
   updateLeague(input: UpdateLeagueInput!): UpdateLeagueResult!
   """

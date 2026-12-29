@@ -45,7 +45,7 @@ import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
-import com.wilton.playground.league.shared.service.SlugGenerationService;
+import com.wilton.playground.league.shared.service.CommunityNames;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import jakarta.persistence.EntityManager;
@@ -88,7 +88,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final LeagueMembershipRepository membershipRepository;
     private final InvitationRepository invitationRepository;
     private final InviteLinkRepository inviteLinkRepository;
-    private final SlugGenerationService slugGenerationService;
     private final LeaguePermissionContext permissionContext;
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
@@ -104,7 +103,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             LeagueMembershipRepository membershipRepository,
             InvitationRepository invitationRepository,
             InviteLinkRepository inviteLinkRepository,
-            SlugGenerationService slugGenerationService,
             LeaguePermissionContext permissionContext,
             ChatRoomService chatRoomService,
             ApplicationEventPublisher eventPublisher,
@@ -117,7 +115,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         this.membershipRepository = membershipRepository;
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
-        this.slugGenerationService = slugGenerationService;
         this.permissionContext = permissionContext;
         this.chatRoomService = chatRoomService;
         this.eventPublisher = eventPublisher;
@@ -145,19 +142,14 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             return replayed.get();
         }
 
+        CommunityNames.requireText(request.name());
         validateTimezone(request.timezone());
         if (organizationRepository.lockArchivedForShare(organization.getId()).orElse(false)) {
             throw new OrganizationArchivedException(organization.getId());
         }
 
-        String slug = slugGenerationService.generateSlug(
-                request.name(),
-                OwnerType.LEAGUE,
-                candidate -> !leagueRepository.existsByOrganizationIdAndSlug(request.organizationId(), candidate));
-
         League league = new League();
         league.setOrganizationId(request.organizationId());
-        league.setSlug(slug);
         league.setName(request.name());
         league.setSportType(request.gameDefaults().sportType());
         league.setSportSubtype(request.sportSubtype());
@@ -223,6 +215,7 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             league.setTimezone(request.timezone());
         }
         if (request.name() != null) {
+            CommunityNames.requireText(request.name());
             league.setName(request.name());
         }
         if (request.description() != null) {
@@ -281,12 +274,8 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<League> resolveByIdOrSlug(String idOrSlug, PlaygroundPrincipal principal) {
-        if (!StringUtils.hasText(idOrSlug)) {
-            return Optional.empty();
-        }
-        Optional<League> league = tryResolveById(idOrSlug).or(() -> tryResolveByOrgAndSlug(idOrSlug));
-        return league.filter(l -> canRead(l, principal));
+    public Optional<League> findReadable(Long leagueId, PlaygroundPrincipal principal) {
+        return leagueRepository.findById(leagueId).filter(league -> canRead(league, principal));
     }
 
     @Override
@@ -478,26 +467,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
                 .toList();
         return Window.from(leagues, _ -> ScrollPosition.keyset(), false);
-    }
-
-    private Optional<League> tryResolveById(String idOrSlug) {
-        try {
-            return leagueRepository.findById(Long.parseLong(idOrSlug));
-        } catch (NumberFormatException e) {
-            return Optional.empty();
-        }
-    }
-
-    private Optional<League> tryResolveByOrgAndSlug(String idOrSlug) {
-        int idx = idOrSlug.indexOf('/');
-        if (idx <= 0 || idx == idOrSlug.length() - 1) {
-            return Optional.empty();
-        }
-        String orgSlug = idOrSlug.substring(0, idx);
-        String leagueSlug = idOrSlug.substring(idx + 1);
-        return organizationRepository
-                .findBySlug(orgSlug)
-                .flatMap(org -> leagueRepository.findByOrganizationIdAndSlug(org.getId(), leagueSlug));
     }
 
     private boolean canRead(League league, PlaygroundPrincipal principal) {

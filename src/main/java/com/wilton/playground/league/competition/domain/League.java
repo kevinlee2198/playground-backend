@@ -34,10 +34,6 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
     private Long organizationId;
 
     @NotNull
-    @Column(name = "slug")
-    private String slug;
-
-    @NotNull
     @Column(name = "name")
     private String name;
 
@@ -100,14 +96,6 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
 
     public void setOrganizationId(Long organizationId) {
         this.organizationId = organizationId;
-    }
-
-    public String getSlug() {
-        return slug;
-    }
-
-    public void setSlug(String slug) {
-        this.slug = slug;
     }
 
     public String getName() {

@@ -6,7 +6,6 @@ import com.wilton.playground.league.casual.domain.GroupVisibility;
 
 public class GroupGraphQLDto {
     private Long id;
-    private String slug;
     private String name;
     private SportType sportType;
     private String sportSubtype;
@@ -23,14 +22,6 @@ public class GroupGraphQLDto {
 
     public void setId(Long id) {
         this.id = id;
-    }
-
-    public String getSlug() {
-        return slug;
-    }
-
-    public void setSlug(String slug) {
-        this.slug = slug;
     }
 
     public String getName() {

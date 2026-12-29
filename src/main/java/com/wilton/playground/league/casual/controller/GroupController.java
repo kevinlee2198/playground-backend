@@ -2,6 +2,7 @@ package com.wilton.playground.league.casual.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameStatus;
@@ -58,6 +59,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class GroupController {
 
+    private static final String REQUEST_INDEX = "casual_group_request_uidx";
+
     private final GroupService groupService;
     private final GroupMembershipService groupMembershipService;
     private final ChatRoomService chatRoomService;
@@ -83,11 +86,8 @@ class GroupController {
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public GroupGraphQLDto group(@Argument String idOrSlug, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return groupService
-                .resolveByIdOrSlug(idOrSlug, principal)
-                .map(this::toGroupDto)
-                .orElse(null);
+    public GroupGraphQLDto group(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return groupService.findReadable(id, principal).map(this::toGroupDto).orElse(null);
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -111,6 +111,9 @@ class GroupController {
         try {
             group = groupService.createGroup(request, principal);
         } catch (DataIntegrityViolationException e) {
+            if (!UniqueIndexes.isViolated(REQUEST_INDEX, e)) {
+                throw e;
+            }
             group = groupService.findCreatedGroup(request, principal).orElseThrow(() -> e);
         }
         return new CreateGroupResponseGraphQLDto(toGroupDto(group));

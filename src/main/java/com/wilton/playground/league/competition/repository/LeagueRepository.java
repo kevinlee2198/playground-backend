@@ -20,10 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecificationExecutor<League> {
 
-    Optional<League> findByOrganizationIdAndSlug(Long organizationId, String slug);
-
-    boolean existsByOrganizationIdAndSlug(Long organizationId, String slug);
-
     Optional<League> findByCreatedByUserIdAndRequestId(Long createdByUserId, UUID requestId);
 
     Window<League> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);

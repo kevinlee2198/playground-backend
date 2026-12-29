@@ -15,10 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface OrganizationRepository extends JpaRepository<Organization, Long> {
 
-    Optional<Organization> findBySlug(String slug);
-
-    boolean existsBySlug(String slug);
-
     Optional<Organization> findByCreatedByUserIdAndRequestId(Long createdByUserId, UUID requestId);
 
     Window<Organization> findByArchivedAtIsNull(ScrollPosition position, Limit limit, Sort sort);

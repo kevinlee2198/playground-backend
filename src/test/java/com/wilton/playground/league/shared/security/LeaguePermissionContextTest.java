@@ -141,7 +141,6 @@ class LeaguePermissionContextTest {
         League l = new League();
         l.setId(id);
         l.setOrganizationId(orgId);
-        l.setSlug("league-" + id);
         l.setName("League " + id);
         l.setSportType(SportType.BASKETBALL);
         l.setVisibility(visibility);

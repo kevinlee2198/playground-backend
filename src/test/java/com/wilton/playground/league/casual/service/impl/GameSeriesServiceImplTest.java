@@ -161,7 +161,6 @@ class GameSeriesServiceImplTest {
     private static Group group() {
         Group group = new Group();
         group.setId(GROUP_ID);
-        group.setSlug("tuesday-hoops");
         group.setName("Tuesday Hoops");
         group.setVisibility(GroupVisibility.UNLISTED);
         group.setStatus(GroupStatus.ACTIVE);

@@ -121,7 +121,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
 
         String occurrencesQuery = """
                 query {
-                  group(idOrSlug: "%s") {
+                  group(id: "%s") {
                     gameSeries(first: 10) {
                       edges { node { id upcomingOccurrences(from: "%s", to: "%s") {
                         localOccurrenceDate isSkipped startInstant
@@ -198,7 +198,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
 
         otherMember
                 .document("""
-                        query { group(idOrSlug: "%s") { games(first: 10) { edges { node { id } } } } }
+                        query { group(id: "%s") { games(first: 10) { edges { node { id } } } } }
                         """.formatted(groupId))
                 .execute()
                 .path("group.games.edges[0].node.id")
@@ -476,7 +476,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ArchiveGroupResponse");
 
         admin.document("""
-                        query { group(idOrSlug: "%s") { gameSeries(first: 10) { edges { node { status } } } } }
+                        query { group(id: "%s") { gameSeries(first: 10) { edges { node { status } } } } }
                         """.formatted(groupId))
                 .execute()
                 .path("group.gameSeries.edges[0].node.status")
@@ -548,7 +548,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
 
     private String storedRrule(String seriesId) {
         return admin.document("""
-                        query { group(idOrSlug: "%s") { series(id: %s) { rrule } } }
+                        query { group(id: "%s") { series(id: %s) { rrule } } }
                         """.formatted(groupId, seriesId))
                 .execute()
                 .path("group.series.rrule")
@@ -661,7 +661,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .path("createGameSeries")
                 .pathDoesNotExist();
         assertThat(admin.document("""
-                                query { group(idOrSlug: "%s") { gameSeries(first: 10) { edges { node { id } } } } }
+                                query { group(id: "%s") { gameSeries(first: 10) { edges { node { id } } } } }
                                 """.formatted(groupId))
                         .execute()
                         .path("group.gameSeries.edges")
@@ -707,7 +707,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .satisfies(reference -> assertThat(reference).isNotBlank());
 
         admin.document("""
-                        query { group(idOrSlug: "%s") { series(id: %s) {
+                        query { group(id: "%s") { series(id: %s) {
                           sportType gameDefaults { ... on BasketballGameMetadata { format periods } }
                         } } }
                         """.formatted(groupId, seriesId))
@@ -822,7 +822,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
 
         member.document("""
                         query {
-                          group(idOrSlug: "%s") {
+                          group(id: "%s") {
                             series(id: %s) {
                               dtstart
                               recurrence { untilDate }

@@ -28,7 +28,7 @@ public interface OrganizationService {
 
     OrganizationAdmin leaveOrganization(Long organizationId, PlaygroundPrincipal principal);
 
-    Optional<Organization> resolveByIdOrSlug(String idOrSlug);
+    Optional<Organization> findById(Long organizationId);
 
     List<Organization> findAllByIds(Collection<Long> ids);
 

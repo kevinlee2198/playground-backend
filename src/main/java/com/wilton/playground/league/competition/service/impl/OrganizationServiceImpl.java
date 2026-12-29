@@ -18,10 +18,9 @@ import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
-import com.wilton.playground.league.shared.service.SlugGenerationService;
+import com.wilton.playground.league.shared.service.CommunityNames;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -50,7 +49,6 @@ class OrganizationServiceImpl implements OrganizationService {
 
     private final OrganizationRepository organizationRepository;
     private final OrganizationAdminRepository organizationAdminRepository;
-    private final SlugGenerationService slugGenerationService;
     private final LeaguePermissionContext permissionContext;
     private final GameEventPublisher gameEventPublisher;
     private final EntityManager entityManager;
@@ -59,13 +57,11 @@ class OrganizationServiceImpl implements OrganizationService {
     OrganizationServiceImpl(
             OrganizationRepository organizationRepository,
             OrganizationAdminRepository organizationAdminRepository,
-            SlugGenerationService slugGenerationService,
             LeaguePermissionContext permissionContext,
             GameEventPublisher gameEventPublisher,
             EntityManager entityManager) {
         this.organizationRepository = organizationRepository;
         this.organizationAdminRepository = organizationAdminRepository;
-        this.slugGenerationService = slugGenerationService;
         this.permissionContext = permissionContext;
         this.gameEventPublisher = gameEventPublisher;
         this.entityManager = entityManager;
@@ -81,11 +77,9 @@ class OrganizationServiceImpl implements OrganizationService {
             return replayed.get();
         }
 
-        String slug = slugGenerationService.generateSlug(
-                request.name(), OwnerType.LEAGUE, candidate -> !organizationRepository.existsBySlug(candidate));
+        CommunityNames.requireText(request.name());
 
         Organization organization = new Organization();
-        organization.setSlug(slug);
         organization.setName(request.name());
         organization.setDescription(request.description());
         organization.setCreatedByUserId(principal.id());
@@ -123,6 +117,7 @@ class OrganizationServiceImpl implements OrganizationService {
         }
 
         if (request.name() != null) {
+            CommunityNames.requireText(request.name());
             organization.setName(request.name());
         }
         if (request.description() != null) {
@@ -224,15 +219,8 @@ class OrganizationServiceImpl implements OrganizationService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Organization> resolveByIdOrSlug(String idOrSlug) {
-        if (!StringUtils.hasText(idOrSlug)) {
-            return Optional.empty();
-        }
-        Optional<Organization> byId = parseLong(idOrSlug).flatMap(organizationRepository::findById);
-        if (byId.isPresent()) {
-            return byId;
-        }
-        return organizationRepository.findBySlug(idOrSlug);
+    public Optional<Organization> findById(Long organizationId) {
+        return organizationRepository.findById(organizationId);
     }
 
     @Override
@@ -329,13 +317,5 @@ class OrganizationServiceImpl implements OrganizationService {
                 "organizationId",
                 PermissionAttribute.stringValue(organization.getId().toString()));
         return attrs;
-    }
-
-    private static Optional<Long> parseLong(String s) {
-        try {
-            return Optional.of(Long.parseLong(s));
-        } catch (NumberFormatException e) {
-            return Optional.empty();
-        }
     }
 }

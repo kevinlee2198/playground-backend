@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
@@ -560,33 +561,12 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
 
     private long seedCasualGroup() {
         long creatorId = insertUser(72L, "recording-group-creator");
-        return jdbc.queryForObject(
-                "INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "
-                        + "VALUES ('recording-grp', 'Group', 'America/Los_Angeles', ?, ?) RETURNING id",
-                Long.class,
-                insertChatRoom("recording-grp-chat"),
-                creatorId);
+        return new CommunityRows(jdbc).group(creatorId, "Group");
     }
 
     private long seedLeague() {
         long creatorId = insertUser(73L, "recording-league-creator");
-        Long orgId = jdbc.queryForObject(
-                "INSERT INTO organization (slug, name, created_by_id) VALUES ('recording-org', 'Org', ?) RETURNING id",
-                Long.class,
-                creatorId);
-        return jdbc.queryForObject(
-                "INSERT INTO league (organization_id, slug, name, sport_type, timezone, chat_room_id, created_by_id) "
-                        + "VALUES (?, 'recording-lg', 'League', 'TENNIS', 'America/Los_Angeles', ?, ?) RETURNING id",
-                Long.class,
-                orgId,
-                insertChatRoom("recording-lg-chat"),
-                creatorId);
-    }
-
-    private long insertChatRoom(String name) {
-        return jdbc.queryForObject(
-                "INSERT INTO chat_room (name, room_type, last_message_date) VALUES (?, 'GROUP', now()) RETURNING id",
-                Long.class,
-                name);
+        CommunityRows rows = new CommunityRows(jdbc);
+        return rows.league(rows.organization(creatorId, "Org"), creatorId, "League");
     }
 }

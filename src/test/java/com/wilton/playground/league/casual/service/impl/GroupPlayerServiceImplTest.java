@@ -93,7 +93,6 @@ class GroupPlayerServiceImplTest {
     private static Group group() {
         Group group = new Group();
         group.setId(GROUP_ID);
-        group.setSlug("my-group");
         group.setName("My Group");
         group.setVisibility(GroupVisibility.UNLISTED);
         group.setStatus(GroupStatus.ACTIVE);

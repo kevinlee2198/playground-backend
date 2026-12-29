@@ -1515,7 +1515,6 @@ CREATE INDEX idx_qrtz_ft_tg ON qrtz_fired_triggers (sched_name, trigger_group);
 
 CREATE TABLE organization (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('organization_seq'),
-    slug               TEXT NOT NULL UNIQUE,
     name               TEXT NOT NULL,
     description        TEXT,
     archived_at        TIMESTAMPTZ,
@@ -1527,7 +1526,6 @@ CREATE TABLE organization (
     request_id         UUID
 );
 CREATE UNIQUE INDEX organization_request_uidx ON organization(created_by_id, request_id) WHERE request_id IS NOT NULL;
-CREATE INDEX organization_slug_idx ON organization(slug);
 CREATE INDEX organization_active_idx ON organization(id) WHERE archived_at IS NULL;
 
 CREATE TABLE organization_admin (
@@ -1550,7 +1548,6 @@ CREATE INDEX organization_admin_user_idx ON organization_admin(user_id);
 CREATE TABLE league (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('league_seq'),
     organization_id    BIGINT NOT NULL REFERENCES organization(id) ON DELETE RESTRICT,
-    slug               TEXT NOT NULL,
     name               TEXT NOT NULL,
     sport_type         TEXT NOT NULL,
     sport_subtype      TEXT,
@@ -1568,7 +1565,7 @@ CREATE TABLE league (
     request_id         UUID
 );
 CREATE UNIQUE INDEX league_request_uidx ON league(created_by_id, request_id) WHERE request_id IS NOT NULL;
-CREATE UNIQUE INDEX league_slug_in_org_uidx ON league(organization_id, slug);
+CREATE INDEX league_organization_idx ON league(organization_id);
 CREATE INDEX league_sport_idx ON league(sport_type);
 CREATE INDEX league_status_idx ON league(status) WHERE status = 'ACTIVE';
 
@@ -1657,7 +1654,6 @@ CREATE INDEX league_team_roster_player_idx ON league_team_roster(player_id);
 
 CREATE TABLE casual_group (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('casual_group_seq'),
-    slug               TEXT NOT NULL UNIQUE,
     name               TEXT NOT NULL,
     sport_type         TEXT,
     sport_subtype      TEXT,
@@ -1674,7 +1670,6 @@ CREATE TABLE casual_group (
     request_id         UUID
 );
 CREATE UNIQUE INDEX casual_group_request_uidx ON casual_group(created_by_id, request_id) WHERE request_id IS NOT NULL;
-CREATE INDEX casual_group_slug_idx ON casual_group(slug);
 
 CREATE TABLE group_membership (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('group_membership_seq'),

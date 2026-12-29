@@ -26,7 +26,6 @@ import com.wilton.playground.league.casual.service.dto.GameSeriesOccurrence;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.ical.service.IcalFeedService;
 import com.wilton.playground.league.ical.service.IcalFeedTokenCodec;
@@ -73,7 +72,6 @@ class IcalFeedServiceImpl implements IcalFeedService {
 
     private final UserIcalTokenService userIcalTokenService;
     private final IcalFeedTokenCodec tokenCodec;
-    private final OrganizationRepository organizationRepository;
     private final LeagueRepository leagueRepository;
     private final SeasonRepository seasonRepository;
     private final GroupRepository groupRepository;
@@ -92,7 +90,6 @@ class IcalFeedServiceImpl implements IcalFeedService {
     IcalFeedServiceImpl(
             UserIcalTokenService userIcalTokenService,
             IcalFeedTokenCodec tokenCodec,
-            OrganizationRepository organizationRepository,
             LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
             GroupRepository groupRepository,
@@ -108,7 +105,6 @@ class IcalFeedServiceImpl implements IcalFeedService {
         this(
                 userIcalTokenService,
                 tokenCodec,
-                organizationRepository,
                 leagueRepository,
                 seasonRepository,
                 groupRepository,
@@ -127,7 +123,6 @@ class IcalFeedServiceImpl implements IcalFeedService {
     IcalFeedServiceImpl(
             UserIcalTokenService userIcalTokenService,
             IcalFeedTokenCodec tokenCodec,
-            OrganizationRepository organizationRepository,
             LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,
             GroupRepository groupRepository,
@@ -143,7 +138,6 @@ class IcalFeedServiceImpl implements IcalFeedService {
             Clock clock) {
         this.userIcalTokenService = userIcalTokenService;
         this.tokenCodec = tokenCodec;
-        this.organizationRepository = organizationRepository;
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
         this.groupRepository = groupRepository;
@@ -161,10 +155,8 @@ class IcalFeedServiceImpl implements IcalFeedService {
 
     @Override
     @Transactional(readOnly = true)
-    public IcalCalendar leagueFeed(String token, String orgSlug, String leagueSlug) {
-        Optional<League> found = organizationRepository
-                .findBySlug(orgSlug)
-                .flatMap(org -> leagueRepository.findByOrganizationIdAndSlug(org.getId(), leagueSlug));
+    public IcalCalendar leagueFeed(String token, Long leagueId) {
+        Optional<League> found = leagueRepository.findById(leagueId);
         if (found.isEmpty()) {
             return IcalCalendar.empty();
         }
@@ -200,8 +192,8 @@ class IcalFeedServiceImpl implements IcalFeedService {
 
     @Override
     @Transactional(readOnly = true)
-    public IcalCalendar groupFeed(String token, String groupSlug) {
-        Optional<Group> found = groupRepository.findBySlug(groupSlug);
+    public IcalCalendar groupFeed(String token, Long groupId) {
+        Optional<Group> found = groupRepository.findById(groupId);
         if (found.isEmpty()) {
             return IcalCalendar.empty();
         }
@@ -351,7 +343,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
 
     private IcalEvent occurrenceEvent(GameSeriesOccurrence occurrence, Group group, String location) {
         GameSeries series = occurrence.series();
-        String url = webBaseUrl + "/group/" + group.getSlug();
+        String url = webBaseUrl + "/group/" + group.getId();
         return new IcalEvent(
                 seriesUid(series, occurrence.localOccurrenceDate()),
                 occurrence.startInstant(),

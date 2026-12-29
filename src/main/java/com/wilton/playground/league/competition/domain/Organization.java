@@ -23,10 +23,6 @@ public class Organization extends AbstractAuditingEntity<Long> {
     private Long id;
 
     @NotNull
-    @Column(name = "slug")
-    private String slug;
-
-    @NotNull
     @Column(name = "name")
     private String name;
 
@@ -49,14 +45,6 @@ public class Organization extends AbstractAuditingEntity<Long> {
 
     public void setId(Long id) {
         this.id = id;
-    }
-
-    public String getSlug() {
-        return slug;
-    }
-
-    public void setSlug(String slug) {
-        this.slug = slug;
     }
 
     public String getName() {

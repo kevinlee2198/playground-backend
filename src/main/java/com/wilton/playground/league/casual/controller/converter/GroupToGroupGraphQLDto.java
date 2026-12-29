@@ -10,7 +10,6 @@ public class GroupToGroupGraphQLDto implements Converter<Group, GroupGraphQLDto>
     public GroupGraphQLDto convert(Group source) {
         GroupGraphQLDto dto = new GroupGraphQLDto();
         dto.setId(source.getId());
-        dto.setSlug(source.getSlug());
         dto.setName(source.getName());
         dto.setSportType(source.getSportType());
         dto.setSportSubtype(source.getSportSubtype());

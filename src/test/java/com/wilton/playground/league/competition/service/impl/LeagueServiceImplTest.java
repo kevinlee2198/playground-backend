@@ -60,7 +60,6 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import jakarta.persistence.EntityManager;
@@ -108,9 +107,6 @@ class LeagueServiceImplTest {
     private InviteLinkRepository inviteLinkRepository;
 
     @Mock
-    private SlugGenerationService slugGenerationService;
-
-    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -142,7 +138,6 @@ class LeagueServiceImplTest {
                 membershipRepository,
                 invitationRepository,
                 inviteLinkRepository,
-                slugGenerationService,
                 permissionContext,
                 chatRoomService,
                 eventPublisher,
@@ -159,7 +154,6 @@ class LeagueServiceImplTest {
             return league;
         });
         when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-league");
         when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(organization(null)));
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
@@ -343,7 +337,6 @@ class LeagueServiceImplTest {
         League league = new League();
         league.setId(id);
         league.setOrganizationId(ORG_ID);
-        league.setSlug("hoops");
         league.setVisibility(visibility);
         return league;
     }
@@ -577,7 +570,7 @@ class LeagueServiceImplTest {
     }
 
     @Nested
-    class ResolveByIdOrSlug {
+    class FindReadable {
 
         @BeforeEach
         void stubResource() {
@@ -591,7 +584,7 @@ class LeagueServiceImplTest {
             when(leagueRepository.findByIdIn(Set.of(5L))).thenReturn(List.of(league));
             when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(allow(Set.of(5L)));
 
-            assertThat(service.resolveByIdOrSlug("5", principal())).contains(league);
+            assertThat(service.findReadable(5L, principal())).contains(league);
 
             ArgumentCaptor<List<PermissionActionsOnResource>> captor = requestCaptor();
             verify(permissionContext).isAllowedMany(argThat(p -> p.id().equals(CREATOR_ID)), captor.capture());
@@ -615,27 +608,14 @@ class LeagueServiceImplTest {
             when(leagueRepository.findByIdIn(Set.of(5L))).thenReturn(List.of(league));
             when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(allow(Set.of()));
 
-            assertThat(service.resolveByIdOrSlug("5", principal())).isEmpty();
-        }
-
-        @Test
-        void orgSlashLeagueSlug_resolvesThenChecks() {
-            Organization org = new Organization();
-            org.setId(ORG_ID);
-            League league = league(5L, LeagueVisibility.PUBLIC);
-            when(organizationRepository.findBySlug("metro")).thenReturn(Optional.of(org));
-            when(leagueRepository.findByOrganizationIdAndSlug(ORG_ID, "hoops")).thenReturn(Optional.of(league));
-            when(leagueRepository.findByIdIn(Set.of(5L))).thenReturn(List.of(league));
-            when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(allow(Set.of(5L)));
-
-            assertThat(service.resolveByIdOrSlug("metro/hoops", principal())).contains(league);
+            assertThat(service.findReadable(5L, principal())).isEmpty();
         }
 
         @Test
         void notFound_isEmpty_withoutACerbosCall() {
             when(leagueRepository.findById(5L)).thenReturn(Optional.empty());
 
-            assertThat(service.resolveByIdOrSlug("5", principal())).isEmpty();
+            assertThat(service.findReadable(5L, principal())).isEmpty();
             verify(permissionContext, never()).isAllowedMany(any(), anyList());
         }
     }

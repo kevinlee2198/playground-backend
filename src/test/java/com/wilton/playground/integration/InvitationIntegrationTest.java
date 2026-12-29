@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.repository.CommunityRows;
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -18,11 +19,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class InvitationIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private EntityManagerFactory emf;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Long organizationId;
     private Long leagueId;
@@ -1103,19 +1108,8 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private Long insertOrganization(Long creatorUserId, String slug) {
-        return runInSession(conn -> {
-            try (var stmt = conn.prepareStatement(
-                    "INSERT INTO organization (slug, name, created_by_id) VALUES (?, ?, ?) RETURNING id")) {
-                stmt.setString(1, slug);
-                stmt.setString(2, slug);
-                stmt.setLong(3, creatorUserId);
-                try (var rs = stmt.executeQuery()) {
-                    rs.next();
-                    return rs.getLong(1);
-                }
-            }
-        });
+    private Long insertOrganization(Long creatorUserId, String name) {
+        return new CommunityRows(jdbc).organization(creatorUserId, name);
     }
 
     private void insertOrganizationAdmin(Long orgId, Long userId) {
@@ -1131,27 +1125,12 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
-    private Long insertLeague(Long orgId, Long creatorUserId, String slug) {
-        return insertLeague(orgId, creatorUserId, slug, "PUBLIC");
+    private Long insertLeague(Long orgId, Long creatorUserId, String name) {
+        return insertLeague(orgId, creatorUserId, name, "PUBLIC");
     }
 
-    private Long insertLeague(Long orgId, Long creatorUserId, String slug, String visibility) {
-        return runInSession(conn -> {
-            try (var stmt =
-                    conn.prepareStatement("INSERT INTO league (organization_id, slug, name, sport_type, timezone,"
-                            + " created_by_id, visibility)"
-                            + " VALUES (?, ?, ?, 'BASKETBALL', 'UTC', ?, ?) RETURNING id")) {
-                stmt.setLong(1, orgId);
-                stmt.setString(2, slug);
-                stmt.setString(3, slug);
-                stmt.setLong(4, creatorUserId);
-                stmt.setString(5, visibility);
-                try (var rs = stmt.executeQuery()) {
-                    rs.next();
-                    return rs.getLong(1);
-                }
-            }
-        });
+    private Long insertLeague(Long orgId, Long creatorUserId, String name, String visibility) {
+        return new CommunityRows(jdbc).league(orgId, creatorUserId, name, visibility);
     }
 
     private void insertLeagueMembership(Long leagueId, Long userId, String role, String acceptedAt) {
@@ -1177,19 +1156,8 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
-    private Long insertGroup(String slug) {
-        return runInSession(conn -> {
-            try (var stmt = conn.prepareStatement("INSERT INTO casual_group (slug, name, sport_type, timezone,"
-                    + " created_by_id) VALUES (?, ?, 'BASKETBALL', 'UTC', ?) RETURNING id")) {
-                stmt.setString(1, slug);
-                stmt.setString(2, slug);
-                stmt.setLong(3, adminUserInternalId);
-                try (var rs = stmt.executeQuery()) {
-                    rs.next();
-                    return rs.getLong(1);
-                }
-            }
-        });
+    private Long insertGroup(String name) {
+        return new CommunityRows(jdbc).group(adminUserInternalId, name);
     }
 
     private void insertGroupInviteLink(Long groupId, String token) {

@@ -2,7 +2,6 @@ package com.wilton.playground.league.ical.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -18,9 +17,7 @@ import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.service.LeagueService;
-import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.ical.config.ApiBaseUrlProperties;
 import com.wilton.playground.league.ical.config.IcalProperties;
 import com.wilton.playground.league.ical.controller.dto.CalendarFeedGraphQLDto;
@@ -44,14 +41,10 @@ class CalendarFeedControllerTest {
 
     private static final String BASE = "https://api.playground.test";
     private static final Long VIEWER_ID = 42L;
-    private static final Long ORG_ID = 5L;
     private static final String ICAL_TOKEN = "ical-secret";
 
     @Mock
     private LeagueService leagueService;
-
-    @Mock
-    private OrganizationService organizationService;
 
     @Mock
     private GroupMembershipService groupMembershipService;
@@ -71,27 +64,20 @@ class CalendarFeedControllerTest {
         MockitoAnnotations.openMocks(this);
         IcalUrlBuilder urlBuilder = new IcalUrlBuilder(new ApiBaseUrlProperties(URI.create(BASE)));
         controller = new CalendarFeedController(
-                leagueService, organizationService, groupMembershipService, userIcalTokenService, codec, urlBuilder);
-        Organization org = new Organization();
-        org.setId(ORG_ID);
-        org.setSlug("acme");
-        when(organizationService.findAllByIds(anyCollection())).thenReturn(List.of(org));
+                leagueService, groupMembershipService, userIcalTokenService, codec, urlBuilder);
         when(userIcalTokenService.findIcalToken(VIEWER_ID)).thenReturn(Optional.of(ICAL_TOKEN));
     }
 
-    private static LeagueGraphQLDto league(Long id, String slug, LeagueVisibility visibility) {
+    private static LeagueGraphQLDto league(Long id, LeagueVisibility visibility) {
         LeagueGraphQLDto dto = new LeagueGraphQLDto();
         dto.setId(id);
-        dto.setOrganizationId(ORG_ID);
-        dto.setSlug(slug);
         dto.setVisibility(visibility);
         return dto;
     }
 
-    private static GroupGraphQLDto group(Long id, String slug) {
+    private static GroupGraphQLDto group(Long id) {
         GroupGraphQLDto dto = new GroupGraphQLDto();
         dto.setId(id);
-        dto.setSlug(slug);
         return dto;
     }
 
@@ -102,9 +88,9 @@ class CalendarFeedControllerTest {
     @Nested
     class LeagueFeed {
 
-        private final LeagueGraphQLDto publicLeague = league(1L, "spring", LeagueVisibility.PUBLIC);
-        private final LeagueGraphQLDto unlistedLeague = league(2L, "secret", LeagueVisibility.UNLISTED);
-        private final LeagueGraphQLDto otherUnlisted = league(3L, "hidden", LeagueVisibility.UNLISTED);
+        private final LeagueGraphQLDto publicLeague = league(1L, LeagueVisibility.PUBLIC);
+        private final LeagueGraphQLDto unlistedLeague = league(2L, LeagueVisibility.UNLISTED);
+        private final LeagueGraphQLDto otherUnlisted = league(3L, LeagueVisibility.UNLISTED);
 
         @Test
         void publicReadable_tokenlessWithoutTouchingTheIcalToken() {
@@ -114,8 +100,7 @@ class CalendarFeedControllerTest {
                     controller.leagueCalendarFeed(List.of(publicLeague), viewer);
 
             assertThat(result)
-                    .containsEntry(
-                            publicLeague, new CalendarFeedGraphQLDto(BASE + "/ical/league/acme/spring.ics", false));
+                    .containsEntry(publicLeague, new CalendarFeedGraphQLDto(BASE + "/ical/league/1.ics", false));
             verifyNoInteractions(userIcalTokenService);
         }
 
@@ -127,7 +112,7 @@ class CalendarFeedControllerTest {
                     controller.leagueCalendarFeed(List.of(publicLeague), null);
 
             assertThat(result.get(publicLeague))
-                    .isEqualTo(new CalendarFeedGraphQLDto(BASE + "/ical/league/acme/spring.ics", false));
+                    .isEqualTo(new CalendarFeedGraphQLDto(BASE + "/ical/league/1.ics", false));
         }
 
         @Test
@@ -139,7 +124,7 @@ class CalendarFeedControllerTest {
 
             CalendarFeedGraphQLDto feed = result.get(unlistedLeague);
             assertThat(feed.isPersonal()).isTrue();
-            assertThat(feed.url()).startsWith(BASE + "/ical/league/acme/secret.ics?token=v1.42.");
+            assertThat(feed.url()).startsWith(BASE + "/ical/league/2.ics?token=v1.42.");
             assertThat(codec.verify(tokenOf(feed.url()), VIEWER_ID, OwnerType.LEAGUE, 2L, ICAL_TOKEN))
                     .isTrue();
             assertThat(codec.verify(
@@ -196,7 +181,7 @@ class CalendarFeedControllerTest {
     @Nested
     class GroupFeed {
 
-        private final GroupGraphQLDto sundayHoops = group(10L, "sunday-hoops");
+        private final GroupGraphQLDto sundayHoops = group(10L);
 
         @Test
         void activeMembership_personalUrl() {
@@ -207,7 +192,7 @@ class CalendarFeedControllerTest {
                     controller.groupCalendarFeed(List.of(sundayHoops), viewer).get(sundayHoops);
 
             assertThat(feed.isPersonal()).isTrue();
-            assertThat(feed.url()).startsWith(BASE + "/ical/group/sunday-hoops.ics?token=v1.42.");
+            assertThat(feed.url()).startsWith(BASE + "/ical/group/10.ics?token=v1.42.");
             assertThat(codec.verify(tokenOf(feed.url()), VIEWER_ID, OwnerType.GROUP, 10L, ICAL_TOKEN))
                     .isTrue();
         }

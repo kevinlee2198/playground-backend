@@ -11,7 +11,6 @@ public class LeagueToLeagueGraphQLDto implements Converter<League, LeagueGraphQL
         LeagueGraphQLDto dto = new LeagueGraphQLDto();
         dto.setId(source.getId());
         dto.setOrganizationId(source.getOrganizationId());
-        dto.setSlug(source.getSlug());
         dto.setName(source.getName());
         dto.setSportType(source.getSportType());
         dto.setSportSubtype(source.getSportSubtype());

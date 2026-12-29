@@ -26,7 +26,6 @@ import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.service.SlugGenerationService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.Locale;
@@ -55,9 +54,6 @@ class OrganizationServiceImplTest {
     private OrganizationAdminRepository organizationAdminRepository;
 
     @Mock
-    private SlugGenerationService slugGenerationService;
-
-    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -74,7 +70,6 @@ class OrganizationServiceImplTest {
         service = new OrganizationServiceImpl(
                 organizationRepository,
                 organizationAdminRepository,
-                slugGenerationService,
                 permissionContext,
                 gameEventPublisher,
                 entityManager);
@@ -87,7 +82,6 @@ class OrganizationServiceImplTest {
             return org;
         });
         when(organizationAdminRepository.save(any(OrganizationAdmin.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-org");
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
 
@@ -112,7 +106,6 @@ class OrganizationServiceImplTest {
             Organization result = service.createOrganization(
                     new CreateOrganizationRequest(UUID.randomUUID(), "My Org", null), principal());
 
-            assertThat(result.getSlug()).isEqualTo("my-org");
             assertThat(result.getCreatedByUserId()).isEqualTo(CREATOR_ID);
 
             ArgumentCaptor<OrganizationAdmin> adminCaptor = ArgumentCaptor.forClass(OrganizationAdmin.class);
@@ -132,7 +125,6 @@ class OrganizationServiceImplTest {
         private Organization stubOrganization(Instant archivedAt) {
             Organization org = new Organization();
             org.setId(ORG_ID);
-            org.setSlug("my-org");
             org.setName("My Org");
             org.setCreatedByUserId(CREATOR_ID);
             org.setArchivedAt(archivedAt);
@@ -186,7 +178,6 @@ class OrganizationServiceImplTest {
             Organization result = service.updateOrganization(request, principal());
 
             assertThat(result.getName()).isEqualTo("Renamed");
-            assertThat(result.getSlug()).isEqualTo("my-org");
             verify(organizationRepository).save(result);
         }
     }
@@ -283,43 +274,6 @@ class OrganizationServiceImplTest {
 
             assertThatThrownBy(() -> service.removeOrganizationAdmin(1L, 42L, principal()))
                     .isInstanceOf(LastAdminException.class);
-        }
-    }
-
-    @Nested
-    class ResolveByIdOrSlug {
-
-        @Test
-        void archived_byId_isReturned() {
-            Organization org = archivedOrganization();
-            when(organizationRepository.findById(5L)).thenReturn(Optional.of(org));
-
-            assertThat(service.resolveByIdOrSlug("5")).contains(org);
-        }
-
-        @Test
-        void archived_bySlug_isReturned() {
-            Organization org = archivedOrganization();
-            when(organizationRepository.findBySlug("metro")).thenReturn(Optional.of(org));
-
-            assertThat(service.resolveByIdOrSlug("metro")).contains(org);
-        }
-
-        @Test
-        void unknown_isEmpty() {
-            when(organizationRepository.findById(anyLong())).thenReturn(Optional.empty());
-            when(organizationRepository.findBySlug(any())).thenReturn(Optional.empty());
-
-            assertThat(service.resolveByIdOrSlug("999")).isEmpty();
-            assertThat(service.resolveByIdOrSlug("nowhere")).isEmpty();
-        }
-
-        private Organization archivedOrganization() {
-            Organization org = new Organization();
-            org.setId(5L);
-            org.setSlug("metro");
-            org.setArchivedAt(Instant.now());
-            return org;
         }
     }
 

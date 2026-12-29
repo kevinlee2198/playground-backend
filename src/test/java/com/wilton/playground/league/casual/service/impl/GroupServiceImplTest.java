@@ -47,7 +47,6 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import jakarta.persistence.EntityManager;
@@ -93,9 +92,6 @@ class GroupServiceImplTest {
     private InviteLinkRepository inviteLinkRepository;
 
     @Mock
-    private SlugGenerationService slugGenerationService;
-
-    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -124,7 +120,6 @@ class GroupServiceImplTest {
                 gameSeriesRepository,
                 invitationRepository,
                 inviteLinkRepository,
-                slugGenerationService,
                 permissionContext,
                 chatRoomService,
                 eventPublisher,
@@ -140,7 +135,6 @@ class GroupServiceImplTest {
             return group;
         });
         when(membershipRepository.save(any(GroupMembership.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-group");
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
     }
 
@@ -160,7 +154,6 @@ class GroupServiceImplTest {
     private static Group group(Long id, GroupStatus status) {
         Group group = new Group();
         group.setId(id);
-        group.setSlug("my-group");
         group.setName("My Group");
         group.setVisibility(GroupVisibility.UNLISTED);
         group.setStatus(status);
@@ -221,7 +214,6 @@ class GroupServiceImplTest {
             assertThat(result.getId()).isEqualTo(GROUP_ID);
             assertThat(result.getChatRoomId()).isEqualTo(555L);
             assertThat(result.getStatus()).isEqualTo(GroupStatus.ACTIVE);
-            assertThat(result.getSlug()).isEqualTo("my-group");
 
             ArgumentCaptor<GroupMembership> membershipCaptor = ArgumentCaptor.forClass(GroupMembership.class);
             verify(membershipRepository).save(membershipCaptor.capture());
@@ -260,25 +252,6 @@ class GroupServiceImplTest {
                     .isInstanceOf(AccessDeniedException.class);
             verify(groupRepository, never()).saveAndFlush(any());
             verify(eventPublisher, never()).publishEvent(any());
-        }
-
-        @Test
-        void slugAvailability_delegatesToGloballyUniqueExistsBySlug() {
-            CasualGroupChatRoom chatRoom = new CasualGroupChatRoom();
-            chatRoom.setId(555L);
-            when(chatRoomService.createCasualGroupChatRoom(anyLong(), anyLong()))
-                    .thenReturn(chatRoom);
-            when(groupRepository.existsBySlug("taken")).thenReturn(true);
-            when(groupRepository.existsBySlug("free")).thenReturn(false);
-
-            service.createGroup(createRequest(), principal());
-
-            ArgumentCaptor<SlugGenerationService.SlugAvailabilityChecker> checkerCaptor =
-                    ArgumentCaptor.forClass(SlugGenerationService.SlugAvailabilityChecker.class);
-            verify(slugGenerationService).generateSlug(any(), eq(OwnerType.GROUP), checkerCaptor.capture());
-            SlugGenerationService.SlugAvailabilityChecker checker = checkerCaptor.getValue();
-            assertThat(checker.isAvailable("taken")).isFalse();
-            assertThat(checker.isAvailable("free")).isTrue();
         }
     }
 
@@ -579,7 +552,7 @@ class GroupServiceImplTest {
     }
 
     @Nested
-    class ResolveByIdOrSlug {
+    class FindReadable {
 
         @Test
         void memberAllowedByCerbos_returnsGroup() {
@@ -587,7 +560,7 @@ class GroupServiceImplTest {
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
             when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
 
-            assertThat(service.resolveByIdOrSlug("99", principal())).contains(group);
+            assertThat(service.findReadable(GROUP_ID, principal())).contains(group);
         }
 
         @Test
@@ -596,25 +569,7 @@ class GroupServiceImplTest {
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
             when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
 
-            assertThat(service.resolveByIdOrSlug("99", principal())).isEmpty();
-        }
-
-        @Test
-        void nullPrincipal_returnsEmptyWithoutCerbosCall() {
-            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
-            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
-
-            assertThat(service.resolveByIdOrSlug("99", null)).isEmpty();
-            verify(permissionContext, never()).isAllowed(any(), any(), any());
-        }
-
-        @Test
-        void fallsBackToGlobalSlugLookup() {
-            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
-            when(groupRepository.findBySlug("my-group")).thenReturn(Optional.of(group));
-            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
-
-            assertThat(service.resolveByIdOrSlug("my-group", principal())).contains(group);
+            assertThat(service.findReadable(GROUP_ID, principal())).isEmpty();
         }
     }
 

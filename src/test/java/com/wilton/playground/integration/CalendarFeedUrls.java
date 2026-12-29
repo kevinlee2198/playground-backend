@@ -8,6 +8,7 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 final class CalendarFeedUrls {
 
     private static final Pattern TOKEN_USER_ID = Pattern.compile("token=v1\\.\\d+\\.");
+    private static final Pattern OWNER_ID = Pattern.compile("/\\d+\\.ics");
 
     private CalendarFeedUrls() {}
 
@@ -20,7 +21,7 @@ final class CalendarFeedUrls {
     }
 
     static String groupFeedPath(GraphQlTester viewer, String groupId) {
-        return path(viewer.document("query { group(idOrSlug: \"%s\") { calendarFeed { url } } }".formatted(groupId))
+        return path(viewer.document("query { group(id: \"%s\") { calendarFeed { url } } }".formatted(groupId))
                 .execute()
                 .path("group.calendarFeed.url")
                 .entity(String.class)
@@ -32,8 +33,9 @@ final class CalendarFeedUrls {
         return TOKEN_USER_ID.matcher(feedPath).replaceFirst("token=v1." + userId + ".");
     }
 
-    static String withUnknownGroupSlug(String groupFeedPath) {
-        return "/ical/group/no-such-group.ics" + groupFeedPath.substring(groupFeedPath.indexOf("?token="));
+    static String withUnknownOwner(String feedPath) {
+        assertThat(feedPath).containsPattern(OWNER_ID);
+        return OWNER_ID.matcher(feedPath).replaceFirst("/999999999.ics");
     }
 
     private static String path(String url) {

@@ -2,7 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.CalendarFeedUrls.groupFeedPath;
 import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
-import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownGroupSlug;
+import static com.wilton.playground.integration.CalendarFeedUrls.withUnknownOwner;
 import static com.wilton.playground.integration.CalendarFeedUrls.withUserId;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -150,8 +150,10 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 "GET",
                 league.feedPath() + "?token="
                         + userIcalTokenService.findIcalToken(adminId).orElseThrow());
-        HttpResponse<String> unknownSlug = http("GET", adminPath.replace(league.slugSegment(), "/no-such-league.ics"));
-        for (HttpResponse<String> response : List.of(asStranger, noToken, unknownToken, rawIcalToken, unknownSlug)) {
+        HttpResponse<String> unknownLeague = http("GET", withUnknownOwner(adminPath));
+        HttpResponse<String> notAnId = http("GET", "/ical/league/ical-league.ics");
+        for (HttpResponse<String> response :
+                List.of(asStranger, noToken, unknownToken, rawIcalToken, unknownLeague, notAnId)) {
             assertThat(response.statusCode()).isEqualTo(200);
             assertThat(response.body()).isEqualTo(asStranger.body()).doesNotContain("BEGIN:VEVENT");
             assertThat(response.headers().map()).containsAllEntriesOf(headersThatMustMatch(asStranger));
@@ -206,13 +208,13 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         assertThat(http("GET", pathB).body()).contains("\r\nX-WR-CALNAME:Ical Group B\r\n");
         String tokenA = pathA.substring(pathA.indexOf("?token="));
 
-        HttpResponse<String> unknownSlug = http("GET", withUnknownGroupSlug(pathA));
+        HttpResponse<String> unknownGroup = http("GET", withUnknownOwner(pathA));
         HttpResponse<String> onOtherGroup = http("GET", pathB.substring(0, pathB.indexOf('?')) + tokenA);
         HttpResponse<String> onLeague = http("GET", league.feedPath() + tokenA);
 
-        assertThat(unknownSlug.statusCode()).isEqualTo(200);
-        assertSameAsUnknownFeed(unknownSlug, onOtherGroup);
-        assertSameAsUnknownFeed(unknownSlug, onLeague);
+        assertThat(unknownGroup.statusCode()).isEqualTo(200);
+        assertSameAsUnknownFeed(unknownGroup, onOtherGroup);
+        assertSameAsUnknownFeed(unknownGroup, onLeague);
     }
 
     @Test
@@ -226,13 +228,13 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .contains(GAME_SUMMARY);
         String leagueToken = leaguePath.substring(leaguePath.indexOf("?token="));
 
-        HttpResponse<String> unknownSlug = http("GET", leaguePath.replace(league.slugSegment(), "/no-such-league.ics"));
+        HttpResponse<String> unknownLeague = http("GET", withUnknownOwner(leaguePath));
         HttpResponse<String> onOtherLeague = http("GET", otherLeague.feedPath() + leagueToken);
-        HttpResponse<String> onGroup = http("GET", "/ical/group/" + groupSlug(groupId) + ".ics" + leagueToken);
+        HttpResponse<String> onGroup = http("GET", "/ical/group/" + groupId + ".ics" + leagueToken);
 
-        assertThat(unknownSlug.statusCode()).isEqualTo(200);
-        assertSameAsUnknownFeed(unknownSlug, onOtherLeague);
-        assertSameAsUnknownFeed(unknownSlug, onGroup);
+        assertThat(unknownLeague.statusCode()).isEqualTo(200);
+        assertSameAsUnknownFeed(unknownLeague, onOtherLeague);
+        assertSameAsUnknownFeed(unknownLeague, onGroup);
     }
 
     @Test
@@ -263,7 +265,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void unknownSlug_andBadToken_identicalResponses() {
+    void unknownLeague_andBadToken_identicalResponses() {
         TestLeague league = createLeagueWithGame("UNLISTED");
         String path = leagueFeedPath(admin, league.idString());
         int macStart = path.lastIndexOf('.') + 1;
@@ -271,11 +273,11 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 path.substring(0, macStart) + (path.charAt(macStart) == 'A' ? 'B' : 'A') + path.substring(macStart + 1);
 
         HttpResponse<String> badToken = http("GET", tamperedMac);
-        HttpResponse<String> unknownSlug = http("GET", path.replace(league.slugSegment(), "/no-such-league.ics"));
+        HttpResponse<String> unknownLeague = http("GET", withUnknownOwner(path));
 
-        assertThat(badToken.statusCode()).isEqualTo(200).isEqualTo(unknownSlug.statusCode());
-        assertThat(badToken.body()).isEqualTo(unknownSlug.body()).doesNotContain("BEGIN:VEVENT");
-        assertThat(headersExceptDate(badToken)).isEqualTo(headersExceptDate(unknownSlug));
+        assertThat(badToken.statusCode()).isEqualTo(200).isEqualTo(unknownLeague.statusCode());
+        assertThat(badToken.body()).isEqualTo(unknownLeague.body()).doesNotContain("BEGIN:VEVENT");
+        assertThat(headersExceptDate(badToken)).isEqualTo(headersExceptDate(unknownLeague));
         assertThat(badToken.headers().firstValue("Cache-Control"))
                 .hasValueSatisfying(v -> assertThat(v).contains("no-store").contains("private"));
     }
@@ -343,12 +345,12 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nURL:http://localhost:3000/game/" + gameId + "\r\n");
 
         assertSameAsUnknownFeed(
-                http("GET", withUnknownGroupSlug(memberPath)), http("GET", withUserId(memberPath, strangerId)));
+                http("GET", withUnknownOwner(memberPath)), http("GET", withUserId(memberPath, strangerId)));
 
         rotateIcalToken(member);
         String newPath = groupFeedPath(member, groupId);
         assertThat(newPath).isNotEqualTo(memberPath);
-        assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(memberPath)), http("GET", memberPath));
+        assertSameAsUnknownFeed(http("GET", withUnknownOwner(memberPath)), http("GET", memberPath));
         assertThat(http("GET", newPath).body()).contains(uidLine);
 
         admin.document("""
@@ -360,7 +362,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .path("removeGroupMember.__typename")
                 .entity(String.class)
                 .isEqualTo("RemoveGroupMemberResponse");
-        assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(newPath)), http("GET", newPath));
+        assertSameAsUnknownFeed(http("GET", withUnknownOwner(newPath)), http("GET", newPath));
     }
 
     @Test
@@ -422,14 +424,6 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         return headers;
     }
 
-    private String groupSlug(String groupId) {
-        return admin.document("query { group(idOrSlug: \"%s\") { slug } }".formatted(groupId))
-                .execute()
-                .path("group.slug")
-                .entity(String.class)
-                .get();
-    }
-
     private String createGroup(String name) {
         return new GroupTestFixtures(admin).createGroup(name);
     }
@@ -440,31 +434,20 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
 
     private TestLeague createLeagueWithGame(String visibility, String nameSuffix) {
         String label = visibility + nameSuffix;
-        var org = admin.document("""
-                        mutation { createOrganization(input: { requestId: "%s", name: "Ical Org %s" }) {
-                          ... on CreateOrganizationResponse { organization { id slug } }
-                        } }
-                        """.formatted(UUID.randomUUID(), label)).execute();
-        String orgId = org.path("createOrganization.organization.id")
-                .entity(String.class)
-                .get();
-        String orgSlug = org.path("createOrganization.organization.slug")
-                .entity(String.class)
-                .get();
-        var league = admin.document("""
+        String orgId = new LeagueTestFixtures(admin).createOrganization("Ical Org " + label);
+        String leagueId = admin.document("""
                         mutation { createLeague(input: {
                           requestId: "%s", organizationId: %s, name: "Ical League %s",
                           visibility: %s, timezone: "America/New_York",
                           gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
                         }) {
-                          ... on CreateLeagueResponse { league { id slug } }
+                          ... on CreateLeagueResponse { league { id } }
                         } }
                         """.formatted(UUID.randomUUID(), orgId, label, visibility))
-                .execute();
-        String leagueId =
-                league.path("createLeague.league.id").entity(String.class).get();
-        String leagueSlug =
-                league.path("createLeague.league.slug").entity(String.class).get();
+                .execute()
+                .path("createLeague.league.id")
+                .entity(String.class)
+                .get();
         String seasonId = new LeagueTestFixtures(admin).createSeason(leagueId, "Fall");
         String homeId = createTeam(seasonId, "Home");
         String awayId = createTeam(seasonId, "Away");
@@ -480,7 +463,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .path("createScheduledGame.__typename")
                 .entity(String.class)
                 .isEqualTo("CreateScheduledGameResponse");
-        return new TestLeague(Long.valueOf(leagueId), orgSlug, leagueSlug);
+        return new TestLeague(Long.valueOf(leagueId));
     }
 
     private static String scheduleGameIn(LeagueTestFixtures leagues, String leagueId, int days) {
@@ -506,17 +489,13 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private record TestLeague(Long id, String orgSlug, String leagueSlug) {
+    private record TestLeague(Long id) {
         String idString() {
             return id.toString();
         }
 
-        String slugSegment() {
-            return "/" + leagueSlug + ".ics";
-        }
-
         String feedPath() {
-            return "/ical/league/" + orgSlug + slugSegment();
+            return "/ical/league/" + id + ".ics";
         }
     }
 }

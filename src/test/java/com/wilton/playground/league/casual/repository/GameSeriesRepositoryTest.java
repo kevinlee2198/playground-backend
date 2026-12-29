@@ -3,6 +3,7 @@ package com.wilton.playground.league.casual.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameSeriesRepositoryTest extends AbstractDataJpaTest {
 
@@ -27,6 +29,9 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
     private GameSeriesRepository gameSeriesRepository;
 
     @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
     private EntityManager entityManager;
 
     private Long groupId;
@@ -34,8 +39,7 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
     @BeforeEach
     void setUp() {
         insertUser(CREATOR_ID);
-        Long chatRoomId = insertChatRoom("series-test-room");
-        groupId = insertCasualGroup(chatRoomId, CREATOR_ID, "series-test-group");
+        groupId = new CommunityRows(jdbc).group(CREATOR_ID, "Series Test Group");
         entityManager.flush();
         entityManager.clear();
     }
@@ -185,7 +189,7 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void returnsEmptyForAnotherGroupsSeries() {
-            Long otherGroupId = insertCasualGroup(insertChatRoom("series-test-room-2"), CREATOR_ID, "series-group-2");
+            Long otherGroupId = new CommunityRows(jdbc).group(CREATOR_ID, "Other Group");
             GameSeries series = buildSeries();
             series.setGroupId(otherGroupId);
             gameSeriesRepository.save(series);
@@ -217,27 +221,5 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
                 .setParameter("sub", "series-sub-" + id)
                 .setParameter("username", "seriesuser" + id)
                 .executeUpdate();
-    }
-
-    private Long insertChatRoom(String name) {
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO chat_room (name, room_type, last_message_date) VALUES (:name, 'GROUP', now()) RETURNING id")
-                        .setParameter("name", name)
-                        .getSingleResult())
-                .longValue();
-    }
-
-    private Long insertCasualGroup(Long chatRoomId, Long createdById, String slug) {
-        return ((Number) entityManager
-                        .createNativeQuery(
-                                "INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "
-                                        + "VALUES (:slug, :name, 'America/Los_Angeles', :chatRoomId, :createdById) RETURNING id")
-                        .setParameter("slug", slug)
-                        .setParameter("name", "Series Test Group")
-                        .setParameter("chatRoomId", chatRoomId)
-                        .setParameter("createdById", createdById)
-                        .getSingleResult())
-                .longValue();
     }
 }

@@ -13,7 +13,7 @@ enum GroupRole {
 """
 Discovery visibility for a Group. Single-valued: Groups are never
 discoverable and resolve only for active members (enforced by a live Cerbos
-`read` check). Non-members get null from `group(idOrSlug)`, which requires
+`read` check). Non-members get null from `group(id)`, which requires
 authentication.
 """
 enum GroupVisibility {
@@ -47,8 +47,6 @@ fails, or hangs off a parent that already passed it.
 """
 type Group implements Owner & Node {
   id: ID!
-  """Globally unique across all Groups. Immutable post-create."""
-  slug: String!
   name: String!
   """Sport played. Optional — casual groups may be multi-sport."""
   sportType: SportType
@@ -340,12 +338,12 @@ union RemoveGroupPlayerResult =
 
 extend type Query {
   """
-  Resolve a single Group by numeric id or globally-unique slug. Member-only:
-  returns null for unknown ids/slugs AND for callers without an active
+  Resolve a single Group by its id. Member-only:
+  returns null for unknown ids AND for callers without an active
   membership (live Cerbos `read` check — no existence leak).
-  Requires authentication; without it every id or slug gets the same error.
+  Requires authentication; without it every id gets the same error.
   """
-  group(idOrSlug: ID!): Group
+  group(id: ID!): Group
   """
   Groups where the viewer has an active `GroupMembership`. Optional `role`
   filter restricts to ADMIN or MEMBER rows. Requires authentication.
@@ -364,13 +362,13 @@ extend type Mutation {
   Create a Group. Atomic: Group row + `CasualGroupChatRoom` + creator's
   `GroupMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all committed
   together, or rolled back together. Emits `GroupMembershipChangedEvent`.
-  A name without a letter or digit from A to Z or 0 to 9 and an unknown timezone must be fixed.
+  An empty name and an unknown timezone must be fixed.
   """
   createGroup(input: CreateGroupInput!): CreateGroupResult!
   """
   Edit the Group's settings. Group admins only. A field that is left out or null stays as it is. When two people
   edit different fields at once, both changes are kept; of the same field the last one is.
-  Refused once the Group is archived, an empty input included.
+  Refused once the Group is archived, an empty input included. An empty name and an unknown timezone must be fixed.
   """
   updateGroup(input: UpdateGroupInput!): UpdateGroupResult!
   """

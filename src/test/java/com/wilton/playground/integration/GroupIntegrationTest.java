@@ -75,7 +75,7 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ACCEPTED");
 
         invitee.document("""
-                        query { group(idOrSlug: "%s") {
+                        query { group(id: "%s") {
                           id viewerMembership { role }
                         } }
                         """.formatted(groupIdStr))
@@ -95,7 +95,7 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
         String groupIdStr = createGroup(admin, "Chat Group");
 
         admin.document("""
-                        query { group(idOrSlug: "%s") { id chatRoom { id } } }
+                        query { group(id: "%s") { id chatRoom { id } } }
                         """.formatted(groupIdStr))
                 .execute()
                 .errors()
@@ -114,14 +114,14 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester stranger = authenticatedTester("gate-stranger");
         provisionUser(stranger);
         stranger.document("""
-                        query { group(idOrSlug: "%s") { id } }
+                        query { group(id: "%s") { id } }
                         """.formatted(groupIdStr)).execute().path("group").valueIsNull();
 
-        for (String idOrSlug : List.of(groupIdStr, "no-such-group")) {
+        for (String id : List.of(groupIdStr, "999999999")) {
             graphQlTester
                     .document("""
-                            query { group(idOrSlug: "%s") { id } }
-                            """.formatted(idOrSlug))
+                            query { group(id: "%s") { id } }
+                            """.formatted(id))
                     .execute()
                     .errors()
                     .expect(error -> "UNAUTHORIZED".equals(error.getExtensions().get("classification")))
@@ -131,7 +131,7 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
         }
 
         admin.document("""
-                        query { group(idOrSlug: "%s") { id slug } }
+                        query { group(id: "%s") { id } }
                         """.formatted(groupIdStr))
                 .execute()
                 .path("group.id")
@@ -189,20 +189,6 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .valueIsNull();
     }
 
-    @Test
-    void slugCollision_resolvesDeterministically() {
-        HttpGraphQlTester admin = authenticatedTester("slug-admin");
-        provisionUser(admin);
-
-        String firstId = createGroup(admin, "Slug Clash");
-        String secondId = createGroup(admin, "Slug Clash");
-
-        String firstSlug = querySlug(admin, firstId);
-        String secondSlug = querySlug(admin, secondId);
-        assert "slug-clash".equals(firstSlug) : "First slug must be the plain candidate, got: " + firstSlug;
-        assert "slug-clash-2".equals(secondSlug) : "Second slug must get the -2 suffix, got: " + secondSlug;
-    }
-
     private String createGroup(HttpGraphQlTester tester, String name) {
         return new GroupTestFixtures(tester).createGroup(name);
     }
@@ -226,16 +212,6 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .path("acceptInvitation.invitation.status")
                 .entity(String.class)
                 .isEqualTo("ACCEPTED");
-    }
-
-    private String querySlug(HttpGraphQlTester tester, String groupId) {
-        return tester.document("""
-                        query { group(idOrSlug: "%s") { slug } }
-                        """.formatted(groupId))
-                .execute()
-                .path("group.slug")
-                .entity(String.class)
-                .get();
     }
 
     private Long queryGroupChatRoomId(Long groupId) {
