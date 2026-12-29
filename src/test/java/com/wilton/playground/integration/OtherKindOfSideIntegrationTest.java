@@ -31,11 +31,32 @@ class OtherKindOfSideIntegrationTest extends AbstractGameRecordingIntegrationTes
                 "removeUserFromTeamInstance(input: { teamInstanceId: $side, userId: $user })",
                 "removeUsersFromTeamInstance(input: { teamInstanceId: $side, userIds: [] })",
                 "removeUsersFromTeamInstance(input: { teamInstanceId: $side, userIds: [$owner] })",
-                "removeHiddenUserFromTeamInstance(input: { teamInstanceId: $side, hiddenUserId: \"handle\" })",
                 "removeGameParticipant(input: { teamInstance: { id: $side } })"
             })
     void anOperationOnATeam_answersASinglesSideLikeAMissingTeam_andChangesNothing(String call) {
         assertAnsweredLikeAMissingSide(call, plannedSingles(owner, "tennis").first());
+    }
+
+    @Test
+    void theRemovalOfAHiddenMember_answersASinglesSideLikeAMissingTeam_andChangesNothing() {
+        Account player = account("other-kind-player");
+        String gameId = startedGame(owner, "tennis", "format: SINGLES", player);
+        block(player, owner);
+        String handle = owner.tester()
+                .document("""
+                        query { game(id: %s) { participants(first: 1) { edges { node {
+                          ... on IndividualParticipant { participant { ... on HiddenUser { id } } }
+                        } } } } }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.participants.edges[0].node.participant.id")
+                .entity(String.class)
+                .get();
+
+        assertAnsweredLikeAMissingSide(
+                "removeHiddenUserFromTeamInstance(input: { teamInstanceId: $side, hiddenUserId: \"%s\" })"
+                        .formatted(handle),
+                sidesOf(gameId).first());
     }
 
     @ParameterizedTest
