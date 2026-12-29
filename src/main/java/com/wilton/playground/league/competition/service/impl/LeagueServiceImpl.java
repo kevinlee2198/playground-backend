@@ -397,8 +397,10 @@ class LeagueServiceImpl implements LeagueService {
     @Transactional(readOnly = true)
     public Window<League> searchPublicLeagues(
             String nameContains, SportType sportType, Long organizationId, Scrollable scrollable) {
-        Specification<League> spec = (root, query, cb) ->
-                cb.and(cb.equal(root.get("visibility"), LeagueVisibility.PUBLIC), cb.isNull(root.get("archivedAt")));
+        Specification<League> spec = (root, query, cb) -> cb.and(
+                cb.equal(root.get("kind"), cb.literal(League.KIND)),
+                cb.equal(root.get("visibility"), LeagueVisibility.PUBLIC),
+                cb.isNull(root.get("archivedAt")));
         if (StringUtils.hasText(nameContains)) {
             String pattern = "%" + EscapeCharacter.DEFAULT.escape(nameContains.toLowerCase(Locale.ROOT)) + "%";
             spec = spec.and((root, query, cb) ->

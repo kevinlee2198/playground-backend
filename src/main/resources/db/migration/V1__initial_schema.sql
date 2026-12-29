@@ -1528,6 +1528,7 @@ CREATE TABLE community (
     CONSTRAINT community_id_kind_unique UNIQUE (id, kind)
 );
 CREATE UNIQUE INDEX community_request_uidx ON community(created_by_id, request_id) WHERE request_id IS NOT NULL;
+CREATE INDEX community_active_league_idx ON community(id) WHERE kind = 'LEAGUE' AND archived_at IS NULL;
 
 CREATE TABLE organization (
     id   BIGINT PRIMARY KEY,

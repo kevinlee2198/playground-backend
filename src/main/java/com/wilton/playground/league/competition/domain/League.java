@@ -17,8 +17,10 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "league")
-@DiscriminatorValue("LEAGUE")
+@DiscriminatorValue(League.KIND)
 public class League extends Community implements InvitationOwner {
+
+    public static final String KIND = "LEAGUE";
 
     @Column(name = "organization_id")
     private Long organizationId;

@@ -27,6 +27,9 @@ public abstract class Community extends AbstractAuditingEntity<Long> {
     @Column(name = "id")
     private Long id;
 
+    @Column(name = "kind", insertable = false, updatable = false)
+    private String kind;
+
     @NotNull
     @Column(name = "name")
     private String name;
