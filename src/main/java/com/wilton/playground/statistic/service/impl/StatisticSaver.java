@@ -21,6 +21,7 @@ import com.wilton.playground.statistic.service.GameStatsService;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.PersonDisplay;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -171,9 +172,7 @@ class StatisticSaver {
                 || applied.category() != category.statCategory()) {
             throw new InvalidRequestException();
         }
-        List<Long> visibleUserIds =
-                userIds.stream().filter(userId -> !blocked.isBlocked(userId)).toList();
-        return storedRows(category, gameId, visibleUserIds);
+        return storedRows(category, gameId, List.copyOf(PersonDisplay.shown(userIds, blocked)));
     }
 
     private static <T extends AbstractStatistic> List<T> storedRows(

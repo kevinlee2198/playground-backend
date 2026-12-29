@@ -22,7 +22,6 @@ import com.wilton.playground.core.controller.converter.GameSideToIndividualParti
 import com.wilton.playground.core.controller.dto.AddTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameRecordingGraphQLDto;
-import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -603,8 +602,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     private Person stubGuest(Long id, String displayName, Long addedBy) {
         Person guest = Person.guest(displayName, addedBy);
         guest.setId(id);
-        when(conversionService.convert(guest, GuestParticipantGraphQLDto.class))
-                .thenReturn(new GuestParticipantGraphQLDto(id, displayName, addedBy, null));
         return guest;
     }
 

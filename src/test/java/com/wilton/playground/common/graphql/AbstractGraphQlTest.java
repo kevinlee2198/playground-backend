@@ -13,6 +13,7 @@ import com.wilton.playground.user.config.TestHiddenUserConfiguration;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContextImpl;
+import com.wilton.playground.user.service.impl.TestPersonDisplayConfiguration;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +30,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     TestGraphQlConfiguration.class,
     TestGraphQlExceptionAdviceConfiguration.class,
     HiddenUsers.class,
-    TestHiddenUserConfiguration.class
+    TestHiddenUserConfiguration.class,
+    TestPersonDisplayConfiguration.class
 })
 @TestPropertySource(properties = "playground.hidden-user.handle-hmac-key=graphql-slice-test-hidden-user-key-0123456789")
 public abstract class AbstractGraphQlTest {

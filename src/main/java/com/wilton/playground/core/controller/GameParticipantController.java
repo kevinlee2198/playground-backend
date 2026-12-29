@@ -37,8 +37,11 @@ import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PersonDisplay;
+import com.wilton.playground.user.service.PersonToShow;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.validation.Valid;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -70,6 +73,7 @@ class GameParticipantController {
     private final GameService gameService;
     private final ConversionService conversionService;
     private final PlaygroundUserService playgroundUserService;
+    private final PersonDisplay personDisplay;
     private final HiddenUsers hiddenUsers;
 
     @Autowired
@@ -79,12 +83,14 @@ class GameParticipantController {
             GameService gameService,
             ConversionService conversionService,
             PlaygroundUserService playgroundUserService,
+            PersonDisplay personDisplay,
             HiddenUsers hiddenUsers) {
         this.gameParticipantService = gameParticipantService;
         this.userRosterCommands = userRosterCommands;
         this.gameService = gameService;
         this.conversionService = conversionService;
         this.playgroundUserService = playgroundUserService;
+        this.personDisplay = personDisplay;
         this.hiddenUsers = hiddenUsers;
     }
 
@@ -236,11 +242,19 @@ class GameParticipantController {
                 UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
                 response.put(side, hiddenUsers.onGame(userDto, side.getGameId(), principal, blockedUserContext));
             }
-            for (Person guest : guestsBySideId.getOrDefault(side.getId(), List.of())) {
-                response.put(side, conversionService.convert(guest, GuestParticipantGraphQLDto.class));
-            }
+            guestsAsShown(guestsBySideId.getOrDefault(side.getId(), List.of()), blockedUserContext)
+                    .forEach(guest -> response.put(side, guest));
         }
         return response;
+    }
+
+    private List<GuestParticipantGraphQLDto> guestsAsShown(List<Person> guests, BlockedUserContext blockedUserContext) {
+        List<GuestParticipantGraphQLDto> asShown = new ArrayList<>(guests.size());
+        personDisplay
+                .inGame(guests, guest -> new PersonToShow(guest.getName(), guest.getUserId(), null), blockedUserContext)
+                .forEach((guest, shown) -> asShown.add(
+                        new GuestParticipantGraphQLDto(guest.getId(), shown.name(), guest.getAddedByUserId(), null)));
+        return asShown;
     }
 
     @BatchMapping(typeName = "Game", field = "selfRemovedUsers")
@@ -267,7 +281,8 @@ class GameParticipantController {
 
         Set<Long> userIds = new HashSet<>();
         userIdsByGameId.values().forEach(userIds::addAll);
-        Map<Long, UserGraphQLDto> usersById = loadUsersById(HiddenUsers.shown(userIds, blockedUserContext), principal);
+        Map<Long, UserGraphQLDto> usersById =
+                loadUsersById(PersonDisplay.shown(userIds, blockedUserContext), principal);
 
         for (GameGraphQLDto game : games) {
             List<Long> gameUserIds = userIdsByGameId.get(game.getId());
@@ -285,7 +300,8 @@ class GameParticipantController {
 
     @BatchMapping(typeName = "TeamInstance", field = "guests")
     public Map<TeamInstanceGraphQLDto, List<GuestParticipantGraphQLDto>> teamInstanceGuests(
-            List<TeamInstanceGraphQLDto> teamInstances) {
+            List<TeamInstanceGraphQLDto> teamInstances,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> teamInstanceIds =
                 teamInstances.stream().map(TeamInstanceGraphQLDto::getId).collect(Collectors.toSet());
         Map<Long, List<Person>> guestsByTeamInstanceId = gameParticipantService.getGuestsBySideId(teamInstanceIds);
@@ -294,9 +310,8 @@ class GameParticipantController {
         for (TeamInstanceGraphQLDto teamInstance : teamInstances) {
             result.put(
                     teamInstance,
-                    guestsByTeamInstanceId.getOrDefault(teamInstance.getId(), List.of()).stream()
-                            .map(guest -> conversionService.convert(guest, GuestParticipantGraphQLDto.class))
-                            .toList());
+                    guestsAsShown(
+                            guestsByTeamInstanceId.getOrDefault(teamInstance.getId(), List.of()), blockedUserContext));
         }
         return result;
     }
@@ -306,7 +321,7 @@ class GameParticipantController {
             List<GuestParticipantGraphQLDto> guests,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        Set<Long> userIds = HiddenUsers.shown(
+        Set<Long> userIds = PersonDisplay.shown(
                 guests.stream().map(GuestParticipantGraphQLDto::addedByUserId).toList(), blockedUserContext);
         Map<Long, UserGraphQLDto> usersById = loadUsersById(userIds, principal);
 

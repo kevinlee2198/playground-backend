@@ -12,9 +12,9 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameRecordingService;
 import com.wilton.playground.core.service.MapPlaces;
 import com.wilton.playground.core.service.dto.LogGameRequest;
-import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.PersonDisplay;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.validation.Valid;
 import java.util.HashMap;
@@ -87,7 +87,7 @@ class GameRecordingController {
             List<GameRecordingGraphQLDto> recordings,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        Set<Long> userIds = HiddenUsers.shown(
+        Set<Long> userIds = PersonDisplay.shown(
                 recordings.stream()
                         .map(GameRecordingGraphQLDto::recordedById)
                         .filter(Objects::nonNull)

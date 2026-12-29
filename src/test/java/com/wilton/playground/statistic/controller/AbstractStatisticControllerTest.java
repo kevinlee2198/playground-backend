@@ -1,5 +1,6 @@
 package com.wilton.playground.statistic.controller;
 
+import static com.wilton.playground.user.service.impl.TestPersonDisplayConfiguration.personDisplayWithKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -23,7 +24,6 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
 import com.wilton.playground.statistic.service.StatisticService;
-import com.wilton.playground.user.config.HiddenUserProperties;
 import com.wilton.playground.user.controller.dto.HiddenUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -68,7 +68,7 @@ class AbstractStatisticControllerTest {
                 gameService,
                 gameGraphQLDtoFactory,
                 conversionService,
-                new HiddenUsers(new HiddenUserProperties("controller-unit-test-hidden-user-key-0123456789")));
+                new HiddenUsers(personDisplayWithKey("controller-unit-test-hidden-user-key-0123456789")));
     }
 
     @Nested

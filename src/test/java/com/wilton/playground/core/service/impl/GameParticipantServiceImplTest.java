@@ -65,9 +65,9 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
-import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.PersonDisplay;
 import com.wilton.playground.user.service.PersonService;
 import java.lang.reflect.Method;
 import java.time.Instant;
@@ -151,7 +151,7 @@ class GameParticipantServiceImplTest {
     private RecordedGamePlayers recordedGamePlayers;
 
     @Mock
-    private HiddenUsers hiddenUsers;
+    private PersonDisplay personDisplay;
 
     @Mock
     private GameActions gameActions;
@@ -185,7 +185,7 @@ class GameParticipantServiceImplTest {
                 gameWriteGate,
                 gameService,
                 recordedGamePlayers,
-                hiddenUsers,
+                personDisplay,
                 gameActions);
         TransactionSynchronizationManager.initSynchronization();
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
@@ -944,7 +944,7 @@ class GameParticipantServiceImplTest {
             assertThatThrownBy(() -> service.removeHiddenUserFromTeamInstance(10L, HANDLE, TestConstants.principal(5L)))
                     .isInstanceOf(AccessDeniedException.class)
                     .hasMessage("User cannot REMOVE_USER on game_side");
-            verifyNoInteractions(hiddenUsers);
+            verifyNoInteractions(personDisplay);
             verify(gameWriteGate, never()).lockForWrite(anyLong());
             verify(gamePlayerRepository, never()).deleteBySideIdAndUserIdIn(any(), any());
         }
@@ -953,19 +953,19 @@ class GameParticipantServiceImplTest {
         void matchesAgainstTheLockedRoster_inOrder() {
             Game game = createGame(GAME_ID, OWNER_ID);
             stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
-            when(hiddenUsers.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
+            when(personDisplay.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
                     .thenReturn(Optional.of(HIDDEN_ID));
 
             service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER);
 
             InOrder order =
-                    inOrder(permissionService, gameWriteGate, gameSideRepository, hiddenUsers, gamePlayerRepository);
+                    inOrder(permissionService, gameWriteGate, gameSideRepository, personDisplay, gamePlayerRepository);
             order.verify(permissionService)
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(gameSideRepository).findWithLockById(10L);
             order.verify(gameSideRepository, times(2)).findRosterRowsByIdIn(List.of(10L));
-            order.verify(hiddenUsers).accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER);
+            order.verify(personDisplay).accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER);
             order.verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(10L, Set.of(HIDDEN_ID));
         }
 
@@ -973,7 +973,7 @@ class GameParticipantServiceImplTest {
         void noMatch_userNotFound_fixedMessage_nothingRemoved() {
             Game game = createGame(GAME_ID, OWNER_ID);
             stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
-            when(hiddenUsers.accountFor(any(), any(), any(), any())).thenReturn(Optional.empty());
+            when(personDisplay.accountFor(any(), any(), any(), any())).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER))
                     .isInstanceOf(ResourceNotFoundException.class)
@@ -992,7 +992,7 @@ class GameParticipantServiceImplTest {
             stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
             when(gamePlayerRepository.findUserIdsByGameId(GAME_ID))
                     .thenReturn(Set.of(OWNER_ID, HIDDEN_ID), Set.of(OWNER_ID));
-            when(hiddenUsers.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
+            when(personDisplay.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
                     .thenReturn(Optional.of(HIDDEN_ID));
 
             GameSide result = service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER);
@@ -1013,7 +1013,7 @@ class GameParticipantServiceImplTest {
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
             when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
                     .thenReturn(Map.of(PlaygroundResourceAction.REMOVE_USER, true));
-            when(hiddenUsers.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
+            when(personDisplay.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
                     .thenReturn(Optional.of(HIDDEN_ID));
 
             service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER);

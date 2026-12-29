@@ -19,7 +19,7 @@ import com.wilton.playground.statistic.controller.dto.TennisStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.VolleyballStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.service.GameStatsService;
-import com.wilton.playground.user.controller.dto.HiddenUsers;
+import com.wilton.playground.user.service.PersonDisplay;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,7 +80,7 @@ class GameStatsController {
     private List<AbstractStatisticGraphQLDto> visibleRows(
             StatCategory category, List<? extends PlayerStats> rows, BlockedUserContext blockedUserContext) {
         return rows.stream()
-                .filter(row -> !HiddenUsers.hides(row.getUserId(), blockedUserContext))
+                .filter(row -> !PersonDisplay.hides(row.getUserId(), blockedUserContext))
                 .<AbstractStatisticGraphQLDto>map(row -> conversionService.convert(row, rowType(category)))
                 .toList();
     }
