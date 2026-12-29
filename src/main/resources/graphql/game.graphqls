@@ -369,15 +369,6 @@ type GameAthlete {
   person: Person!
 }
 
-extend type Game {
-  participationType: ParticipationType!
-  """
-  The sides, by their number: the home team before the away team in a scheduled league game, the order of
-  LogGameInput.sides in a logged game, and otherwise the order in which they were added.
-  """
-  sides: [GameSide!]!
-}
-
 """
 A game for a sport.
 """
@@ -463,6 +454,12 @@ type Game implements Node {
   Making the game PRIVATE replaces it: links shared before stop working, also after the game is PUBLIC again.
   """
   shareToken: String
+  participationType: ParticipationType!
+  """
+  The sides, by their number: the home team before the away team in a scheduled league game, the order of
+  LogGameInput.sides in a logged game, and otherwise the order in which they were added.
+  """
+  sides: [GameSide!]!
   """
   The sides of the game: either teams or individuals. Relay / Connection pagination.
   The order is fixed when a side is made: the home team before the away team in a scheduled league game, the order of
