@@ -3,14 +3,10 @@ package com.wilton.playground.league.shared.service;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
-import com.wilton.playground.league.competition.domain.LeagueMembership;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.repository.MembershipRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -24,8 +20,7 @@ public class NotificationRecipients {
     private final GameParticipantUserIdResolver participants;
     private final GameSideRepository gameSideRepository;
     private final LeagueTeamRepository leagueTeamRepository;
-    private final LeagueMembershipRepository leagueMembershipRepository;
-    private final GroupMembershipRepository groupMembershipRepository;
+    private final MembershipRepository membershipRepository;
     private final GameMemberRepository gameMemberRepository;
 
     @Autowired
@@ -33,14 +28,12 @@ public class NotificationRecipients {
             GameParticipantUserIdResolver participants,
             GameSideRepository gameSideRepository,
             LeagueTeamRepository leagueTeamRepository,
-            LeagueMembershipRepository leagueMembershipRepository,
-            GroupMembershipRepository groupMembershipRepository,
+            MembershipRepository membershipRepository,
             GameMemberRepository gameMemberRepository) {
         this.participants = participants;
         this.gameSideRepository = gameSideRepository;
         this.leagueTeamRepository = leagueTeamRepository;
-        this.leagueMembershipRepository = leagueMembershipRepository;
-        this.groupMembershipRepository = groupMembershipRepository;
+        this.membershipRepository = membershipRepository;
         this.gameMemberRepository = gameMemberRepository;
     }
 
@@ -60,27 +53,19 @@ public class NotificationRecipients {
     }
 
     public Set<Long> leagueMembers(Long leagueId) {
-        return leagueMembershipRepository.findByLeagueIdAndDepartedAtIsNull(leagueId).stream()
-                .map(LeagueMembership::getUserId)
-                .collect(Collectors.toSet());
+        return membershipRepository.findUserIds(leagueId);
     }
 
     public Set<Long> leagueAdmins(Long leagueId) {
-        return leagueMembershipRepository.findByLeagueIdAndRoleAndDepartedAtIsNull(leagueId, LeagueRole.ADMIN).stream()
-                .map(LeagueMembership::getUserId)
-                .collect(Collectors.toSet());
+        return membershipRepository.findUserIdsByRole(leagueId, MembershipRole.ADMIN);
     }
 
     public Set<Long> groupMembers(Long groupId) {
-        return groupMembershipRepository.findByGroupIdAndDepartedAtIsNull(groupId).stream()
-                .map(GroupMembership::getUserId)
-                .collect(Collectors.toSet());
+        return membershipRepository.findUserIds(groupId);
     }
 
     public Set<Long> groupAdmins(Long groupId) {
-        return groupMembershipRepository.findByGroupIdAndRoleAndDepartedAtIsNull(groupId, GroupRole.ADMIN).stream()
-                .map(GroupMembership::getUserId)
-                .collect(Collectors.toSet());
+        return membershipRepository.findUserIdsByRole(groupId, MembershipRole.ADMIN);
     }
 
     public Set<Long> gameManagers(Long gameId) {

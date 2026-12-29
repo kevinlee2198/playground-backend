@@ -1,17 +1,12 @@
 package com.wilton.playground.league.listener;
 
 import com.wilton.playground.common.shared.ChatRoomRole;
-import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
-import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
-import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
-import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.notification.service.ChatRoomService;
-import java.util.LinkedHashSet;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,63 +20,29 @@ import org.springframework.transaction.event.TransactionalEventListener;
 class LeagueChatRoomSyncListener {
     private static final Logger log = LoggerFactory.getLogger(LeagueChatRoomSyncListener.class);
 
-    private final LeagueMembershipRepository leagueMembershipRepository;
-    private final GroupMembershipRepository groupMembershipRepository;
     private final ChatRoomService chatRoomService;
 
     @Autowired
-    LeagueChatRoomSyncListener(
-            LeagueMembershipRepository leagueMembershipRepository,
-            GroupMembershipRepository groupMembershipRepository,
-            ChatRoomService chatRoomService) {
-        this.leagueMembershipRepository = leagueMembershipRepository;
-        this.groupMembershipRepository = groupMembershipRepository;
+    LeagueChatRoomSyncListener(ChatRoomService chatRoomService) {
         this.chatRoomService = chatRoomService;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     @Order(Ordered.HIGHEST_PRECEDENCE)
-    public void on(LeagueMembershipChangedEvent event) {
-        Long chatRoomId = chatRoomService.findCommunityRoomId(event.leagueId()).orElse(null);
-        if (chatRoomId == null) {
-            log.warn("League {} has no chat room; skipping membership sync", event.leagueId());
+    public void on(MembershipChanged event) {
+        if (event.kind() == CommunityKind.ORGANIZATION) {
             return;
         }
-        Set<Long> userIds = new LinkedHashSet<>();
-        event.added().forEach(added -> userIds.add(added.userId()));
-        userIds.addAll(event.removedUserIds());
-        event.roleChanges().forEach(change -> userIds.add(change.userId()));
-
-        for (Long userId : userIds) {
-            leagueMembershipRepository
-                    .findByLeagueIdAndUserIdAndDepartedAtIsNull(event.leagueId(), userId)
-                    .ifPresentOrElse(
-                            membership ->
-                                    chatRoomService.syncMember(chatRoomId, userId, toChatRole(membership.getRole())),
-                            () -> chatRoomService.removeSyncedMember(chatRoomId, userId));
-        }
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    @Order(Ordered.HIGHEST_PRECEDENCE)
-    public void on(GroupMembershipChangedEvent event) {
-        Long chatRoomId = chatRoomService.findCommunityRoomId(event.groupId()).orElse(null);
+        Long chatRoomId =
+                chatRoomService.findCommunityRoomId(event.communityId()).orElse(null);
         if (chatRoomId == null) {
-            log.warn("Group {} has no chat room; skipping membership sync", event.groupId());
+            log.warn("{} {} has no chat room; skipping membership sync", event.kind(), event.communityId());
             return;
         }
-        Set<Long> userIds = new LinkedHashSet<>();
-        event.added().forEach(added -> userIds.add(added.userId()));
-        userIds.addAll(event.removedUserIds());
-        event.roleChanges().forEach(change -> userIds.add(change.userId()));
-
-        for (Long userId : userIds) {
-            groupMembershipRepository
-                    .findByGroupIdAndUserIdAndDepartedAtIsNull(event.groupId(), userId)
-                    .ifPresentOrElse(
-                            membership ->
-                                    chatRoomService.syncMember(chatRoomId, userId, toChatRole(membership.getRole())),
-                            () -> chatRoomService.removeSyncedMember(chatRoomId, userId));
+        if (event.ended()) {
+            chatRoomService.removeSyncedMember(chatRoomId, event.userId());
+        } else {
+            chatRoomService.syncMember(chatRoomId, event.userId(), toChatRole(event.roleNow()));
         }
     }
 
@@ -107,14 +68,7 @@ class LeagueChatRoomSyncListener {
         chatRoomService.markReadOnly(chatRoomId);
     }
 
-    private static ChatRoomRole toChatRole(LeagueRole role) {
-        return switch (role) {
-            case ADMIN -> ChatRoomRole.ADMIN;
-            case MEMBER -> ChatRoomRole.MEMBER;
-        };
-    }
-
-    private static ChatRoomRole toChatRole(GroupRole role) {
+    private static ChatRoomRole toChatRole(MembershipRole role) {
         return switch (role) {
             case ADMIN -> ChatRoomRole.ADMIN;
             case MEMBER -> ChatRoomRole.MEMBER;

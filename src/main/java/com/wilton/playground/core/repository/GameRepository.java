@@ -58,17 +58,17 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code league_team} row, also after the game. A league archive locks league → games (id order) → seasons, the
      * inverse of {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league
      * share lock first. A group archive locks group → active series (id order) → games (id order); leaving a group
-     * takes none of these locks. A change of a series locks group (share) → the series → its games ahead (id order),
-     * if its place changes. Waits are bounded by
+     * takes only the first of these locks. A change of a series locks group (share) → the series → its games ahead (id
+     * order), if its place changes. Waits are bounded by
      * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0: that
      * renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
      * <p>Lock order: community (the row that every league, group and parent lock named here takes: share, or at once
-     * the stronger lock of an edit or an archive) → game_series (group side) → season (whoever changes it) →
-     * game (ascending id when several) → game_member → game_result → game_side (ascending id) → person
-     * ({@code FOR KEY SHARE} of whoever is added; {@code FOR SHARE}, ascending id, of a guest who is used again, so that
-     * nobody is given that guest's account between the comparison by account and the commit) → game_player
+     * the stronger lock of an edit, an archive or a change of who belongs to it) → game_series (group side) → season
+     * (whoever changes it) → game (ascending id when several) → game_member → game_result → game_side (ascending id) →
+     * person ({@code FOR KEY SHARE} of whoever is added; {@code FOR SHARE}, ascending id, of a guest who is used again, so
+     * that nobody is given that guest's account between the comparison by account and the commit) → game_player
      * (ascending id) → score rows ({@code points_score}, {@code sets_score}, {@code tennis_score} and their
      * sets) → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation → game_media →
      * membership of the league or group → chat_room (that of a league or group at commit) →

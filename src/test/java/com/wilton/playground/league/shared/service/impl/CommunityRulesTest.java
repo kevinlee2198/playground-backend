@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.service.CommunityQuestion;
-import com.wilton.playground.league.shared.service.CommunityQuestion.Kind;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.CommunityState;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -27,7 +27,7 @@ class CommunityRulesTest {
         void exactlyWhatHasARule_canBeAsked(Action action) {
             assertThat(CommunityRules.RULES.containsKey(action)).isEqualTo(action == Action.UPDATE);
 
-            for (Kind kind : Kind.values()) {
+            for (CommunityKind kind : CommunityKind.values()) {
                 if (action == Action.UPDATE) {
                     assertThat(new CommunityQuestion(kind, ID, action).action()).isEqualTo(action);
                 } else {

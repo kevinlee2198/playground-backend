@@ -31,11 +31,7 @@ import com.wilton.playground.league.competition.controller.dto.error.LastAdminEr
 import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueMembership;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.Organization;
-import com.wilton.playground.league.competition.service.LeagueMembershipService;
-import com.wilton.playground.league.competition.service.LeagueMembershipService.MembershipState;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
@@ -45,8 +41,13 @@ import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.DepartureReason;
+import com.wilton.playground.league.shared.domain.Membership;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.Communities;
+import com.wilton.playground.league.shared.service.MembershipService;
+import com.wilton.playground.league.shared.service.MembershipService.MembershipState;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -85,7 +86,7 @@ import org.springframework.web.bind.annotation.RestController;
 class LeagueController {
 
     private final LeagueService leagueService;
-    private final LeagueMembershipService leagueMembershipService;
+    private final MembershipService membershipService;
     private final OrganizationService organizationService;
     private final ChatRoomService chatRoomService;
     private final PlaygroundUserService playgroundUserService;
@@ -95,14 +96,14 @@ class LeagueController {
     @Autowired
     LeagueController(
             LeagueService leagueService,
-            LeagueMembershipService leagueMembershipService,
+            MembershipService membershipService,
             OrganizationService organizationService,
             ChatRoomService chatRoomService,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService,
             GameMetadataResponseFactory gameMetadataResponseFactory) {
         this.leagueService = leagueService;
-        this.leagueMembershipService = leagueMembershipService;
+        this.membershipService = membershipService;
         this.organizationService = organizationService;
         this.chatRoomService = chatRoomService;
         this.playgroundUserService = playgroundUserService;
@@ -134,7 +135,7 @@ class LeagueController {
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public Window<LeagueGraphQLDto> myLeagues(
-            @Argument LeagueRole role,
+            @Argument MembershipRole role,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
@@ -187,9 +188,9 @@ class LeagueController {
             throw new UnsupportedOperationException("Email-based addLeagueMember must go through sendInvitations");
         }
         try {
-            LeagueRole role = Objects.requireNonNullElse(input.role(), LeagueRole.MEMBER);
-            LeagueMembership membership = leagueMembershipService.addMember(
-                    input.leagueId(), input.recipient().userId(), role, principal);
+            MembershipRole role = Objects.requireNonNullElse(input.role(), MembershipRole.MEMBER);
+            Membership membership = membershipService.add(
+                    CommunityKind.LEAGUE, input.leagueId(), input.recipient().userId(), role, principal);
             return new AddLeagueMemberResponseGraphQLDto(toMembershipDto(membership));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), input.leagueId());
@@ -205,8 +206,8 @@ class LeagueController {
     public Object promoteToLeagueAdmin(
             @Argument LeagueMemberTargetInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            LeagueMembership membership =
-                    leagueMembershipService.promoteToAdmin(input.leagueId(), input.userId(), principal);
+            Membership membership = membershipService.changeRole(
+                    CommunityKind.LEAGUE, input.leagueId(), input.userId(), MembershipRole.ADMIN, principal);
             return new PromoteToLeagueAdminResponseGraphQLDto(toMembershipDto(membership));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), input.leagueId());
@@ -220,8 +221,8 @@ class LeagueController {
     public Object demoteFromLeagueAdmin(
             @Argument LeagueMemberTargetInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            LeagueMembership membership =
-                    leagueMembershipService.demoteFromAdmin(input.leagueId(), input.userId(), principal);
+            Membership membership = membershipService.changeRole(
+                    CommunityKind.LEAGUE, input.leagueId(), input.userId(), MembershipRole.MEMBER, principal);
             return new DemoteFromLeagueAdminResponseGraphQLDto(toMembershipDto(membership));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), input.leagueId());
@@ -237,8 +238,8 @@ class LeagueController {
     public Object removeLeagueMember(
             @Argument LeagueMemberTargetInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            LeagueMembership membership =
-                    leagueMembershipService.removeMember(input.leagueId(), input.userId(), principal);
+            Membership membership =
+                    membershipService.remove(CommunityKind.LEAGUE, input.leagueId(), input.userId(), principal);
             return new RemoveLeagueMemberResponseGraphQLDto(toMembershipDto(membership));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), input.leagueId());
@@ -253,7 +254,7 @@ class LeagueController {
     @MutationMapping
     public Object leaveLeague(@Argument Long leagueId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            LeagueMembership membership = leagueMembershipService.leaveLeague(leagueId, principal);
+            Membership membership = membershipService.leave(CommunityKind.LEAGUE, leagueId, principal);
             return new LeaveLeagueResponseGraphQLDto(toMembershipDto(membership));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), leagueId);
@@ -271,7 +272,7 @@ class LeagueController {
     @SchemaMapping(typeName = "League", field = "members")
     public Window<LeagueMembershipGraphQLDto> leagueMembers(
             LeagueGraphQLDto source,
-            @Argument LeagueRole role,
+            @Argument MembershipRole role,
             @Argument com.wilton.playground.league.competition.controller.dto.LeagueMembershipStatus status,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -282,8 +283,14 @@ class LeagueController {
                 status == com.wilton.playground.league.competition.controller.dto.LeagueMembershipStatus.DEPARTED
                         ? MembershipState.DEPARTED
                         : MembershipState.ACTIVE;
-        return leagueMembershipService
-                .findMembers(source.getId(), role, state, new Scrollable(position, limit, sort), principal)
+        return membershipService
+                .findMembers(
+                        CommunityKind.LEAGUE,
+                        source.getId(),
+                        role,
+                        state,
+                        new Scrollable(position, limit, sort),
+                        principal)
                 .map(this::toMembershipDto);
     }
 
@@ -365,10 +372,9 @@ class LeagueController {
         for (LeagueGraphQLDto league : sources) {
             leagueIds.add(league.getId());
         }
-        Map<Long, LeagueMembership> byLeagueId =
-                leagueMembershipService.findActiveForUserByLeagues(leagueIds, principal.id());
+        Map<Long, Membership> byLeagueId = membershipService.findActive(leagueIds, principal.id());
         for (LeagueGraphQLDto league : sources) {
-            LeagueMembership membership = byLeagueId.get(league.getId());
+            Membership membership = byLeagueId.get(league.getId());
             result.put(league, membership != null ? toMembershipDto(membership) : null);
         }
         return result;
@@ -481,10 +487,10 @@ class LeagueController {
         for (LeagueMembershipGraphQLDto membership : memberships) {
             leagueIds.add(membership.getLeagueId());
         }
-        return leagueMembershipService.departedVisibleLeagueIds(leagueIds, principal);
+        return membershipService.departedVisibleLeagueIds(leagueIds, principal);
     }
 
-    private LeagueMembershipGraphQLDto toMembershipDto(LeagueMembership membership) {
+    private LeagueMembershipGraphQLDto toMembershipDto(Membership membership) {
         return conversionService.convert(membership, LeagueMembershipGraphQLDto.class);
     }
 }

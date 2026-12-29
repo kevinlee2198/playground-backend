@@ -31,10 +31,10 @@ public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
     Optional<LeagueTeam> findInLeague(@Param("teamId") Long teamId, @Param("leagueId") Long leagueId);
 
     @Query("""
-            select lt.id from LeagueTeam lt, Season s, LeagueMembership m
+            select lt.id from LeagueTeam lt, Season s, Membership m
             where lt.captainUserId = :userId and lt.archivedAt is null
               and s.id = lt.seasonId
-              and m.leagueId = s.leagueId and m.userId = :userId and m.departedAt is null""")
+              and m.communityId = s.leagueId and m.person.userId = :userId and m.endedAt is null""")
     List<Long> findIdsWhereCaptain(@Param("userId") Long userId);
 
     @Query("""

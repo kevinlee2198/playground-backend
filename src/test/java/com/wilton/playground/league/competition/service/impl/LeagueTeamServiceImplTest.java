@@ -26,7 +26,6 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
-import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsResult;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueTeamRequest;
@@ -41,6 +40,7 @@ import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.league.shared.service.MembershipService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -89,7 +89,7 @@ class LeagueTeamServiceImplTest {
     private LeaguePermissionContext permissionContext;
 
     @Mock
-    private LeagueMembershipService leagueMembershipService;
+    private MembershipService membershipService;
 
     @Mock
     private OwnerArchiveGate ownerArchiveGate;
@@ -106,7 +106,7 @@ class LeagueTeamServiceImplTest {
                 leagueRepository,
                 gameSideRepository,
                 permissionContext,
-                leagueMembershipService,
+                membershipService,
                 ownerArchiveGate);
         when(teamRepository.save(any(LeagueTeam.class))).thenAnswer(inv -> {
             LeagueTeam team = inv.getArgument(0);

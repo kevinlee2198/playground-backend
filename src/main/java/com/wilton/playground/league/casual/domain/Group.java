@@ -2,6 +2,7 @@ package com.wilton.playground.league.casual.domain;
 
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.shared.domain.Community;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationOwner;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import jakarta.persistence.Column;
@@ -27,6 +28,11 @@ public class Group extends Community implements InvitationOwner {
     @NotNull
     @Column(name = "timezone")
     private String timezone;
+
+    @Override
+    public CommunityKind getKind() {
+        return CommunityKind.GROUP;
+    }
 
     @Override
     public OwnerType getOwnerType() {

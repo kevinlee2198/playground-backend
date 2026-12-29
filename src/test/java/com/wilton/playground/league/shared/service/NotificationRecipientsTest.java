@@ -10,16 +10,13 @@ import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
-import com.wilton.playground.league.competition.domain.LeagueMembership;
-import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -42,10 +39,7 @@ class NotificationRecipientsTest {
     private LeagueTeamRepository leagueTeamRepository;
 
     @Mock
-    private LeagueMembershipRepository leagueMembershipRepository;
-
-    @Mock
-    private GroupMembershipRepository groupMembershipRepository;
+    private MembershipRepository membershipRepository;
 
     @Mock
     private GameMemberRepository gameMemberRepository;
@@ -56,12 +50,7 @@ class NotificationRecipientsTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         recipients = new NotificationRecipients(
-                participants,
-                gameSideRepository,
-                leagueTeamRepository,
-                leagueMembershipRepository,
-                groupMembershipRepository,
-                gameMemberRepository);
+                participants, gameSideRepository, leagueTeamRepository, membershipRepository, gameMemberRepository);
     }
 
     @Nested
@@ -98,32 +87,30 @@ class NotificationRecipientsTest {
 
         @Test
         void leagueMembers() {
-            when(leagueMembershipRepository.findByLeagueIdAndDepartedAtIsNull(LEAGUE_ID))
-                    .thenReturn(List.of(leagueMembership(1L), leagueMembership(2L)));
+            when(membershipRepository.findUserIds(LEAGUE_ID)).thenReturn(Set.of(1L, 2L));
 
             assertThat(recipients.leagueMembers(LEAGUE_ID)).containsExactlyInAnyOrder(1L, 2L);
         }
 
         @Test
         void leagueAdmins() {
-            when(leagueMembershipRepository.findByLeagueIdAndRoleAndDepartedAtIsNull(LEAGUE_ID, LeagueRole.ADMIN))
-                    .thenReturn(List.of(leagueMembership(1L)));
+            when(membershipRepository.findUserIdsByRole(LEAGUE_ID, MembershipRole.ADMIN))
+                    .thenReturn(Set.of(1L));
 
             assertThat(recipients.leagueAdmins(LEAGUE_ID)).containsExactly(1L);
         }
 
         @Test
         void groupMembers() {
-            when(groupMembershipRepository.findByGroupIdAndDepartedAtIsNull(GROUP_ID))
-                    .thenReturn(List.of(groupMembership(3L), groupMembership(4L)));
+            when(membershipRepository.findUserIds(GROUP_ID)).thenReturn(Set.of(3L, 4L));
 
             assertThat(recipients.groupMembers(GROUP_ID)).containsExactlyInAnyOrder(3L, 4L);
         }
 
         @Test
         void groupAdmins() {
-            when(groupMembershipRepository.findByGroupIdAndRoleAndDepartedAtIsNull(GROUP_ID, GroupRole.ADMIN))
-                    .thenReturn(List.of(groupMembership(4L)));
+            when(membershipRepository.findUserIdsByRole(GROUP_ID, MembershipRole.ADMIN))
+                    .thenReturn(Set.of(4L));
 
             assertThat(recipients.groupAdmins(GROUP_ID)).containsExactly(4L);
         }
@@ -141,18 +128,6 @@ class NotificationRecipientsTest {
         team.setId(id);
         team.setCaptainUserId(captainUserId);
         return team;
-    }
-
-    private static LeagueMembership leagueMembership(Long userId) {
-        LeagueMembership m = new LeagueMembership();
-        m.setUserId(userId);
-        return m;
-    }
-
-    private static GroupMembership groupMembership(Long userId) {
-        GroupMembership m = new GroupMembership();
-        m.setUserId(userId);
-        return m;
     }
 
     private static GameMember gameMember(Long userId) {

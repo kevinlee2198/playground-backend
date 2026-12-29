@@ -95,9 +95,9 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
             }
             """.formatted(USER, GUEST);
     private static final String GAME_PAGE = "... on GameChangedEvent { game " + GAME_FIELDS + " }";
-    private static final int STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME = 26;
+    private static final int STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME = 22;
     private static final int POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME = 3;
-    private static final int STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME = 26;
+    private static final int STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME = 22;
     private static final String MARKER = GameEventFeed.GAME_CHANGED;
     private static final String SECRET = "987654321987";
     private static final int VIEWERS = 12;

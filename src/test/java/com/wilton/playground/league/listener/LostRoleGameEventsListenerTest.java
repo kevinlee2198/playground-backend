@@ -1,25 +1,21 @@
 package com.wilton.playground.league.listener;
 
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
-import com.wilton.playground.league.competition.domain.LeagueRole;
-import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
-import java.util.List;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.event.MembershipChanged;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 class LostRoleGameEventsListenerTest {
 
-    private static final Long ADDED_ID = 1L;
-    private static final Long REMOVED_ID = 2L;
-    private static final Long PROMOTED_ID = 3L;
-    private static final Long DEMOTED_ID = 4L;
+    private static final Long USER_ID = 2L;
 
     @Mock
     private GameEventPublisher gameEventPublisher;
@@ -32,37 +28,39 @@ class LostRoleGameEventsListenerTest {
         listener = new LostRoleGameEventsListener(gameEventPublisher);
     }
 
-    @Test
-    void league_onlyThoseWhoLostARole() {
-        listener.on(new LeagueMembershipChangedEvent(
-                10L,
-                List.of(new LeagueMembershipChangedEvent.MembershipAdded(ADDED_ID, LeagueRole.ADMIN)),
-                List.of(REMOVED_ID),
-                List.of(
-                        new LeagueMembershipChangedEvent.RoleChange(PROMOTED_ID, LeagueRole.ADMIN),
-                        new LeagueMembershipChangedEvent.RoleChange(DEMOTED_ID, LeagueRole.MEMBER)),
-                9L));
+    @ParameterizedTest
+    @EnumSource(MembershipRole.class)
+    void somebodyIsOut_isTold(MembershipRole roleBefore) {
+        listener.on(changed(roleBefore, null));
 
-        verifyOnlyThoseWhoLostARole();
+        verify(gameEventPublisher).pushRoleLost(USER_ID);
     }
 
-    @Test
-    void group_onlyThoseWhoLostARole() {
-        listener.on(new GroupMembershipChangedEvent(
-                10L,
-                List.of(new GroupMembershipChangedEvent.MembershipAdded(ADDED_ID, GroupRole.MEMBER)),
-                List.of(REMOVED_ID),
-                List.of(
-                        new GroupMembershipChangedEvent.RoleChange(PROMOTED_ID, GroupRole.ADMIN),
-                        new GroupMembershipChangedEvent.RoleChange(DEMOTED_ID, GroupRole.MEMBER)),
-                9L));
+    @ParameterizedTest
+    @EnumSource(CommunityKind.class)
+    void anAdministratorBecomesAMember_isTold(CommunityKind kind) {
+        listener.on(new MembershipChanged(kind, 10L, USER_ID, MembershipRole.ADMIN, MembershipRole.MEMBER, 9L));
 
-        verifyOnlyThoseWhoLostARole();
+        verify(gameEventPublisher).pushRoleLost(USER_ID);
     }
 
-    private void verifyOnlyThoseWhoLostARole() {
-        verify(gameEventPublisher).pushRoleLost(REMOVED_ID);
-        verify(gameEventPublisher).pushRoleLost(DEMOTED_ID);
-        verifyNoMoreInteractions(gameEventPublisher);
+    @ParameterizedTest
+    @EnumSource(MembershipRole.class)
+    void somebodyComesIn_isNotTold(MembershipRole roleNow) {
+        listener.on(changed(null, roleNow));
+
+        verifyNoInteractions(gameEventPublisher);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = MembershipRole.class, names = "MEMBER")
+    void aMemberBecomesAnAdministrator_isNotTold(MembershipRole roleBefore) {
+        listener.on(changed(roleBefore, MembershipRole.ADMIN));
+
+        verifyNoInteractions(gameEventPublisher);
+    }
+
+    private static MembershipChanged changed(MembershipRole roleBefore, MembershipRole roleNow) {
+        return new MembershipChanged(CommunityKind.LEAGUE, 10L, USER_ID, roleBefore, roleNow, 9L);
     }
 }

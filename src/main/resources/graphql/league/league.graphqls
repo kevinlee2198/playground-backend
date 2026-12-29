@@ -380,8 +380,7 @@ extend type Mutation {
   """
   Create a League. Atomic: League row + its chat room + creator's
   `LeagueMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
-  committed together, or rolled back together. Emits
-  `LeagueMembershipChangedEvent`.
+  committed together, or rolled back together. Emits `MembershipChanged`.
   In an Organization its admins only, and refused once it is archived. Without one anyone signed in.
   An empty name and an unknown timezone must be fixed.
   """

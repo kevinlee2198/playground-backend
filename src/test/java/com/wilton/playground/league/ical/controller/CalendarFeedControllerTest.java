@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -13,8 +14,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.service.LeagueService;
@@ -23,7 +22,9 @@ import com.wilton.playground.league.ical.config.IcalProperties;
 import com.wilton.playground.league.ical.controller.dto.CalendarFeedGraphQLDto;
 import com.wilton.playground.league.ical.service.IcalFeedTokenCodec;
 import com.wilton.playground.league.ical.service.IcalUrlBuilder;
+import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.user.service.UserIcalTokenService;
 import java.net.URI;
 import java.util.List;
@@ -47,7 +48,7 @@ class CalendarFeedControllerTest {
     private LeagueService leagueService;
 
     @Mock
-    private GroupMembershipService groupMembershipService;
+    private MembershipService membershipService;
 
     @Mock
     private UserIcalTokenService userIcalTokenService;
@@ -63,8 +64,8 @@ class CalendarFeedControllerTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         IcalUrlBuilder urlBuilder = new IcalUrlBuilder(new ApiBaseUrlProperties(URI.create(BASE)));
-        controller = new CalendarFeedController(
-                leagueService, groupMembershipService, userIcalTokenService, codec, urlBuilder);
+        controller =
+                new CalendarFeedController(leagueService, membershipService, userIcalTokenService, codec, urlBuilder);
         when(userIcalTokenService.findIcalToken(VIEWER_ID)).thenReturn(Optional.of(ICAL_TOKEN));
     }
 
@@ -185,8 +186,7 @@ class CalendarFeedControllerTest {
 
         @Test
         void activeMembership_personalUrl() {
-            when(groupMembershipService.findActiveForUserByGroups(Set.of(10L), VIEWER_ID))
-                    .thenReturn(Map.of(10L, new GroupMembership()));
+            when(membershipService.findActive(Set.of(10L), VIEWER_ID)).thenReturn(Map.of(10L, mock(Membership.class)));
 
             CalendarFeedGraphQLDto feed =
                     controller.groupCalendarFeed(List.of(sundayHoops), viewer).get(sundayHoops);
@@ -199,8 +199,7 @@ class CalendarFeedControllerTest {
 
         @Test
         void groupFeed_noActiveMembership_isNull() {
-            when(groupMembershipService.findActiveForUserByGroups(Set.of(10L), VIEWER_ID))
-                    .thenReturn(Map.of());
+            when(membershipService.findActive(Set.of(10L), VIEWER_ID)).thenReturn(Map.of());
 
             Map<GroupGraphQLDto, CalendarFeedGraphQLDto> result =
                     controller.groupCalendarFeed(List.of(sundayHoops), viewer);
@@ -217,7 +216,7 @@ class CalendarFeedControllerTest {
 
             assertThat(result).containsKey(sundayHoops);
             assertThat(result.get(sundayHoops)).isNull();
-            verifyNoInteractions(groupMembershipService, userIcalTokenService);
+            verifyNoInteractions(membershipService, userIcalTokenService);
         }
     }
 }

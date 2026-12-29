@@ -64,7 +64,20 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
     }
 
     public void requireNotArchived(OwnerType ownerType, Long ownerId) {
-        if (lockArchived(ownerId)) {
+        refuseArchived(ownerType, ownerId, lockArchived(ownerId));
+    }
+
+    /**
+     * As {@link #requireNotArchived}, for a transaction that goes on to change who belongs to the community: it takes
+     * {@link CommunityRepository#lock} at once, because it cannot take that lock after the share lock.
+     */
+    public void requireNotArchivedToJoin(OwnerType ownerType, Long ownerId) {
+        communityRepository.lock(ownerId);
+        refuseArchived(ownerType, ownerId, !archivedIds(Set.of(ownerId)).isEmpty());
+    }
+
+    private static void refuseArchived(OwnerType ownerType, Long ownerId, boolean archived) {
+        if (archived) {
             throw switch (ownerType) {
                 case LEAGUE -> new LeagueArchivedException(ownerId);
                 case GROUP -> new GroupArchivedException(ownerId);

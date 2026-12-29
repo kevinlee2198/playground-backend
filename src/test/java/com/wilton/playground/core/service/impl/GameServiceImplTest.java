@@ -64,8 +64,8 @@ import com.wilton.playground.core.repository.VenueRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
-import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -192,7 +192,7 @@ class GameServiceImplTest {
         MockitoAnnotations.openMocks(this);
         PlaceTimeZones placeTimeZones = new PlaceTimeZones(mock(VenueRepository.class), timeZoneAreaRepository);
         GamePermissionPrincipals gamePermissionPrincipals =
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of());
+                new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of()));
         gameService = new GameServiceImpl(
                 entityManager,
                 gameRepository,

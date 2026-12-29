@@ -1,18 +1,13 @@
 package com.wilton.playground.league.security;
 
-import com.wilton.playground.core.service.GameGroupAccessLookup;
-import com.wilton.playground.core.service.GameLeagueAccessLookup;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.service.GameCommunityAccessLookup;
 import com.wilton.playground.core.service.GameParentAdmins;
-import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
-import com.wilton.playground.league.casual.repository.GroupRoleRow;
-import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeagueRole;
-import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.repository.LeagueRoleRow;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
-import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.repository.CommunityRoleRow;
+import com.wilton.playground.league.shared.repository.MembershipRepository;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -22,49 +17,39 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class LeaguePrincipalAttributeContributor
-        implements LeaguePrincipalAttributes, GameGroupAccessLookup, GameLeagueAccessLookup, GameParentAdmins {
+        implements LeaguePrincipalAttributes, GameCommunityAccessLookup, GameParentAdmins {
 
-    private final OrganizationAdminRepository organizationAdminRepository;
-    private final LeagueMembershipRepository leagueMembershipRepository;
-    private final GroupMembershipRepository groupMembershipRepository;
+    private final MembershipRepository membershipRepository;
     private final LeagueTeamRepository leagueTeamRepository;
     private final LeagueRepository leagueRepository;
 
     @Autowired
     public LeaguePrincipalAttributeContributor(
-            OrganizationAdminRepository organizationAdminRepository,
-            LeagueMembershipRepository leagueMembershipRepository,
-            GroupMembershipRepository groupMembershipRepository,
+            MembershipRepository membershipRepository,
             LeagueTeamRepository leagueTeamRepository,
             LeagueRepository leagueRepository) {
-        this.leagueRepository = leagueRepository;
-        this.organizationAdminRepository = organizationAdminRepository;
-        this.leagueMembershipRepository = leagueMembershipRepository;
-        this.groupMembershipRepository = groupMembershipRepository;
+        this.membershipRepository = membershipRepository;
         this.leagueTeamRepository = leagueTeamRepository;
+        this.leagueRepository = leagueRepository;
     }
 
     @Override
-    public Set<Long> loadOrgAdminIds(Long userId) {
-        return organizationAdminRepository.findOrganizationIdsByUserId(userId);
+    public CommunityRoles communityRoles(PlaygroundPrincipal principal) {
+        return principal.getAttribute(ATTR_COMMUNITY_ROLES, () -> loadRoles(principal.id()));
     }
 
-    @Override
-    public Map<Long, LeagueRole> loadLeagueRoles(Long userId) {
-        Map<Long, LeagueRole> roles = new HashMap<>();
-        for (LeagueRoleRow row : leagueMembershipRepository.findRoleRowsByUserId(userId)) {
-            roles.put(row.getLeagueId(), row.getRole());
+    private CommunityRoles loadRoles(Long userId) {
+        Map<Long, MembershipRole> leagueRoles = new HashMap<>();
+        Map<Long, MembershipRole> groupRoles = new HashMap<>();
+        Set<Long> organizationIds = new HashSet<>();
+        for (CommunityRoleRow row : membershipRepository.findRoleRowsByUserId(userId)) {
+            switch (row.getKind()) {
+                case LEAGUE -> leagueRoles.put(row.getCommunityId(), row.getRole());
+                case GROUP -> groupRoles.put(row.getCommunityId(), row.getRole());
+                case ORGANIZATION -> organizationIds.add(row.getCommunityId());
+            }
         }
-        return roles;
-    }
-
-    @Override
-    public Map<Long, GroupRole> loadGroupRoles(Long userId) {
-        Map<Long, GroupRole> roles = new HashMap<>();
-        for (GroupRoleRow row : groupMembershipRepository.findRoleRowsByUserId(userId)) {
-            roles.put(row.getGroupId(), row.getRole());
-        }
-        return roles;
+        return new CommunityRoles(leagueRoles, groupRoles, organizationIds);
     }
 
     @Override
@@ -73,50 +58,25 @@ public class LeaguePrincipalAttributeContributor
     }
 
     @Override
-    public GroupAccess load(Long userId) {
-        Map<Long, GroupRole> roles = loadGroupRoles(userId);
-        Set<Long> adminGroupIds = new HashSet<>();
-        roles.forEach((groupId, role) -> {
-            if (role == GroupRole.ADMIN) {
-                adminGroupIds.add(groupId);
-            }
-        });
-        return new GroupAccess(roles.keySet(), adminGroupIds);
-    }
-
-    @Override
-    public Set<Long> loadAdminLeagueIds(Long userId) {
-        Set<Long> adminLeagueIds = new HashSet<>();
-        loadLeagueRoles(userId).forEach((leagueId, role) -> {
-            if (role == LeagueRole.ADMIN) {
-                adminLeagueIds.add(leagueId);
-            }
-        });
-        Set<Long> orgAdminIds = loadOrgAdminIds(userId);
-        if (!orgAdminIds.isEmpty()) {
-            adminLeagueIds.addAll(leagueRepository.findIdsByOrganizationIdIn(orgAdminIds));
+    public CommunityAccess load(PlaygroundPrincipal principal) {
+        CommunityRoles roles = communityRoles(principal);
+        Set<Long> adminLeagueIds = new HashSet<>(roles.leagueIds(MembershipRole.ADMIN));
+        if (!roles.organizationIds().isEmpty()) {
+            adminLeagueIds.addAll(principal.getAttribute(
+                    ATTR_LEAGUES_OF_OWN_ORGANIZATIONS,
+                    () -> Set.copyOf(leagueRepository.findIdsByOrganizationIdIn(roles.organizationIds()))));
         }
-        return adminLeagueIds;
+        return new CommunityAccess(roles.groupRoles().keySet(), roles.groupIds(MembershipRole.ADMIN), adminLeagueIds);
     }
 
     @Override
     public Set<Long> adminIds(Long leagueId, Long groupId) {
         Set<Long> adminIds = new HashSet<>();
         if (leagueId != null) {
-            leagueMembershipRepository
-                    .findByLeagueIdAndRoleAndDepartedAtIsNull(leagueId, LeagueRole.ADMIN)
-                    .forEach(membership -> adminIds.add(membership.getUserId()));
-            leagueRepository
-                    .findById(leagueId)
-                    .map(League::getOrganizationId)
-                    .ifPresent(organizationId -> organizationAdminRepository
-                            .findByOrganizationIdAndDepartedAtIsNull(organizationId)
-                            .forEach(admin -> adminIds.add(admin.getUserId())));
+            adminIds.addAll(membershipRepository.findUserIdsOfAdmins(leagueId));
         }
         if (groupId != null) {
-            groupMembershipRepository
-                    .findByGroupIdAndRoleAndDepartedAtIsNull(groupId, GroupRole.ADMIN)
-                    .forEach(membership -> adminIds.add(membership.getUserId()));
+            adminIds.addAll(membershipRepository.findUserIdsOfAdmins(groupId));
         }
         return adminIds;
     }

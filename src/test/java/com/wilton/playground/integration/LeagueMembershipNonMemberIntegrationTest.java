@@ -93,7 +93,7 @@ class LeagueMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void soleAdmin_demotingSelf_onOneAdminLeague_getsLastAdminError() {
-        String soloLeagueId = fixtures.createLeague(orgId, "Solo", "UNLISTED");
+        String soloLeagueId = fixtures.createLeague(null, "Solo", "UNLISTED");
 
         assertThat(answer(admin, "demoteFromLeagueAdmin", soloLeagueId, adminId))
                 .isEqualTo(Map.of(
@@ -151,9 +151,14 @@ class LeagueMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"demoteFromLeagueAdmin", "removeLeagueMember"})
     void lastAdmin_onSelf_getsLastAdminError_afterTheOtherAdminGoes(String mutation) {
-        assertThat(answer(admin, mutation, leagueId, coAdminId)).containsEntry("__typename", responseType(mutation));
+        String ownLeagueId = fixtures.createLeague(null, "On Its Own", "UNLISTED");
+        assertThat(answer(admin, "addLeagueMember", ownLeagueId, coAdminId))
+                .containsEntry("__typename", responseType("addLeagueMember"));
+        fixtures.promoteToAdmin(ownLeagueId, coAdminId);
 
-        assertThat(answer(admin, mutation, leagueId, adminId)).containsEntry("__typename", "LastAdminError");
+        assertThat(answer(admin, mutation, ownLeagueId, coAdminId)).containsEntry("__typename", responseType(mutation));
+
+        assertThat(answer(admin, mutation, ownLeagueId, adminId)).containsEntry("__typename", "LastAdminError");
     }
 
     @ParameterizedTest

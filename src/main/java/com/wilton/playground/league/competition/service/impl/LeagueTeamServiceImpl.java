@@ -13,7 +13,6 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
-import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsResult;
@@ -31,6 +30,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import com.wilton.playground.league.shared.service.MembershipService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -62,7 +62,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     private final LeagueRepository leagueRepository;
     private final GameSideRepository gameSideRepository;
     private final LeaguePermissionContext permissionContext;
-    private final LeagueMembershipService leagueMembershipService;
+    private final MembershipService membershipService;
     private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
@@ -73,7 +73,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             LeagueRepository leagueRepository,
             GameSideRepository gameSideRepository,
             LeaguePermissionContext permissionContext,
-            LeagueMembershipService leagueMembershipService,
+            MembershipService membershipService,
             OwnerArchiveGate ownerArchiveGate) {
         this.teamRepository = teamRepository;
         this.rosterRepository = rosterRepository;
@@ -81,7 +81,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         this.leagueRepository = leagueRepository;
         this.gameSideRepository = gameSideRepository;
         this.permissionContext = permissionContext;
-        this.leagueMembershipService = leagueMembershipService;
+        this.membershipService = membershipService;
         this.ownerArchiveGate = ownerArchiveGate;
     }
 
@@ -287,7 +287,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     public Window<LeagueTeamRoster> findRoster(
             Long teamId, Long seasonId, Scrollable scrollable, PlaygroundPrincipal principal) {
         Long leagueId = requireSeason(seasonId).getLeagueId();
-        boolean includeRemoved = leagueMembershipService
+        boolean includeRemoved = membershipService
                 .departedVisibleLeagueIds(Set.of(leagueId), principal)
                 .contains(leagueId);
         return includeRemoved

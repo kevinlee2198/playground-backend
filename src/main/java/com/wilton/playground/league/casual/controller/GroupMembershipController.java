@@ -14,15 +14,16 @@ import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedErr
 import com.wilton.playground.league.casual.controller.dto.error.GroupNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
 import com.wilton.playground.league.casual.domain.Group;
-import com.wilton.playground.league.casual.domain.GroupMembership;
-import com.wilton.playground.league.casual.domain.GroupRole;
-import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.error.LastAdminError;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
+import com.wilton.playground.league.shared.domain.CommunityKind;
+import com.wilton.playground.league.shared.domain.Membership;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.ArrayList;
@@ -46,18 +47,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class GroupMembershipController {
 
-    private final GroupMembershipService groupMembershipService;
+    private final MembershipService membershipService;
     private final GroupService groupService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
 
     @Autowired
     GroupMembershipController(
-            GroupMembershipService groupMembershipService,
+            MembershipService membershipService,
             GroupService groupService,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService) {
-        this.groupMembershipService = groupMembershipService;
+        this.membershipService = membershipService;
         this.groupService = groupService;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
@@ -71,9 +72,9 @@ class GroupMembershipController {
             throw new UnsupportedOperationException("Email-based addGroupMember must go through sendInvitations");
         }
         try {
-            GroupRole role = Objects.requireNonNullElse(input.role(), GroupRole.MEMBER);
-            GroupMembership membership = groupMembershipService.addMember(
-                    input.groupId(), input.recipient().userId(), role, principal);
+            MembershipRole role = Objects.requireNonNullElse(input.role(), MembershipRole.MEMBER);
+            Membership membership = membershipService.add(
+                    CommunityKind.GROUP, input.groupId(), input.recipient().userId(), role, principal);
             return new AddGroupMemberResponseGraphQLDto(toMembershipDto(membership));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), input.groupId());
@@ -89,8 +90,8 @@ class GroupMembershipController {
     public Object promoteToGroupAdmin(
             @Argument GroupMemberTargetInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            GroupMembership membership =
-                    groupMembershipService.promoteToGroupAdmin(input.groupId(), input.userId(), principal);
+            Membership membership = membershipService.changeRole(
+                    CommunityKind.GROUP, input.groupId(), input.userId(), MembershipRole.ADMIN, principal);
             return new PromoteToGroupAdminResponseGraphQLDto(toMembershipDto(membership));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), input.groupId());
@@ -104,8 +105,8 @@ class GroupMembershipController {
     public Object demoteFromGroupAdmin(
             @Argument GroupMemberTargetInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            GroupMembership membership =
-                    groupMembershipService.demoteFromGroupAdmin(input.groupId(), input.userId(), principal);
+            Membership membership = membershipService.changeRole(
+                    CommunityKind.GROUP, input.groupId(), input.userId(), MembershipRole.MEMBER, principal);
             return new DemoteFromGroupAdminResponseGraphQLDto(toMembershipDto(membership));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), input.groupId());
@@ -121,8 +122,8 @@ class GroupMembershipController {
     public Object removeGroupMember(
             @Argument GroupMemberTargetInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            GroupMembership membership =
-                    groupMembershipService.removeGroupMember(input.groupId(), input.userId(), principal);
+            Membership membership =
+                    membershipService.remove(CommunityKind.GROUP, input.groupId(), input.userId(), principal);
             return new RemoveGroupMemberResponseGraphQLDto(toMembershipDto(membership));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), input.groupId());
@@ -137,7 +138,7 @@ class GroupMembershipController {
     @MutationMapping
     public Object leaveGroup(@Argument Long groupId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            GroupMembership membership = groupMembershipService.leaveGroup(groupId, principal);
+            Membership membership = membershipService.leave(CommunityKind.GROUP, groupId, principal);
             return new LeaveGroupResponseGraphQLDto(toMembershipDto(membership));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), groupId);
@@ -191,7 +192,7 @@ class GroupMembershipController {
                 conversionService);
     }
 
-    private GroupMembershipGraphQLDto toMembershipDto(GroupMembership membership) {
+    private GroupMembershipGraphQLDto toMembershipDto(Membership membership) {
         return conversionService.convert(membership, GroupMembershipGraphQLDto.class);
     }
 }
