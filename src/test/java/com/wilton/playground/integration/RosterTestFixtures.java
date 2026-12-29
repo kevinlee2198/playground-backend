@@ -36,10 +36,6 @@ class RosterTestFixtures {
         return jdbc.queryForList("SELECT id FROM game_side WHERE game_id = ? ORDER BY side_number", Long.class, gameId);
     }
 
-    List<Long> teamsOf(Long gameId) {
-        return sidesOf(gameId);
-    }
-
     List<String> teamNamesOf(Long gameId) {
         return jdbc.queryForList(
                 "SELECT name FROM game_side WHERE game_id = ? ORDER BY side_number", String.class, gameId);
@@ -213,8 +209,8 @@ class RosterTestFixtures {
                 .toList();
     }
 
-    void lockTeam(Long teamId) {
-        jdbc.queryForObject("SELECT id FROM game_side WHERE id = ? FOR UPDATE", Long.class, teamId);
+    void lockSide(Long sideId) {
+        jdbc.queryForObject("SELECT id FROM game_side WHERE id = ? FOR UPDATE", Long.class, sideId);
     }
 
     void lockTeamOrFail(Long teamId) {
@@ -228,10 +224,6 @@ class RosterTestFixtures {
     void lockTheOnlyMemberOf(Long teamId) {
         jdbc.queryForObject(
                 "SELECT user_id FROM team_instance_members WHERE team_instance_id = ? FOR UPDATE", Long.class, teamId);
-    }
-
-    void lockSinglesSide(Long sideId) {
-        lockTeam(sideId);
     }
 
     List<Long> teamsNobodyIsDeleting(Long gameId) {

@@ -224,7 +224,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                         mutation { addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: "Dave" }) {
                           __typename
                         } }
-                        """.formatted(rosters.teamsOf(Long.valueOf(gameId)).getFirst()))
+                        """.formatted(rosters.sidesOf(Long.valueOf(gameId)).getFirst()))
                 .execute()
                 .path("addGuestToTeamInstance.__typename")
                 .entity(String.class)

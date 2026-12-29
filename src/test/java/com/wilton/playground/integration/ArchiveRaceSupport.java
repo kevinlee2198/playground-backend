@@ -108,7 +108,7 @@ final class ArchiveRaceSupport {
                             transactionManager,
                             jdbcTemplate,
                             "TeamInstance " + teamInstanceId,
-                            () -> new RosterTestFixtures(jdbcTemplate).lockTeam(teamInstanceId))) {
+                            () -> new RosterTestFixtures(jdbcTemplate).lockSide(teamInstanceId))) {
                         teamInstance.hold();
                     }
                 })

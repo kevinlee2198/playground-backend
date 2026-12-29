@@ -80,7 +80,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbc,
                 "team",
                 () -> {
-                    rosters.lockTeam(homeId);
+                    rosters.lockSide(homeId);
                     rosters.takeOffTeam(player.id(), homeId);
                 },
                 RosterTestFixtures.TEAM_LOCK,

@@ -146,7 +146,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(mutationTypename(owner, away)).isEqualTo("AddGameParticipantResponse");
         assertThat(mutationTypename(owner, away)).isEqualTo("AddGameParticipantResponse");
 
-        assertThat(rosters.teamsOf(Long.valueOf(gameId))).hasSize(2);
+        assertThat(rosters.sidesOf(Long.valueOf(gameId))).hasSize(2);
     }
 
     @Nested

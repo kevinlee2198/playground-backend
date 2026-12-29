@@ -785,11 +785,11 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     }
 
     private Long teamOf(String gameId) {
-        return firstOrNull(rosters.teamsOf(Long.valueOf(gameId)));
+        return firstOrNull(rosters.sidesOf(Long.valueOf(gameId)));
     }
 
     private Long otherTeamOf(String gameId) {
-        return rosters.teamsOf(Long.valueOf(gameId)).getLast();
+        return rosters.sidesOf(Long.valueOf(gameId)).getLast();
     }
 
     private static Long firstOrNull(List<Long> ids) {
