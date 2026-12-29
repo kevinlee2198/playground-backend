@@ -7,6 +7,7 @@ import com.wilton.playground.core.exception.MapSearchFailedException;
 import com.wilton.playground.core.service.MapSearch;
 import com.wilton.playground.core.service.dto.MapPlace;
 import com.wilton.playground.core.service.impl.GeoapifyClient.Datasource;
+import com.wilton.playground.core.service.impl.GeoapifyClient.Feature;
 import com.wilton.playground.core.service.impl.GeoapifyClient.OpenMapTags;
 import com.wilton.playground.core.service.impl.GeoapifyClient.PlaceDetailsAnswer;
 import com.wilton.playground.core.service.impl.GeoapifyClient.Properties;
@@ -23,7 +24,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -86,7 +86,12 @@ class MapSearchImpl implements MapSearch {
             throw new MapSearchFailedException();
         }
         try {
-            return toMapPlace(places.findPlace(mapPlaceId, apiKey));
+            return Optional.ofNullable(places.findPlace(mapPlaceId, apiKey))
+                    .map(PlaceDetailsAnswer::features)
+                    .filter(features -> !features.isEmpty())
+                    .map(List::getFirst)
+                    .map(Feature::properties)
+                    .map(MapSearchImpl::toMapPlace);
         } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.NotFound e) {
             log.info(
                     "The map knows no such place (status {})", e.getStatusCode().value());
@@ -97,19 +102,15 @@ class MapSearchImpl implements MapSearch {
         }
     }
 
-    private static Optional<MapPlace> toMapPlace(PlaceDetailsAnswer answer) {
-        if (answer == null || CollectionUtils.isEmpty(answer.features())) {
-            return Optional.empty();
-        }
-        Properties place = answer.features().getFirst().properties();
-        return Optional.of(new MapPlace(
+    private static MapPlace toMapPlace(Properties place) {
+        return new MapPlace(
                 place.placeId(),
                 openMapObject(place.datasource()),
                 place.name(),
                 address(place),
                 Points.at(place.lat(), place.lon()),
                 Objects.requireNonNullElse(place.categories(), List.of()),
-                access(place)));
+                access(place));
     }
 
     private static String openMapObject(Datasource source) {

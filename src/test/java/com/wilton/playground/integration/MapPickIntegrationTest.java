@@ -31,11 +31,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+@ExtendWith(OutputCaptureExtension.class)
 class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
 
     private static final String ID = "asked-1";
@@ -109,6 +113,27 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
         assertThat(jdbcTemplate.queryForList(NAMES_OF_ALL_OWN_PLACES, String.class))
                 .containsExactly("What the client says");
         assertThat(venues()).isZero();
+    }
+
+    @Test
+    void whenAVenueCannotBeMade_theGamesAreSavedAtThePlaceThatWasSent(CapturedOutput output) {
+        answer("the-database-refuses", place("Beach\0Courts", "way/1", "sport.pitch"));
+        answer("a-kind-is-missing", place(COURTS, "way/2", null));
+
+        for (String id : List.of("the-database-refuses", "a-kind-is-missing")) {
+            change(owner, createCall(GameVisibility.PUBLIC).formatted(pick(id)));
+            assertThat(schedule(List.of(pick(id), "court: null")))
+                    .hasSize(2)
+                    .containsOnly("CreateScheduledGameResponse");
+        }
+
+        assertThat(jdbcTemplate.queryForList(NAMES_OF_ALL_OWN_PLACES, String.class))
+                .hasSize(4)
+                .containsOnly("What the client says");
+        assertThat(venues()).isZero();
+        assertThat(output.getAll())
+                .contains("A place on the map did not become a venue")
+                .doesNotContain("Beach", "Ocean Drive", "the-database-refuses", "a-kind-is-missing");
     }
 
     @Test
@@ -302,7 +327,7 @@ class MapPickIntegrationTest extends AbstractVenueIntegrationTest {
                 name,
                 new Address("1 Ocean Drive", "Los Angeles", "California", "90001", "United States"),
                 Points.at(LATITUDE, LONGITUDE),
-                List.of(kind),
+                Collections.singletonList(kind),
                 List.of());
     }
 

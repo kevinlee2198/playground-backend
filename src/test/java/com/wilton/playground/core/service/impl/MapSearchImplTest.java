@@ -39,6 +39,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ClassPathResource;
@@ -151,9 +152,19 @@ class MapSearchImplTest {
             assertThat(place.kinds()).isEmpty();
         }
 
-        @Test
-        void anAnswerWithoutAPlace_isNoPlace() {
-            answerWith(withSuccess("{ \"features\": [] }", MediaType.APPLICATION_JSON));
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "null",
+                    "{}",
+                    "{ \"features\": null }",
+                    "{ \"features\": [] }",
+                    "{ \"features\": [null] }",
+                    "{ \"features\": [{}] }",
+                    "{ \"features\": [{ \"properties\": null }] }"
+                })
+        void anAnswerWithoutAPlace_isNoPlace(String answer) {
+            answerWith(withSuccess(answer, MediaType.APPLICATION_JSON));
 
             assertThat(mapSearch.findPlace(ASKED_ID, USER_ID)).isEmpty();
         }
