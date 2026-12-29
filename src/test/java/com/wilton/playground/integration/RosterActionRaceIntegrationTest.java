@@ -48,7 +48,7 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbc,
                 "team instance",
                 () -> {
-                    rosters.lockTeam(teamInstanceId);
+                    rosters.lockSide(teamInstanceId);
                     rosters.takeOffTeam(memberId, teamInstanceId);
                 },
                 RosterTestFixtures.TEAM_LOCK,

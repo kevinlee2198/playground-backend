@@ -21,11 +21,13 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
@@ -78,6 +80,9 @@ class SeasonServiceImplTest {
     private LeagueRepository leagueRepository;
 
     @Mock
+    private LeagueTeamRepository leagueTeamRepository;
+
+    @Mock
     private GameRepository gameRepository;
 
     @Mock
@@ -111,6 +116,7 @@ class SeasonServiceImplTest {
         service = new SeasonServiceImpl(
                 seasonRepository,
                 leagueRepository,
+                leagueTeamRepository,
                 gameRepository,
                 gameService,
                 permissionContext,
@@ -130,7 +136,11 @@ class SeasonServiceImplTest {
             Season season = season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30);
             stubLeague(LEAGUE_ID, "UTC");
             stubLockableSeason(season);
-            when(gameRepository.findWithLockBySeasonIdOrderByIdAsc(SEASON_ID)).thenReturn(List.of(game(1L), game(2L)));
+            LeagueTeam team = new LeagueTeam();
+            team.setId(50L);
+            when(leagueTeamRepository.findBySeasonId(SEASON_ID)).thenReturn(List.of(team));
+            when(gameRepository.findWithLockBySeasonOrLeagueTeams(SEASON_ID, List.of(50L)))
+                    .thenReturn(List.of(game(1L), game(2L)));
 
             service.deleteSeason(SEASON_ID, principal());
 
@@ -141,7 +151,7 @@ class SeasonServiceImplTest {
             order.verify(seasonRepository).lockAgainstNewGames(SEASON_ID);
             order.verify(seasonRepository).findById(SEASON_ID);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.DELETE));
-            order.verify(gameRepository).findWithLockBySeasonIdOrderByIdAsc(SEASON_ID);
+            order.verify(gameRepository).findWithLockBySeasonOrLeagueTeams(SEASON_ID, List.of(50L));
             order.verify(gameEventPublisher).pushGameChanged(1L);
             order.verify(gameEventPublisher).pushGameChanged(2L);
             order.verify(seasonRepository).delete(season);

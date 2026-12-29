@@ -30,7 +30,7 @@ class GameResultScoreEditAuditHook implements GameScoreEditHook {
     public void afterTeamScoreEdit(
             Long gameId, Long actorId, Map<Long, Integer> scoresBefore, Map<Long, Integer> scoresAfter) {
         GameResult row = gameResultRepository.findById(gameId).orElse(null);
-        if (row == null || row.getConfirmedAt() == null || row.getForfeitWinnerTeamInstanceId() != null) {
+        if (row == null || row.getConfirmedAt() == null || row.getForfeitWinnerSideId() != null) {
             return;
         }
         Long winnerBefore = winnerOf(scoresBefore);
@@ -49,14 +49,12 @@ class GameResultScoreEditAuditHook implements GameScoreEditHook {
     }
 
     private static Long winnerOf(Map<Long, Integer> scores) {
-        return GameScoreResult.between(scores.keySet(), scores) instanceof Winner(Long teamInstanceId)
-                ? teamInstanceId
-                : null;
+        return GameScoreResult.between(scores.keySet(), scores) instanceof Winner(Long sideId) ? sideId : null;
     }
 
     private static Map<String, Integer> byStringKey(Map<Long, Integer> scores) {
         Map<String, Integer> out = new HashMap<>();
-        scores.forEach((teamInstanceId, score) -> out.put(String.valueOf(teamInstanceId), score));
+        scores.forEach((sideId, score) -> out.put(String.valueOf(sideId), score));
         return out;
     }
 }

@@ -14,7 +14,9 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParentLocks;
@@ -22,16 +24,23 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
+import com.wilton.playground.user.domain.Person;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -46,6 +55,12 @@ class GameCommandsImplTest {
 
     @Mock
     private GameRepository gameRepository;
+
+    @Mock
+    private GameSideRepository gameSideRepository;
+
+    @Mock
+    private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
     private GameEventPublisher gameEventPublisher;
@@ -66,10 +81,81 @@ class GameCommandsImplTest {
         MockitoAnnotations.openMocks(this);
         gameCommands = new GameCommandsImpl(
                 gameRepository,
+                gameSideRepository,
+                playgroundUserRepository,
                 gameEventPublisher,
                 gameWriteGate,
                 new GameMover(placeTimeZones, applicationEventPublisher),
                 Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Nested
+    class RefreshSide {
+        private static final Long GAME_ID = 1L;
+        private static final Long SIDE_ID = 10L;
+
+        private final PlaygroundUser staying = user(20L);
+        private final PlaygroundUser leaving = user(21L);
+        private final PlaygroundUser joining = user(22L);
+        private final Person guest = Person.guest("Cy", 1L);
+        private final GameSide side = new GameSide();
+        private LockedGame locked;
+
+        @BeforeEach
+        void setUpSide() {
+            Game game = new Game();
+            game.setId(GAME_ID);
+            locked = GameParentLocks.locked(game);
+            side.setName("Home");
+            side.setColor("blue");
+            side.getRoster().addAll(Set.of(staying, leaving));
+            side.getGuests().add(guest);
+            when(gameSideRepository.findWithLockById(SIDE_ID)).thenReturn(Optional.of(side));
+            when(playgroundUserRepository.getReferenceById(22L)).thenReturn(joining);
+        }
+
+        @Test
+        void takesOffWhoIsNotNamed_addsWhoIsNew_keepsTheGuests_andTellsTheOpenPagesOnce() {
+            GameSide refreshed = gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 22L));
+
+            assertThat(refreshed).isSameAs(side);
+            assertThat(side.getRoster()).containsExactlyInAnyOrder(staying, joining);
+            assertThat(side.getGuests()).containsExactly(guest);
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"Renamed, blue", "Home, red", "Home,"})
+        void aNewNameOrColor_isSaid(String name, String color) {
+            gameCommands.refreshSide(locked, SIDE_ID, name, color, Set.of(20L, 21L));
+
+            assertThat(side.getName()).isEqualTo(name);
+            assertThat(side.getColor()).isEqualTo(color);
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
+        }
+
+        @Test
+        void nobodyNamed_leavesOnlyTheGuests() {
+            gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of());
+
+            assertThat(side.getRoster()).isEmpty();
+            assertThat(side.getGuests()).containsExactly(guest);
+            verify(gameEventPublisher).pushGameChanged(GAME_ID);
+        }
+
+        @Test
+        void nothingNew_isNotSaid() {
+            gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L));
+
+            assertThat(side.getRoster()).containsExactlyInAnyOrder(staying, leaving);
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        private static PlaygroundUser user(Long id) {
+            PlaygroundUser user = new PlaygroundUser();
+            user.setId(id);
+            return user;
+        }
     }
 
     @Nested

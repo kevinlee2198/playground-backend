@@ -247,76 +247,20 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void participant_userAndVacated_violates_individual_participant_identity() {
-        Map<String, Object> row = participantRow();
-        row.put("user_id", recorderId);
-        row.put("vacated_at", RECORDED_AT);
+    void sideWithATakenNumber_violates_game_side_game_side_number_uq() {
+        long gameId = insertLoggedGame();
+        insertSide(gameId);
 
-        assertViolates(() -> insertParticipant(row), "individual_participant_identity");
+        assertViolates(() -> insertSide(gameId), "game_side_game_side_number_uq");
     }
 
     @Test
-    void participant_guestAndVacated_violates_individual_participant_identity() {
-        Map<String, Object> row = participantRow();
-        row.put("guest_id", insertGuest());
-        row.put("vacated_at", RECORDED_AT);
-
-        assertViolates(() -> insertParticipant(row), "individual_participant_identity");
-    }
-
-    @Test
-    void participant_noneAndNotVacated_violates_individual_participant_identity() {
-        Map<String, Object> row = participantRow();
-
-        assertViolates(() -> insertParticipant(row), "individual_participant_identity");
-    }
-
-    @Test
-    void participant_vacatedOnly_accepted() {
-        Map<String, Object> row = participantRow();
-        row.put("vacated_at", RECORDED_AT);
-
-        assertThat(insertParticipant(row)).isEqualTo(1);
-    }
-
-    @Test
-    void participant_onATakenSide_violates_individual_participant_game_side_number_uq() {
-        Map<String, Object> row = participantRow();
-        row.put("vacated_at", RECORDED_AT);
-        insertParticipant(row);
-
-        assertViolates(() -> insertParticipant(row), "individual_participant_game_side_number_uq");
-    }
-
-    @Test
-    void team_onATakenSide_violates_team_instance_game_side_number_uq() {
-        Map<String, Object> row = participantRow();
-        jdbc.update(insertSql("team_instance", row), row.values().toArray());
-
-        assertViolates(
-                () -> jdbc.update(insertSql("team_instance", row), row.values().toArray()),
-                "team_instance_game_side_number_uq");
-    }
-
-    @Test
-    void guestOnASinglesSide_isNotDeleted() {
+    void guestOnASide_isNotDeleted() {
         long guestId = insertGuest();
-        Map<String, Object> row = participantRow();
-        row.put("guest_id", guestId);
-        insertParticipant(row);
-
-        assertViolates(() -> deletePerson(guestId), "fk_individual_participant_guest");
-    }
-
-    @Test
-    void guestOnATeam_isNotDeleted() {
-        long guestId = insertGuest();
-        Map<String, Object> row = participantRow();
-        Long teamId = jdbc.queryForObject(
-                insertSql("team_instance", row) + " RETURNING id",
-                Long.class,
-                row.values().toArray());
-        jdbc.update("INSERT INTO team_instance_guests (team_instance_id, guest_id) VALUES (?, ?)", teamId, guestId);
+        jdbc.update(
+                "INSERT INTO team_instance_guests (team_instance_id, guest_id) VALUES (?, ?)",
+                insertSide(insertLoggedGame()),
+                guestId);
 
         assertViolates(() -> deletePerson(guestId), "fk_team_instance_guests_guest");
     }
@@ -454,13 +398,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         return row;
     }
 
-    private Map<String, Object> participantRow() {
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("game_id", insertLoggedGame());
-        row.put("side_number", 1);
-        return row;
-    }
-
     private int insertGame(Map<String, Object> cols) {
         return jdbc.update(insertSql("game", cols), cols.values().toArray());
     }
@@ -473,9 +410,9 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
                 cols.values().toArray());
     }
 
-    private int insertParticipant(Map<String, Object> cols) {
-        return jdbc.update(
-                insertSql("individual_participant", cols), cols.values().toArray());
+    private long insertSide(long gameId) {
+        return jdbc.queryForObject(
+                "INSERT INTO game_side (game_id, side_number) VALUES (?, 1) RETURNING id", Long.class, gameId);
     }
 
     private void insertTag(long gameId, long userId, long taggedById) {

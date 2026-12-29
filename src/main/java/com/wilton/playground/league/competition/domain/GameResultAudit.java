@@ -42,8 +42,8 @@ public class GameResultAudit extends AbstractAuditingEntity<Long> {
     @Column(name = "reason")
     private String reason;
 
-    @Column(name = "winner_team_instance_id")
-    private Long winnerTeamInstanceId;
+    @Column(name = "winner_side_id")
+    private Long winnerSideId;
 
     @NotNull
     @JdbcTypeCode(SqlTypes.JSON)
@@ -57,19 +57,19 @@ public class GameResultAudit extends AbstractAuditingEntity<Long> {
             GameResultAuditAction action,
             Long actorId,
             String reason,
-            Long winnerTeamInstanceId,
+            Long winnerSideId,
             Map<String, Object> snapshot) {
         GameResultAudit audit = new GameResultAudit();
         audit.gameId = gameId;
         audit.action = action;
         audit.actorId = actorId;
         audit.reason = reason;
-        audit.winnerTeamInstanceId = winnerTeamInstanceId;
+        audit.winnerSideId = winnerSideId;
         audit.snapshot = snapshot;
         return audit;
     }
 
-    public static Map<String, Object> snapshotOf(GameResult row, Long winnerTeamInstanceId) {
+    public static Map<String, Object> snapshotOf(GameResult row, Long winnerSideId) {
         Map<String, Object> snapshot = new HashMap<>();
         snapshot.put("reportedById", row.getReportedById());
         snapshot.put("reportedAt", row.getReportedAt().toString());
@@ -79,11 +79,11 @@ public class GameResultAudit extends AbstractAuditingEntity<Long> {
         if (row.getConfirmedAt() != null) {
             snapshot.put("confirmedAt", row.getConfirmedAt().toString());
         }
-        if (row.getForfeitWinnerTeamInstanceId() != null) {
-            snapshot.put("forfeitWinnerTeamInstanceId", row.getForfeitWinnerTeamInstanceId());
+        if (row.getForfeitWinnerSideId() != null) {
+            snapshot.put("forfeitWinnerTeamInstanceId", row.getForfeitWinnerSideId());
         }
-        if (winnerTeamInstanceId != null) {
-            snapshot.put("winnerTeamInstanceId", winnerTeamInstanceId);
+        if (winnerSideId != null) {
+            snapshot.put("winnerTeamInstanceId", winnerSideId);
         }
         return snapshot;
     }
@@ -109,8 +109,8 @@ public class GameResultAudit extends AbstractAuditingEntity<Long> {
         return reason;
     }
 
-    public Long getWinnerTeamInstanceId() {
-        return winnerTeamInstanceId;
+    public Long getWinnerSideId() {
+        return winnerSideId;
     }
 
     public Map<String, Object> getSnapshot() {

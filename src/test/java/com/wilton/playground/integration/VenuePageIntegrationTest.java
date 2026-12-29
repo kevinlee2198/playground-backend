@@ -143,10 +143,7 @@ class VenuePageIntegrationTest extends AbstractVenueIntegrationTest {
         assertThat(sportsOf(stranger.tester(), beachHall)).isEmpty();
         assertThat(sportsOf(graphQlTester, beachHall)).containsExactly(TENNIS);
 
-        jdbcTemplate.update(
-                "INSERT INTO individual_participant (game_id, side_number, user_id) VALUES (?, 1, ?)",
-                Long.valueOf(gameId),
-                stranger.id());
+        rosters.putOnFirstSinglesSide(stranger.id(), Long.valueOf(gameId));
         assertThat(gamesAt(stranger.tester(), beachHall)).containsExactly(gameId);
         assertThat(sportsOf(stranger.tester(), beachHall)).containsExactly(TENNIS);
     }

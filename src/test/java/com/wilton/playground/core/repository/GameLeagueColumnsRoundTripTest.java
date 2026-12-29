@@ -8,7 +8,7 @@ import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
@@ -30,7 +30,7 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     private GameRepository gameRepository;
 
     @Autowired
-    private TeamInstanceRepository teamInstanceRepository;
+    private GameSideRepository gameSideRepository;
 
     @Autowired
     private PlaygroundUserRepository playgroundUserRepository;
@@ -138,28 +138,52 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class TeamInstanceNewColumns {
+    class SideOfALeagueTeam {
 
         @Test
-        void colorAndSourceTeamIdRoundTrip() {
-            Game game = gameRepository.save(newGame());
-            entityManager.flush();
+        void colorAndLeagueTeamIdRoundTrip() {
+            Long leagueTeamId = seedLeagueTeam();
+            GameSide saved = saveSide(leagueTeamId);
 
-            TeamInstance team = new TeamInstance();
-            team.setGame(game);
-            team.setSideNumber(1);
-            team.setName("Home");
-            team.setColor("#FF0000");
-            team.setSourceTeamId(99L);
-            TeamInstance saved = teamInstanceRepository.save(team);
-
-            entityManager.flush();
-            entityManager.clear();
-
-            TeamInstance reloaded =
-                    teamInstanceRepository.findById(saved.getId()).orElseThrow();
+            GameSide reloaded = reload(saved);
             assertThat(reloaded.getColor()).isEqualTo("#FF0000");
-            assertThat(reloaded.getSourceTeamId()).isEqualTo(99L);
+            assertThat(reloaded.getLeagueTeamId()).isEqualTo(leagueTeamId);
+        }
+
+        @Test
+        void aLeagueTeamThatDoesNotExist_isRefused() {
+            assertThatThrownBy(() -> saveSide(99L))
+                    .isInstanceOf(PersistenceException.class)
+                    .hasStackTraceContaining("game_side_league_team_id_fkey");
+        }
+
+        @Test
+        void aDeletedLeagueTeam_leavesTheSide_withoutItsLink() {
+            Long leagueTeamId = seedLeagueTeam();
+            GameSide saved = saveSide(leagueTeamId);
+
+            jdbc.update("DELETE FROM league_team WHERE id = ?", leagueTeamId);
+
+            GameSide reloaded = reload(saved);
+            assertThat(reloaded.getName()).isEqualTo("Home");
+            assertThat(reloaded.getLeagueTeamId()).isNull();
+        }
+
+        private GameSide saveSide(Long leagueTeamId) {
+            GameSide side = new GameSide();
+            side.setGame(gameRepository.save(newGame()));
+            side.setSideNumber(1);
+            side.setName("Home");
+            side.setColor("#FF0000");
+            side.setLeagueTeamId(leagueTeamId);
+            gameSideRepository.save(side);
+            entityManager.flush();
+            return side;
+        }
+
+        private GameSide reload(GameSide side) {
+            entityManager.clear();
+            return gameSideRepository.findById(side.getId()).orElseThrow();
         }
     }
 
@@ -203,6 +227,13 @@ class GameLeagueColumnsRoundTripTest extends AbstractDataJpaTest {
         insertUser(creatorId, "core-league-creator");
         CommunityRows rows = new CommunityRows(jdbc);
         return rows.league(rows.organization(creatorId, "Org"), creatorId, "League");
+    }
+
+    private Long seedLeagueTeam() {
+        Long seasonId = jdbc.queryForObject(
+                "INSERT INTO season (league_id, name) VALUES (?, 'Season') RETURNING id", Long.class, seedLeague());
+        return jdbc.queryForObject(
+                "INSERT INTO league_team (season_id, name) VALUES (?, 'Home') RETURNING id", Long.class, seasonId);
     }
 
     private Long seedCasualGroup() {

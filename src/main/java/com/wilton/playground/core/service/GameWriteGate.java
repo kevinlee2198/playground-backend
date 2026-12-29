@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Every gated core game write calls lockForWrite first, before any game, team-instance or series row lock: an archive
+ * Every gated core game write calls lockForWrite first, before any game, side or series row lock: an archive
  * locks its parent (league or group) row first, then its series (a group) and its games. An internal caller that
  * already holds another row lock must take the parent lock before it, or must not call a gated method.
  */

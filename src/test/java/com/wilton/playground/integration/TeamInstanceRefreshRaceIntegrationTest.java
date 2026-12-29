@@ -2,7 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -20,7 +20,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
     private static final long WAITER_SECONDS = 15;
 
     @Autowired
-    private TeamInstanceRepository teamInstanceRepository;
+    private GameSideRepository gameSideRepository;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -55,7 +55,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
         rosterTheMemberOnTheLeagueTeam();
         Side home = scheduledHomeSide();
 
-        refreshBehind(home, () -> teamInstanceRepository.addUserToTeamInstance(home.teamInstanceId(), outsiderId));
+        refreshBehind(home, () -> gameSideRepository.addUserToTeamInstance(home.teamInstanceId(), outsiderId));
 
         assertThat(rosterOf(home)).containsExactly(rosteredId);
     }
@@ -64,7 +64,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
     void aMemberAddedToAnEmptyTeamWhileTheRefreshWaits_isTakenOffAgain() throws Exception {
         Side home = scheduledHomeSide();
 
-        refreshBehind(home, () -> teamInstanceRepository.addUserToTeamInstance(home.teamInstanceId(), outsiderId));
+        refreshBehind(home, () -> gameSideRepository.addUserToTeamInstance(home.teamInstanceId(), outsiderId));
 
         assertThat(rosterOf(home)).isEmpty();
     }
@@ -74,7 +74,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
         rosterTheMemberOnTheLeagueTeam();
         Side home = scheduledHomeSide();
 
-        refreshBehind(home, () -> teamInstanceRepository.removeUserFromTeamInstance(home.teamInstanceId(), rosteredId));
+        refreshBehind(home, () -> gameSideRepository.removeUserFromTeamInstance(home.teamInstanceId(), rosteredId));
 
         assertThat(rosterOf(home)).containsExactly(rosteredId);
     }
@@ -83,9 +83,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
         long before = revisionOf(home);
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbc, "team instance", () -> {
-                    teamInstanceRepository
-                            .findWithLockById(home.teamInstanceId())
-                            .orElseThrow();
+                    gameSideRepository.findWithLockById(home.teamInstanceId()).orElseThrow();
                     rosterWrite.run();
                 })) {
             gate.hold();

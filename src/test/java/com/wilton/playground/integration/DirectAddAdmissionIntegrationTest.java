@@ -54,7 +54,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                 holder.setAutoCommit(false);
                 try {
                     new RosterTestFixtures(new JdbcTemplate(new SingleConnectionDataSource(holder, true)))
-                            .lockTeam(Long.valueOf(teamId));
+                            .lockSide(Long.valueOf(teamId));
                     long start = System.nanoTime();
                     response = stranger.tester()
                             .document("""

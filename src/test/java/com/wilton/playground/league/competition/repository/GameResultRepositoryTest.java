@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -16,8 +17,10 @@ import java.util.stream.Collectors;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameResultRepositoryTest extends AbstractDataJpaTest {
@@ -116,6 +119,16 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
+    @Test
+    @Tag("conventions")
+    void aForfeitWinnerFromAnotherGame_isRefused() {
+        insertGameResult(gameId, false, insertSide(insertGame()));
+
+        assertThatThrownBy(() -> jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("fk_game_result_forfeit_winner");
+    }
+
     @Nested
     class FindAllByIdIn {
 
@@ -172,8 +185,8 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         void forfeitedGameOnly_isIncluded() {
             Long seasonId = insertSeason();
             Long forfeitedGameId = insertGameWithSeason(seasonId, "FORFEITED");
-            Long ti1 = insertTeamInstance(forfeitedGameId);
-            Long ti2 = insertTeamInstance(forfeitedGameId);
+            Long ti1 = insertSide(forfeitedGameId);
+            Long ti2 = insertSide(forfeitedGameId);
             insertGameResult(forfeitedGameId, false, ti1);
             entityManager.flush();
             entityManager.clear();
@@ -182,17 +195,15 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(rows).hasSize(2);
             assertThat(rows).allMatch(r -> "FORFEITED".equals(r.getGameStatus()));
-            assertThat(rows)
-                    .extracting(StandingsRawRow::getForfeitWinnerTeamInstanceId)
-                    .containsOnly(ti1);
+            assertThat(rows).extracting(StandingsRawRow::getForfeitWinnerSideId).containsOnly(ti1);
         }
 
         @Test
         void confirmedGameWithResult_isIncluded() {
             Long seasonId = insertSeason();
             Long completeGameId = insertGameWithSeason(seasonId, "COMPLETE");
-            insertTeamInstance(completeGameId);
-            insertTeamInstance(completeGameId);
+            insertSide(completeGameId);
+            insertSide(completeGameId);
             insertGameResult(completeGameId, true, null);
             entityManager.flush();
             entityManager.clear();
@@ -207,7 +218,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         void unconfirmedReport_isExcluded() {
             Long seasonId = insertSeason();
             Long completeGameId = insertGameWithSeason(seasonId, "COMPLETE");
-            insertTeamInstance(completeGameId);
+            insertSide(completeGameId);
             insertGameResult(completeGameId, false, null);
             entityManager.flush();
             entityManager.clear();
@@ -221,7 +232,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         void noGameResultRow_isExcluded() {
             Long seasonId = insertSeason();
             Long completeGameId = insertGameWithSeason(seasonId, "COMPLETE");
-            insertTeamInstance(completeGameId);
+            insertSide(completeGameId);
             entityManager.flush();
             entityManager.clear();
 
@@ -235,7 +246,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             Long seasonId = insertSeason();
             Long otherSeasonId = insertSeason();
             Long otherGame = insertGameWithSeason(otherSeasonId, "COMPLETE");
-            insertTeamInstance(otherGame);
+            insertSide(otherGame);
             insertGameResult(otherGame, true, null);
             entityManager.flush();
             entityManager.clear();
@@ -250,17 +261,17 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             Long seasonId = insertSeason();
 
             Long forfeitedGame = insertGameWithSeason(seasonId, "FORFEITED");
-            insertTeamInstance(forfeitedGame);
-            insertTeamInstance(forfeitedGame);
+            insertSide(forfeitedGame);
+            insertSide(forfeitedGame);
             insertGameResult(forfeitedGame, false, null);
 
             Long confirmedGame = insertGameWithSeason(seasonId, "COMPLETE");
-            insertTeamInstance(confirmedGame);
-            insertTeamInstance(confirmedGame);
+            insertSide(confirmedGame);
+            insertSide(confirmedGame);
             insertGameResult(confirmedGame, true, null);
 
             Long unconfirmedGame = insertGameWithSeason(seasonId, "COMPLETE");
-            insertTeamInstance(unconfirmedGame);
+            insertSide(unconfirmedGame);
             insertGameResult(unconfirmedGame, false, null);
 
             entityManager.flush();
@@ -321,7 +332,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             insertLeagueGame(leagueL, "CANCELLED", yesterday);
             insertLeagueGame(leagueL, "IN_PROGRESS", now.minus(1, ChronoUnit.HOURS));
             Long gameJ = insertLeagueGame(leagueL, "FORFEITED", yesterday);
-            insertGameResult(gameJ, true, insertTeamInstance(gameJ));
+            insertGameResult(gameJ, true, insertSide(gameJ));
 
             leagueMGame = insertLeagueGame(leagueM, "SCHEDULED", tomorrow);
             groupGame = insertGroupGame(insertGroup(), tomorrow);
@@ -497,10 +508,10 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
                 .longValue();
     }
 
-    private Long insertTeamInstance(Long aGameId) {
+    private Long insertSide(Long aGameId) {
         return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO team_instance (game_id, side_number) VALUES (:gameId, 1 + "
-                                + "(SELECT count(*) FROM team_instance WHERE game_id = :gameId)) RETURNING id")
+                        .createNativeQuery("INSERT INTO game_side (game_id, side_number) VALUES (:gameId, 1 + "
+                                + "(SELECT count(*) FROM game_side WHERE game_id = :gameId)) RETURNING id")
                         .setParameter("gameId", aGameId)
                         .getSingleResult())
                 .longValue();
@@ -510,7 +521,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         if (forfeitWinnerTiId != null) {
             entityManager
                     .createNativeQuery("INSERT INTO game_result "
-                            + "(id, reported_by_id, reported_at, confirmed_at, forfeit_winner_team_instance_id) "
+                            + "(id, reported_by_id, reported_at, confirmed_at, forfeit_winner_side_id) "
                             + "VALUES (:id, :reporterId, NOW(), "
                             + (confirmed ? "NOW()" : "NULL")
                             + ", :tiId)")

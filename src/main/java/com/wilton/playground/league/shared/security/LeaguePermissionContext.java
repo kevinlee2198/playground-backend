@@ -228,14 +228,14 @@ public class LeaguePermissionContext {
                 .build();
     }
 
-    public PermissionResource gameResultResource(Long gameId, League league, List<Long> sourceTeamIds) {
+    public PermissionResource gameResultResource(Long gameId, League league, List<Long> leagueTeamIds) {
         return gameResultResource(
-                gameId, league.getId(), league.getOrganizationId(), league.getVisibility(), sourceTeamIds);
+                gameId, league.getId(), league.getOrganizationId(), league.getVisibility(), leagueTeamIds);
     }
 
     public PermissionResource gameResultResource(
-            Long gameId, League league, List<Long> sourceTeamIds, GameResult resultOrNull) {
-        PermissionResource game = gameResultResource(gameId, league, sourceTeamIds);
+            Long gameId, League league, List<Long> leagueTeamIds, GameResult resultOrNull) {
+        PermissionResource game = gameResultResource(gameId, league, leagueTeamIds);
         Map<String, PermissionAttribute> attrs = new HashMap<>(game.getAttributes());
         attrs.put(
                 "reportedByTeamIds", idListAttr(resultOrNull == null ? Set.of() : resultOrNull.getReportedByTeamIds()));
@@ -253,9 +253,9 @@ public class LeaguePermissionContext {
     }
 
     public PermissionResource gameResultResource(
-            Long gameId, Long leagueId, Long organizationId, LeagueVisibility visibility, List<Long> sourceTeamIds) {
+            Long gameId, Long leagueId, Long organizationId, LeagueVisibility visibility, List<Long> leagueTeamIds) {
         Map<String, PermissionAttribute> attrs = leagueAttributes(leagueId, organizationId, visibility);
-        List<PermissionAttribute> teamIdAttrs = sourceTeamIds.stream()
+        List<PermissionAttribute> teamIdAttrs = leagueTeamIds.stream()
                 .filter(Objects::nonNull)
                 .map(id -> PermissionAttribute.stringValue(id.toString()))
                 .toList();

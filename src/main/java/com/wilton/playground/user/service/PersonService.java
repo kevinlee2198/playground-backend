@@ -10,6 +10,4 @@ public interface PersonService {
 
     /** The guests among these ids that this account typed in for a game. */
     List<Person> getOwnGuests(Collection<Long> ids, Long addedByUserId);
-
-    List<Person> getPersons(Collection<Long> ids);
 }

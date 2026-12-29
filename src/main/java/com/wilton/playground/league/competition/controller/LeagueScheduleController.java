@@ -15,7 +15,7 @@ import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransitionError;
 import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.MapPlaces;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGameResponseGraphQLDto;
@@ -183,14 +183,12 @@ class LeagueScheduleController {
             @Argument RefreshTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            TeamInstance teamInstance = scheduleService.refreshTeamInstanceFromTeam(input.teamInstanceId(), principal);
-            return new RefreshTeamInstanceResponseGraphQLDto(toTeamInstanceDto(teamInstance));
+            GameSide side = scheduleService.refreshTeamInstanceFromTeam(input.teamInstanceId(), principal);
+            return new RefreshTeamInstanceResponseGraphQLDto(toTeamInstanceDto(side));
         } catch (TeamInstanceNotFoundException e) {
             return new TeamInstanceNotFoundError(e.getMessage(), e.getTeamInstanceId());
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InvalidScheduleInputException e) {
-            return new TeamInstanceNotFoundError(e.getMessage(), input.teamInstanceId());
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), e.getTeamId());
         } catch (InsufficientLeagueRoleException e) {
@@ -202,9 +200,9 @@ class LeagueScheduleController {
         return conversionService.convert(game, GameGraphQLDto.class);
     }
 
-    private TeamInstanceGraphQLDto toTeamInstanceDto(TeamInstance teamInstance) {
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(teamInstance.getGame().getSportType());
+    private TeamInstanceGraphQLDto toTeamInstanceDto(GameSide side) {
+        TeamInstanceGraphQLDto dto = conversionService.convert(side, TeamInstanceGraphQLDto.class);
+        dto.setSportType(side.getGame().getSportType());
         return dto;
     }
 

@@ -1,8 +1,8 @@
 package com.wilton.playground.core.repository;
 
-public interface TeamGuestCount {
+public interface SideGuestCount {
 
-    Long getTeamInstanceId();
+    Long getSideId();
 
     Long getGuestCount();
 }

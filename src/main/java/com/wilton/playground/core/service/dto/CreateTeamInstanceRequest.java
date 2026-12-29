@@ -10,7 +10,7 @@ public class CreateTeamInstanceRequest {
     private String description;
     private Long gameId;
     private Set<Long> userIds = new HashSet<>();
-    private Long sourceTeamId;
+    private Long leagueTeamId;
     private String color;
 
     public UUID getRequestId() {
@@ -53,12 +53,12 @@ public class CreateTeamInstanceRequest {
         this.userIds = userIds;
     }
 
-    public Long getSourceTeamId() {
-        return sourceTeamId;
+    public Long getLeagueTeamId() {
+        return leagueTeamId;
     }
 
-    public void setSourceTeamId(Long sourceTeamId) {
-        this.sourceTeamId = sourceTeamId;
+    public void setLeagueTeamId(Long leagueTeamId) {
+        this.leagueTeamId = leagueTeamId;
     }
 
     public String getColor() {

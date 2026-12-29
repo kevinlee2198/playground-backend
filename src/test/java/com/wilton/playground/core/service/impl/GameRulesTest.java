@@ -20,6 +20,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -163,11 +164,17 @@ class GameRulesTest {
         @Test
         void joiningASinglesGame_needsAFreeSide_andAGuestTakesOne() {
             Set<Long> onePlayer = Set.of(OTHER_PLAYER_ID);
-            GameState alone = singlesGame(GameStatus.SCHEDULED, false, onePlayer, 1);
-            GameState withAGuest = singlesGame(GameStatus.SCHEDULED, false, onePlayer, 2);
+            GameState alone = singlesGame(GameStatus.SCHEDULED, false, Map.of(20L, onePlayer));
+            GameState withAGuest = singlesGame(GameStatus.SCHEDULED, false, Map.of(20L, onePlayer, 21L, Set.of()));
 
             assertThat(possible(Action.JOIN, alone)).isTrue();
             assertThat(possible(Action.JOIN, withAGuest)).isFalse();
+        }
+
+        @Test
+        void aSinglesSide_isNoTeamToJoin_evenWithNobodyOnIt() {
+            assertThat(teamCanBeJoined(singlesGame(GameStatus.SCHEDULED, false, Map.of(TEAM_ID, Set.of()))))
+                    .isFalse();
         }
 
         @Test
@@ -409,19 +416,12 @@ class GameRulesTest {
     private static GameState teamGame(
             GameStatus status, boolean recorded, Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.TEAM, maxTeamSize);
-        return new GameState(status, recorded, true, rule, playersByTeam, Set.of(), 0, VIEWER_ID);
+        return new GameState(status, recorded, true, rule, playersByTeam, VIEWER_ID);
     }
 
     private static GameState withClosedPlace(GameState state) {
         return new GameState(
-                state.status(),
-                state.recorded(),
-                false,
-                state.rule(),
-                state.playersByTeam(),
-                state.singlesPlayers(),
-                state.singlesSides(),
-                state.viewerId());
+                state.status(), state.recorded(), false, state.rule(), state.playersBySide(), state.viewerId());
     }
 
     private static GameState scheduledTeamGame(Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
@@ -433,11 +433,13 @@ class GameRulesTest {
     }
 
     private static GameState singlesGame(GameStatus status, boolean recorded, Set<Long> players) {
-        return singlesGame(status, recorded, players, players.size());
+        Map<Long, Set<Long>> playersBySide =
+                players.stream().collect(Collectors.toMap(player -> 100 + player, Set::of));
+        return singlesGame(status, recorded, playersBySide);
     }
 
-    private static GameState singlesGame(GameStatus status, boolean recorded, Set<Long> players, int sides) {
+    private static GameState singlesGame(GameStatus status, boolean recorded, Map<Long, Set<Long>> playersBySide) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.INDIVIDUAL, null);
-        return new GameState(status, recorded, true, rule, Map.of(), players, sides, VIEWER_ID);
+        return new GameState(status, recorded, true, rule, playersBySide, VIEWER_ID);
     }
 }

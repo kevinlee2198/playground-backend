@@ -10,9 +10,8 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
-import com.wilton.playground.core.repository.TeamRosterRow;
+import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -45,8 +44,7 @@ class GameActionsImpl implements GameActions {
     private static final String POLICY_FACTS_ATTRIBUTE = "core.gamePolicyFacts";
 
     private final GameRepository gameRepository;
-    private final TeamInstanceRepository teamInstanceRepository;
-    private final IndividualParticipantRepository individualParticipantRepository;
+    private final GameSideRepository gameSideRepository;
     private final GameMetadataService gameMetadataService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
@@ -59,8 +57,7 @@ class GameActionsImpl implements GameActions {
     @Autowired
     GameActionsImpl(
             GameRepository gameRepository,
-            TeamInstanceRepository teamInstanceRepository,
-            IndividualParticipantRepository individualParticipantRepository,
+            GameSideRepository gameSideRepository,
             GameMetadataService gameMetadataService,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
@@ -70,8 +67,7 @@ class GameActionsImpl implements GameActions {
             PermissionService permissionService,
             SelfJoinAcrossABlock selfJoinAcrossABlock) {
         this.gameRepository = gameRepository;
-        this.teamInstanceRepository = teamInstanceRepository;
-        this.individualParticipantRepository = individualParticipantRepository;
+        this.gameSideRepository = gameSideRepository;
         this.gameMetadataService = gameMetadataService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
@@ -154,22 +150,19 @@ class GameActionsImpl implements GameActions {
     }
 
     private GameState stateOf(Game game, Long viewerId) {
-        Map<Long, Set<Long>> playersByTeam = new HashMap<>();
-        for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByGameId(game.getId())) {
-            Set<Long> players = playersByTeam.computeIfAbsent(row.getTeamInstanceId(), _ -> new HashSet<>());
+        Map<Long, Set<Long>> playersBySide = new HashMap<>();
+        for (SideRosterRow row : gameSideRepository.findRosterRowsByGameId(game.getId())) {
+            Set<Long> players = playersBySide.computeIfAbsent(row.getSideId(), _ -> new HashSet<>());
             if (row.getUserId() != null) {
                 players.add(row.getUserId());
             }
         }
-        ParticipationRule rule = ParticipationRule.of(gameMetadataService.getGameMetadata(game));
         return new GameState(
                 game.getGameStatus(),
                 game.isRecorded(),
                 OpenPlaces.isOpen(game, Instant.now()),
-                rule,
-                playersByTeam,
-                individualParticipantRepository.findUserIdsByGameId(game.getId()),
-                rule.isSingles() ? individualParticipantRepository.countByGame_Id(game.getId()) : 0,
+                ParticipationRule.of(gameMetadataService.getGameMetadata(game)),
+                playersBySide,
                 viewerId);
     }
 

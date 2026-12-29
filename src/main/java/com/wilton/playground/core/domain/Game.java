@@ -128,10 +128,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     private Place place;
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
-    private Set<IndividualParticipant> individualParticipants = new HashSet<>();
-
-    @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
-    private Set<TeamInstance> teamInstances = new HashSet<>();
+    private Set<GameSide> sides = new HashSet<>();
 
     @OneToMany(mappedBy = "game", cascade = CascadeType.REMOVE, orphanRemoval = true)
     private Set<GameMedia> gameMediaItems = new HashSet<>();
@@ -204,29 +201,12 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.place = place;
     }
 
-    public Set<IndividualParticipant> getIndividualParticipants() {
-        return individualParticipants;
+    public Set<GameSide> getSides() {
+        return sides;
     }
 
-    public void setIndividualParticipants(Set<IndividualParticipant> individualParticipants) {
-        this.individualParticipants = individualParticipants;
-    }
-
-    public Set<TeamInstance> getTeamInstances() {
-        return teamInstances;
-    }
-
-    public void setTeamInstances(Set<TeamInstance> teamInstances) {
-        this.teamInstances = teamInstances;
-    }
-
-    public void addTeamInstance(TeamInstance teamInstance) {
-        this.teamInstances.add(teamInstance);
-        teamInstance.setGame(this);
-    }
-
-    public void addTeamInstances(Set<TeamInstance> teamInstances) {
-        teamInstances.forEach(this::addTeamInstance);
+    public void setSides(Set<GameSide> sides) {
+        this.sides = sides;
     }
 
     public SportType getSportType() {

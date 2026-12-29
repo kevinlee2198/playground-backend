@@ -19,7 +19,7 @@ public final class GameResultStateRules {
         return status == GameStatus.FINALIZED
                 && row != null
                 && row.getConfirmedAt() != null
-                && row.getForfeitWinnerTeamInstanceId() == null;
+                && row.getForfeitWinnerSideId() == null;
     }
 
     public static boolean canForfeit(GameStatus status, GameResult row) {

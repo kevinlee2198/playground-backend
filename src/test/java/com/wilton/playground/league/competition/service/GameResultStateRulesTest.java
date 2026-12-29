@@ -30,7 +30,7 @@ class GameResultStateRulesTest {
 
     private static GameResult forfeitRow() {
         GameResult row = confirmedRow();
-        row.setForfeitWinnerTeamInstanceId(7L);
+        row.setForfeitWinnerSideId(7L);
         return row;
     }
 

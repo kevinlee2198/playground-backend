@@ -35,9 +35,8 @@ import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
-import com.wilton.playground.core.repository.TeamRosterRow;
+import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
@@ -80,10 +79,7 @@ class GameActionsImplTest {
     private GameRepository gameRepository;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
-
-    @Mock
-    private IndividualParticipantRepository individualParticipantRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private GameMetadataService gameMetadataService;
@@ -121,8 +117,7 @@ class GameActionsImplTest {
         MockitoAnnotations.openMocks(this);
         gameActions = new GameActionsImpl(
                 gameRepository,
-                teamInstanceRepository,
-                individualParticipantRepository,
+                gameSideRepository,
                 gameMetadataService,
                 gameOwnershipResolver,
                 gameInviteeResolver,
@@ -188,7 +183,7 @@ class GameActionsImplTest {
         answers(Action.UPDATE);
 
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer)).containsEntry(joinTeam(TEAM_ID), true);
-        verify(teamInstanceRepository, times(1)).findRosterRowsByGameId(GAME_ID);
+        verify(gameSideRepository, times(1)).findRosterRowsByGameId(GAME_ID);
         verify(gameOwnershipResolver, times(1)).resolve(GAME_ID);
 
         game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
@@ -206,7 +201,7 @@ class GameActionsImplTest {
         gameActions.can(Set.of(update), viewer);
         gameActions.can(Set.of(update), viewer.withEmptyAttributes());
 
-        verify(teamInstanceRepository, times(2)).findRosterRowsByGameId(GAME_ID);
+        verify(gameSideRepository, times(2)).findRosterRowsByGameId(GAME_ID);
     }
 
     @Test
@@ -363,9 +358,8 @@ class GameActionsImplTest {
         TennisGameMetadata doubles = new TennisGameMetadata();
         doubles.setFormat(TennisFormat.DOUBLES);
         when(gameMetadataService.getGameMetadata(gamesById.get(GAME_ID))).thenReturn(doubles);
-        game(OTHER_GAME_ID, GameStatus.COMPLETE);
+        game(OTHER_GAME_ID, GameStatus.COMPLETE, row(13L, VIEWER_ID));
         gamesById.get(OTHER_GAME_ID).setResultRecordedAt(Instant.EPOCH);
-        when(individualParticipantRepository.findUserIdsByGameId(OTHER_GAME_ID)).thenReturn(Set.of(VIEWER_ID));
         GameQuestion finalizeLogged = GameQuestion.ofGame(OTHER_GAME_ID, Action.FINALIZE_RESULTS);
         GameQuestion leaveAsSinglesPlayer = GameQuestion.ofGame(OTHER_GAME_ID, Action.LEAVE);
 
@@ -587,12 +581,11 @@ class GameActionsImplTest {
                 .collect(Collectors.toMap(answer -> answer.getKey().action(), Map.Entry::getValue));
     }
 
-    private void game(Long id, GameStatus status, TeamRosterRow... rosterRows) {
+    private void game(Long id, GameStatus status, SideRosterRow... rosterRows) {
         Game game = TestConstants.game(id, SportType.BASKETBALL, status);
         game.setStartDate(Instant.now());
         gamesById.put(id, game);
-        when(teamInstanceRepository.findRosterRowsByGameId(id)).thenReturn(List.of(rosterRows));
-        when(individualParticipantRepository.findUserIdsByGameId(id)).thenReturn(Set.of());
+        when(gameSideRepository.findRosterRowsByGameId(id)).thenReturn(List.of(rosterRows));
     }
 
     private void archive(Long... gameIds) {
@@ -603,9 +596,9 @@ class GameActionsImplTest {
         return GameQuestion.ofTeam(GAME_ID, teamId, Action.JOIN);
     }
 
-    private static TeamRosterRow row(Long teamInstanceId, Long userId) {
-        TeamRosterRow row = mock(TeamRosterRow.class);
-        when(row.getTeamInstanceId()).thenReturn(teamInstanceId);
+    private static SideRosterRow row(Long sideId, Long userId) {
+        SideRosterRow row = mock(SideRosterRow.class);
+        when(row.getSideId()).thenReturn(sideId);
         when(row.getUserId()).thenReturn(userId);
         return row;
     }

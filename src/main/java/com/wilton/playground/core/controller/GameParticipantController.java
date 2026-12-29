@@ -26,9 +26,8 @@ import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceInpu
 import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
-import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.UserRosterCommands;
@@ -38,10 +37,8 @@ import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.service.PersonService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.validation.Valid;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -73,7 +70,6 @@ class GameParticipantController {
     private final GameService gameService;
     private final ConversionService conversionService;
     private final PlaygroundUserService playgroundUserService;
-    private final PersonService personService;
     private final HiddenUsers hiddenUsers;
 
     @Autowired
@@ -83,14 +79,12 @@ class GameParticipantController {
             GameService gameService,
             ConversionService conversionService,
             PlaygroundUserService playgroundUserService,
-            PersonService personService,
             HiddenUsers hiddenUsers) {
         this.gameParticipantService = gameParticipantService;
         this.userRosterCommands = userRosterCommands;
         this.gameService = gameService;
         this.conversionService = conversionService;
         this.playgroundUserService = playgroundUserService;
-        this.personService = personService;
         this.hiddenUsers = hiddenUsers;
     }
 
@@ -103,24 +97,22 @@ class GameParticipantController {
 
         Scrollable scrollable = new Scrollable(position, limit, sort);
 
-        if (ParticipationType.TEAM == game.getParticipationType()) {
-            Window<TeamInstance> teamInstances =
-                    gameParticipantService.getTeamInstancesByGameId(game.getId(), scrollable, principal);
-            return teamInstances.map(teamInstance -> {
-                TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-                dto.setSportType(game.getSportType());
-                return dto;
-            });
-        } else {
-            Window<IndividualParticipant> individuals =
-                    gameParticipantService.getIndividualParticipantsByGameId(game.getId(), scrollable, principal);
-            return individuals.map(i -> {
-                IndividualParticipantGraphQLDto dto =
-                        conversionService.convert(i, IndividualParticipantGraphQLDto.class);
-                dto.setSportType(game.getSportType());
-                return dto;
-            });
-        }
+        Window<GameSide> sides = gameParticipantService.getSidesByGameId(game.getId(), scrollable, principal);
+        return sides.map(side -> ParticipationType.TEAM == game.getParticipationType()
+                ? teamOf(side, game.getSportType())
+                : singlesPlayerOf(side, game.getSportType()));
+    }
+
+    private TeamInstanceGraphQLDto teamOf(GameSide side, SportType sportType) {
+        TeamInstanceGraphQLDto dto = conversionService.convert(side, TeamInstanceGraphQLDto.class);
+        dto.setSportType(sportType);
+        return dto;
+    }
+
+    private IndividualParticipantGraphQLDto singlesPlayerOf(GameSide side, SportType sportType) {
+        IndividualParticipantGraphQLDto dto = conversionService.convert(side, IndividualParticipantGraphQLDto.class);
+        dto.setSportType(sportType);
+        return dto;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -132,19 +124,13 @@ class GameParticipantController {
         if (input.individual() != null) {
             CreateIndividualParticipantRequest request =
                     conversionService.convert(input.individual(), CreateIndividualParticipantRequest.class);
-            IndividualParticipant individualParticipant =
-                    userRosterCommands.addIndividualParticipant(request, principal);
-            IndividualParticipantGraphQLDto dto =
-                    conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
-            dto.setSportType(getSportType(input.individual().gameId(), principal));
-            participant = dto;
+            GameSide side = userRosterCommands.addIndividualParticipant(request, principal);
+            participant = singlesPlayerOf(side, getSportType(input.individual().gameId(), principal));
         } else {
             CreateTeamInstanceRequest request =
                     conversionService.convert(input.teamInstance(), CreateTeamInstanceRequest.class);
-            TeamInstance teamInstance = userRosterCommands.createTeamInstance(request, principal);
-            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(getSportType(input.teamInstance().gameId(), principal));
-            participant = dto;
+            GameSide side = userRosterCommands.createTeamInstance(request, principal);
+            participant = teamOf(side, getSportType(input.teamInstance().gameId(), principal));
         }
         return new AddGameParticipantResponseGraphQLDto(participant);
     }
@@ -154,11 +140,8 @@ class GameParticipantController {
     public Object addUserToTeamInstance(
             @Argument AddUserToTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        TeamInstance teamInstance =
-                userRosterCommands.addUserToTeamInstance(input.teamInstanceId(), input.userId(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-        return new AddUserToTeamInstanceResponseGraphQLDto(dto);
+        GameSide side = userRosterCommands.addUserToTeamInstance(input.teamInstanceId(), input.userId(), principal);
+        return new AddUserToTeamInstanceResponseGraphQLDto(teamOf(side, principal));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -166,11 +149,9 @@ class GameParticipantController {
     public Object addGuestToTeamInstance(
             @Argument AddGuestToTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        TeamInstance teamInstance =
+        GameSide side =
                 gameParticipantService.addGuestToTeamInstance(input.teamInstanceId(), input.displayName(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-        return new AddGuestToTeamInstanceResponseGraphQLDto(dto);
+        return new AddGuestToTeamInstanceResponseGraphQLDto(teamOf(side, principal));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -178,11 +159,9 @@ class GameParticipantController {
     public Object removeUserFromTeamInstance(
             @Argument RemoveUserFromTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        TeamInstance teamInstance =
+        GameSide side =
                 gameParticipantService.removeUserFromTeamInstance(input.teamInstanceId(), input.userId(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-        return new RemoveUserFromTeamInstanceResponseGraphQLDto(dto);
+        return new RemoveUserFromTeamInstanceResponseGraphQLDto(teamOf(side, principal));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -190,11 +169,9 @@ class GameParticipantController {
     public Object removeHiddenUserFromTeamInstance(
             @Argument RemoveHiddenUserFromTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = gameParticipantService.removeHiddenUserFromTeamInstance(
+        GameSide side = gameParticipantService.removeHiddenUserFromTeamInstance(
                 input.teamInstanceId(), input.hiddenUserId(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-        return new RemoveHiddenUserFromTeamInstanceResponseGraphQLDto(dto);
+        return new RemoveHiddenUserFromTeamInstanceResponseGraphQLDto(teamOf(side, principal));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -202,11 +179,9 @@ class GameParticipantController {
     public Object removeUsersFromTeamInstance(
             @Argument @Valid RemoveUsersFromTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        TeamInstance teamInstance =
+        GameSide side =
                 gameParticipantService.removeUsersFromTeamInstance(input.teamInstanceId(), input.userIds(), principal);
-        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-        dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
-        return new RemoveUsersFromTeamInstanceResponseGraphQLDto(dto);
+        return new RemoveUsersFromTeamInstanceResponseGraphQLDto(teamOf(side, principal));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -228,6 +203,10 @@ class GameParticipantController {
         return new RemoveGameParticipantResponseGraphQLDto(id);
     }
 
+    private TeamInstanceGraphQLDto teamOf(GameSide side, PlaygroundPrincipal principal) {
+        return teamOf(side, getSportType(side.getGame().getId(), principal));
+    }
+
     private SportType getSportType(Long gameId, PlaygroundPrincipal principal) {
         return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), principal).stream()
                 .findFirst()
@@ -240,55 +219,27 @@ class GameParticipantController {
             List<IndividualParticipantGraphQLDto> individualParticipants,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        Map<Long, List<IndividualParticipantGraphQLDto>> participantsByUserId = new HashMap<>();
-        Map<Long, List<IndividualParticipantGraphQLDto>> participantsByGuestId = new HashMap<>();
-        for (IndividualParticipantGraphQLDto ip : individualParticipants) {
-            if (ip.getUserId() != null) {
-                participantsByUserId
-                        .computeIfAbsent(ip.getUserId(), id -> new ArrayList<>())
-                        .add(ip);
-            } else if (ip.getGuestId() != null) {
-                participantsByGuestId
-                        .computeIfAbsent(ip.getGuestId(), id -> new ArrayList<>())
-                        .add(ip);
-            }
-        }
+        Set<Long> sideIds = individualParticipants.stream()
+                .map(IndividualParticipantGraphQLDto::getId)
+                .collect(Collectors.toSet());
+        Map<Long, List<PlaygroundUser>> rosterBySideId = gameParticipantService.getRosterBySideId(sideIds, principal);
+        Set<Long> sideIdsWithoutAUser = sideIds.stream()
+                .filter(sideId -> rosterBySideId.getOrDefault(sideId, List.of()).isEmpty())
+                .collect(Collectors.toSet());
+        Map<Long, List<Person>> guestsBySideId = sideIdsWithoutAUser.isEmpty()
+                ? Map.of()
+                : gameParticipantService.getGuestsBySideId(sideIdsWithoutAUser);
 
         Map<IndividualParticipantGraphQLDto, Object> response = new HashMap<>();
-        if (!participantsByGuestId.isEmpty()) {
-            for (Person guest : personService.getPersons(participantsByGuestId.keySet())) {
-                GuestParticipantGraphQLDto guestDto =
-                        conversionService.convert(guest, GuestParticipantGraphQLDto.class);
-                for (IndividualParticipantGraphQLDto ip : participantsByGuestId.get(guest.getId())) {
-                    response.put(ip, guestDto);
-                }
+        for (IndividualParticipantGraphQLDto side : individualParticipants) {
+            for (PlaygroundUser user : rosterBySideId.getOrDefault(side.getId(), List.of())) {
+                UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
+                response.put(side, hiddenUsers.onGame(userDto, side.getGameId(), principal, blockedUserContext));
+            }
+            for (Person guest : guestsBySideId.getOrDefault(side.getId(), List.of())) {
+                response.put(side, conversionService.convert(guest, GuestParticipantGraphQLDto.class));
             }
         }
-        if (participantsByUserId.isEmpty()) {
-            return response;
-        }
-
-        Scrollable scrollable = Scrollable.unbounded();
-        boolean hasNext;
-        do {
-            Window<PlaygroundUser> window =
-                    playgroundUserService.getUsers(participantsByUserId.keySet(), scrollable, principal);
-            for (PlaygroundUser user : window) {
-                List<IndividualParticipantGraphQLDto> ips = participantsByUserId.get(user.getId());
-                if (ips != null) {
-                    UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
-                    for (IndividualParticipantGraphQLDto ip : ips) {
-                        response.put(ip, hiddenUsers.onGame(userDto, ip.getGameId(), principal, blockedUserContext));
-                    }
-                }
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
-
         return response;
     }
 
@@ -337,8 +288,7 @@ class GameParticipantController {
             List<TeamInstanceGraphQLDto> teamInstances) {
         Set<Long> teamInstanceIds =
                 teamInstances.stream().map(TeamInstanceGraphQLDto::getId).collect(Collectors.toSet());
-        Map<Long, List<Person>> guestsByTeamInstanceId =
-                gameParticipantService.getGuestsInTeamInstances(teamInstanceIds);
+        Map<Long, List<Person>> guestsByTeamInstanceId = gameParticipantService.getGuestsBySideId(teamInstanceIds);
 
         Map<TeamInstanceGraphQLDto, List<GuestParticipantGraphQLDto>> result = new HashMap<>();
         for (TeamInstanceGraphQLDto teamInstance : teamInstances) {
@@ -388,7 +338,7 @@ class GameParticipantController {
                 teamInstances.stream().map(TeamInstanceGraphQLDto::getId).collect(Collectors.toSet());
 
         Map<Long, List<PlaygroundUser>> rosterByTeamInstanceId =
-                gameParticipantService.getRosterInTeamInstances(teamInstanceIds, principal);
+                gameParticipantService.getRosterBySideId(teamInstanceIds, principal);
 
         Map<TeamInstanceGraphQLDto, List<Object>> result = new HashMap<>();
         for (TeamInstanceGraphQLDto teamInstance : teamInstances) {

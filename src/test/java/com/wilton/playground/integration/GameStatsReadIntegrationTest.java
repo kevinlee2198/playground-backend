@@ -95,9 +95,9 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
             }
             """.formatted(USER, GUEST);
     private static final String GAME_PAGE = "... on GameChangedEvent { game " + GAME_FIELDS + " }";
-    private static final int STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME = 27;
+    private static final int STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME = 26;
     private static final int POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME = 3;
-    private static final int STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME = 27;
+    private static final int STATEMENTS_OF_THE_PAGE_OF_AN_ENDED_GAME = 26;
     private static final String MARKER = GameEventFeed.GAME_CHANGED;
     private static final String SECRET = "987654321987";
     private static final int VIEWERS = 12;
@@ -186,6 +186,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private void assertActionsNeedOneLoad() {
         int ofTheGame = 1;
         int ofTheActions = 1;
+        int ofTheSidesTheirPlayersAndTheirGuests = 3;
         clearInvocations(permissionService);
         Statements page = StatementCounter.preparedStatements(() -> authenticatedTester(OUTSIDER_SUB)
                 .document("query { game(id: %s) %s }".formatted(gameId, GAME_FIELDS))
@@ -195,7 +196,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .hasSize(2));
 
         assertReadsOf("game_result", ofTheActions, page);
-        assertReadsOf(RosterTestFixtures.SINGLES_SIDES, ofTheGame + ofTheActions, page);
+        assertReadsOf(RosterTestFixtures.SIDES, ofTheGame + ofTheActions + ofTheSidesTheirPlayersAndTheirGuests, page);
         assertReadsOf("game_member", ofTheGame + ofTheActions, page);
         assertThat(policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME);
     }

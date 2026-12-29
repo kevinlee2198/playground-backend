@@ -23,9 +23,9 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GamePlaces;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.Venues;
@@ -106,7 +106,7 @@ class IcalFeedServiceImplTest {
     private GameRepository gameRepository;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private LeaguePermissionContext permissionContext;
@@ -136,7 +136,7 @@ class IcalFeedServiceImplTest {
                 gamePlaces,
                 venues,
                 gameRepository,
-                teamInstanceRepository,
+                gameSideRepository,
                 permissionContext,
                 BASE,
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -192,8 +192,8 @@ class IcalFeedServiceImplTest {
         return game;
     }
 
-    private static TeamInstance team(Long id, Game game, String name) {
-        TeamInstance team = new TeamInstance();
+    private static GameSide team(Long id, Game game, String name) {
+        GameSide team = new GameSide();
         team.setId(id);
         team.setGame(game);
         team.setName(name);
@@ -369,7 +369,7 @@ class IcalFeedServiceImplTest {
                             eq(NOW.plus(Duration.ofDays(90))),
                             argThat(reader -> reader.id().equals(USER_ID))))
                     .thenReturn(List.of(twoTeams, cancelled, forfeited));
-            when(teamInstanceRepository.findByGame_IdInOrderBySideNumberAsc(anyCollection()))
+            when(gameSideRepository.findByGame_IdInOrderBySideNumberAsc(anyCollection()))
                     .thenReturn(List.of(
                             team(2L, twoTeams, "Red"), team(3L, cancelled, "Solo"), team(1L, twoTeams, "Blue")));
             Season season = new Season();
@@ -410,7 +410,7 @@ class IcalFeedServiceImplTest {
             Game game = game(100L, NOW.plus(Duration.ofDays(1)), GameStatus.SCHEDULED);
             game.setEndDate(game.getStartDate());
             when(gameService.getGamesOfLeague(any(), any(), any(), any())).thenReturn(List.of(game));
-            when(teamInstanceRepository.findByGame_IdInOrderBySideNumberAsc(anyCollection()))
+            when(gameSideRepository.findByGame_IdInOrderBySideNumberAsc(anyCollection()))
                     .thenReturn(List.of(team(1L, game, "Red"), team(2L, game, null)));
 
             IcalEvent event =

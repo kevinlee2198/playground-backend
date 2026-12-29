@@ -8,7 +8,7 @@ import java.util.Map;
 
 public interface GameResultService {
 
-    GameResult report(Long gameId, Map<Long, Integer> totalsByTeamInstanceId, PlaygroundPrincipal principal);
+    GameResult report(Long gameId, Map<Long, Integer> totalsBySideId, PlaygroundPrincipal principal);
 
     ConfirmedGameResult confirm(Long gameId, PlaygroundPrincipal principal);
 

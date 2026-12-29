@@ -99,8 +99,8 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
 
     private void assertOnlySucceededRowsSaved(ScheduleSetup setup, String firstGameId, String thirdGameId) {
         assertThat(gameIdsInLeague(setup.leagueId())).containsExactlyInAnyOrder(firstGameId, thirdGameId);
-        assertThat(sourceTeamIds(firstGameId)).containsExactlyInAnyOrder(setup.homeTeamId(), setup.awayTeamId());
-        assertThat(sourceTeamIds(thirdGameId)).containsExactlyInAnyOrder(setup.awayTeamId(), setup.homeTeamId());
+        assertThat(leagueTeamIds(firstGameId)).containsExactlyInAnyOrder(setup.homeTeamId(), setup.awayTeamId());
+        assertThat(leagueTeamIds(thirdGameId)).containsExactlyInAnyOrder(setup.awayTeamId(), setup.homeTeamId());
         assertThat(rosters.countSides()).isEqualTo(4);
 
         awaitEventPublicationsDrained();
@@ -122,7 +122,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                         .when(gameParticipantService)
                         .createTeamInstance(
                                 any(),
-                                argThat(request -> Long.valueOf(brokenTeamId).equals(request.getSourceTeamId())),
+                                argThat(request -> Long.valueOf(brokenTeamId).equals(request.getLeagueTeamId())),
                                 any()));
         return new ScheduleSetup(admin, leagueId, seasonId, homeTeamId, awayTeamId, brokenTeamId, homePlayer);
     }
@@ -170,7 +170,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                 "select id::text from game where league_id = ?", String.class, Long.parseLong(leagueId));
     }
 
-    private List<String> sourceTeamIds(String gameId) {
+    private List<String> leagueTeamIds(String gameId) {
         return rosters.leagueTeamsIn(Long.valueOf(gameId)).stream()
                 .map(String::valueOf)
                 .toList();

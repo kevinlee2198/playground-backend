@@ -18,7 +18,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
+import com.wilton.playground.core.controller.converter.GameSideToIndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameRecordingGraphQLDto;
@@ -27,10 +27,9 @@ import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -46,7 +45,6 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.BlockedUserContextImpl;
-import com.wilton.playground.user.service.PersonService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.List;
@@ -134,9 +132,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
 
-    @MockitoBean
-    private PersonService personService;
-
     @Autowired
     private HiddenUsers hiddenUsers;
 
@@ -162,7 +157,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         gameDto.setParticipationType(ParticipationType.TEAM);
 
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(10L);
         teamInstance.setName("Team A");
 
@@ -171,11 +166,11 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         teamInstanceDto.setName("Team A");
         teamInstanceDto.setSportType(SportType.BASKETBALL);
 
-        Window<TeamInstance> teamInstanceWindow = Window.from(List.of(teamInstance), ScrollPosition::offset, false);
+        Window<GameSide> teamInstanceWindow = Window.from(List.of(teamInstance), ScrollPosition::offset, false);
 
         when(gameService.getGameStrict(eq(1L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
-        when(gameParticipantService.getTeamInstancesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
+        when(gameParticipantService.getSidesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
                 .thenReturn(teamInstanceWindow);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
@@ -228,20 +223,18 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         gameDto.setParticipationType(ParticipationType.INDIVIDUAL);
 
-        IndividualParticipant individual = new IndividualParticipant();
+        GameSide individual = new GameSide();
         individual.setId(20L);
 
         IndividualParticipantGraphQLDto individualDto = new IndividualParticipantGraphQLDto();
         individualDto.setId(20L);
-        individualDto.setUserId(100L);
         individualDto.setSportType(SportType.TENNIS);
 
-        Window<IndividualParticipant> individualWindow =
-                Window.from(List.of(individual), ScrollPosition::offset, false);
+        Window<GameSide> individualWindow = Window.from(List.of(individual), ScrollPosition::offset, false);
 
         when(gameService.getGameStrict(eq(2L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
-        when(gameParticipantService.getIndividualParticipantsByGameId(eq(2L), any(Scrollable.class), eq(principal)))
+        when(gameParticipantService.getSidesByGameId(eq(2L), any(Scrollable.class), eq(principal)))
                 .thenReturn(individualWindow);
         when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))
                 .thenReturn(individualDto);
@@ -277,7 +270,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         game.setId(1L);
         game.setSportType(SportType.BASKETBALL);
 
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(10L);
         teamInstance.setName("Team A");
         teamInstance.setGame(game);
@@ -331,13 +324,12 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         game.setId(2L);
         game.setSportType(SportType.TENNIS);
 
-        IndividualParticipant individual = new IndividualParticipant();
+        GameSide individual = new GameSide();
         individual.setId(20L);
         individual.setGame(game);
 
         IndividualParticipantGraphQLDto individualDto = new IndividualParticipantGraphQLDto();
         individualDto.setId(20L);
-        individualDto.setUserId(100L);
         individualDto.setSportType(SportType.TENNIS);
 
         Window<Game> gameWindow = Window.from(List.of(game), ScrollPosition::offset, false);
@@ -461,7 +453,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
         Game game = new Game();
         game.setId(7L);
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(10L);
         teamInstance.setGame(game);
         TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
@@ -514,7 +506,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(8L);
         setAuthentication(principal);
 
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(10L);
 
         when(gameParticipantService.deleteTeamInstance(eq(10L), eq(principal))).thenReturn(Optional.of(teamInstance));
@@ -544,7 +536,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         game.setId(1L);
         game.setSportType(SportType.BASKETBALL);
 
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(10L);
         teamInstance.setName("Team A");
         teamInstance.setGame(game);
@@ -620,21 +612,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     void individualParticipant_guestBacked_resolvesToGuestParticipant() {
         var principal = TestConstants.principal(2L);
         setAuthentication(principal);
-        stubGame(2L, SportType.TENNIS, ParticipationType.INDIVIDUAL);
-
-        IndividualParticipant individual = new IndividualParticipant();
-        individual.setId(20L);
-        IndividualParticipantGraphQLDto individualDto = new IndividualParticipantGraphQLDto();
-        individualDto.setId(20L);
-        individualDto.setGuestId(500L);
-        individualDto.setSportType(SportType.TENNIS);
-
-        when(gameParticipantService.getIndividualParticipantsByGameId(eq(2L), any(Scrollable.class), eq(principal)))
-                .thenReturn(Window.from(List.of(individual), ScrollPosition::offset, false));
-        when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))
-                .thenReturn(individualDto);
+        stubSinglesGame(2L, principal, singlesSide(20L, 2L));
         Person guest = stubGuest(500L, "Dave", 2L);
-        when(personService.getPersons(Set.of(500L))).thenReturn(List.of(guest));
+        when(gameParticipantService.getGuestsBySideId(Set.of(20L))).thenReturn(Map.of(20L, List.of(guest)));
 
         graphQlTester
                 .document("""
@@ -674,17 +654,17 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         stubNoBlockedUsers(1L);
         stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM);
 
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(10L);
         TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
         teamInstanceDto.setId(10L);
         teamInstanceDto.setSportType(SportType.BASKETBALL);
-        when(gameParticipantService.getTeamInstancesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
+        when(gameParticipantService.getSidesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
                 .thenReturn(Window.from(List.of(teamInstance), ScrollPosition::offset, false));
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
         Person guest = stubGuest(500L, "Dave", 7L);
-        when(gameParticipantService.getGuestsInTeamInstances(Set.of(10L))).thenReturn(Map.of(10L, List.of(guest)));
+        when(gameParticipantService.getGuestsBySideId(Set.of(10L))).thenReturn(Map.of(10L, List.of(guest)));
 
         PlaygroundUser adder = new PlaygroundUser();
         adder.setId(7L);
@@ -772,8 +752,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubTeamWithGuests(Long gameId, Long teamId, PlaygroundPrincipal principal, Person... guests) {
         stubTeam(gameId, teamId, principal);
-        when(gameParticipantService.getGuestsInTeamInstances(Set.of(teamId)))
-                .thenReturn(Map.of(teamId, List.of(guests)));
+        when(gameParticipantService.getGuestsBySideId(Set.of(teamId))).thenReturn(Map.of(teamId, List.of(guests)));
     }
 
     @Test
@@ -781,11 +760,11 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubBlockedUser(1L, 9L);
-        stubSinglesGame(2L, principal, singlesSide(20L, 2L, 9L), singlesSide(21L, 2L, 1L));
+        stubSinglesGame(2L, principal, singlesSide(20L, 2L), singlesSide(21L, 2L));
         PlaygroundUser blocked = stubUser(9L, "Bo");
         PlaygroundUser self = stubUser(1L, "Ann");
-        when(playgroundUserService.getUsers(any(), any(Scrollable.class), any()))
-                .thenReturn(Window.from(List.of(blocked, self), ScrollPosition::offset, false));
+        when(gameParticipantService.getRosterBySideId(Set.of(20L, 21L), principal))
+                .thenReturn(Map.of(20L, List.of(blocked), 21L, List.of(self)));
 
         graphQlTester
                 .document(SINGLES_QUERY.formatted(2))
@@ -805,10 +784,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubBlockedUser(1L, 7L);
-        stubSinglesGame(9L, principal, singlesSide(5L, 9L, 7L));
+        stubSinglesGame(9L, principal, singlesSide(5L, 9L));
         PlaygroundUser blocked = stubUser(7L, "Ann");
-        when(playgroundUserService.getUsers(eq(Set.of(7L)), any(Scrollable.class), eq(principal)))
-                .thenReturn(Window.from(List.of(blocked), ScrollPosition::offset, false));
+        when(gameParticipantService.getRosterBySideId(Set.of(5L), principal)).thenReturn(Map.of(5L, List.of(blocked)));
 
         String handle = graphQlTester
                 .document(SINGLES_QUERY.formatted(9))
@@ -830,20 +808,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(2L);
         setAuthentication(principal);
         stubBlockedUser(2L, 500L);
-        stubGame(2L, SportType.TENNIS, ParticipationType.INDIVIDUAL);
-
-        IndividualParticipant individual = new IndividualParticipant();
-        individual.setId(20L);
-        IndividualParticipantGraphQLDto individualDto = new IndividualParticipantGraphQLDto();
-        individualDto.setId(20L);
-        individualDto.setGuestId(500L);
-        individualDto.setSportType(SportType.TENNIS);
-        when(gameParticipantService.getIndividualParticipantsByGameId(eq(2L), any(Scrollable.class), eq(principal)))
-                .thenReturn(Window.from(List.of(individual), ScrollPosition::offset, false));
-        when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))
-                .thenReturn(individualDto);
+        stubSinglesGame(2L, principal, singlesSide(20L, 2L));
         Person guest = stubGuest(500L, "Dave", 500L);
-        when(personService.getPersons(Set.of(500L))).thenReturn(List.of(guest));
+        when(gameParticipantService.getGuestsBySideId(Set.of(20L))).thenReturn(Map.of(20L, List.of(guest)));
 
         graphQlTester
                 .document("""
@@ -869,23 +836,21 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         verifyNoInteractions(playgroundUserService);
     }
 
-    private IndividualParticipant singlesSide(Long id, Long gameId, Long userId) {
+    private GameSide singlesSide(Long id, Long gameId) {
         Game game = new Game();
         game.setId(gameId);
-        IndividualParticipant side = new IndividualParticipant();
+        GameSide side = new GameSide();
         side.setId(id);
         side.setGame(game);
-        side.setUserId(userId);
         return side;
     }
 
-    private void stubSinglesGame(Long gameId, PlaygroundPrincipal principal, IndividualParticipant... sides) {
+    private void stubSinglesGame(Long gameId, PlaygroundPrincipal principal, GameSide... sides) {
         stubGame(gameId, SportType.TENNIS, ParticipationType.INDIVIDUAL);
-        when(gameParticipantService.getIndividualParticipantsByGameId(eq(gameId), any(Scrollable.class), eq(principal)))
+        when(gameParticipantService.getSidesByGameId(eq(gameId), any(Scrollable.class), eq(principal)))
                 .thenReturn(Window.from(List.of(sides), ScrollPosition::offset, false));
-        IndividualParticipantToIndividualParticipantGraphQLDto converter =
-                new IndividualParticipantToIndividualParticipantGraphQLDto();
-        for (IndividualParticipant side : sides) {
+        GameSideToIndividualParticipantGraphQLDto converter = new GameSideToIndividualParticipantGraphQLDto();
+        for (GameSide side : sides) {
             when(conversionService.convert(side, IndividualParticipantGraphQLDto.class))
                     .thenReturn(converter.convert(side));
         }
@@ -897,16 +862,16 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
         stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM);
 
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(10L);
         TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
         teamInstanceDto.setId(10L);
         teamInstanceDto.setSportType(SportType.BASKETBALL);
-        when(gameParticipantService.getTeamInstancesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
+        when(gameParticipantService.getSidesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
                 .thenReturn(Window.from(List.of(teamInstance), ScrollPosition::offset, false));
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
-        when(gameParticipantService.getGuestsInTeamInstances(Set.of(10L))).thenReturn(Map.of());
+        when(gameParticipantService.getGuestsBySideId(Set.of(10L))).thenReturn(Map.of());
 
         graphQlTester
                 .document("""
@@ -1031,7 +996,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         assertThat(handle.equals(expectedHandle(9L, 1L, principal)))
                 .as("hidden entry carries the expected handle")
                 .isTrue();
-        verify(gameParticipantService).getRosterInTeamInstances(Set.of(10L), principal);
+        verify(gameParticipantService).getRosterBySideId(Set.of(10L), principal);
     }
 
     @Test
@@ -1077,19 +1042,19 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     private void stubTeamWithRoster(
             Long gameId, Long teamId, PlaygroundPrincipal principal, PlaygroundUser... members) {
         stubTeam(gameId, teamId, principal);
-        when(gameParticipantService.getRosterInTeamInstances(Set.of(teamId), principal))
+        when(gameParticipantService.getRosterBySideId(Set.of(teamId), principal))
                 .thenReturn(Map.of(teamId, List.of(members)));
     }
 
     private void stubTeam(Long gameId, Long teamId, PlaygroundPrincipal principal) {
         stubGame(gameId, SportType.BASKETBALL, ParticipationType.TEAM);
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(teamId);
         TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
         teamInstanceDto.setId(teamId);
         teamInstanceDto.setGameId(gameId);
         teamInstanceDto.setSportType(SportType.BASKETBALL);
-        when(gameParticipantService.getTeamInstancesByGameId(eq(gameId), any(Scrollable.class), eq(principal)))
+        when(gameParticipantService.getSidesByGameId(eq(gameId), any(Scrollable.class), eq(principal)))
                 .thenReturn(Window.from(List.of(teamInstance), ScrollPosition::offset, false));
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
@@ -1111,7 +1076,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         Game game = new Game();
         game.setId(1L);
         game.setSportType(SportType.BASKETBALL);
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(10L);
         teamInstance.setGame(game);
         TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
@@ -1148,7 +1113,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         game.setId(1L);
         game.setSportType(SportType.BASKETBALL);
 
-        TeamInstance teamInstance = new TeamInstance();
+        GameSide teamInstance = new GameSide();
         teamInstance.setId(10L);
         teamInstance.setName("Team A");
         teamInstance.setGame(game);

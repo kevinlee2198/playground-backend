@@ -1,8 +1,8 @@
 package com.wilton.playground.core.repository;
 
-public interface TeamRosterRow {
+public interface SideRosterRow {
 
-    Long getTeamInstanceId();
+    Long getSideId();
 
     Long getGameId();
 

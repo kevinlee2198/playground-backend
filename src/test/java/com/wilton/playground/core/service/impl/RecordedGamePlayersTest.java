@@ -23,9 +23,8 @@ import com.wilton.playground.core.domain.GameUserId;
 import com.wilton.playground.core.repository.GameAddNoticeRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
-import com.wilton.playground.core.repository.IndividualParticipantRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameParticipantRemovalHook;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import java.util.List;
@@ -45,10 +44,7 @@ class RecordedGamePlayersTest {
     private static final Long GAME_ID = 4L;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
-
-    @Mock
-    private IndividualParticipantRepository individualParticipantRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private GameTagRepository gameTagRepository;
@@ -83,26 +79,13 @@ class RecordedGamePlayersTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         players = new RecordedGamePlayers(
-                teamInstanceRepository,
-                individualParticipantRepository,
+                gameSideRepository,
                 gameTagRepository,
                 gameSelfRemovalRepository,
                 gameAddNoticeRepository,
                 applicationEventPublisher,
                 gameMemberRepository,
                 List.of(firstHook, secondHook));
-    }
-
-    @Nested
-    class AccountsOn {
-
-        @Test
-        void accountsOn_unionOfTeamAndIndividualAccounts() {
-            when(teamInstanceRepository.findUserIdsByGameId(GAME_ID)).thenReturn(Set.of(5L, 9L));
-            when(individualParticipantRepository.findUserIdsByGameId(GAME_ID)).thenReturn(Set.of(9L, 12L));
-
-            assertThat(players.accountsOn(GAME_ID)).containsExactlyInAnyOrder(5L, 9L, 12L);
-        }
     }
 
     @Nested

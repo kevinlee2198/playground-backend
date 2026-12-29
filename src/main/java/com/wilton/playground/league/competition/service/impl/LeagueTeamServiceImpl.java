@@ -4,7 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
@@ -60,7 +60,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     private final LeagueTeamRosterRepository rosterRepository;
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
-    private final TeamInstanceRepository teamInstanceRepository;
+    private final GameSideRepository gameSideRepository;
     private final LeaguePermissionContext permissionContext;
     private final LeagueMembershipService leagueMembershipService;
     private final OwnerArchiveGate ownerArchiveGate;
@@ -71,7 +71,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             LeagueTeamRosterRepository rosterRepository,
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
-            TeamInstanceRepository teamInstanceRepository,
+            GameSideRepository gameSideRepository,
             LeaguePermissionContext permissionContext,
             LeagueMembershipService leagueMembershipService,
             OwnerArchiveGate ownerArchiveGate) {
@@ -79,7 +79,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         this.rosterRepository = rosterRepository;
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
-        this.teamInstanceRepository = teamInstanceRepository;
+        this.gameSideRepository = gameSideRepository;
         this.permissionContext = permissionContext;
         this.leagueMembershipService = leagueMembershipService;
         this.ownerArchiveGate = ownerArchiveGate;
@@ -178,7 +178,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
                 () -> new LeagueTeamNotFoundException(teamId));
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
-        long gameRefs = teamInstanceRepository.countBySourceTeamId(team.getId());
+        long gameRefs = gameSideRepository.countByLeagueTeamId(team.getId());
         if (gameRefs == 0) {
             teamRepository.delete(team);
             return new DeleteLeagueTeamResult.HardDeleted(team.getId());

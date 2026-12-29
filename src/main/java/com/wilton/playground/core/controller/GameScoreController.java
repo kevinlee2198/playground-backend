@@ -10,7 +10,6 @@ import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.score.PointsScore;
 import com.wilton.playground.core.domain.score.SetsScore;
 import com.wilton.playground.core.domain.score.SideScore;
@@ -60,28 +59,23 @@ class GameScoreController {
 
     @BatchMapping(typeName = "TeamInstance", field = "score")
     public Map<TeamInstanceGraphQLDto, SideScoreGraphQLDto> teamScore(List<TeamInstanceGraphQLDto> teams) {
-        return scoresOf(
-                ParticipationType.TEAM, teams, TeamInstanceGraphQLDto::getSportType, TeamInstanceGraphQLDto::getId);
+        return scoresOf(teams, TeamInstanceGraphQLDto::getSportType, TeamInstanceGraphQLDto::getId);
     }
 
     @BatchMapping(typeName = "IndividualParticipant", field = "score")
     public Map<IndividualParticipantGraphQLDto, SideScoreGraphQLDto> playerScore(
             List<IndividualParticipantGraphQLDto> players) {
-        return scoresOf(
-                ParticipationType.INDIVIDUAL,
-                players,
-                IndividualParticipantGraphQLDto::getSportType,
-                IndividualParticipantGraphQLDto::getId);
+        return scoresOf(players, IndividualParticipantGraphQLDto::getSportType, IndividualParticipantGraphQLDto::getId);
     }
 
     private <T> Map<T, SideScoreGraphQLDto> scoresOf(
-            ParticipationType type, List<T> sides, Function<T, SportType> sportType, Function<T, Long> id) {
+            List<T> sides, Function<T, SportType> sportType, Function<T, Long> id) {
         Map<ScoreKind, List<T>> sidesByKind = sides.stream()
                 .collect(Collectors.groupingBy(side -> sportType.apply(side).scoreKind()));
         Map<T, SideScoreGraphQLDto> result = new HashMap<>();
         sidesByKind.forEach((kind, sidesOfKind) -> {
-            Map<Long, SideScore> scores = gameScoreService.scoresOf(
-                    kind, type, sidesOfKind.stream().map(id).toList());
+            Map<Long, SideScore> scores =
+                    gameScoreService.scoresOf(kind, sidesOfKind.stream().map(id).toList());
             sidesOfKind.forEach(side -> result.put(side, dtoOf(scores.get(id.apply(side)))));
         });
         return result;

@@ -15,7 +15,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
@@ -73,8 +73,8 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         return dto;
     }
 
-    private TeamInstance buildTeamInstance(Long id) {
-        TeamInstance ti = new TeamInstance();
+    private GameSide buildTeamInstance(Long id) {
+        GameSide ti = new GameSide();
         ti.setId(id);
         ti.setGame(buildGame(GAME_ID));
         return ti;
@@ -86,8 +86,8 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     private void stubTeamInstanceConverter(Long tiId) {
-        when(conversionService.convert(any(TeamInstance.class), eq(TeamInstanceGraphQLDto.class)))
-                .thenAnswer(a -> buildTeamInstanceDto(((TeamInstance) a.getArgument(0)).getId()));
+        when(conversionService.convert(any(GameSide.class), eq(TeamInstanceGraphQLDto.class)))
+                .thenAnswer(a -> buildTeamInstanceDto(((GameSide) a.getArgument(0)).getId()));
     }
 
     private void stubCreateRequestConverter() {
@@ -745,32 +745,6 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("refreshTeamInstanceFromTeam.teamId")
                 .entity(String.class)
                 .isEqualTo("50");
-    }
-
-    @Test
-    void refreshTeamInstanceFromTeam_invalidScheduleInput_returnsTeamInstanceNotFoundError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(scheduleService.refreshTeamInstanceFromTeam(eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new InvalidScheduleInputException("TI not linked to any team"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          refreshTeamInstanceFromTeam(input: { teamInstanceId: "300" }) {
-                            __typename
-                            ... on TeamInstanceNotFoundError { message teamInstanceId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("refreshTeamInstanceFromTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("TeamInstanceNotFoundError")
-                .path("refreshTeamInstanceFromTeam.teamInstanceId")
-                .entity(String.class)
-                .isEqualTo("300");
     }
 
     @Test

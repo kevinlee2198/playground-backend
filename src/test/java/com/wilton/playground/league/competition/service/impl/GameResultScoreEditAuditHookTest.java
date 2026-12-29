@@ -79,7 +79,7 @@ class GameResultScoreEditAuditHookTest {
         @Test
         void forfeitRow() {
             GameResult row = confirmedRow();
-            row.setForfeitWinnerTeamInstanceId(HOME);
+            row.setForfeitWinnerSideId(HOME);
             when(gameResultRepository.findById(GAME_ID)).thenReturn(Optional.of(row));
 
             hook.afterTeamScoreEdit(GAME_ID, ACTOR_ID, Map.of(HOME, 3, AWAY, 1), Map.of(HOME, 0, AWAY, 1));
@@ -102,7 +102,7 @@ class GameResultScoreEditAuditHookTest {
             assertThat(audit.getAction()).isEqualTo(GameResultAuditAction.SCORE_EDIT);
             assertThat(audit.getActorId()).isEqualTo(ACTOR_ID);
             assertThat(audit.getReason()).isNull();
-            assertThat(audit.getWinnerTeamInstanceId()).isEqualTo(AWAY);
+            assertThat(audit.getWinnerSideId()).isEqualTo(AWAY);
             assertThat(audit.getSnapshot())
                     .containsEntry("scoresBefore", Map.of("100", 3, "200", 1))
                     .containsEntry("scoresAfter", Map.of("100", 0, "200", 1))
@@ -117,7 +117,7 @@ class GameResultScoreEditAuditHookTest {
             hook.afterTeamScoreEdit(GAME_ID, ACTOR_ID, Map.of(HOME, 3, AWAY, 1), Map.of(HOME, 1, AWAY, 1));
 
             GameResultAudit audit = savedAudit();
-            assertThat(audit.getWinnerTeamInstanceId()).isNull();
+            assertThat(audit.getWinnerSideId()).isNull();
             assertThat(audit.getSnapshot())
                     .containsEntry("scoresAfter", Map.of("100", 1, "200", 1))
                     .containsEntry("winnerBefore", HOME)
@@ -131,7 +131,7 @@ class GameResultScoreEditAuditHookTest {
             hook.afterTeamScoreEdit(GAME_ID, ACTOR_ID, Map.of(HOME, 1, AWAY, 1), Map.of(HOME, 2, AWAY, 1));
 
             GameResultAudit audit = savedAudit();
-            assertThat(audit.getWinnerTeamInstanceId()).isEqualTo(HOME);
+            assertThat(audit.getWinnerSideId()).isEqualTo(HOME);
             assertThat(audit.getSnapshot())
                     .containsEntry("scoresBefore", Map.of("100", 1, "200", 1))
                     .containsEntry("winnerAfter", HOME)

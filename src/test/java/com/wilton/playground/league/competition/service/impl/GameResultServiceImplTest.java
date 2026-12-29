@@ -21,13 +21,13 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameScoreService;
@@ -101,7 +101,7 @@ class GameResultServiceImplTest {
     private GameResultAuditRepository gameResultAuditRepository;
 
     @Mock
-    private TeamInstanceRepository teamInstanceRepository;
+    private GameSideRepository gameSideRepository;
 
     @Mock
     private LeagueRepository leagueRepository;
@@ -141,7 +141,7 @@ class GameResultServiceImplTest {
         service = new GameResultServiceImpl(
                 gameRepository,
                 gameResultRepository,
-                teamInstanceRepository,
+                gameSideRepository,
                 leagueRepository,
                 gameScoreService,
                 permissionContext,
@@ -210,13 +210,13 @@ class GameResultServiceImplTest {
         return l;
     }
 
-    private TeamInstance teamInstance(Long id) {
-        TeamInstance ti = new TeamInstance();
+    private GameSide teamInstance(Long id) {
+        GameSide ti = new GameSide();
         ti.setId(id);
         return ti;
     }
 
-    private List<TeamInstance> twoTeamInstances() {
+    private List<GameSide> twoTeamInstances() {
         return List.of(teamInstance(TEAM_INSTANCE_1_ID), teamInstance(TEAM_INSTANCE_2_ID));
     }
 
@@ -224,7 +224,7 @@ class GameResultServiceImplTest {
         Game game = leagueGame();
         when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(game));
         when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
-        when(teamInstanceRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(twoTeamInstances());
+        when(gameSideRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(twoTeamInstances());
     }
 
     private void stubResult(GameScoreResult result) {
@@ -930,7 +930,7 @@ class GameResultServiceImplTest {
             assertThat(audit.getAction()).isEqualTo(GameResultAuditAction.DISPUTE);
             assertThat(audit.getActorId()).isEqualTo(USER_ID);
             assertThat(audit.getReason()).isEqualTo("bad call");
-            assertThat(audit.getWinnerTeamInstanceId()).isEqualTo(TEAM_INSTANCE_1_ID);
+            assertThat(audit.getWinnerSideId()).isEqualTo(TEAM_INSTANCE_1_ID);
             assertThat(audit.getSnapshot())
                     .containsEntry("reportedById", OTHER_USER_ID)
                     .containsEntry("winnerTeamInstanceId", TEAM_INSTANCE_1_ID);
@@ -966,7 +966,7 @@ class GameResultServiceImplTest {
 
             ArgumentCaptor<GameResultAudit> auditCaptor = ArgumentCaptor.forClass(GameResultAudit.class);
             verify(gameResultAuditRepository).save(auditCaptor.capture());
-            assertThat(auditCaptor.getValue().getWinnerTeamInstanceId()).isNull();
+            assertThat(auditCaptor.getValue().getWinnerSideId()).isNull();
             assertThat(auditCaptor.getValue().getSnapshot()).doesNotContainKey("winnerTeamInstanceId");
         }
 
@@ -1114,7 +1114,7 @@ class GameResultServiceImplTest {
             stubLeagueGame();
             gameRepository.findWithLockById(GAME_ID).orElseThrow().setGameStatus(GameStatus.FORFEITED);
             GameResult forfeit = confirmedRow();
-            forfeit.setForfeitWinnerTeamInstanceId(TEAM_INSTANCE_1_ID);
+            forfeit.setForfeitWinnerSideId(TEAM_INSTANCE_1_ID);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(forfeit));
 
             assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))

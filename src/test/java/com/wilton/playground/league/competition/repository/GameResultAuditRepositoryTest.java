@@ -93,26 +93,41 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void deletingTeamInstance_nullsAuditWinner() {
-        Long teamInstanceId = ((Number) entityManager
+    void deletingASide_nullsAuditWinner() {
+        Long sideId = ((Number) entityManager
                         .createNativeQuery(
-                                "INSERT INTO team_instance (game_id, side_number) VALUES (:gameId, 1) RETURNING id")
+                                "INSERT INTO game_side (game_id, side_number) VALUES (:gameId, 1) RETURNING id")
                         .setParameter("gameId", gameId)
                         .getSingleResult())
                 .longValue();
-        repository.save(
-                GameResultAudit.of(gameId, GameResultAuditAction.UNFINALIZE, ACTOR_ID, null, teamInstanceId, Map.of()));
+        repository.save(GameResultAudit.of(gameId, GameResultAuditAction.UNFINALIZE, ACTOR_ID, null, sideId, Map.of()));
         entityManager.flush();
 
         entityManager
-                .createNativeQuery("DELETE FROM team_instance WHERE id = :id")
-                .setParameter("id", teamInstanceId)
+                .createNativeQuery("DELETE FROM game_side WHERE id = :id")
+                .setParameter("id", sideId)
                 .executeUpdate();
 
         List<Map<String, Object>> rows =
-                jdbc.queryForList("SELECT winner_team_instance_id FROM game_result_audit WHERE game_id = ?", gameId);
+                jdbc.queryForList("SELECT winner_side_id FROM game_result_audit WHERE game_id = ?", gameId);
         assertThat(rows).hasSize(1);
-        assertThat(rows.get(0).get("winner_team_instance_id")).isNull();
+        assertThat(rows.get(0).get("winner_side_id")).isNull();
+    }
+
+    @Test
+    @Tag("conventions")
+    void aWinnerFromAnotherGame_isRefused() {
+        Long side = jdbc.queryForObject(
+                "INSERT INTO game_side (game_id, side_number) VALUES (?, 1) RETURNING id", Long.class, insertGame());
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO game_result_audit (game_id, action, actor_id, winner_side_id, snapshot)"
+                                + " VALUES (?, 'DISPUTE', ?, ?, '{}'::jsonb)",
+                        gameId,
+                        ACTOR_ID,
+                        side))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("fk_game_result_audit_winner");
     }
 
     @Test

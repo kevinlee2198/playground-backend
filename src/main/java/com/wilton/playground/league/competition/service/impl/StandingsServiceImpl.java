@@ -85,7 +85,7 @@ class StandingsServiceImpl implements StandingsService {
 
             boolean forfeited = FORFEITED.equals(gameRows.get(0).getGameStatus());
             GameScoreResult result = forfeited
-                    ? forfeitResult(gameRows.get(0).getForfeitWinnerTeamInstanceId())
+                    ? forfeitResult(gameRows.get(0).getForfeitWinnerSideId())
                     : resultsByGameId.getOrDefault(gameId, new NotEntered());
             if (result instanceof NotEntered) {
                 log.warn("standings_game_excluded reason={}", forfeited ? FORFEIT_WITHOUT_RESULT : NO_SCORE);
@@ -93,14 +93,14 @@ class StandingsServiceImpl implements StandingsService {
             }
 
             for (StandingsRawRow row : gameRows) {
-                Long sourceTeamId = row.getSourceTeamId();
-                if (sourceTeamId == null) {
+                Long leagueTeamId = row.getLeagueTeamId();
+                if (leagueTeamId == null) {
                     continue;
                 }
-                TeamStats stats = statsByTeamId.computeIfAbsent(sourceTeamId, _ -> new TeamStats());
+                TeamStats stats = statsByTeamId.computeIfAbsent(leagueTeamId, _ -> new TeamStats());
                 if (result instanceof Tie) {
                     stats.ties++;
-                } else if (result.equals(new Winner(row.getTeamInstanceId()))) {
+                } else if (result.equals(new Winner(row.getSideId()))) {
                     stats.wins++;
                 } else {
                     stats.losses++;
@@ -131,8 +131,8 @@ class StandingsServiceImpl implements StandingsService {
         return rank(unranked);
     }
 
-    private static GameScoreResult forfeitResult(Long winnerTeamInstanceId) {
-        return winnerTeamInstanceId == null ? new NotEntered() : new Winner(winnerTeamInstanceId);
+    private static GameScoreResult forfeitResult(Long winnerSideId) {
+        return winnerSideId == null ? new NotEntered() : new Winner(winnerSideId);
     }
 
     static List<StandingRow> rank(List<StandingRow> unranked) {

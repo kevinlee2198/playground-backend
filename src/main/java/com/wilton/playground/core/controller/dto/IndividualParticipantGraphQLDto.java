@@ -5,8 +5,6 @@ import com.wilton.playground.common.shared.SportType;
 public class IndividualParticipantGraphQLDto implements GameParticipantGraphQLDto {
     private Long id;
     private Long gameId;
-    private Long userId;
-    private Long guestId;
     private SportType sportType;
 
     public Long getId() {
@@ -23,22 +21,6 @@ public class IndividualParticipantGraphQLDto implements GameParticipantGraphQLDt
 
     public void setGameId(Long gameId) {
         this.gameId = gameId;
-    }
-
-    public Long getUserId() {
-        return userId;
-    }
-
-    public void setUserId(Long userId) {
-        this.userId = userId;
-    }
-
-    public Long getGuestId() {
-        return guestId;
-    }
-
-    public void setGuestId(Long guestId) {
-        this.guestId = guestId;
     }
 
     public SportType getSportType() {

@@ -164,7 +164,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private GameRowLockGate holdingSinglesSide(Long sideId) {
-        return GameRowLockGate.holding(transactionManager, jdbc, "singles side", () -> rosters.lockSinglesSide(sideId));
+        return GameRowLockGate.holding(transactionManager, jdbc, "singles side", () -> rosters.lockSide(sideId));
     }
 
     private Long invitation(Long gameId) {

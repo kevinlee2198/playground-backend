@@ -149,7 +149,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate =
-                        GameRowLockGate.holding(transactionManager, jdbc, "team", () -> rosters.lockTeam(teamId))) {
+                        GameRowLockGate.holding(transactionManager, jdbc, "team", () -> rosters.lockSide(teamId))) {
             gate.hold();
 
             String answer = withoutWaiting(
