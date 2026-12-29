@@ -130,15 +130,15 @@ class OwnerArchiveGateTest {
 
     @Test
     void toJoin_takesTheStrongLock_beforeItReadsWhetherTheOwnerIsArchived() {
-        when(communityRepository.findArchivedIds(Set.of(OWNER_ID))).thenReturn(Set.of(OWNER_ID));
+        when(communityRepository.lockArchivedForShare(OWNER_ID)).thenReturn(Optional.of(true));
 
         assertThatThrownBy(() -> gate.requireNotArchivedToJoin(OwnerType.LEAGUE, OWNER_ID))
                 .isInstanceOf(LeagueArchivedException.class);
 
         InOrder order = inOrder(communityRepository);
         order.verify(communityRepository).lock(OWNER_ID);
-        order.verify(communityRepository).findArchivedIds(Set.of(OWNER_ID));
-        verify(communityRepository, never()).lockArchivedForShare(any());
+        order.verify(communityRepository).lockArchivedForShare(OWNER_ID);
+        verifyNoMoreInteractions(communityRepository);
     }
 
     @Test
