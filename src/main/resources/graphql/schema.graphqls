@@ -491,10 +491,11 @@ type Mutation {
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
   Refused when the Game or the team is gone, the team or the singles game is full, the Game is cancelled or forfeited, a
-  team is named in a singles game or none in a team game, the caller may not add the account, the caller joins while on
-  another team of the Game, the account took itself off a game whose result was entered after it was played, or the
-  Game's League or Group is archived.
-  Not accepted when the account is on another team of the Game, or the guest's name cannot be used.
+  team is named in a singles game or none in a team game, the caller may not add the account, a caller who may add only
+  themselves joins while on another team of the Game, the account took itself off a game whose result was entered after
+  it was played, or the Game's League or Group is archived.
+  Not accepted when a caller who may add others adds an account that is on another team of the Game, their own
+  included, or the guest's name cannot be used.
   An account that is on the team, or in the singles game, already counts as added.
   """
   addAthlete(input: AddAthleteInput!): AddAthleteResult!
