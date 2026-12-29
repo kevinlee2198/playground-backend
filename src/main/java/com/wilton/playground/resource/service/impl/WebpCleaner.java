@@ -17,7 +17,7 @@ final class WebpCleaner {
     private static final String FRAME = "ANMF";
     private static final String EXIF = "EXIF";
 
-    private static final Set<String> PICTURE = Set.of("VP8 ", "VP8L");
+    private static final Set<String> PICTURE = Set.of("VP8 ", "VP8L", FRAME);
     private static final Set<String> KEPT = Set.of("VP8 ", "VP8L", "ALPH", "ANIM", "ICCP");
     private static final Set<String> KEPT_IN_A_FRAME = Set.of("VP8 ", "VP8L", "ALPH");
 
@@ -32,11 +32,13 @@ final class WebpCleaner {
         if (!in.text(4).equals(RIFF)) {
             throw new InputNotAcceptedException();
         }
-        PhotoReader file = in.take(in.number(4, LITTLE_ENDIAN));
-        if (!file.text(4).equals(WEBP)) {
+        PhotoReader chunks = in.take(in.number(4, LITTLE_ENDIAN));
+        if (!chunks.text(4).equals(WEBP)) {
             throw new InputNotAcceptedException();
         }
-        PhotoReader chunks = file.rest();
+        if (!hasPicture(chunks.lookAhead())) {
+            throw new InputNotAcceptedException();
+        }
         int turning = turningOf(chunks.lookAhead());
 
         long length = WEBP.length() + writeChunks(chunks.lookAhead(), turning, OutputStream.nullOutputStream());
@@ -45,22 +47,26 @@ final class WebpCleaner {
         writeChunks(chunks, turning, out);
     }
 
+    private static boolean hasPicture(PhotoReader chunks) {
+        while (chunks.remaining() > 0) {
+            if (PICTURE.contains(Chunk.next(chunks).type())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static int turningOf(PhotoReader chunks) {
         int turning = Turning.NONE;
         boolean hasExif = false;
-        boolean sawPicture = false;
         while (chunks.remaining() > 0) {
             Chunk chunk = Chunk.next(chunks);
-            sawPicture |= PICTURE.contains(chunk.type()) || chunk.type().equals(FRAME);
             if (chunk.type().equals(FEATURES)) {
-                hasExif = (chunk.data().lookAhead().nextByte() & EXIF_FLAG) != 0;
+                hasExif = (chunk.data().nextByte() & EXIF_FLAG) != 0;
             } else if (chunk.type().equals(EXIF) && hasExif) {
                 turning = Turning.of(chunk.data());
                 hasExif = false;
             }
-        }
-        if (!sawPicture) {
-            throw new InputNotAcceptedException();
         }
         return turning;
     }
@@ -99,11 +105,10 @@ final class WebpCleaner {
 
     private static long writeFrame(PhotoReader data, OutputStream out) throws IOException {
         PhotoReader header = data.take(FRAME_HEADER_BYTES);
-        PhotoReader parts = data.rest();
-        long length = FRAME_HEADER_BYTES + writeFrameParts(parts.lookAhead(), OutputStream.nullOutputStream());
+        long length = FRAME_HEADER_BYTES + writeFrameParts(data.lookAhead(), OutputStream.nullOutputStream());
         writeChunkStart(FRAME, length, out);
         header.copyTo(out);
-        writeFrameParts(parts, out);
+        writeFrameParts(data, out);
         return Chunk.HEADER_BYTES + length;
     }
 

@@ -140,9 +140,17 @@ class ChatMessageController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         SendChatMessageRequest request = conversionService.convert(input, SendChatMessageRequest.class);
         if (request instanceof SendMediaChatMessageRequest mediaRequest) {
-            Optional<ChatMessage> sent = findSentOrCleanUpload(mediaRequest, principal);
-            if (sent.isPresent()) {
-                return response(sent.get());
+            Optional<ChatMessage> sentBefore = chatMessageService.findSentMessage(request, principal);
+            if (sentBefore.isPresent()) {
+                return response(sentBefore.get());
+            }
+            try {
+                mediaRequest.setUpload(resourceService.cleanUpload(mediaRequest.getResourceId(), principal));
+            } catch (RuntimeException e) {
+                return chatMessageService
+                        .findSentMessage(request, principal)
+                        .map(this::response)
+                        .orElseThrow(() -> e);
             }
         }
         try {
@@ -155,24 +163,6 @@ class ChatMessageController {
                     .findSentMessage(request, principal)
                     .map(this::response)
                     .orElseThrow(() -> e);
-        }
-    }
-
-    private Optional<ChatMessage> findSentOrCleanUpload(
-            SendMediaChatMessageRequest request, PlaygroundPrincipal principal) {
-        Optional<ChatMessage> sentBefore = chatMessageService.findSentMessage(request, principal);
-        if (sentBefore.isPresent()) {
-            return sentBefore;
-        }
-        try {
-            request.setUpload(resourceService.cleanUpload(request.getResourceId(), principal));
-            return Optional.empty();
-        } catch (RuntimeException e) {
-            Optional<ChatMessage> sentMeanwhile = chatMessageService.findSentMessage(request, principal);
-            if (sentMeanwhile.isEmpty()) {
-                throw e;
-            }
-            return sentMeanwhile;
         }
     }
 

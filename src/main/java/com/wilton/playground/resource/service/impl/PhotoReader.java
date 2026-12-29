@@ -40,10 +40,6 @@ final class PhotoReader {
         position += length;
     }
 
-    PhotoReader rest() {
-        return take(remaining());
-    }
-
     int nextByte() {
         if (remaining() == 0) {
             throw new InputNotAcceptedException();

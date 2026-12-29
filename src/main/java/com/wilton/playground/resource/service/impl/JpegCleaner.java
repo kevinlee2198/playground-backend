@@ -5,6 +5,7 @@ import static java.nio.ByteOrder.BIG_ENDIAN;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 final class JpegCleaner {
@@ -82,7 +83,7 @@ final class JpegCleaner {
         } else if (marker == APP1 && body.startsWith(EXIF) && !sawExif && !sawPicture) {
             sawExif = true;
             body.skip(EXIF.length());
-            keepTurning(Turning.of(body.rest()));
+            keepTurning(Turning.of(body));
         }
     }
 
@@ -90,9 +91,7 @@ final class JpegCleaner {
         if (turning != Turning.NONE) {
             byte[] block = Turning.block(turning);
             writeSegmentStart(APP1, EXIF.length() + block.length);
-            for (char letter : EXIF.toCharArray()) {
-                out.write(letter);
-            }
+            out.write(EXIF.getBytes(StandardCharsets.ISO_8859_1));
             out.write(block);
         }
     }
