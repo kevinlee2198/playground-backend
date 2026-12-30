@@ -27,6 +27,20 @@ resourcePolicy:
 
     - actions:
         - add_user
+        - remove_user
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_side_captain
+
+    - actions:
+        - read_answers
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_side_captain
+        - game_side_player
+
+    - actions:
+        - add_user
       effect: EFFECT_ALLOW
       roles:
         - user

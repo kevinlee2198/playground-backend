@@ -50,13 +50,9 @@ public class LeaguePermissionContext {
         if (principal == null) {
             return SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
         }
-        Set<Long> captainOfLeagueTeamIds = principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
-                () -> leagueAttrs.loadCaptainOfLeagueTeamIds(principal.id()));
-
         Map<String, PermissionAttribute> attributes = new HashMap<>();
         attributes.put("communityRoles", roleMapAttr(roles(principal).byCommunityId()));
-        attributes.put("captainOfLeagueTeamIds", idListAttr(captainOfLeagueTeamIds));
+        attributes.put("captainOfLeagueTeamIds", idListAttr(leagueAttrs.captainOfLeagueTeamIds(principal)));
 
         return PermissionPrincipal.builder()
                 .id(Objects.toString(principal.id(), ""))

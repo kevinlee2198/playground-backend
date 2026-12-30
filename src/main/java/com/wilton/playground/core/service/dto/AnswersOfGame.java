@@ -17,6 +17,7 @@ public record AnswersOfGame(
         Long groupId,
         AnswerCount count,
         Map<Long, AnswerCount> countBySideId,
+        Map<Long, List<GameAthlete>> cannotBySideId,
         int waitingCount,
         List<GameAthlete> withoutSide,
         List<GameAthlete> waiting,
@@ -26,5 +27,11 @@ public record AnswersOfGame(
     public AnswerCount countOf(Long sideId) {
         return countBySideId.getOrDefault(
                 sideId, new AnswerCount(0, count.notAnswered() == null ? null : 0, count.cannot() == null ? null : 0));
+    }
+
+    public List<GameAthlete> cannotOn(Long sideId) {
+        return cannot == null
+                ? cannotBySideId.get(sideId)
+                : cannot.stream().filter(athlete -> athlete.isOn(sideId)).toList();
     }
 }

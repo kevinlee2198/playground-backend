@@ -53,13 +53,33 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
 
     @Query("""
             select new com.wilton.playground.core.repository.AthletePlaceRow(
-                p.game.id, p.side.id, p.person.userId, p.answer, p.plays)
-            from GameAthlete p where p.game.id in :gameIds""")
+                p.game.id, p.side.id, person.userId, p.answer, p.plays, host.userId)
+            from GameAthlete p join p.person person left join p.broughtBy broughtBy left join broughtBy.person host
+            where p.game.id in :gameIds""")
     List<AthletePlaceRow> findPlaceRowsByGameIdIn(@Param("gameIds") Collection<Long> gameIds);
 
-    @Query("select p.side.id as sideId, p.id as athleteId, p.person.userId as userId"
-            + " from GameAthlete p where p.game.id = :gameId and p.id in :ids")
+    @Query("""
+            select side.id as sideId, p.id as athleteId, person.userId as userId, side.leagueTeamId as leagueTeamId,
+                host.userId as broughtByUserId
+            from GameAthlete p join p.person person left join p.side side
+                left join p.broughtBy broughtBy left join broughtBy.person host
+            where p.game.id = :gameId and p.id in :ids""")
     List<SideRosterRow> findRosterRowsInGame(@Param("gameId") Long gameId, @Param("ids") Collection<Long> ids);
+
+    List<GameAthlete> findByBroughtBy_IdIn(Collection<Long> hostAthleteIds);
+
+    @Query("select p.side.id from GameAthlete p where p.broughtBy.id in :hostAthleteIds and p.side is not null")
+    Set<Long> findSideIdsOfGuestsOf(@Param("hostAthleteIds") Collection<Long> hostAthleteIds);
+
+    @Query("select p.side.id from GameAthlete p where p.broughtBy.side.id = :hostSideId and p.side is not null")
+    Set<Long> findSideIdsOfGuestsOfSide(@Param("hostSideId") Long hostSideId);
+
+    @Query("select p.id from GameAthlete p where p.id in :ids and p.person.userId = :userId")
+    Set<Long> findIdsOfUserAmong(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
+
+    @EntityGraph(attributePaths = "side")
+    Optional<GameAthlete> findByGame_IdAndPerson_IdAndPerson_AddedByUserId(
+            Long gameId, Long personId, Long addedByUserId);
 
     List<GameAthlete> findByGame_IdInAndAnswer(Collection<Long> gameIds, GameAnswer answer);
 

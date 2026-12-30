@@ -26,6 +26,10 @@ record Attendance(boolean coming, boolean lastDay, Integer places, long playing,
         return hasRoomFor(1) && (!coming || waiting == 0 || lastDay);
     }
 
+    boolean letsAGuestIn() {
+        return hasRoomFor(1) && waiting == 0;
+    }
+
     long movingUp() {
         if (!coming || lastDay) {
             return 0;

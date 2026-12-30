@@ -159,9 +159,7 @@ class GameResultSchemaContributor {
                 gameSideRepository.findGameIdsWhereUserIsRosterMember(ctx.leagueGameIds(), principal.id());
 
         CommunityRoles roles = principalAttributes.communityRoles(principal);
-        Set<Long> captainOfLeagueTeamIds = principal.getAttribute(
-                LeaguePrincipalAttributes.ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
-                () -> principalAttributes.loadCaptainOfLeagueTeamIds(principal.id()));
+        Set<Long> captainOfLeagueTeamIds = principalAttributes.captainOfLeagueTeamIds(principal);
 
         for (GameGraphQLDto game : games) {
             if (game.getLeagueId() == null || !readableLeagueIds.contains(game.getLeagueId())) {

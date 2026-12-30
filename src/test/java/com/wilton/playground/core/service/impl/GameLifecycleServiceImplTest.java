@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -111,7 +112,7 @@ class GameLifecycleServiceImplTest {
                 gameOwnershipResolver,
                 applicationEventPublisher,
                 gameEventPublisher,
-                new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of())),
+                new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
                 gameService,
                 List.of(hookA, hookB),
                 gameWriteGate,
@@ -301,7 +302,8 @@ class GameLifecycleServiceImplTest {
                     gameOwnershipResolver,
                     applicationEventPublisher,
                     gameEventPublisher,
-                    new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of())),
+                    new GamePermissionPrincipals(
+                            _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
                     gameService,
                     List.of(),
                     gameWriteGate,

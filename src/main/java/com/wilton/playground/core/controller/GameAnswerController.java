@@ -20,6 +20,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -127,6 +128,39 @@ class GameAnswerController {
         for (GameSideGraphQLDto side : sides) {
             AnswersOfGame ofGame = answers.get(side.gameId());
             result.put(side, ofGame == null ? null : ofGame.countOf(side.id()));
+        }
+        return result;
+    }
+
+    @BatchMapping(typeName = "GameSide", field = "cannot")
+    public Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> sideCannot(
+            List<GameSideGraphQLDto> sides,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        Map<Long, AnswersOfGame> answers =
+                gameAnswerService.answersByGameId(idsOf(sides, GameSideGraphQLDto::gameId), principal);
+        Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> known = new HashMap<>();
+        for (GameSideGraphQLDto side : sides) {
+            AnswersOfGame ofGame = answers.get(side.gameId());
+            List<GameAthlete> cannot = ofGame == null ? null : ofGame.cannotOn(side.id());
+            if (cannot != null) {
+                known.put(side, athletesAsShown.inOrder(cannot, blockedUserContext));
+            }
+        }
+        return known;
+    }
+
+    @BatchMapping(typeName = "GameAthlete", field = "broughtByViewer")
+    public Map<GameAthleteGraphQLDto, Boolean> broughtByViewer(
+            List<GameAthleteGraphQLDto> athletes, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<Long> hostIds = athletes.stream()
+                .map(GameAthleteGraphQLDto::broughtById)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> own = gameAnswerService.findOwnPlacesAmong(hostIds, principal);
+        Map<GameAthleteGraphQLDto, Boolean> result = new HashMap<>();
+        for (GameAthleteGraphQLDto athlete : athletes) {
+            result.put(athlete, athlete.broughtById() != null && own.contains(athlete.broughtById()));
         }
         return result;
     }

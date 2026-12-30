@@ -110,7 +110,8 @@ class GameSideController {
                 input.gameId(),
                 input.sideId(),
                 input.athlete().userId(),
-                input.athlete().guestName());
+                input.athlete().guestName(),
+                input.athlete().guestId());
         GameSide side = userRosterCommands.addAthlete(request, principal);
         return new AddAthleteResponseGraphQLDto(side == null ? null : GameSideGraphQLDto.of(side));
     }

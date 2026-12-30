@@ -111,8 +111,54 @@ resources:
       game_place_user_ids: ["5"]
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: []
+  pickupWithParticipant5:
+    kind: game
+    id: pickupWithParticipant5
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_participant_ids: ["5"]
+  leagueWithParticipant5:
+    kind: game
+    id: leagueWithParticipant5
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_participant_ids: ["5"]
+      game_league_id: "40"
 
 tests:
+  - name: who plays brings a guest, outside a league
+    input:
+      principals: [participant, stranger, anonymous]
+      resources: [pickupWithParticipant5, leagueWithParticipant5]
+      actions: [bring_guest]
+    expected:
+      - principal: participant
+        resource: pickupWithParticipant5
+        actions:
+          bring_guest: EFFECT_ALLOW
+      - principal: participant
+        resource: leagueWithParticipant5
+        actions:
+          bring_guest: EFFECT_DENY
+      - principal: stranger
+        resource: pickupWithParticipant5
+        actions:
+          bring_guest: EFFECT_DENY
+      - principal: stranger
+        resource: leagueWithParticipant5
+        actions:
+          bring_guest: EFFECT_DENY
+      - principal: anonymous
+        resource: pickupWithParticipant5
+        actions:
+          bring_guest: EFFECT_DENY
+      - principal: anonymous
+        resource: leagueWithParticipant5
+        actions:
+          bring_guest: EFFECT_DENY
+
   - name: stranger and anonymous read
     input:
       principals: [stranger, anonymous]

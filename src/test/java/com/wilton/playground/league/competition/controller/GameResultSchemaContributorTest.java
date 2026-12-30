@@ -340,7 +340,7 @@ class GameResultSchemaContributorTest {
             when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of(GAME_ID));
             stubRoles(Map.of(LEAGUE_ID, MembershipRole.MEMBER));
-            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of(TEAM_ID));
+            when(principalAttributes.captainOfLeagueTeamIds(any())).thenReturn(Set.of(TEAM_ID));
 
             Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
@@ -357,7 +357,7 @@ class GameResultSchemaContributorTest {
             when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
             stubRoles(Map.of(LEAGUE_ID, MembershipRole.ADMIN));
-            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.captainOfLeagueTeamIds(any())).thenReturn(Set.of());
 
             Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
@@ -374,7 +374,7 @@ class GameResultSchemaContributorTest {
             when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
             stubRoles(Map.of(LEAGUE_ID, MembershipRole.MEMBER));
-            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of(TEAM_ID));
+            when(principalAttributes.captainOfLeagueTeamIds(any())).thenReturn(Set.of(TEAM_ID));
 
             Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
@@ -391,7 +391,7 @@ class GameResultSchemaContributorTest {
             when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of(GAME_ID));
             stubRoles(Map.of(LEAGUE_ID, MembershipRole.MEMBER));
-            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.captainOfLeagueTeamIds(any())).thenReturn(Set.of());
 
             Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
@@ -408,7 +408,7 @@ class GameResultSchemaContributorTest {
             when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of(GAME_ID));
             stubRoles(Map.of());
-            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of(TEAM_ID));
+            when(principalAttributes.captainOfLeagueTeamIds(any())).thenReturn(Set.of(TEAM_ID));
 
             Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
@@ -425,7 +425,7 @@ class GameResultSchemaContributorTest {
             when(gameSideRepository.findGameIdsWhereUserIsRosterMember(any(), eq(USER_ID)))
                     .thenReturn(Set.of());
             stubRoles(Map.of(LEAGUE_ID, MembershipRole.MEMBER));
-            when(principalAttributes.loadCaptainOfLeagueTeamIds(USER_ID)).thenReturn(Set.of());
+            when(principalAttributes.captainOfLeagueTeamIds(any())).thenReturn(Set.of());
 
             Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 

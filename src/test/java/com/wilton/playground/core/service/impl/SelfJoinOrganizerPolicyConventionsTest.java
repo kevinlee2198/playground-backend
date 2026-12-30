@@ -32,17 +32,32 @@ class SelfJoinOrganizerPolicyConventionsTest {
                     SecurityUtil.getSystemUser())
             .getRoles();
 
+    private static final String CAPTAIN_OF_A_LEAGUE_TEAM = "game_side_captain";
+
     @ParameterizedTest
-    @ValueSource(strings = {"create", "delete", "add_user", "remove_user"})
+    @ValueSource(strings = {"create", "delete"})
     void theRolesThatMayActOnASideForSomeoneElseAreExactlyTheOrganizers(String action) throws IOException {
+        assertRolesAllowedOnAnotherPerson(action, ORGANIZER_ROLES);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"add_user", "remove_user"})
+    void besidesTheOrganizers_onlyTheCaptainOfALeagueTeam_mayAddOrRemoveSomeoneElse(String action) throws IOException {
+        Set<String> roles = new TreeSet<>(ORGANIZER_ROLES);
+        roles.add(CAPTAIN_OF_A_LEAGUE_TEAM);
+        assertRolesAllowedOnAnotherPerson(action, roles);
+    }
+
+    private static void assertRolesAllowedOnAnotherPerson(String action, Set<String> roles) throws IOException {
         assertThat(rolesAllowedOnAnotherPerson(action))
                 .as(
                         "Roles allowed %s on someone other than the caller in %s. SelfJoinAcrossABlock refuses a"
-                                + " self-join across a block with exactly these people (the owner, the editors and"
+                                + " self-join across a block with exactly the organizers (the owner, the editors and"
                                 + " GameParentAdmins.adminIds); update SelfJoinAcrossABlock and GameParentAdmins to"
-                                + " match the policy.",
+                                + " match the policy. The captain of a league team is no organizer: nobody joins a"
+                                + " league game by themselves, so no such join has to be stopped for a captain.",
                         action, POLICY)
-                .containsExactlyInAnyOrderElementsOf(ORGANIZER_ROLES);
+                .containsExactlyInAnyOrderElementsOf(roles);
     }
 
     private static Set<String> rolesAllowedOnAnotherPerson(String action) throws IOException {

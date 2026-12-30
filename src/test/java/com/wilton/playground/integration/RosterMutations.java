@@ -54,6 +54,10 @@ final class RosterMutations {
         return "guestName: \"%s\"".formatted(name);
     }
 
+    static String guestUsedBefore(Object guestId) {
+        return "guestId: %s".formatted(guestId);
+    }
+
     static String sayIn(Object gameId) {
         return "answerGame(input: { gameId: %s, answer: IN })".formatted(gameId);
     }
