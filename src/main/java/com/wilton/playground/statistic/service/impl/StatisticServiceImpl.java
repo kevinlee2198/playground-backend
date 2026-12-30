@@ -65,7 +65,9 @@ class StatisticServiceImpl implements StatisticService {
             Set<Long> linkGrantedGameIds) {
         boolean ofCertainUsers = !CollectionUtils.isEmpty(userIds);
         Set<Long> shownUserIds = ofCertainUsers ? PersonDisplay.shown(userIds, blockedUserContext) : Set.of();
-        if (ofCertainUsers ? shownUserIds.isEmpty() : CollectionUtils.isEmpty(gameIds)) {
+        boolean noneOfThemIsShown = ofCertainUsers && shownUserIds.isEmpty();
+        boolean nothingIsAsked = !ofCertainUsers && CollectionUtils.isEmpty(gameIds);
+        if (noneOfThemIsShown || nothingIsAsked) {
             return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset());
         }
         return visibleStats(
