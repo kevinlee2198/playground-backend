@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -186,6 +188,15 @@ class RosterTestFixtures {
                 SELECT p.id FROM game_athlete gp JOIN person p ON p.id = gp.person_id
                 WHERE gp.game_id = ? AND p.user_id IS NULL ORDER BY gp.id
                 """, Long.class, gameId);
+    }
+
+    void sayOut(Long userId, Long gameId) {
+        int changed = jdbc.update(
+                "UPDATE game_athlete gp SET answer = 'OUT' FROM person p"
+                        + " WHERE p.id = gp.person_id AND gp.game_id = ? AND p.user_id = ?",
+                gameId,
+                userId);
+        assertThat(changed).isEqualTo(1);
     }
 
     void takeOffTeam(Long userId, Long teamId) {

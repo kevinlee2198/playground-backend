@@ -17,17 +17,19 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
     @Query("select p.person from GameAthlete p where p.game.id = :gameId")
     List<Person> findPersonsByGameId(@Param("gameId") Long gameId);
 
-    @Query("select p.person.userId from GameAthlete p where p.game.id = :gameId and p.person.userId is not null")
+    @Query("select p.person.userId from GameAthlete p"
+            + " where p.game.id = :gameId and p.plays and p.person.userId is not null")
     Set<Long> findUserIdsByGameId(@Param("gameId") Long gameId);
 
-    @Query("select p.person.userId from GameAthlete p where p.game.id = :gameId and p.person.userId in :userIds")
+    @Query("select p.person.userId from GameAthlete p"
+            + " where p.game.id = :gameId and p.plays and p.person.userId in :userIds")
     Set<Long> findUserIdsInGame(@Param("gameId") Long gameId, @Param("userIds") Set<Long> userIds);
 
     @EntityGraph(attributePaths = "person")
-    List<GameAthlete> findByGame_IdOrderByIdAsc(Long gameId);
+    List<GameAthlete> findByGame_IdAndPlaysTrueOrderByIdAsc(Long gameId);
 
     @EntityGraph(attributePaths = "person")
-    List<GameAthlete> findBySide_IdInOrderByIdAsc(Collection<Long> sideIds);
+    List<GameAthlete> findBySide_IdInAndPlaysTrueOrderByIdAsc(Collection<Long> sideIds);
 
     @Query("select p.side.id as sideId, p.id as athleteId, p.person.userId as userId"
             + " from GameAthlete p where p.game.id = :gameId and p.id in :ids")
@@ -35,12 +37,12 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
 
     Optional<GameAthlete> findByIdAndGame_Id(Long id, Long gameId);
 
-    long countBySide_Id(Long sideId);
+    long countBySide_IdAndPlaysTrue(Long sideId);
 
     @Query("""
             select p.person.id as personId, coalesce(g.leagueId, g.groupId) as communityId, count(p) as games
             from GameAthlete p join p.game g
-            where p.person.id in :personIds and coalesce(g.leagueId, g.groupId) in :communityIds
+            where p.plays and p.person.id in :personIds and coalesce(g.leagueId, g.groupId) in :communityIds
             group by p.person.id, coalesce(g.leagueId, g.groupId)""")
     List<CommunityGamesRow> countGamesInCommunities(
             @Param("personIds") Collection<Long> personIds, @Param("communityIds") Collection<Long> communityIds);
