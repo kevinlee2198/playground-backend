@@ -83,6 +83,7 @@ import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.event.GameMovedEvent;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
+import com.wilton.playground.resource.service.FileRemoval;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
@@ -212,6 +213,7 @@ class GameServiceImplTest {
                 gameSideRepository,
                 gameInvitationRepository,
                 gameMediaRepository,
+                mock(FileRemoval.class),
                 gameActions,
                 new GameMover(placeTimeZones, applicationEventPublisher));
 
