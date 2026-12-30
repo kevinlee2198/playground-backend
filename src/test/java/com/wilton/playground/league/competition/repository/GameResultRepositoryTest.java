@@ -185,9 +185,9 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         void forfeitedGameOnly_isIncluded() {
             Long seasonId = insertSeason();
             Long forfeitedGameId = insertGameWithSeason(seasonId, "FORFEITED");
-            Long ti1 = insertSide(forfeitedGameId);
-            Long ti2 = insertSide(forfeitedGameId);
-            insertGameResult(forfeitedGameId, false, ti1);
+            Long winnerSideId = insertSide(forfeitedGameId);
+            insertSide(forfeitedGameId);
+            insertGameResult(forfeitedGameId, false, winnerSideId);
             entityManager.flush();
             entityManager.clear();
 
@@ -195,7 +195,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(rows).hasSize(2);
             assertThat(rows).allMatch(r -> "FORFEITED".equals(r.getGameStatus()));
-            assertThat(rows).extracting(StandingsRawRow::getForfeitWinnerSideId).containsOnly(ti1);
+            assertThat(rows).extracting(StandingsRawRow::getForfeitWinnerSideId).containsOnly(winnerSideId);
         }
 
         @Test

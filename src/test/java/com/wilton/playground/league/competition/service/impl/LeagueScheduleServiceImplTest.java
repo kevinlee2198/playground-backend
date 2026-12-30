@@ -599,7 +599,7 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
-        void tiNotFound_throwsNotFound() {
+        void sideNotFound_throwsNotFound() {
             when(gameSideRepository.findGameIdById(HOME_SIDE_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.refreshSideFromTeam(HOME_SIDE_ID, principal()))

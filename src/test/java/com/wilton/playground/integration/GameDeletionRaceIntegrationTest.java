@@ -106,7 +106,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void removingAPlayerWhileTheirGameIsDeleted_answersNotFound() throws Exception {
+    void removingAnAthleteWhileTheirGameIsDeleted_answersNotFound() throws Exception {
         SinglesGame game = groupSinglesGame();
         Long invitationId = invitation(game.id());
 
@@ -119,7 +119,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deletingAGameWhileItsPlayerIsDeleted_doesNotDeadlock() throws Exception {
+    void deletingAGameWhileItsAthleteIsRemoved_doesNotDeadlock() throws Exception {
         SinglesGame game = groupSinglesGame();
 
         try (GameRowLockGate gate = holdingSinglesSide(game.sideId())) {
