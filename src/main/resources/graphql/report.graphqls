@@ -1,9 +1,10 @@
 """Why something is reported."""
 enum ReportReason {
-  """Somebody is in danger."""
+  """Somebody is in danger or being threatened, or a person under 18 is at risk."""
   DANGER
-  """An intimate picture shown without consent."""
+  """An intimate picture."""
   INTIMATE_IMAGE
+  """Something else that breaks the rules, such as abuse, spam or a fake account."""
   OTHER
 }
 
