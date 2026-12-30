@@ -245,13 +245,13 @@ class GameServiceImpl implements GameService {
     @Transactional(readOnly = true)
     public Window<Game> getGamesOfSeason(
             Long seasonId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return findPage(GamesOf.season(seasonId, filter).and(readableBy(principal, Set.of())), scrollable);
+        return findPage(GameSpecifications.ofSeason(seasonId, filter).and(readableBy(principal, Set.of())), scrollable);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Window<Game> getGamesOfGroup(Long groupId, GamesOfFilter filter, Scrollable scrollable) {
-        return findPage(GamesOf.group(groupId, filter), scrollable);
+        return findPage(GameSpecifications.ofGroup(groupId, filter), scrollable);
     }
 
     @Override

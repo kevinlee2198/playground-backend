@@ -11,33 +11,33 @@ import java.util.List;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.util.CollectionUtils;
 
-final class GamesOf {
+final class GameSpecifications {
 
-    private GamesOf() {}
+    private GameSpecifications() {}
 
-    static Specification<Game> season(Long seasonId, GamesOfFilter filter) {
-        return in("seasonId", seasonId).and(matching(filter));
+    static Specification<Game> ofSeason(Long seasonId, GamesOfFilter filter) {
+        return of("seasonId", seasonId).and(matching(filter));
     }
 
-    static Specification<Game> group(Long groupId, GamesOfFilter filter) {
-        return in("groupId", groupId).and(matching(filter));
+    static Specification<Game> ofGroup(Long groupId, GamesOfFilter filter) {
+        return of("groupId", groupId).and(matching(filter));
     }
 
-    private static Specification<Game> in(String parent, Long parentId) {
-        return (game, query, cb) -> cb.equal(game.get(parent), parentId);
+    private static Specification<Game> of(String parent, Long parentId) {
+        return (root, query, cb) -> cb.equal(root.get(parent), parentId);
     }
 
     private static Specification<Game> matching(GamesOfFilter filter) {
-        return (game, query, cb) -> {
+        return (root, query, cb) -> {
             List<Predicate> conditions = new ArrayList<>();
             if (!CollectionUtils.isEmpty(filter.statuses())) {
-                conditions.add(game.get("gameStatus").in(filter.statuses()));
+                conditions.add(root.get("gameStatus").in(filter.statuses()));
             }
             if (filter.startAfter() != null) {
-                conditions.add(cb.greaterThanOrEqualTo(game.get("startDate"), filter.startAfter()));
+                conditions.add(cb.greaterThanOrEqualTo(root.get("startDate"), filter.startAfter()));
             }
             if (filter.startBefore() != null) {
-                conditions.add(cb.lessThanOrEqualTo(game.get("startDate"), filter.startBefore()));
+                conditions.add(cb.lessThanOrEqualTo(root.get("startDate"), filter.startBefore()));
             }
             if (filter.leagueTeamId() != null) {
                 Subquery<Long> gamesOfTeam = query.subquery(Long.class);
@@ -45,7 +45,7 @@ final class GamesOf {
                 gamesOfTeam
                         .select(side.get("game").get("id"))
                         .where(cb.equal(side.get("leagueTeamId"), filter.leagueTeamId()));
-                conditions.add(game.get("id").in(gamesOfTeam));
+                conditions.add(root.get("id").in(gamesOfTeam));
             }
             return cb.and(conditions);
         };
