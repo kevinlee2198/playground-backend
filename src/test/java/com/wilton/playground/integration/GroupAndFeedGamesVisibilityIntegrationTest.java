@@ -37,7 +37,6 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
 
     private enum GroupGame {
         PUBLIC,
-        PROTECTED,
         PRIVATE,
         CANCELLED,
         DELETED
@@ -77,8 +76,8 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
             for (GroupGame game : GroupGame.values()) {
                 String gameId = groupGame(participant);
                 games.put(game, gameId);
-                if (game == GroupGame.PUBLIC || game == GroupGame.PROTECTED) {
-                    setVisibility(gameId, GameVisibility.valueOf(game.name()));
+                if (game == GroupGame.PUBLIC) {
+                    setVisibility(gameId, GameVisibility.PUBLIC);
                 }
             }
             change(owner, "cancelGame(input: { gameId: %s })".formatted(games.get(GroupGame.CANCELLED)));
@@ -96,7 +95,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
                     .isEqualTo(
                             viewer.readsPrivateGames
                                     ? EnumSet.complementOf(EnumSet.of(GroupGame.DELETED))
-                                    : EnumSet.of(GroupGame.PUBLIC, GroupGame.PROTECTED));
+                                    : EnumSet.of(GroupGame.PUBLIC));
             Set<GroupGame> expected = viewer.readsTheGroup ? opened : Set.of();
             assertThat(namesOf(listed(reader), games)).hasSameElementsAs(expected);
             assertThat(inTheCalendarOf(viewer, reader)).isEqualTo(expected);
@@ -337,6 +336,16 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
                     "... on SendGameInvitationsResponse { invitations { id } }");
             return (String) map(((List<?>) sent.get("invitations")).getFirst()).get("id");
         }
+    }
+
+    @Test
+    void joiningByInvitation_isNoChoiceForAGroupGame() {
+        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+
+        assertThat(mutationTypename(owner, "updateGame(input: { id: %s, visibility: PROTECTED })".formatted(gameId)))
+                .isEqualTo("InputError");
+
+        setVisibility(gameId, GameVisibility.PUBLIC);
     }
 
     @Test

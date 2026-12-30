@@ -34,6 +34,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
@@ -52,6 +53,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameMemberRepository;
@@ -832,11 +834,32 @@ class GameServiceImplTest {
         }
 
         @Test
+        void aNumberOfPlaces_isRefusedInASeason_andAcceptedOutside() {
+            Game game = createGame(1L, 1L);
+            game.setSeasonId(5L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.READ);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setPlaces(ArgumentValue.ofNullable(10));
+
+            assertUpdateThrows(request, InvalidRequestException.class);
+            assertThat(game.getPlaces()).isNull();
+
+            game.setSeasonId(null);
+            assertThat(gameService
+                            .updateGame(request, TestConstants.principal(1L))
+                            .getPlaces())
+                    .isEqualTo(10);
+        }
+
+        @Test
         void updateGame_logged_privateToPublic_accepted_toProtected_refused() {
             Game game = recordedGame(1L);
             stubPermissionAllowed(PlaygroundResourceAction.READ);
 
-            assertUpdateThrows(visibilityRequest(1L, GameVisibility.PROTECTED), WrongStateException.class);
+            assertUpdateThrows(visibilityRequest(1L, GameVisibility.PROTECTED), InputNotAcceptedException.class);
             assertThat(game.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
             verify(gameRepository, never()).save(any());
 
@@ -1320,7 +1343,7 @@ class GameServiceImplTest {
 
     private Game readOnlyLeagueGame(Long id) {
         Game game = createGame(id, 1L);
-        game.setLeagueId(7L);
+        LeagueOfGame.setLeagueId(game, 7L);
         when(gameRepository.findById(id)).thenReturn(Optional.of(game));
         LockedGame locked = lockedReadOnly(game);
         doReturn(Optional.of(locked)).when(gameWriteGate).lockForWrite(id);

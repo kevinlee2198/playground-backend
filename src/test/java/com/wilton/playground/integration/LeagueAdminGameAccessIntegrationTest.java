@@ -6,6 +6,7 @@ import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.core.domain.GameSide;
@@ -187,7 +188,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     @Test
     void addingAnAthlete_leagueAdminAllowed_adminOfAnotherLeagueDenied() {
         String gameId = createPrivateTennisGame(stranger);
-        jdbcTemplate.update("update game set league_id = ? where id = ?", Long.valueOf(leagueId), Long.valueOf(gameId));
+        new CommunityRows(jdbcTemplate).putInLeague(Long.valueOf(gameId), Long.valueOf(leagueId));
         LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
         otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Four"), "Their League", "PUBLIC");
         Long memberId = getCurrentUserId(member);

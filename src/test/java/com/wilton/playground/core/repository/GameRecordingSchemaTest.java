@@ -206,6 +206,15 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void loggedInASeason_violates_game_logged_shape() {
+        Map<String, Object> row = loggedRow();
+        row.put("season_id", seedSeason());
+        row.put("kind", "REGULAR");
+
+        assertViolates(row, "game_logged_shape");
+    }
+
+    @Test
     void recordedPlannedGroupGame_violates_game_recorded_standalone() {
         Map<String, Object> row = recordedPlannedRow();
         row.put("group_id", seedCasualGroup());
@@ -216,7 +225,8 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     @Test
     void recordedPlannedLeagueGame_violates_game_recorded_standalone() {
         Map<String, Object> row = recordedPlannedRow();
-        row.put("league_id", seedLeague());
+        row.put("season_id", seedSeason());
+        row.put("kind", "REGULAR");
 
         assertViolates(row, "game_recorded_standalone");
     }
@@ -439,9 +449,9 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         return new CommunityRows(jdbc).group(creatorId, "Group");
     }
 
-    private long seedLeague() {
+    private long seedSeason() {
         long creatorId = insertUser(73L, "recording-league-creator");
         CommunityRows rows = new CommunityRows(jdbc);
-        return rows.league(rows.organization(creatorId, "Org"), creatorId, "League");
+        return rows.season(rows.league(rows.organization(creatorId, "Org"), creatorId, "League"), "Season");
     }
 }

@@ -24,6 +24,7 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
 
         destination.setLeagueId(source.getLeagueId());
         destination.setSeasonId(source.getSeasonId());
+        destination.setKind(source.getKind());
         destination.setGroupId(source.getGroupId());
         destination.setSourceSeriesId(source.getSourceSeriesId());
         destination.setSourceOccurrenceDate(source.getSourceOccurrenceDate());

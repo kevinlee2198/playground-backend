@@ -55,6 +55,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -192,6 +193,13 @@ class IcalFeedServiceImplTest {
         return game;
     }
 
+    private static Season season(Long id, String name) {
+        Season season = new Season();
+        season.setId(id);
+        season.setName(name);
+        return season;
+    }
+
     private static GameSide team(Long id, Game game, String name) {
         GameSide team = new GameSide();
         team.setId(id);
@@ -301,7 +309,7 @@ class IcalFeedServiceImplTest {
             allow(false);
 
             assertThat(service.leagueFeed(leagueToken, LEAGUE_ID)).isSameAs(IcalCalendar.empty());
-            verify(gameService, never()).getGamesOfLeague(any(), any(), any(), any());
+            verify(gameService, never()).getGamesOfSeasons(any(), any(), any(), any());
             verify(permissionContext)
                     .isAllowed(
                             argThat(p -> p.id().equals(USER_ID)),
@@ -346,6 +354,7 @@ class IcalFeedServiceImplTest {
             Game twoTeams = game(100L, NOW.plus(Duration.ofDays(1)), GameStatus.SCHEDULED);
             twoTeams.setSeasonId(5L);
             Game cancelled = game(101L, NOW.plus(Duration.ofDays(2)), GameStatus.CANCELLED);
+            cancelled.setSeasonId(6L);
             cancelled.setEndDate(cancelled.getStartDate().minus(Duration.ofMinutes(5)));
             Game forfeited = game(102L, NOW.plus(Duration.ofDays(3)), GameStatus.FORFEITED);
             forfeited.setEndDate(forfeited.getStartDate().plus(Duration.ofMinutes(45)));
@@ -363,8 +372,8 @@ class IcalFeedServiceImplTest {
                             102L,
                             new PlaceDetails(
                                     null, null, new Address(null, "Test City", null, "12345", "US"), null, null)));
-            when(gameService.getGamesOfLeague(
-                            eq(LEAGUE_ID),
+            when(gameService.getGamesOfSeasons(
+                            eq(Set.of(5L, 6L)),
                             eq(NOW.minus(Duration.ofDays(90))),
                             eq(NOW.plus(Duration.ofDays(90))),
                             argThat(reader -> reader.id().equals(USER_ID))))
@@ -372,10 +381,8 @@ class IcalFeedServiceImplTest {
             when(gameSideRepository.findByGame_IdInOrderBySideNumberAsc(anyCollection()))
                     .thenReturn(List.of(
                             team(2L, twoTeams, "Red"), team(3L, cancelled, "Solo"), team(1L, twoTeams, "Blue")));
-            Season season = new Season();
-            season.setId(5L);
-            season.setName("Spring 2026");
-            when(seasonRepository.findAllById(anyCollection())).thenReturn(List.of(season));
+            when(seasonRepository.findByLeagueId(LEAGUE_ID))
+                    .thenReturn(List.of(season(5L, "Spring 2026"), season(6L, "Fall 2026")));
 
             IcalCalendar calendar = service.leagueFeed(leagueToken, LEAGUE_ID);
 
@@ -398,7 +405,7 @@ class IcalFeedServiceImplTest {
             assertThat(calendar.events().get(1).end())
                     .isEqualTo(cancelled.getStartDate().plus(Duration.ofHours(2)));
             assertThat(calendar.events().get(1).location()).isNull();
-            assertThat(calendar.events().get(1).description()).startsWith("Metro Hoops\n\n");
+            assertThat(calendar.events().get(1).description()).startsWith("Metro Hoops · Fall 2026\n\n");
             assertThat(calendar.events().get(2).end()).isEqualTo(forfeited.getEndDate());
             assertThat(calendar.events().get(2).location()).isEqualTo("Test City, 12345, US");
             assertThat(calendar.events()).extracting(IcalEvent::cancelled).containsExactly(false, true, true);
@@ -409,7 +416,7 @@ class IcalFeedServiceImplTest {
             allow(true);
             Game game = game(100L, NOW.plus(Duration.ofDays(1)), GameStatus.SCHEDULED);
             game.setEndDate(game.getStartDate());
-            when(gameService.getGamesOfLeague(any(), any(), any(), any())).thenReturn(List.of(game));
+            when(gameService.getGamesOfSeasons(any(), any(), any(), any())).thenReturn(List.of(game));
             when(gameSideRepository.findByGame_IdInOrderBySideNumberAsc(anyCollection()))
                     .thenReturn(List.of(team(1L, game, "Red"), team(2L, game, null)));
 

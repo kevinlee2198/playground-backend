@@ -2,6 +2,7 @@ package com.wilton.playground.core.service.dto;
 
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
 import java.time.LocalDateTime;
@@ -17,6 +18,7 @@ public class UpdateGameRequest {
     private ArgumentValue<GameVisibility> visibility = ArgumentValue.omitted();
     private ArgumentValue<StatEntryMode> statEntryMode = ArgumentValue.omitted();
     private ArgumentValue<Integer> places = ArgumentValue.omitted();
+    private ArgumentValue<GameKind> kind = ArgumentValue.omitted();
 
     public Long getId() {
         return id;
@@ -88,5 +90,13 @@ public class UpdateGameRequest {
 
     public void setPlaces(ArgumentValue<Integer> places) {
         this.places = places;
+    }
+
+    public ArgumentValue<GameKind> getKind() {
+        return kind;
+    }
+
+    public void setKind(ArgumentValue<GameKind> kind) {
+        this.kind = kind;
     }
 }

@@ -673,7 +673,10 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private int gameRows(Long leagueId) {
-        return jdbcTemplate.queryForObject("select count(*) from game where league_id = ?", Integer.class, leagueId);
+        return jdbcTemplate.queryForObject(
+                "select count(*) from game where season_id in (select id from season where league_id = ?)",
+                Integer.class,
+                leagueId);
     }
 
     private int seasonRows(Long leagueId) {

@@ -4,6 +4,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.util.TimeZones;
+import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -28,6 +29,7 @@ public class GameGraphQLDto {
     private Double distance;
     private Long leagueId;
     private Long seasonId;
+    private GameKind kind;
     private Long groupId;
     private Long sourceSeriesId;
     private LocalDate sourceOccurrenceDate;
@@ -167,6 +169,14 @@ public class GameGraphQLDto {
 
     public void setSeasonId(Long seasonId) {
         this.seasonId = seasonId;
+    }
+
+    public GameKind getKind() {
+        return kind;
+    }
+
+    public void setKind(GameKind kind) {
+        this.kind = kind;
     }
 
     public Long getGroupId() {

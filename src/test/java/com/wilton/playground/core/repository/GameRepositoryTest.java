@@ -53,6 +53,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
     private Long seriesId;
     private Long leagueId;
+    private Long seasonId;
     private Long groupId;
     private Long orgId;
 
@@ -74,6 +75,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                 .setParameter("groupId", groupId));
         orgId = new CommunityRows(jdbc).organization(USER_ID, "Org");
         leagueId = insertLeague("game-repo-league");
+        seasonId = new CommunityRows(jdbc).season(leagueId, "Season");
     }
 
     @Nested
@@ -216,7 +218,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                     .extracting(GameParentRow::getId, GameParentRow::getLeagueId, GameParentRow::getGroupId)
                     .containsExactlyInAnyOrder(
                             tuple(leagueGame, leagueId, null),
-                            tuple(seriesGame, null, null),
+                            tuple(seriesGame, null, groupId),
                             tuple(groupGame, null, groupId),
                             tuple(parentlessGame, null, null));
         }
@@ -468,8 +470,8 @@ class GameRepositoryTest extends AbstractDataJpaTest {
     private Long insertGame(Long id, String ownerColumn, Long ownerId, Instant startDate, String status) {
         return id(entityManager
                 .createNativeQuery("INSERT INTO game (id, sport_type, game_status, start_date, time_zone, "
-                        + ownerColumn + ") VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :ownerId)"
-                        + " RETURNING id")
+                        + ownerColumn + ", kind) VALUES (:id, 'BASKETBALL', :status, :startDate, 'UTC', :ownerId, "
+                        + (ownerColumn.equals("season_id") ? "'REGULAR'" : "NULL") + ") RETURNING id")
                 .setParameter("id", id)
                 .setParameter("status", status)
                 .setParameter("startDate", Timestamp.from(startDate))
@@ -486,16 +488,17 @@ class GameRepositoryTest extends AbstractDataJpaTest {
 
     private Long insertSeriesGame(Instant startDate, String status) {
         return id(entityManager
-                .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone, source_series_id,"
-                        + " source_occurrence_date) VALUES ('BASKETBALL', :status, :startDate, 'UTC', :seriesId,"
-                        + " DATE '2026-01-01' + " + occurrenceDay++ + ") RETURNING id")
+                .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone, group_id,"
+                        + " source_series_id, source_occurrence_date) VALUES ('BASKETBALL', :status, :startDate, 'UTC',"
+                        + " :groupId, :seriesId, DATE '2026-01-01' + " + occurrenceDay++ + ") RETURNING id")
+                .setParameter("groupId", groupId)
                 .setParameter("status", status)
                 .setParameter("startDate", Timestamp.from(startDate))
                 .setParameter("seriesId", seriesId));
     }
 
     private Long insertLeagueGame(Instant startDate, String status) {
-        return insertGame("league_id", leagueId, startDate, status);
+        return insertGame("season_id", seasonId, startDate, status);
     }
 
     private static Long id(Query query) {

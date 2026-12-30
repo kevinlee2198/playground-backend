@@ -248,7 +248,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(updateGame(gameId, "localStart: \"2026-01-01T00:00\", description: \"x\""))
                 .isEqualTo("RefusedError");
         assertThat(updateGame(gameId, "statEntryMode: OPEN")).isEqualTo("RefusedError");
-        assertThat(updateGame(gameId, "visibility: PROTECTED")).isEqualTo("RefusedError");
+        assertThat(updateGame(gameId, "visibility: PROTECTED")).isEqualTo("InputError");
         assertThat(updateGame(gameId, "description: \"%s\"".formatted("d".repeat(1001))))
                 .isEqualTo("InputError");
         assertThat(gameRow(gameId)).isEqualTo(before);

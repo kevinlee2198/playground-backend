@@ -3,6 +3,7 @@ package com.wilton.playground.core.controller.dto;
 import com.wilton.playground.common.api.geo.dto.PlaceInputGraphQLDto;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.sport.GameMetadataInputGraphQLDto;
+import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.StatEntryMode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -19,4 +20,5 @@ public record UpdateGameInputGraphQLDto(
         ArgumentValue<GameMetadataInputGraphQLDto> metadata,
         ArgumentValue<GameVisibility> visibility,
         ArgumentValue<StatEntryMode> statEntryMode,
-        ArgumentValue<Integer> places) {}
+        ArgumentValue<Integer> places,
+        ArgumentValue<GameKind> kind) {}

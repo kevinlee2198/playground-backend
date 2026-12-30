@@ -55,7 +55,10 @@ input CreateScheduledGameInput {
   place: PlaceInput
   """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
   court: String
+  """PUBLIC or PRIVATE, and PUBLIC when left out. PROTECTED returns an InvalidScheduleInputError."""
   visibility: GameVisibility
+  """REGULAR when left out."""
+  kind: GameKind
 }
 
 """
@@ -121,8 +124,8 @@ type BatchCapExceededError implements Error {
 
 """
 Input to a league schedule mutation is structurally well-formed but
-semantically inconsistent (e.g. home and away team are the same, or a team is
-not part of the season).
+semantically inconsistent (e.g. home and away team are the same, a team is
+not part of the season, or the visibility is one a league's game cannot have).
 Carries a human-readable
 `message` only; clients should surface it directly rather than parse it.
 """

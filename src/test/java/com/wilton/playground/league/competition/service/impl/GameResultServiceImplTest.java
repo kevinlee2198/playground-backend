@@ -22,6 +22,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
@@ -194,7 +195,7 @@ class GameResultServiceImplTest {
         game.setSportType(SportType.BASKETBALL);
         game.setGameStatus(GameStatus.SCHEDULED);
         game.setStartDate(Instant.parse("2026-06-01T18:00:00Z"));
-        game.setLeagueId(LEAGUE_ID);
+        LeagueOfGame.setLeagueId(game, LEAGUE_ID);
         return game;
     }
 

@@ -8,6 +8,7 @@ import static com.wilton.playground.integration.StatsTestClient.save;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.wilton.playground.common.repository.CommunityRows;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.statistic.domain.StatField;
 import com.wilton.playground.statistic.domain.StatRule;
@@ -536,7 +537,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private void moveToArchivedLeague(Account admin, String gameId) {
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin.tester());
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Closed Org"), "Closed League", "PUBLIC");
-        jdbcTemplate.update("update game set league_id = ? where id = ?", Long.valueOf(leagueId), Long.valueOf(gameId));
+        new CommunityRows(jdbcTemplate).putInLeague(Long.valueOf(gameId), Long.valueOf(leagueId));
         assertThat(mutationTypename(admin, "archiveLeague(leagueId: %s)".formatted(leagueId)))
                 .isEqualTo("ArchiveLeagueResponse");
     }

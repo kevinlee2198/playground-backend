@@ -29,6 +29,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
@@ -354,7 +355,7 @@ class StatisticSaverTest {
     @Test
     void gameThatChangedItsParentsBeforeTheLock_isAMismatch() {
         Game elsewhere = game();
-        elsewhere.setLeagueId(8L);
+        LeagueOfGame.setLeagueId(elsewhere, 8L);
         when(gameWriteGate.lockParentsOf(Set.of(GAME_ID))).thenReturn(parentLock(Set.of(), elsewhere));
 
         assertThatThrownBy(() -> save(assists(10L, 1))).isInstanceOf(GameParentLockMismatchException.class);
@@ -403,7 +404,7 @@ class StatisticSaverTest {
     private static Game game() {
         Game game = new Game();
         game.setId(GAME_ID);
-        game.setLeagueId(7L);
+        LeagueOfGame.setLeagueId(game, 7L);
         game.setSportType(SportType.BASKETBALL);
         game.setVisibility(GameVisibility.PUBLIC);
         return game;

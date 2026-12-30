@@ -1585,7 +1585,8 @@ CREATE TABLE game_series (
         place_name, place_street, place_city, place_state, place_postal_code, place_country, place_geo) = 0),
     CONSTRAINT game_series_court_needs_place CHECK (court IS NULL
         OR place_name IS NOT NULL OR place_city IS NOT NULL OR venue_id IS NOT NULL),
-    CONSTRAINT game_series_court_length CHECK (char_length(court) BETWEEN 1 AND 50)
+    CONSTRAINT game_series_court_length CHECK (char_length(court) BETWEEN 1 AND 50),
+    CONSTRAINT game_series_id_group_key UNIQUE (id, group_id)
 );
 CREATE INDEX game_series_group_idx ON game_series(group_id);
 CREATE INDEX game_series_status_idx ON game_series(status) WHERE status = 'ACTIVE';
@@ -1671,25 +1672,30 @@ CREATE TABLE game_reminder_sent (
     sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-ALTER TABLE game ADD COLUMN league_id              BIGINT REFERENCES league(id)       ON DELETE SET NULL;
-ALTER TABLE game ADD COLUMN group_id               BIGINT REFERENCES casual_group(id) ON DELETE SET NULL;
+ALTER TABLE game ADD COLUMN group_id               BIGINT REFERENCES casual_group(id) ON DELETE RESTRICT;
 ALTER TABLE game ADD COLUMN season_id              BIGINT REFERENCES season(id)       ON DELETE RESTRICT;
-ALTER TABLE game ADD COLUMN source_series_id       BIGINT REFERENCES game_series(id)  ON DELETE RESTRICT;
+ALTER TABLE game ADD COLUMN kind                   TEXT CHECK (kind IN ('REGULAR', 'PLAYOFF', 'FRIENDLY'));
+ALTER TABLE game ADD COLUMN source_series_id       BIGINT;
 ALTER TABLE game ADD COLUMN source_occurrence_date DATE;
 ALTER TABLE game ADD COLUMN create_request_id      UUID;
 ALTER TABLE game ADD CONSTRAINT game_source_series_atomic
     CHECK ((source_series_id IS NULL AND source_occurrence_date IS NULL)
         OR (source_series_id IS NOT NULL AND source_occurrence_date IS NOT NULL));
-ALTER TABLE game ADD CONSTRAINT game_league_or_group_not_both
-    CHECK (NOT (league_id IS NOT NULL AND group_id IS NOT NULL));
+ALTER TABLE game ADD CONSTRAINT game_series_of_group FOREIGN KEY (source_series_id, group_id)
+    REFERENCES game_series (id, group_id) ON DELETE RESTRICT;
+ALTER TABLE game ADD CONSTRAINT game_series_in_group CHECK (source_series_id IS NULL OR group_id IS NOT NULL);
+ALTER TABLE game ADD CONSTRAINT game_season_or_group CHECK (season_id IS NULL OR group_id IS NULL);
+ALTER TABLE game ADD CONSTRAINT game_kind_in_season CHECK ((season_id IS NULL) = (kind IS NULL));
+ALTER TABLE game ADD CONSTRAINT game_season_visibility
+    CHECK (season_id IS NULL OR visibility IN ('PUBLIC', 'PRIVATE'));
+ALTER TABLE game ADD CONSTRAINT game_group_visibility
+    CHECK (group_id IS NULL OR visibility IN ('PUBLIC', 'PRIVATE'));
 ALTER TABLE game ADD CONSTRAINT game_logged_shape CHECK (origin = 'PLANNED' OR (
-    visibility IN ('PUBLIC', 'PRIVATE') AND league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
+    visibility IN ('PUBLIC', 'PRIVATE') AND season_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_recorded_standalone CHECK (result_recorded_at IS NULL OR (
-    league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
+    season_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_season_without_places CHECK (season_id IS NULL OR places IS NULL);
-CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
-CREATE INDEX game_season_idx ON game(season_id) WHERE season_id IS NOT NULL;
-CREATE INDEX game_league_start_idx ON game(league_id, start_date) WHERE league_id IS NOT NULL;
+CREATE INDEX game_season_start_idx ON game(season_id, start_date) WHERE season_id IS NOT NULL;
 CREATE INDEX game_group_start_idx ON game(group_id, start_date) WHERE group_id IS NOT NULL;
 CREATE UNIQUE INDEX game_series_occurrence_uidx
     ON game(source_series_id, source_occurrence_date)

@@ -163,16 +163,14 @@ class IcalFeedServiceImpl implements IcalFeedService {
         if (!canRead(reader, OwnerType.LEAGUE, permissionContext.leagueResource(league))) {
             return IcalCalendar.empty();
         }
+        Map<Long, String> seasonNames = seasonRepository.findByLeagueId(league.getId()).stream()
+                .collect(Collectors.toMap(Season::getId, Season::getName));
         Instant now = clock.instant();
-        List<Game> games = gameService.getGamesOfLeague(league.getId(), now.minus(WINDOW), now.plus(WINDOW), reader);
+        List<Game> games =
+                gameService.getGamesOfSeasons(seasonNames.keySet(), now.minus(WINDOW), now.plus(WINDOW), reader);
 
         Map<Long, PlaceDetails> places = placesOf(games, reader);
         Map<Long, List<String>> teamNamesByGameId = teamNamesByGameId(games);
-        Map<Long, String> seasonNames = new HashMap<>();
-        for (Season season : seasonRepository.findAllById(
-                games.stream().map(Game::getSeasonId).filter(Objects::nonNull).collect(Collectors.toSet()))) {
-            seasonNames.put(season.getId(), season.getName());
-        }
 
         List<IcalEvent> events = new ArrayList<>();
         for (Game game : games) {
@@ -180,9 +178,7 @@ class IcalFeedServiceImpl implements IcalFeedService {
             String title = teams.size() == 2 && !teams.contains(null)
                     ? teams.get(0) + " vs " + teams.get(1)
                     : league.getName();
-            String context = Stream.of(league.getName(), seasonNames.get(game.getSeasonId()))
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.joining(" · "));
+            String context = league.getName() + " · " + seasonNames.get(game.getSeasonId());
             events.add(gameEvent(game, gameUid(game), title, context, formatPlace(places.get(game.getId()))));
         }
         return new IcalCalendar(league.getName(), league.getTimezone(), events);

@@ -19,6 +19,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
@@ -331,7 +332,7 @@ class GameCommandsImplTest {
             Game game = new Game();
             game.setId(id);
             game.setGameStatus(status);
-            game.setLeagueId(LEAGUE_ID);
+            LeagueOfGame.setLeagueId(game, LEAGUE_ID);
             game.setStartDate(startDate);
             return game;
         }

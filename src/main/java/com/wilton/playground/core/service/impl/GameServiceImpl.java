@@ -8,6 +8,7 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
@@ -34,6 +35,7 @@ import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameKind;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -251,9 +253,13 @@ class GameServiceImpl implements GameService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Game> getGamesOfLeague(Long leagueId, Instant from, Instant to, PlaygroundPrincipal principal) {
+    public List<Game> getGamesOfSeasons(
+            Collection<Long> seasonIds, Instant from, Instant to, PlaygroundPrincipal principal) {
+        if (seasonIds.isEmpty()) {
+            return List.of();
+        }
         Specification<Game> games = (root, query, cb) ->
-                cb.and(cb.equal(root.get("leagueId"), leagueId), cb.between(root.get("startDate"), from, to));
+                cb.and(root.get("seasonId").in(seasonIds), cb.between(root.get("startDate"), from, to));
         return gameRepository.findBy(
                 games.and(readableBy(principal, Set.of())),
                 query -> query.sortBy(Sort.by("startDate", "id")).all());
@@ -418,13 +424,14 @@ class GameServiceImpl implements GameService {
         gameToSave.setDescription(request.getDescription());
         gameToSave.setVisibility(request.getVisibility());
         gameToSave.setStatEntryMode(request.getStatEntryMode());
-        gameToSave.setLeagueId(request.getLeagueId());
         gameToSave.setSeasonId(request.getSeasonId());
+        gameToSave.setKind(request.getKind());
         gameToSave.setGroupId(request.getGroupId());
         gameToSave.setSourceSeriesId(request.getSourceSeriesId());
         gameToSave.setSourceOccurrenceDate(request.getSourceOccurrenceDate());
         gameToSave.setCreateRequestId(request.getRequestId());
         gameToSave.setPlaces(request.getPlaces());
+        GameVisibilityChoices.requireAllowed(gameToSave, request.getVisibility());
 
         Game savedGame = gameRepository.save(gameToSave);
 
@@ -436,6 +443,8 @@ class GameServiceImpl implements GameService {
 
         gameMetadataService.createGameMetadata(savedGame, request.getMetadata());
 
+        gameRepository.flush();
+        entityManager.refresh(savedGame);
         log.info("Game {} created", savedGame.getId());
         return savedGame;
     }
@@ -450,7 +459,7 @@ class GameServiceImpl implements GameService {
         requireReadable(game, principal);
         gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), GameAction.UPDATE)), locked, principal);
         if (game.isRecorded()) {
-            requireRecordedGameEditable(game, request);
+            requireRecordedGameEditable(request);
         }
 
         GameDetails before = GameDetails.of(game);
@@ -465,6 +474,7 @@ class GameServiceImpl implements GameService {
         callIfNotOmittedRejectNull(
                 request.getVisibility(),
                 visibility -> {
+                    GameVisibilityChoices.requireAllowed(game, visibility);
                     if (game.getOrigin() == GameOrigin.LOGGED
                             && game.getVisibility() == GameVisibility.PUBLIC
                             && visibility == GameVisibility.PRIVATE) {
@@ -476,11 +486,12 @@ class GameServiceImpl implements GameService {
         callIfNotOmittedRejectNull(request.getStatEntryMode(), game::setStatEntryMode, "statEntryMode");
         callIfNotOmitted(request.getDescription(), game::setDescription);
         callIfNotOmitted(request.getPlaces(), places -> {
-            if (places != null && game.getLeagueId() != null) {
+            if (places != null && game.getSeasonId() != null) {
                 throw new InvalidRequestException();
             }
             game.setPlaces(places);
         });
+        callIfNotOmitted(request.getKind(), kind -> changeKind(game, kind));
 
         Game saved = gameRepository.save(game);
         if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
@@ -490,6 +501,13 @@ class GameServiceImpl implements GameService {
         return saved;
     }
 
+    private static void changeKind(Game game, GameKind kind) {
+        if (kind == null || game.getSeasonId() == null) {
+            throw new InputNotAcceptedException();
+        }
+        game.setKind(kind);
+    }
+
     private record GameDetails(
             Instant startDate,
             String timeZone,
@@ -497,7 +515,8 @@ class GameServiceImpl implements GameService {
             GameVisibility visibility,
             StatEntryMode statEntryMode,
             String description,
-            Integer places) {
+            Integer places,
+            GameKind kind) {
 
         static GameDetails of(Game game) {
             return new GameDetails(
@@ -507,21 +526,16 @@ class GameServiceImpl implements GameService {
                     game.getVisibility(),
                     game.getStatEntryMode(),
                     game.getDescription(),
-                    game.getPlaces());
+                    game.getPlaces(),
+                    game.getKind());
         }
     }
 
-    private static void requireRecordedGameEditable(Game game, UpdateGameRequest request) {
+    private static void requireRecordedGameEditable(UpdateGameRequest request) {
         if (request.getLocalStart().isPresent()) {
             throw new WrongStateException();
         }
         if (request.getStatEntryMode().isPresent() && request.getStatEntryMode().value() != StatEntryMode.SELF_REPORT) {
-            throw new WrongStateException();
-        }
-        if (game.getOrigin() == GameOrigin.LOGGED
-                && request.getVisibility().isPresent()
-                && !LoggedGameRules.ALLOWED_VISIBILITIES.contains(
-                        request.getVisibility().value())) {
             throw new WrongStateException();
         }
         if (request.getDescription().isPresent()

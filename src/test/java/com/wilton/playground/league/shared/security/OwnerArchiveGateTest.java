@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameParentArchiveLookup.ArchivedParents;
 import com.wilton.playground.league.exception.GroupArchivedException;
@@ -96,7 +97,7 @@ class OwnerArchiveGateTest {
     void gameLeagueLock_requireLockedFor_otherLeague_throwsIllegalState() {
         Game otherLeagueGame = new Game();
         otherLeagueGame.setId(5L);
-        otherLeagueGame.setLeagueId(11L);
+        LeagueOfGame.setLeagueId(otherLeagueGame, 11L);
         Game casualGame = new Game();
         casualGame.setId(6L);
 

@@ -86,7 +86,7 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "places")
     private Integer places;
 
-    @Column(name = "league_id")
+    @Formula("(select s.league_id from season s where s.id = season_id)")
     private Long leagueId;
 
     @Column(name = "group_id")
@@ -94,6 +94,10 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     @Column(name = "season_id")
     private Long seasonId;
+
+    @Column(name = "kind")
+    @Enumerated(value = EnumType.STRING)
+    private GameKind kind;
 
     @Column(name = "source_series_id")
     private Long sourceSeriesId;
@@ -264,12 +268,12 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.places = places;
     }
 
+    /**
+     * The league of the game's season, read by a formula in the game's own select: after {@link #setSeasonId} it is
+     * right once the game was flushed and refreshed.
+     */
     public Long getLeagueId() {
         return leagueId;
-    }
-
-    public void setLeagueId(Long leagueId) {
-        this.leagueId = leagueId;
     }
 
     public Long getGroupId() {
@@ -286,6 +290,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setSeasonId(Long seasonId) {
         this.seasonId = seasonId;
+    }
+
+    public GameKind getKind() {
+        return kind;
+    }
+
+    public void setKind(GameKind kind) {
+        this.kind = kind;
     }
 
     public Long getSourceSeriesId() {

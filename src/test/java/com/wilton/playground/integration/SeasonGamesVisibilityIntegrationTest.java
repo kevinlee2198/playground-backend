@@ -65,9 +65,8 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         leagues.addMember(leagueId, participant.tester(), participant.id());
         leagues.addPlayerToTeam(homeId, leagues.memberId(leagueId, participant.id()));
         String publicGame = schedule("PUBLIC", 0);
-        String protectedGame = schedule("PROTECTED", 1);
-        String privateGame = schedule("PRIVATE", 2);
-        List<String> all = List.of(publicGame, protectedGame, privateGame);
+        String privateGame = schedule("PRIVATE", 1);
+        List<String> all = List.of(publicGame, privateGame);
         Account owner = account("season-games-owner");
         all.forEach(gameId -> change(
                 creator, "transferGameOwnership(input: { gameId: %s, userId: %d })".formatted(gameId, owner.id())));
@@ -78,9 +77,52 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
                 all.stream().filter(gameId -> canOpen(reader, gameId)).toList();
 
         assertThat(listed.equals(opened)).as("the list equals game(id)").isTrue();
-        assertThat(opened.equals(viewer.readsPrivateGames ? all : List.of(publicGame, protectedGame)))
+        assertThat(opened.equals(viewer.readsPrivateGames ? all : List.of(publicGame)))
                 .as("the games the policy lets the viewer open")
                 .isTrue();
+    }
+
+    @Test
+    void joiningByInvitation_isNoChoiceForALeagueGame() {
+        String scheduled =
+                "createScheduledGame(input: { seasonId: %s, homeTeamId: %s, awayTeamId: %s, localStart: \"%s\", visibility: %%s })"
+                        .formatted(seasonId, homeId, awayId, LeagueTestFixtures.newYorkClockTime(FIRST_START));
+        String gameId = schedule("PRIVATE", 0);
+        String updated = "updateGame(input: { id: %s, visibility: %%s })".formatted(gameId);
+
+        assertThat(mutationTypename(creator, scheduled.formatted("PROTECTED"))).isEqualTo("InvalidScheduleInputError");
+        assertThat(mutationTypename(creator, updated.formatted("PROTECTED"))).isEqualTo("InputError");
+        assertThat(page(creator.tester(), "first: 10").ids()).containsExactly(gameId);
+
+        change(creator, scheduled.formatted("PUBLIC"));
+        change(creator, updated.formatted("PUBLIC"));
+    }
+
+    @Test
+    void aGameOfOneLeague_isNotFoundThroughAnother() {
+        String gameId = schedule("PUBLIC", 0);
+        String otherLeagueId = leagues.createLeague(organizationId, "Other", "PUBLIC");
+
+        assertThat(seasonIn(otherLeagueId, seasonId)).isEqualTo(seasonIn(otherLeagueId, "999999999"));
+        assertThat(seasonIn(leagueId, seasonId)).isNotEqualTo(seasonIn(leagueId, "999999999"));
+        assertThat(http("GET", CalendarFeedUrls.leagueFeedPath(creator.tester(), otherLeagueId))
+                        .body())
+                .doesNotContain("/game/");
+        assertThat(http("GET", CalendarFeedUrls.leagueFeedPath(creator.tester(), leagueId))
+                        .body())
+                .contains("/game/" + gameId + "\r\n");
+    }
+
+    private Object seasonIn(String throughLeagueId, String askedSeasonId) {
+        return field(
+                graphQlTester
+                        .document(
+                                "query { league(idOrSlug: \"%s\") { season(id: %s) { games(first: 10) { edges { node { id } } } } } }"
+                                        .formatted(throughLeagueId, askedSeasonId))
+                        .execute()
+                        .returnResponse()
+                        .toMap(),
+                "league");
     }
 
     @ParameterizedTest

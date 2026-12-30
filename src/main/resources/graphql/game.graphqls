@@ -40,6 +40,10 @@ enum GameStatus {
 """Controls who can discover, view, and join a game."""
 enum GameVisibility {
   PUBLIC
+  """
+  Everybody can view the game, but joins only by invitation. Only for a planned game that belongs to no League and no
+  Group.
+  """
   PROTECTED
   PRIVATE
 }
@@ -72,6 +76,13 @@ enum StatEntryMode {
   SELF_REPORT
   """No participant can enter statistics, unless they are one of the people who run the Game."""
   MANAGER_ONLY
+}
+
+"""What a League's game is played for. Only a REGULAR game counts in the Season's table; every kind has its result."""
+enum GameKind {
+  REGULAR
+  PLAYOFF
+  FRIENDLY
 }
 
 """How a game began."""
@@ -428,6 +439,8 @@ type Game implements Node {
   In a league's game the league fills the sides, whatever the visibility.
   """
   visibility: GameVisibility!
+  """Set exactly when the game is in a Season."""
+  kind: GameKind
   """
   Who can enter statistics for this game.
   """
@@ -916,7 +929,7 @@ input LogGameInput {
   place: PlaceInput
   """Where at the place, such as "Court 3". At most 50 characters, and only together with a place."""
   court: String
-  """PUBLIC ("Anyone with the link") or PRIVATE ("Only people in this game"). PROTECTED is refused."""
+  """PUBLIC ("Anyone with the link") or PRIVATE ("Only people in this game"). PROTECTED returns an InputError."""
   visibility: GameVisibility!
 }
 
@@ -951,7 +964,7 @@ input UpdateGameInput {
   Omit to leave unchanged. Null is refused.
   """
   metadata: GameMetadataInput
-  """Omit to leave unchanged. Null is refused. A LOGGED game accepts only PUBLIC or PRIVATE; changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working."""
+  """Omit to leave unchanged. Null is refused. A LOGGED game and a game of a League or a Group accept only PUBLIC or PRIVATE; PROTECTED returns an InputError. Changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working."""
   visibility: GameVisibility
   """Omit to leave unchanged. Null is refused. Fixed at SELF_REPORT on a game whose result was entered after it was played."""
   statEntryMode: StatEntryMode
@@ -961,6 +974,12 @@ input UpdateGameInput {
   In a singles game with 2 places everybody who is in has a side of their own, with any other number nobody has.
   """
   places: PositiveInt
+  """
+  Omit to leave unchanged. Also accepted once the game was played: the Season's table then follows. A cancelled or
+  forfeited game keeps its kind, like all its details. Null, and any kind for a game that is in no Season, return an
+  InputError.
+  """
+  kind: GameKind
 }
 
 """
