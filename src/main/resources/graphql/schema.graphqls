@@ -523,7 +523,8 @@ type Mutation {
   Not accepted when a caller who may add others adds an account that is on another team of the Game, their own
   included, or the guest's name cannot be used.
   An account that is on the team, or in the singles game, already counts as added. If it is on no side of a singles game
-  that has started, it gets one from a caller who may add others, while there is room for a side.
+  that has started, it gets one from a caller who may add others, while there is room for a side and unless Game.places
+  is another number than 2.
   """
   addAthlete(input: AddAthleteInput!): AddAthleteResult!
   """
