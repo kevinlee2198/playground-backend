@@ -27,7 +27,7 @@ public interface InviteLinkRepository extends JpaRepository<InviteLink, Long> {
                   and not exists (
                     select 1 from Membership later
                     where later.communityId = removed.communityId and later.person.userId = :userId
-                      and later.joinedAt > removed.joinedAt))""")
+                      and (later.endedAt is null or later.endedAt > removed.endedAt)))""")
     Optional<InviteLink> findWorking(
             @Param("token") String token, @Param("now") Instant now, @Param("userId") Long userId);
 

@@ -138,6 +138,23 @@ class InviteLinksIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
+    void whetherSomebodyWasRemoved_isDecidedByWhatEndedLast_notByWhenTheyJoined() {
+        String token = shared();
+        does(person, MemberTestFixtures.joinByLink(token));
+        leagues.removeMember(league, person.id());
+        leagues.addMember(league, person.tester(), person.id());
+        does(person, MemberTestFixtures.leave("leagueId", league));
+        jdbcTemplate.update(
+                "update membership set joined_at = ? where community_id = ?",
+                Timestamp.from(Instant.now().minus(Duration.ofDays(1))),
+                Long.valueOf(league));
+
+        does(person, MemberTestFixtures.joinByLink(token));
+
+        assertThat(membershipRows.active(Long.valueOf(league), person.id())).isOne();
+    }
+
+    @Test
     void aRemoval_countsOnlyWhereItHappened() {
         leagues.removeMember(league, member.id());
         String group = groups.createGroup("Pickup");
