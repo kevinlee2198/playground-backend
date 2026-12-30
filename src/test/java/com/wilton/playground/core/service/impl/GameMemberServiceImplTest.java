@@ -35,6 +35,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -143,6 +144,16 @@ class GameMemberServiceImplTest {
             assertEquals(GameRole.OWNER, result.getRole());
             verify(gameMemberRepository).save(any());
             verify(gameEventPublisher).pushGameChanged(1L);
+        }
+
+        @Test
+        void transferOwnership_bySomebodyElseThanTheOwner_leavesOneOwner() {
+            GameMember owner = createMember(game, OWNER_1_ID, GameRole.OWNER);
+            when(gameMemberRepository.findByGame_Id(1L)).thenReturn(List.of(owner));
+
+            gameMemberService.transferOwnership(1L, EDITOR_1_ID, TestConstants.principal(STRANGER_ID));
+
+            assertEquals(GameRole.EDITOR, owner.getRole());
         }
 
         @Test
@@ -262,8 +273,7 @@ class GameMemberServiceImplTest {
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
-                    .thenReturn(Optional.of(currentOwnerMember));
+            when(gameMemberRepository.findByGame_Id(1L)).thenReturn(List.of(currentOwnerMember));
 
             GameMember targetMember = createMember(game, USER_2_ID, GameRole.EDITOR);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.of(targetMember));
@@ -281,8 +291,7 @@ class GameMemberServiceImplTest {
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
-                    .thenReturn(Optional.of(currentOwnerMember));
+            when(gameMemberRepository.findByGame_Id(1L)).thenReturn(List.of(currentOwnerMember));
 
             GameMember editorMember = createMember(game, EDITOR_1_ID, GameRole.EDITOR);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, EDITOR_1_ID)).thenReturn(Optional.of(editorMember));
@@ -301,8 +310,7 @@ class GameMemberServiceImplTest {
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
-                    .thenReturn(Optional.of(currentOwnerMember));
+            when(gameMemberRepository.findByGame_Id(1L)).thenReturn(List.of(currentOwnerMember));
 
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, NEW_USER_ID)).thenReturn(Optional.empty());
             PlaygroundUser newUser = new PlaygroundUser();

@@ -105,10 +105,9 @@ class GameMemberServiceImpl implements GameMemberService {
         if (newOwner.getRole() == GameRole.OWNER) {
             return newOwner;
         }
-        gameMemberRepository
-                .findByGame_IdAndUser_Id(gameId, principal.id())
-                .filter(caller -> caller.getRole() == GameRole.OWNER)
-                .ifPresent(previousOwner -> {
+        gameMemberRepository.findByGame_Id(gameId).stream()
+                .filter(member -> member.getRole() == GameRole.OWNER)
+                .forEach(previousOwner -> {
                     previousOwner.setRole(GameRole.EDITOR);
                     gameMemberRepository.save(previousOwner);
                 });
