@@ -258,7 +258,7 @@ class LeagueTeamControllerGraphQlTest extends AbstractGraphQlTest {
                         }) {
                           __typename
                           ... on PlannedCopyResponse {
-                            previews { sourceTeamId name captainUserId rosterPlayerIds }
+                            previews { sourceTeamId name captainUserId rosterMemberIds }
                           }
                         } }
                         """)
@@ -266,7 +266,7 @@ class LeagueTeamControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("copyTeamsFromPreviousSeason.__typename")
                 .entity(String.class)
                 .isEqualTo("PlannedCopyResponse")
-                .path("copyTeamsFromPreviousSeason.previews[0].rosterPlayerIds")
+                .path("copyTeamsFromPreviousSeason.previews[0].rosterMemberIds")
                 .entityList(String.class)
                 .containsExactly("1", "2");
     }
@@ -306,7 +306,7 @@ class LeagueTeamControllerGraphQlTest extends AbstractGraphQlTest {
         stubNoBlockedUsers(p.id());
         stubCopyRequestConverter(false, true);
         when(leagueTeamService.copyTeamsFromPreviousSeason(any(CopyTeamsRequest.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new CrossLeaguePlayerException(null, LEAGUE_ID));
+                .thenThrow(new CrossLeaguePlayerException(LEAGUE_ID));
 
         graphQlTester
                 .document("""
@@ -314,7 +314,7 @@ class LeagueTeamControllerGraphQlTest extends AbstractGraphQlTest {
                           sourceSeasonId: "12", targetSeasonId: "10"
                         }) {
                           __typename
-                          ... on CrossLeaguePlayerError { leagueId playerId }
+                          ... on CrossLeaguePlayerError { leagueId }
                         } }
                         """)
                 .execute()

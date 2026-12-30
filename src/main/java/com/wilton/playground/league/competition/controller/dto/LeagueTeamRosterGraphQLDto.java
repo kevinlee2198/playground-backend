@@ -5,7 +5,9 @@ import java.time.Instant;
 public class LeagueTeamRosterGraphQLDto {
     private Long id;
     private Long teamId;
-    private Long playerId;
+    private Long personId;
+    private Long userId;
+    private String typedName;
     private Instant addedAt;
     private Instant removedAt;
 
@@ -25,12 +27,28 @@ public class LeagueTeamRosterGraphQLDto {
         this.teamId = teamId;
     }
 
-    public Long getPlayerId() {
-        return playerId;
+    public Long getPersonId() {
+        return personId;
     }
 
-    public void setPlayerId(Long playerId) {
-        this.playerId = playerId;
+    public void setPersonId(Long personId) {
+        this.personId = personId;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(Long userId) {
+        this.userId = userId;
+    }
+
+    public String getTypedName() {
+        return typedName;
+    }
+
+    public void setTypedName(String typedName) {
+        this.typedName = typedName;
     }
 
     public Instant getAddedAt() {

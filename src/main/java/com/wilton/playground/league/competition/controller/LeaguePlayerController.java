@@ -1,65 +1,51 @@
 package com.wilton.playground.league.competition.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.competition.controller.dto.AddLeaguePlayerToTeamInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.AddLeaguePlayerToTeamResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.CreateLeaguePlaceholderPlayerInputGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.CreateLeaguePlaceholderPlayerResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.DeleteLeaguePlaceholderPlayerResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.LeaguePlayerGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamRosterGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.RemoveLeaguePlayerFromTeamInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.RemoveLeaguePlayerFromTeamResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RemoveLeaguePlayerInputGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RemoveLeaguePlayerResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SwapLeagueTeamPlayerInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.SwapLeagueTeamPlayerResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.UpdateLeaguePlaceholderPlayerInputGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.UpdateLeaguePlaceholderPlayerResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.ArchivedLeagueTeamError;
-import com.wilton.playground.league.competition.controller.dto.error.CrossLeaguePlayerError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
-import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.LeaguePlayerNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueTeamNotFoundError;
-import com.wilton.playground.league.competition.controller.dto.error.PlaceholderHasReferencesError;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeaguePlayer;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
+import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.service.LeaguePlayerService;
 import com.wilton.playground.league.competition.service.LeagueService;
-import com.wilton.playground.league.competition.service.dto.CreateLeaguePlaceholderPlayerRequest;
+import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.SwapLeagueTeamPlayerResult;
-import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlaceholderPlayerRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
-import com.wilton.playground.league.exception.CrossLeaguePlayerException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
-import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeaguePlayerNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
-import com.wilton.playground.league.exception.PlaceholderHasReferencesException;
+import com.wilton.playground.league.shared.controller.dto.MemberGraphQLDto;
+import com.wilton.playground.league.shared.domain.Membership;
+import com.wilton.playground.league.shared.service.MembershipService;
+import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.service.PersonDisplay;
+import com.wilton.playground.user.service.PersonToShow;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import java.util.ArrayList;
+import com.wilton.playground.user.service.ShownPerson;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
-import org.springframework.graphql.data.method.annotation.SchemaMapping;
-import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -68,75 +54,29 @@ import org.springframework.web.bind.annotation.RestController;
 class LeaguePlayerController {
 
     private final LeaguePlayerService leaguePlayerService;
+    private final LeagueTeamService leagueTeamService;
     private final LeagueService leagueService;
+    private final MembershipService membershipService;
     private final PlaygroundUserService playgroundUserService;
+    private final PersonDisplay personDisplay;
     private final ConversionService conversionService;
 
     @Autowired
     LeaguePlayerController(
             LeaguePlayerService leaguePlayerService,
+            LeagueTeamService leagueTeamService,
             LeagueService leagueService,
+            MembershipService membershipService,
             PlaygroundUserService playgroundUserService,
+            PersonDisplay personDisplay,
             ConversionService conversionService) {
         this.leaguePlayerService = leaguePlayerService;
+        this.leagueTeamService = leagueTeamService;
         this.leagueService = leagueService;
+        this.membershipService = membershipService;
         this.playgroundUserService = playgroundUserService;
+        this.personDisplay = personDisplay;
         this.conversionService = conversionService;
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object createLeaguePlaceholderPlayer(
-            @Argument CreateLeaguePlaceholderPlayerInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            LeaguePlayer player = leaguePlayerService.createPlaceholder(
-                    conversionService.convert(input, CreateLeaguePlaceholderPlayerRequest.class), principal);
-            return new CreateLeaguePlaceholderPlayerResponseGraphQLDto(toPlayerDto(player));
-        } catch (LeagueNotFoundException e) {
-            return new LeagueNotFoundError(e.getMessage(), input.leagueId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object updateLeaguePlaceholderPlayer(
-            @Argument UpdateLeaguePlaceholderPlayerInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            LeaguePlayer player = leaguePlayerService.updatePlaceholder(
-                    conversionService.convert(input, UpdateLeaguePlaceholderPlayerRequest.class), principal);
-            return new UpdateLeaguePlaceholderPlayerResponseGraphQLDto(toPlayerDto(player));
-        } catch (LeaguePlayerNotFoundException e) {
-            return new LeaguePlayerNotFoundError(e.getMessage(), input.playerId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object deleteLeaguePlaceholderPlayer(
-            @Argument Long playerId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            leaguePlayerService.deletePlaceholder(playerId, principal);
-            return new DeleteLeaguePlaceholderPlayerResponseGraphQLDto(playerId);
-        } catch (LeaguePlayerNotFoundException e) {
-            return new LeaguePlayerNotFoundError(e.getMessage(), playerId);
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        } catch (PlaceholderHasReferencesException e) {
-            return new PlaceholderHasReferencesError(
-                    e.getMessage(), e.getPlayerId(), Math.toIntExact(e.getReferenceCount()));
-        }
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -145,18 +85,16 @@ class LeaguePlayerController {
             @Argument AddLeaguePlayerToTeamInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            LeagueTeamRoster entry = leaguePlayerService.addPlayerToTeam(input.teamId(), input.playerId(), principal);
+            LeagueTeamRoster entry = leaguePlayerService.addPlayerToTeam(input.teamId(), input.memberId(), principal);
             return new AddLeaguePlayerToTeamResponseGraphQLDto(toRosterDto(entry));
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), input.teamId());
         } catch (LeaguePlayerNotFoundException e) {
-            return new LeaguePlayerNotFoundError(e.getMessage(), input.playerId());
+            return new LeaguePlayerNotFoundError(e.getMessage(), e.getMemberId());
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        } catch (CrossLeaguePlayerException e) {
-            return new CrossLeaguePlayerError(e.getMessage(), e.getPlayerId(), e.getTeamLeagueId());
         } catch (ArchivedLeagueTeamException e) {
             return new ArchivedLeagueTeamError(e.getMessage(), e.getTeamId());
         }
@@ -169,10 +107,12 @@ class LeaguePlayerController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             LeagueTeamRoster entry =
-                    leaguePlayerService.removePlayerFromTeam(input.teamId(), input.playerId(), principal);
+                    leaguePlayerService.removePlayerFromTeam(input.teamId(), input.memberId(), principal);
             return new RemoveLeaguePlayerFromTeamResponseGraphQLDto(toRosterDto(entry));
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), input.teamId());
+        } catch (LeaguePlayerNotFoundException e) {
+            return new LeaguePlayerNotFoundError(e.getMessage(), e.getMemberId());
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
@@ -189,107 +129,87 @@ class LeaguePlayerController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             SwapLeagueTeamPlayerResult result = leaguePlayerService.swapTeamPlayer(
-                    input.teamId(), input.fromPlayerId(), input.toPlayerId(), principal);
+                    input.teamId(), input.fromMemberId(), input.toMemberId(), principal);
             return new SwapLeagueTeamPlayerResponseGraphQLDto(
                     toRosterDto(result.removedEntry()), toRosterDto(result.addedEntry()));
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), input.teamId());
         } catch (LeaguePlayerNotFoundException e) {
-            return new LeaguePlayerNotFoundError(e.getMessage(), input.toPlayerId());
+            return new LeaguePlayerNotFoundError(e.getMessage(), e.getMemberId());
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        } catch (CrossLeaguePlayerException e) {
-            return new CrossLeaguePlayerError(e.getMessage(), e.getPlayerId(), e.getTeamLeagueId());
         } catch (ArchivedLeagueTeamException e) {
             return new ArchivedLeagueTeamError(e.getMessage(), e.getTeamId());
         }
     }
 
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object removeLeaguePlayer(
-            @Argument RemoveLeaguePlayerInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            LeaguePlayer player = leaguePlayerService.removePlayer(input.playerId(), principal);
-            return new RemoveLeaguePlayerResponseGraphQLDto(toPlayerDto(player));
-        } catch (LeaguePlayerNotFoundException e) {
-            return new LeaguePlayerNotFoundError(e.getMessage(), input.playerId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        }
-    }
-
-    @SchemaMapping(typeName = "League", field = "players")
-    public Window<LeaguePlayerGraphQLDto> leaguePlayers(LeagueGraphQLDto source, ScrollSubrange subrange) {
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id").ascending();
-        return leaguePlayerService
-                .findByLeague(source.getId(), new Scrollable(position, limit, sort))
-                .map(this::toPlayerDto);
-    }
-
-    @BatchMapping(typeName = "LeaguePlayer", field = "league")
-    public Map<LeaguePlayerGraphQLDto, LeagueGraphQLDto> leaguePlayerLeague(List<LeaguePlayerGraphQLDto> sources) {
-        Map<Long, List<LeaguePlayerGraphQLDto>> sourcesByLeagueId = new HashMap<>();
-        for (LeaguePlayerGraphQLDto player : sources) {
-            sourcesByLeagueId
-                    .computeIfAbsent(player.getLeagueId(), _ -> new ArrayList<>())
-                    .add(player);
-        }
-        Map<LeaguePlayerGraphQLDto, LeagueGraphQLDto> result = new HashMap<>();
-        for (League league : leagueService.findAllByIds(sourcesByLeagueId.keySet())) {
-            LeagueGraphQLDto dto = conversionService.convert(league, LeagueGraphQLDto.class);
-            for (LeaguePlayerGraphQLDto src : sourcesByLeagueId.get(league.getId())) {
-                result.put(src, dto);
-            }
-        }
-        for (LeaguePlayerGraphQLDto src : sources) {
-            result.putIfAbsent(src, null);
+    @BatchMapping(typeName = "LeagueTeamRoster", field = "person")
+    public Map<LeagueTeamRosterGraphQLDto, PersonGraphQLDto> leagueTeamRosterPerson(
+            List<LeagueTeamRosterGraphQLDto> places,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        Map<Long, Long> leagueByTeam = leagueByTeam(places);
+        Set<Long> readable = membershipService.findReadableLists(leagueByTeam.values(), principal);
+        Set<Long> publicLeagues = publicOnes(leagueByTeam.values().stream()
+                .filter(leagueId -> !readable.contains(leagueId))
+                .collect(Collectors.toSet()));
+        Map<LeagueTeamRosterGraphQLDto, UserGraphQLDto> accounts = BatchUserResolver.resolveBatch(
+                places, LeagueTeamRosterGraphQLDto::getUserId, principal, playgroundUserService, conversionService);
+        Map<LeagueTeamRosterGraphQLDto, PersonGraphQLDto> result = new HashMap<>();
+        for (LeagueTeamRosterGraphQLDto place : places) {
+            UserGraphQLDto account = accounts.get(place);
+            PersonToShow person = new PersonToShow(
+                    place.getTypedName(), place.getUserId(), account == null ? null : account.getDisplayName());
+            Long leagueId = leagueByTeam.get(place.getTeamId());
+            ShownPerson shown = readable.contains(leagueId)
+                    ? personDisplay.toFellowMember(person, blockedUserContext)
+                    : personDisplay.toOutsider(person, publicLeagues.contains(leagueId), blockedUserContext);
+            result.put(place, new PersonGraphQLDto(shown.name(), shown.accountId() == null ? null : account));
         }
         return result;
     }
 
-    @BatchMapping(typeName = "LeaguePlayer", field = "user")
-    public Map<LeaguePlayerGraphQLDto, UserGraphQLDto> leaguePlayerUser(
-            List<LeaguePlayerGraphQLDto> sources,
-            @org.springframework.graphql.data.method.annotation.ContextValue(required = false)
-                    PlaygroundPrincipal principal) {
-        return BatchUserResolver.resolveBatch(
-                sources, LeaguePlayerGraphQLDto::getUserId, principal, playgroundUserService, conversionService);
-    }
-
-    @BatchMapping(typeName = "LeagueTeamRoster", field = "player")
-    public Map<LeagueTeamRosterGraphQLDto, LeaguePlayerGraphQLDto> leagueTeamRosterPlayer(
-            List<LeagueTeamRosterGraphQLDto> sources) {
-        Map<Long, List<LeagueTeamRosterGraphQLDto>> sourcesByPlayerId = new HashMap<>();
-        for (LeagueTeamRosterGraphQLDto entry : sources) {
-            sourcesByPlayerId
-                    .computeIfAbsent(entry.getPlayerId(), _ -> new ArrayList<>())
-                    .add(entry);
+    @BatchMapping(typeName = "LeagueTeamRoster", field = "member")
+    public Map<LeagueTeamRosterGraphQLDto, MemberGraphQLDto> leagueTeamRosterMember(
+            List<LeagueTeamRosterGraphQLDto> places, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Map<Long, Long> leagueByTeam = leagueByTeam(places);
+        List<Membership> members = membershipService.findActive(
+                membershipService.findReadableLists(leagueByTeam.values(), principal),
+                places.stream().map(LeagueTeamRosterGraphQLDto::getPersonId).collect(Collectors.toSet()));
+        Map<PersonInLeague, MemberGraphQLDto> memberByPerson = new HashMap<>();
+        for (Membership member : members) {
+            memberByPerson.put(
+                    new PersonInLeague(member.getPerson().getId(), member.getCommunityId()),
+                    MemberGraphQLDto.of(member));
         }
-        Map<LeagueTeamRosterGraphQLDto, LeaguePlayerGraphQLDto> result = new HashMap<>();
-        for (LeaguePlayer player : leaguePlayerService.findAllByIds(sourcesByPlayerId.keySet())) {
-            LeaguePlayerGraphQLDto dto = toPlayerDto(player);
-            for (LeagueTeamRosterGraphQLDto src : sourcesByPlayerId.get(player.getId())) {
-                result.put(src, dto);
-            }
-        }
-        for (LeagueTeamRosterGraphQLDto src : sources) {
-            result.putIfAbsent(src, null);
+        Map<LeagueTeamRosterGraphQLDto, MemberGraphQLDto> result = new HashMap<>();
+        for (LeagueTeamRosterGraphQLDto place : places) {
+            result.put(
+                    place,
+                    memberByPerson.get(new PersonInLeague(place.getPersonId(), leagueByTeam.get(place.getTeamId()))));
         }
         return result;
     }
 
-    private LeaguePlayerGraphQLDto toPlayerDto(LeaguePlayer player) {
-        return conversionService.convert(player, LeaguePlayerGraphQLDto.class);
+    private Set<Long> publicOnes(Set<Long> leagueIds) {
+        return leagueIds.isEmpty()
+                ? Set.of()
+                : leagueService.findAllByIds(leagueIds).stream()
+                        .filter(league -> league.getVisibility() == LeagueVisibility.PUBLIC)
+                        .map(League::getId)
+                        .collect(Collectors.toSet());
+    }
+
+    private Map<Long, Long> leagueByTeam(List<LeagueTeamRosterGraphQLDto> places) {
+        return leagueTeamService.findLeagueIdByTeamId(
+                places.stream().map(LeagueTeamRosterGraphQLDto::getTeamId).collect(Collectors.toSet()));
     }
 
     private LeagueTeamRosterGraphQLDto toRosterDto(LeagueTeamRoster entry) {
         return conversionService.convert(entry, LeagueTeamRosterGraphQLDto.class);
     }
+
+    private record PersonInLeague(Long personId, Long leagueId) {}
 }

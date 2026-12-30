@@ -114,7 +114,7 @@ union GameUser = User | HiddenUser
 
 """Somebody who takes part: with an account, or a guest known only by a name."""
 type Person {
-    """The account's displayName, or the name typed in for a guest. Null when it is not shown to you: show "Athlete"."""
+    """The account's displayName, or the name typed in for a guest or a member. Null when it is not shown to you: show "Athlete"."""
     name: String
     """Null when there is no account, or when it is not shown to you."""
     user: User

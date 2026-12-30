@@ -56,7 +56,7 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, player.tester(), player.id());
-        fixtures.addPlayerToTeam(redsId, fixtures.leaguePlayerId(leagueId, player.id()));
+        fixtures.addPlayerToTeam(redsId, fixtures.memberId(leagueId, player.id()));
         String scheduledId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
         fixtures.reportWithScore(
                 owner.tester(),

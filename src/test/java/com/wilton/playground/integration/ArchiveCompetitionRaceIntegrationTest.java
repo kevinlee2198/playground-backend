@@ -251,7 +251,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void archiveInFlight_addLeaguePlayerToTeam_waitsThenGetsLeagueArchived_rosterUnchanged() throws Exception {
         Competition competition = competition();
-        String playerId = leagues.createPlaceholderPlayer(competition.leagueId().toString(), "Ghost");
+        String memberId = leagues.addTypedName(competition.leagueId().toString(), "Ghost");
         int rosterBefore = activeRosterRows(competition.awayTeamId());
 
         String answer = waiterBehind(
@@ -259,11 +259,11 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "archiveLeague " + competition.leagueId(),
                 () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
-                LEAGUE_SHARE_LOCK,
+                LEAGUE_UPDATE,
                 () -> typename(
                         admin,
-                        "addLeaguePlayerToTeam(input: { teamId: \"%d\", playerId: \"%s\" })"
-                                .formatted(competition.awayTeamId(), playerId)));
+                        "addLeaguePlayerToTeam(input: { teamId: \"%d\", memberId: \"%s\" })"
+                                .formatted(competition.awayTeamId(), memberId)));
 
         assertThat(answer).isEqualTo("LeagueArchivedError");
         assertThat(activeRosterRows(competition.awayTeamId())).isEqualTo(rosterBefore);
@@ -380,7 +380,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveGroupInFlight_createGroupPlaceholderPlayer_waitsThenGetsGroupArchived_noRow() throws Exception {
+    void archiveGroupInFlight_addMember_waitsThenIsRefused_noRow() throws Exception {
         Long groupId = Long.parseLong(new GroupTestFixtures(admin.tester()).createGroup("Race Group"));
 
         String answer = waiterBehind(
@@ -388,16 +388,14 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "archiveGroup " + groupId,
                 () -> groupService.archiveGroup(groupId, principal(admin)),
-                GROUP_SHARE_LOCK,
+                GROUP_UPDATE,
                 () -> typename(
-                        admin,
-                        "createGroupPlaceholderPlayer(input: { groupId: \"%d\", displayName: \"Ringer\" })"
-                                .formatted(groupId)));
+                        admin, MemberTestFixtures.add("groupId", groupId.toString(), "Ringer", UUID.randomUUID())));
 
-        assertThat(answer).isEqualTo("GroupArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from group_player where group_id = ?", Integer.class, groupId))
-                .isZero();
+                        "select count(*) from membership where community_id = ?", Integer.class, groupId))
+                .isEqualTo(1);
         assertThat(communityStatus(groupId)).isEqualTo("ARCHIVED");
     }
 
@@ -918,7 +916,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         String homeTeamId = leagues.createTeam(seasonId, "Home");
         String awayTeamId = leagues.createTeam(seasonId, "Away");
         leagues.addMember(leagueId, homeCaptain.tester(), homeCaptain.id());
-        leagues.rosterAndCaptain(homeTeamId, leagues.leaguePlayerId(leagueId, homeCaptain.id()), homeCaptain.id());
+        leagues.rosterAndCaptain(homeTeamId, leagues.memberId(leagueId, homeCaptain.id()), homeCaptain.id());
         String gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC", aDayAgo());
         return new Competition(
                 Long.parseLong(leagueId),

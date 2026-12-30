@@ -18,19 +18,24 @@ interface Community implements Node {
 """Somebody who is in a League, a Group or an Organization."""
 type Member implements Node {
   id: ID!
-  """Who it is. In a block, name and user are null."""
+  """Who it is. In a block, name and user are null. Who was added by name has no account: user is null."""
   person: Person!
   role: MemberRole!
   joinedAt: DateTime!
+  """
+  Only for a member without an account: in how many games of this League or Group they are. Null for a member with one.
+  """
+  gameCount: Int
   """
   The teams of this season that the member plays for, the one joined first at the top. Several when they play for
   several, none in a Group or an Organization or when the season is not one of this League.
   """
   teams(seasonId: ID!): [LeagueTeam!]!
   """
-  Whether the viewer may do this right now. REMOVE: take this member out. CHANGE_ROLE: give them another role, not in an
-  Organization, where everybody is an administrator. Both are for administrators, and false for the only administrator.
-  Only these can be asked about a Member.
+  Whether the viewer may do this right now. All are for administrators. REMOVE: take this member out; false for the only
+  administrator. CHANGE_ROLE: give them another role; false for the only administrator, for a member without an account,
+  and in an Organization, where everybody is an administrator. UPDATE: change the name of a member without an account;
+  false once it is archived. Only these can be asked about a Member.
   """
   can(action: Action!): Boolean!
 }
@@ -72,6 +77,14 @@ input CommunityRefInput @oneOf {
   organizationId: ID
 }
 
+type AddMemberResponse {
+  member: Member!
+}
+
+type RenameMemberResponse {
+  member: Member!
+}
+
 type ChangeMemberRoleResponse {
   member: Member!
 }
@@ -86,6 +99,10 @@ type LeaveCommunityResponse {
   communityId: ID!
 }
 
+union AddMemberResult = AddMemberResponse | InputError | RefusedError
+
+union RenameMemberResult = RenameMemberResponse | InputError | RefusedError
+
 union ChangeMemberRoleResult = ChangeMemberRoleResponse | RefusedError
 
 union RemoveMemberResult = RemoveMemberResponse | RefusedError
@@ -94,19 +111,37 @@ union LeaveCommunityResult = LeaveCommunityResponse | RefusedError
 
 extend type Mutation {
   """
-  Give a member another role. Administrators only. SCOREKEEPER is for a League, and nobody in an Organization can become
-  anything else than ADMIN. The only administrator is refused another role, except in a League of an Organization, which
-  its administrators run too. The role the member already has changes nothing.
+  Add somebody who has no account to a League or a Group, by name. Administrators only. They are a MEMBER like any
+  other: in the list, and in a League on a team. Refused for an Organization and once it is archived.
+  """
+  addMember(
+    in: CommunityRefInput!
+    name: String!
+    """Made by the app when the form opens. Sending it again returns the Member who was added the first time."""
+    requestId: ID!
+  ): AddMemberResult!
+  """
+  Change the name of a member without an account. Administrators only. Refused for a member with an account, whose name
+  is their own, and once it is archived. The name they already have changes nothing.
+  """
+  renameMember(memberId: ID!, name: String!): RenameMemberResult!
+  """
+  Give a member another role. Administrators only. Refused for a member without an account. SCOREKEEPER is for a League,
+  and nobody in an Organization can become anything else than ADMIN. The only administrator is refused another role,
+  except in a League of an Organization, which its administrators run too. The role the member already has changes
+  nothing.
   """
   changeMemberRole(memberId: ID!, role: MemberRole!): ChangeMemberRoleResult!
   """
-  Take a member out. Administrators only. They are told, and can be invited again. In a League they are no longer the
-  captain of a team. The only administrator is refused, except in a League of an Organization.
+  Take a member out. Administrators only. With an account they are told, and can be invited again. In a League they are
+  then on no team of any season, and no longer the captain of one; games they are in keep them. The only
+  administrator is refused, except in a League of an Organization.
   """
   removeMember(memberId: ID!): RemoveMemberResult!
   """
-  Leave. In a League the viewer is then no longer the captain of a team. The only administrator is refused, except in a
-  League of an Organization. Also possible once it is archived.
+  Leave. In a League the viewer is then on no team of any season, and no longer the captain of one; games they are in
+  keep them. The only administrator is refused, except in a League of an Organization. Also
+  possible once it is archived.
   """
   leaveCommunity(in: CommunityRefInput!): LeaveCommunityResult!
 }

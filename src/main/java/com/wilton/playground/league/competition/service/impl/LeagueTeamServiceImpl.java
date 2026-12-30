@@ -9,6 +9,7 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
+import com.wilton.playground.league.competition.repository.LeagueOfTeamRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
@@ -44,6 +45,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -211,7 +213,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
 
         Season source = requireSeason(request.sourceSeasonId());
         if (!source.getLeagueId().equals(target.getLeagueId())) {
-            throw new CrossLeaguePlayerException(null, target.getLeagueId());
+            throw new CrossLeaguePlayerException(target.getLeagueId());
         }
 
         List<LeagueTeam> sourceTeams = teamRepository.findBySeasonIdAndArchivedAtIsNull(source.getId()).stream()
@@ -222,15 +224,12 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         if (request.dryRun()) {
             List<CopyTeamsResult.Preview> previews = new ArrayList<>();
             for (LeagueTeam src : sourceTeams) {
-                List<Long> playerIds = rosterRepository.findByTeamIdAndRemovedAtIsNull(src.getId()).stream()
-                        .map(LeagueTeamRoster::getPlayerId)
-                        .toList();
                 previews.add(new CopyTeamsResult.Preview(
                         src.getId(),
                         src.getName(),
                         src.getColor(),
                         request.carryCaptains() ? src.getCaptainUserId() : null,
-                        playerIds));
+                        rosterRepository.findMemberIdsOnTeam(src.getId(), league.getId())));
             }
             return new CopyTeamsResult.Planned(previews);
         }
@@ -247,7 +246,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             for (LeagueTeamRoster srcEntry : sourceRoster) {
                 LeagueTeamRoster entry = new LeagueTeamRoster();
                 entry.setTeamId(savedCopy.getId());
-                entry.setPlayerId(srcEntry.getPlayerId());
+                entry.setPerson(srcEntry.getPerson());
                 entry.setAddedAt(Instant.now());
                 rosterRepository.save(entry);
             }
@@ -306,19 +305,26 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
 
     @Override
     @Transactional(readOnly = true)
+    public Map<Long, Long> findLeagueIdByTeamId(Collection<Long> teamIds) {
+        return teamRepository.findLeagueIdsByIds(teamIds).stream()
+                .collect(Collectors.toMap(LeagueOfTeamRow::getTeamId, LeagueOfTeamRow::getLeagueId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<PlayerInSeason, List<LeagueTeam>> findTeamsOf(Collection<PlayerInSeason> players) {
         Map<PlayerInSeason, List<LeagueTeam>> teams = new HashMap<>();
-        Set<Long> userIds = new HashSet<>();
+        Set<Long> personIds = new HashSet<>();
         Set<Long> seasonIds = new HashSet<>();
         for (PlayerInSeason player : players) {
             teams.put(player, new ArrayList<>());
-            userIds.add(player.userId());
+            personIds.add(player.personId());
             seasonIds.add(player.seasonId());
         }
-        for (TeamOfPlayerRow row : rosterRepository.findTeamsOfPlayers(userIds, seasonIds)) {
+        for (TeamOfPlayerRow row : rosterRepository.findTeamsOfPlayers(personIds, seasonIds)) {
             LeagueTeam team = row.getTeam();
             List<LeagueTeam> asked =
-                    teams.get(new PlayerInSeason(row.getLeagueId(), team.getSeasonId(), row.getUserId()));
+                    teams.get(new PlayerInSeason(row.getLeagueId(), team.getSeasonId(), row.getPersonId()));
             if (asked != null) {
                 asked.add(team);
             }

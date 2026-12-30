@@ -2,20 +2,14 @@ package com.wilton.playground.league.exception;
 
 public class CrossLeaguePlayerException extends RuntimeException {
 
-    private final Long playerId;
-    private final Long teamLeagueId;
+    private final Long leagueId;
 
-    public CrossLeaguePlayerException(Long playerId, Long teamLeagueId) {
-        super("Player " + playerId + " does not belong to league " + teamLeagueId);
-        this.playerId = playerId;
-        this.teamLeagueId = teamLeagueId;
+    public CrossLeaguePlayerException(Long leagueId) {
+        super("The two seasons are not of the same league");
+        this.leagueId = leagueId;
     }
 
-    public Long getPlayerId() {
-        return playerId;
-    }
-
-    public Long getTeamLeagueId() {
-        return teamLeagueId;
+    public Long getLeagueId() {
+        return leagueId;
     }
 }

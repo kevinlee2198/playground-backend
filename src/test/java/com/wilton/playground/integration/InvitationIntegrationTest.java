@@ -877,16 +877,11 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void redeemLeagueLink_firstTime_createsPlayerWithRedeemersDisplayName() {
+        void redeemLeagueLink_firstTime_makesTheRedeemerAMember() {
             insertLeagueInviteLink(unlistedLeagueId, "league-player-token");
             HttpGraphQlTester redeemer = authenticatedTester("link-redeemer");
             provisionUser(redeemer);
             Long redeemerId = getCurrentUserId(redeemer);
-            String displayName = redeemer.document("query { me { displayName } }")
-                    .execute()
-                    .path("me.displayName")
-                    .entity(String.class)
-                    .get();
 
             redeemer.document("""
                             mutation {
@@ -898,17 +893,7 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("RedeemInviteLinkResponse");
 
-            String playerDisplayName = runInSession(conn -> {
-                try (var stmt = conn.prepareStatement(
-                        "SELECT display_name FROM league_player WHERE league_id = ? AND user_id = ?")) {
-                    stmt.setLong(1, unlistedLeagueId);
-                    stmt.setLong(2, redeemerId);
-                    try (var rs = stmt.executeQuery()) {
-                        return rs.next() ? rs.getString(1) : null;
-                    }
-                }
-            });
-            assertThat(playerDisplayName).isEqualTo(displayName);
+            MemberTestFixtures.memberId(redeemer, MemberTestFixtures.LEAGUE, unlistedLeagueId.toString(), redeemerId);
         }
 
         private Long insertLeagueInviteLink(Long ownerLeagueId, String token) {

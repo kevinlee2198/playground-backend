@@ -67,7 +67,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         redsId = fixtures.createTeam(seasonId, "Reds");
         bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, awayCaptain, awayId);
-        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
+        fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, awayId), awayId);
         gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
         homeSideId = fixtures.sideId(gameId, "Reds");
         awaySideId = fixtures.sideId(gameId, "Blues");

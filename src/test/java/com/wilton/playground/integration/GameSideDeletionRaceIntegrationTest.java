@@ -52,7 +52,7 @@ class GameSideDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester playerTester = authenticatedTester("team-delete-player");
         player = new Caller(playerTester, getCurrentUserId(playerTester), "team-delete-player");
         leagues.addMember(leagueId, playerTester, player.id());
-        leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, player.id()));
+        leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, player.id()));
         String gameId =
                 leagues.scheduleGame(leagueId, seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
         homeId = Long.valueOf(leagues.sideId(gameId, "Home"));

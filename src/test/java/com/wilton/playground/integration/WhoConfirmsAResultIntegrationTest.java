@@ -177,7 +177,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String playerId(HttpGraphQlTester person) {
-        return fixtures.leaguePlayerId(leagueId, getCurrentUserId(person));
+        return fixtures.memberId(leagueId, getCurrentUserId(person));
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

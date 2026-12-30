@@ -167,8 +167,8 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
     private void seedRosters(String leagueId, String redsId, String bluesId) {
         fixtures.addMember(leagueId, captain, captainId);
         fixtures.addMember(leagueId, rostered, rosteredId);
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, captainId), captainId);
-        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, rosteredId), null);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, captainId), captainId);
+        fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, rosteredId), null);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

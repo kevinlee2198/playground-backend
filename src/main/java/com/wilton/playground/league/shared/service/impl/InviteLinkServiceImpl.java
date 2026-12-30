@@ -11,7 +11,6 @@ import com.wilton.playground.league.exception.InviteLinkExhaustedException;
 import com.wilton.playground.league.exception.InviteLinkExpiredException;
 import com.wilton.playground.league.exception.InviteLinkNotFoundException;
 import com.wilton.playground.league.exception.InviteLinkRevokedException;
-import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InviteLink;
@@ -30,7 +29,6 @@ import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
-import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.persistence.EntityManager;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -60,13 +58,11 @@ class InviteLinkServiceImpl implements InviteLinkService {
     private final InviteLinkRedemptionRepository inviteLinkRedemptionRepository;
     private final LeagueRateLimiter rateLimiter;
     private final MembershipService membershipService;
-    private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final InvitationOwnerReadGate ownerReadGate;
     private final OwnerArchiveGate ownerArchiveGate;
     private final MembershipRepository membershipRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final PlaygroundUserService playgroundUserService;
     private final SecureRandom secureRandom;
 
     @Autowired
@@ -76,25 +72,21 @@ class InviteLinkServiceImpl implements InviteLinkService {
             InviteLinkRedemptionRepository inviteLinkRedemptionRepository,
             LeagueRateLimiter rateLimiter,
             MembershipService membershipService,
-            LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             InvitationOwnerReadGate ownerReadGate,
             OwnerArchiveGate ownerArchiveGate,
             MembershipRepository membershipRepository,
-            ApplicationEventPublisher eventPublisher,
-            PlaygroundUserService playgroundUserService) {
+            ApplicationEventPublisher eventPublisher) {
         this.entityManager = entityManager;
         this.inviteLinkRepository = inviteLinkRepository;
         this.inviteLinkRedemptionRepository = inviteLinkRedemptionRepository;
         this.rateLimiter = rateLimiter;
         this.membershipService = membershipService;
-        this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.ownerReadGate = ownerReadGate;
         this.ownerArchiveGate = ownerArchiveGate;
         this.membershipRepository = membershipRepository;
         this.eventPublisher = eventPublisher;
-        this.playgroundUserService = playgroundUserService;
         this.secureRandom = new SecureRandom();
     }
 
@@ -215,10 +207,6 @@ class InviteLinkServiceImpl implements InviteLinkService {
                 principal.id(),
                 link.getRole().membershipRole(),
                 link.getCreatedById());
-        if (link.getOwnerType() == OwnerType.LEAGUE) {
-            leaguePlayerFacade.createOrReactivate(
-                    link.getOwnerId(), principal.id(), JoiningPlayerDisplayName.of(playgroundUserService, principal));
-        }
 
         eventPublisher.publishEvent(new InviteLinkRedeemedEvent(
                 link.getId(), link.getOwnerType(), link.getOwnerId(), link.getCreatedById(), principal.id()));

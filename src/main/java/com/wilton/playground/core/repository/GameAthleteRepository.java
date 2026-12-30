@@ -31,6 +31,14 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
 
     long countBySide_Id(Long sideId);
 
+    @Query("""
+            select p.person.id as personId, coalesce(g.leagueId, g.groupId) as communityId, count(p) as games
+            from GameAthlete p join p.game g
+            where p.person.id in :personIds and coalesce(g.leagueId, g.groupId) in :communityIds
+            group by p.person.id, coalesce(g.leagueId, g.groupId)""")
+    List<CommunityGamesRow> countGamesInCommunities(
+            @Param("personIds") Collection<Long> personIds, @Param("communityIds") Collection<Long> communityIds);
+
     @Modifying
     @Query("delete from GameAthlete p where p.side.id = :sideId"
             + " and p.person.id in (select person.id from Person person where person.userId in :userIds)")

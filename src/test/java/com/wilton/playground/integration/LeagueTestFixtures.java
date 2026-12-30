@@ -125,22 +125,14 @@ final class LeagueTestFixtures {
         return MemberTestFixtures.memberId(admin, MemberTestFixtures.LEAGUE, leagueId, userId);
     }
 
-    String leaguePlayerId(String leagueId, Long userId) {
-        return admin.document("""
-                        query { league(idOrSlug: "%s") { players(first: 50) { edges { node { id user { id } } } } } }
-                        """.formatted(leagueId))
-                .execute()
-                .path("league.players.edges[?(@.node.user.id == '%d')].node.id".formatted(userId))
-                .entityList(String.class)
-                .hasSize(1)
-                .get()
-                .getFirst();
+    String addTypedName(String leagueId, String name) {
+        return MemberTestFixtures.addTypedName(admin, "leagueId", leagueId, name);
     }
 
-    void rosterAndCaptain(String teamId, String playerId, Long captainUserId) {
+    void rosterAndCaptain(String teamId, String memberId, Long captainUserId) {
         admin.document("""
-                        mutation { addLeaguePlayerToTeam(input: { teamId: "%s", playerId: "%s" }) { __typename } }
-                        """.formatted(teamId, playerId))
+                        mutation { addLeaguePlayerToTeam(input: { teamId: "%s", memberId: "%s" }) { __typename } }
+                        """.formatted(teamId, memberId))
                 .execute()
                 .path("addLeaguePlayerToTeam.__typename")
                 .entity(String.class)
@@ -159,28 +151,16 @@ final class LeagueTestFixtures {
                 .isEqualTo("SetLeagueTeamCaptainResponse");
     }
 
-    String createPlaceholderPlayer(String leagueId, String displayName) {
-        return admin.document("""
-                        mutation { createLeaguePlaceholderPlayer(input: { leagueId: "%s", displayName: "%s" }) {
-                          ... on CreateLeaguePlaceholderPlayerResponse { player { id } }
-                        } }
-                        """.formatted(leagueId, displayName))
-                .execute()
-                .path("createLeaguePlaceholderPlayer.player.id")
-                .entity(String.class)
-                .get();
+    void addPlayerToTeam(String teamId, String memberId) {
+        rosterAndCaptain(teamId, memberId, null);
     }
 
-    void addPlayerToTeam(String teamId, String playerId) {
-        rosterAndCaptain(teamId, playerId, null);
-    }
-
-    void removePlayerFromTeam(String teamId, String playerId) {
+    void removePlayerFromTeam(String teamId, String memberId) {
         admin.document("""
-                        mutation { removeLeaguePlayerFromTeam(input: { teamId: "%s", playerId: "%s" }) {
+                        mutation { removeLeaguePlayerFromTeam(input: { teamId: "%s", memberId: "%s" }) {
                           __typename
                         } }
-                        """.formatted(teamId, playerId))
+                        """.formatted(teamId, memberId))
                 .execute()
                 .path("removeLeaguePlayerFromTeam.__typename")
                 .entity(String.class)

@@ -63,7 +63,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     void theList_holdsExactlyTheGamesTheViewerCanOpen(Viewer viewer) {
         Account participant = account("season-games-participant");
         leagues.addMember(leagueId, participant.tester(), participant.id());
-        leagues.addPlayerToTeam(homeId, leagues.leaguePlayerId(leagueId, participant.id()));
+        leagues.addPlayerToTeam(homeId, leagues.memberId(leagueId, participant.id()));
         String publicGame = schedule("PUBLIC", 0);
         String protectedGame = schedule("PROTECTED", 1);
         String privateGame = schedule("PRIVATE", 2);

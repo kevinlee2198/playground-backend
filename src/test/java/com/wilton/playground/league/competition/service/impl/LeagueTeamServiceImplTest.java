@@ -41,6 +41,7 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.MembershipService;
+import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -358,10 +359,7 @@ class LeagueTeamServiceImplTest {
             when(teamRepository.findBySeasonIdAndArchivedAtIsNull(SOURCE_SEASON_ID))
                     .thenReturn(List.of(src1));
 
-            LeagueTeamRoster rosterEntry = new LeagueTeamRoster();
-            rosterEntry.setTeamId(TEAM_ID);
-            rosterEntry.setPlayerId(999L);
-            when(rosterRepository.findByTeamIdAndRemovedAtIsNull(TEAM_ID)).thenReturn(List.of(rosterEntry));
+            when(rosterRepository.findMemberIdsOnTeam(TEAM_ID, LEAGUE_ID)).thenReturn(List.of(999L));
 
             CopyTeamsRequest request = new CopyTeamsRequest(SOURCE_SEASON_ID, SEASON_ID, null, true, true);
 
@@ -372,7 +370,7 @@ class LeagueTeamServiceImplTest {
             assertThat(previews).hasSize(1);
             assertThat(previews.getFirst().sourceTeamId()).isEqualTo(TEAM_ID);
             assertThat(previews.getFirst().captainUserId()).isEqualTo(CAPTAIN_USER_ID);
-            assertThat(previews.getFirst().rosterPlayerIds()).containsExactly(999L);
+            assertThat(previews.getFirst().rosterMemberIds()).containsExactly(999L);
 
             verify(teamRepository, never()).save(any());
             verify(rosterRepository, never()).save(any());
@@ -393,7 +391,8 @@ class LeagueTeamServiceImplTest {
 
             LeagueTeamRoster rosterEntry = new LeagueTeamRoster();
             rosterEntry.setTeamId(TEAM_ID);
-            rosterEntry.setPlayerId(999L);
+            Person player = Person.member("Sam", 1L);
+            rosterEntry.setPerson(player);
             when(rosterRepository.findByTeamIdAndRemovedAtIsNull(TEAM_ID)).thenReturn(List.of(rosterEntry));
             when(rosterRepository.existsActiveRosterByTeamIdAndUserId(NEW_TEAM_ID, CAPTAIN_USER_ID))
                     .thenReturn(true);
@@ -412,7 +411,7 @@ class LeagueTeamServiceImplTest {
             ArgumentCaptor<LeagueTeamRoster> captor = ArgumentCaptor.forClass(LeagueTeamRoster.class);
             verify(rosterRepository).save(captor.capture());
             assertThat(captor.getValue().getTeamId()).isEqualTo(NEW_TEAM_ID);
-            assertThat(captor.getValue().getPlayerId()).isEqualTo(999L);
+            assertThat(captor.getValue().getPerson()).isSameAs(player);
         }
 
         @Test

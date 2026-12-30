@@ -30,7 +30,8 @@ type Organization implements Community & Node {
   members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
   """
   Whether the viewer may do this right now. UPDATE: edit and archive this Organization. False once it is archived.
-  LEAVE: false for who is not in it and for the only administrator. Only these can be asked about an Organization.
+  LEAVE: false for who is not in it and for the only administrator. ADD_MEMBER: always false, because everybody in it is
+  an administrator and has an account. Only these can be asked about an Organization.
   """
   can(action: Action!): Boolean!
   """The viewer's own membership. Null when the viewer is not in it or not signed in."""

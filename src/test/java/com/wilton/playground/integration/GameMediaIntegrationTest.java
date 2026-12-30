@@ -734,7 +734,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String homeTeamId = leagues.createTeam(seasonId, "Home");
             String awayTeamId = leagues.createTeam(seasonId, "Away");
             leagues.addMember(leagueId, player, playerId);
-            leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, playerId));
+            leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, playerId));
             gameId = leagues.scheduleGame(
                     leagueId,
                     seasonId,

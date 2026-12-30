@@ -8,9 +8,8 @@ type LeagueTeam implements Node {
   name: String!
   color: String
   """
-  The team's declared captain. Must correspond to a non-removed
-  `LeagueTeamRoster` entry whose backing `LeaguePlayer` is a real user.
-  Null when unset.
+  The team's declared captain, somebody with an account who is on the team when
+  they are made captain. Null when unset.
   """
   captain: User
   """Active roster entries. League admins (membership:list_departed) also see removed entries, identified by removedAt."""
@@ -32,11 +31,17 @@ type LeagueTeamConnection implements Connection {
   pageInfo: PageInfo!
 }
 
-"""Join-row between a `LeagueTeam` and a `LeaguePlayer`."""
+"""Somebody's place on a `LeagueTeam`."""
 type LeagueTeamRoster implements Node {
   id: ID!
   team: LeagueTeam!
-  player: LeaguePlayer!
+  """
+  Who it is. In a block, name and user are null. Who was added by name has no account: user is null. A PUBLIC League
+  shows their name to everybody, any other to who may read its list of members.
+  """
+  person: Person!
+  """Them as a member of the League. Null for who may not read its list of members, and when they are no longer in it."""
+  member: Member
   addedAt: DateTime!
   """Set when the player was removed from the team. Removed entries are returned only to league admins, so this is always null for other viewers."""
   removedAt: DateTime
@@ -132,7 +137,8 @@ type PlannedTeamCopy {
   color: String
   """Non-null only when `carryCaptains=true` and the source team had a captain."""
   captainUserId: ID
-  rosterPlayerIds: [ID!]!
+  """The ids of the Members who would be on the team."""
+  rosterMemberIds: [ID!]!
 }
 
 """Dry-run result — no rows written."""
@@ -204,7 +210,8 @@ extend type Mutation {
   """
   deleteLeagueTeam(teamId: ID!): DeleteLeagueTeamResult!
   """
-  Seeds teams in `targetSeasonId` from `sourceSeasonId`. Both seasons must
+  Seeds teams in `targetSeasonId` from `sourceSeasonId`, with everybody who is
+  on them now; who left the League is not. Both seasons must
   belong to the same League (else `CrossLeaguePlayerError`). With
   `dryRun=true`, returns a planned preview and writes nothing.
   Returns LeagueArchivedError once the League is archived, dry runs included.

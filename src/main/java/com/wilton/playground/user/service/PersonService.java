@@ -16,6 +16,11 @@ public interface PersonService {
 
     Person addGuest(String name, Long addedByUserId);
 
+    /** Somebody without an account who is a member of a league or group: never among the guests of who typed them in. */
+    Person addMember(String name, Long addedByUserId);
+
+    void rename(Person person, String name);
+
     /**
      * The guests among these ids that this account typed in for a game. Until the caller's transaction ends, none of
      * them is given to an account, so that {@link Person#getUserId} stays true.

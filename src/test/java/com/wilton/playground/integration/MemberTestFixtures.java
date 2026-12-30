@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -37,6 +38,24 @@ final class MemberTestFixtures {
                 .path("acceptInvitation.invitation.status")
                 .entity(String.class)
                 .isEqualTo("ACCEPTED");
+    }
+
+    static String add(String refField, String communityId, String name, UUID requestId) {
+        return "addMember(in: { %s: \"%s\" }, name: \"%s\", requestId: \"%s\")"
+                .formatted(refField, communityId, name, requestId);
+    }
+
+    static String addTypedName(HttpGraphQlTester admin, String refField, String communityId, String name) {
+        return admin.document("mutation { " + add(refField, communityId, name, UUID.randomUUID())
+                        + " { ... on AddMemberResponse { member { id } } } }")
+                .execute()
+                .path("addMember.member.id")
+                .entity(String.class)
+                .get();
+    }
+
+    static String rename(String memberId, String name) {
+        return "renameMember(memberId: \"%s\", name: \"%s\")".formatted(memberId, name);
     }
 
     static String memberId(GraphQlTester viewer, String community, String communityId, Long userId) {

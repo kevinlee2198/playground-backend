@@ -51,7 +51,7 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
             Long home = sidesOf(scheduledGame()).first();
             assertAdded(rosters.addToTeam(home, substitute.id()));
             assertAdded(rosters.addGuestToTeam(home, "Cy"));
-            leagues.removePlayerFromTeam(homeTeamId, leagues.leaguePlayerId(leagueId, leaving.id()));
+            leagues.removePlayerFromTeam(homeTeamId, leagues.memberId(leagueId, leaving.id()));
             putOnTheLeagueTeam(joining);
             Map<String, Object> stayingBefore = rosters.memberRow(home, staying.id());
             List<Map<String, Object>> guestsBefore = rosters.guestRows(home);
@@ -91,7 +91,7 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
         }
 
         private void putOnTheLeagueTeam(Account member) {
-            leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, member.id()));
+            leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, member.id()));
         }
     }
 

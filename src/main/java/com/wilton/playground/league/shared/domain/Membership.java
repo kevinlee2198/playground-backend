@@ -16,6 +16,7 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.UUID;
 import org.hibernate.annotations.Formula;
 
 @Entity
@@ -56,6 +57,9 @@ public class Membership extends AbstractAuditingEntity<Long> {
     @Enumerated(EnumType.STRING)
     private MembershipEndReason endReason;
 
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
+
     protected Membership() {}
 
     public Membership(Long communityId, Person person, MembershipRole role, Instant joinedAt) {
@@ -63,6 +67,12 @@ public class Membership extends AbstractAuditingEntity<Long> {
         this.person = person;
         this.role = role;
         this.joinedAt = joinedAt;
+    }
+
+    public static Membership ofTypedName(Long communityId, Person person, Instant joinedAt, UUID requestId) {
+        Membership membership = new Membership(communityId, person, MembershipRole.MEMBER, joinedAt);
+        membership.requestId = requestId;
+        return membership;
     }
 
     public void end(Instant endedAt, MembershipEndReason endReason) {

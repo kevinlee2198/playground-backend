@@ -363,7 +363,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         String seasonId = leagues.createSeason(leagueId);
         String homeId = leagues.createTeam(seasonId, "Home");
         leagues.addMember(leagueId, member.tester(), member.id());
-        leagues.addPlayerToTeam(homeId, leagues.leaguePlayerId(leagueId, member.id()));
+        leagues.addPlayerToTeam(homeId, leagues.memberId(leagueId, member.id()));
         leagues.addMember(leagueId, otherAdmin.tester(), otherAdmin.id());
         leagues.changeRole(leagueId, otherAdmin.id(), "ADMIN");
         String gameId =

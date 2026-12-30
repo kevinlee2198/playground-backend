@@ -79,9 +79,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map.entry("Invitation.owner", "GATED"),
             Map.entry("InviteLink.owner", "GATED"),
             Map.entry("Season.league", "PARENT_GATED"),
-            Map.entry("LeaguePlayer.league", "PARENT_GATED"),
             Map.entry("GameSeries.group", "PARENT_GATED"),
-            Map.entry("GroupPlayer.group", "PARENT_GATED"),
             Map.entry("CreateLeagueResponse.league", "MUTATION_RESPONSE"),
             Map.entry("UpdateLeagueResponse.league", "MUTATION_RESPONSE"),
             Map.entry("ArchiveLeagueResponse.league", "MUTATION_RESPONSE"),
@@ -156,8 +154,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("Game.timeZone", TextTreatment.SERVER_VALUE),
             text("League.timezone", TextTreatment.SERVER_VALUE),
             text("Group.timezone", TextTreatment.SERVER_VALUE),
-            shownText("LeaguePlayer.displayName"),
-            shownText("GroupPlayer.displayName"),
             shownText("GameIssueReportedNotification.note"),
             shownText("GameResultVoidedNotification.reason"),
             shownText("TextChatMessage.content"),
@@ -210,6 +206,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "Member.person",
                     BlockTreatment.PERSON,
                     "MembersIntegrationTest" + "#somebodyInABlock_isListedWithoutNameAndAccount_onBothSides"),
+            pinned(
+                    "LeagueTeamRoster.person",
+                    BlockTreatment.PERSON,
+                    "TypedMembersIntegrationTest" + "#somebodyInABlock_isOnTheTeamWithoutNameAndAccount"),
             pinned("Person.user", BlockTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
             pinned(
                     "GameRecording.recordedBy",
@@ -281,7 +281,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("GameResultReportedNotification.reporter"),
             shown("GameResultVoidedNotification.voidedBy"),
             shown("Group.createdBy"),
-            shown("GroupPlayer.user"),
             shown("Invitation.acceptedBy"),
             shown("Invitation.invitedBy"),
             shown("Invitation.invitee"),
@@ -295,7 +294,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("InvitePreview.invitedByUser"),
             shown("League.createdBy"),
             shown("LeagueArchivedNotification.archivedBy"),
-            shown("LeaguePlayer.user"),
             shown("LeagueTeam.captain"),
             shown("MediaChatMessage.user"),
             shown("MemberJoinedChatMessage.member"),
@@ -1395,36 +1393,15 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "SetLeagueTeamCaptainResult",
                     "DeleteLeagueTeamResult",
                     "CopyTeamsFromPreviousSeasonResult",
-                    "CreateLeaguePlaceholderPlayerResult",
-                    "UpdateLeaguePlaceholderPlayerResult",
-                    "DeleteLeaguePlaceholderPlayerResult",
                     "AddLeaguePlayerToTeamResult",
                     "RemoveLeaguePlayerFromTeamResult",
-                    "SwapLeagueTeamPlayerResult",
-                    "RemoveLeaguePlayerResult");
+                    "SwapLeagueTeamPlayerResult");
 
             unions.forEach(unionName -> {
                 GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
                 assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
                         .as(unionName)
                         .contains("LeagueArchivedError");
-            });
-        }
-
-        @Test
-        void groupPlayerWriteUnions_carryGroupArchivedError() {
-            GraphQLSchema schema = graphQlSource.schema();
-            List<String> unions = List.of(
-                    "CreateGroupPlaceholderPlayerResult",
-                    "UpdateGroupPlaceholderPlayerResult",
-                    "DeleteGroupPlaceholderPlayerResult",
-                    "RemoveGroupPlayerResult");
-
-            unions.forEach(unionName -> {
-                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
-                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
-                        .as(unionName)
-                        .contains("GroupArchivedError");
             });
         }
 

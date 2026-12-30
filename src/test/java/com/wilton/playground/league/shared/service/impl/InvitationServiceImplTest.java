@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -37,7 +36,6 @@ import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
-import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationRole;
@@ -61,7 +59,6 @@ import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
-import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -104,9 +101,6 @@ class InvitationServiceImplTest {
     private MembershipService membershipService;
 
     @Mock
-    private LeaguePlayerFacade leaguePlayerFacade;
-
-    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -114,9 +108,6 @@ class InvitationServiceImplTest {
 
     @Mock
     private OwnerArchiveGate ownerArchiveGate;
-
-    @Mock
-    private PlaygroundUserService playgroundUserService;
 
     @Mock
     private LeagueRepository leagueRepository;
@@ -141,11 +132,9 @@ class InvitationServiceImplTest {
                 inviteLinkRepository,
                 rateLimiter,
                 membershipService,
-                leaguePlayerFacade,
                 permissionContext,
                 ownerReadGate,
                 ownerArchiveGate,
-                playgroundUserService,
                 leagueRepository,
                 groupRepository,
                 membershipRepository,
@@ -653,7 +642,7 @@ class InvitationServiceImplTest {
     class AcceptInvitation {
 
         @Test
-        void leagueInvitation_callsMembershipAndPlayerFacades() {
+        void leagueInvitation_joinsTheLeague_andTellsTheInviter() {
             Invitation inv = activeInvitation(5L);
             inv.setOwnerType(OwnerType.LEAGUE);
             inv.setOwnerId(10L);
@@ -664,7 +653,6 @@ class InvitationServiceImplTest {
             assertThat(updated.getStatus()).isEqualTo(InvitationStatus.ACCEPTED);
             assertThat(updated.getAcceptedByUserId()).isEqualTo(42L);
             verify(membershipService).join(CommunityKind.LEAGUE, 10L, 42L, MembershipRole.MEMBER, 1L);
-            verify(leaguePlayerFacade).createOrReactivate(eq(10L), eq(42L), any());
             verify(eventPublisher)
                     .publishEvent(sameEventAs(new InvitationAcceptedEvent(5L, OwnerType.LEAGUE, 10L, 1L, 42L)));
         }
@@ -679,7 +667,6 @@ class InvitationServiceImplTest {
             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID));
 
             verify(membershipService).join(CommunityKind.GROUP, 11L, 42L, MembershipRole.MEMBER, 1L);
-            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
         }
 
         @Test
@@ -748,7 +735,6 @@ class InvitationServiceImplTest {
                             e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.REVOKED));
             verify(ownerArchiveGate).requireNotArchivedToJoin(OwnerType.LEAGUE, 10L);
             verifyNoInteractions(membershipService);
-            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
             verify(invitationRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
         }
@@ -765,7 +751,6 @@ class InvitationServiceImplTest {
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
             order.verify(ownerArchiveGate).requireNotArchivedToJoin(OwnerType.LEAGUE, 10L);
             verifyNoInteractions(membershipService);
-            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
             verify(invitationRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
             verifyNoInteractions(entityManager);
@@ -807,7 +792,7 @@ class InvitationServiceImplTest {
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
                     .isInstanceOf(InvitationExpiredException.class);
-            verifyNoInteractions(entityManager, ownerArchiveGate, membershipService, leaguePlayerFacade);
+            verifyNoInteractions(entityManager, ownerArchiveGate, membershipService);
             verify(invitationRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
         }

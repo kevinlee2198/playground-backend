@@ -49,10 +49,18 @@ public class Person extends AbstractAuditingEntity<Long> {
     }
 
     public static Person guest(String name, Long addedByUserId) {
+        return typedIn(name, addedByUserId, PersonSource.ORGANIZER);
+    }
+
+    public static Person member(String name, Long addedByUserId) {
+        return typedIn(name, addedByUserId, PersonSource.MEMBER);
+    }
+
+    private static Person typedIn(String name, Long addedByUserId, PersonSource source) {
         Person person = new Person();
         person.name = name;
         person.addedByUserId = addedByUserId;
-        person.source = PersonSource.ORGANIZER;
+        person.source = source;
         return person;
     }
 
@@ -70,6 +78,10 @@ public class Person extends AbstractAuditingEntity<Long> {
 
     public String getName() {
         return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
     }
 
     public Long getAddedByUserId() {

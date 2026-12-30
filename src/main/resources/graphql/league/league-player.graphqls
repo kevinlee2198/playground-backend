@@ -1,73 +1,17 @@
-"""Lifecycle status of a `LeaguePlayer`."""
-enum PlayerStatus {
-  ACTIVE
-  REMOVED
-}
-
-type LeaguePlayer implements Node {
-  id: ID!
-  league: League!
-  """Non-null for real-user players; null for placeholders."""
-  user: User
-  displayName: String!
-  status: PlayerStatus!
-}
-
-type LeaguePlayerEdge implements Edge {
-  cursor: String!
-  node: LeaguePlayer!
-}
-
-type LeaguePlayerConnection implements Connection {
-  edges: [LeaguePlayerEdge!]!
-  pageInfo: PageInfo!
-}
-
-extend type League {
-  """Active LeaguePlayer roster (placeholder + real-user) for this League."""
-  players(first: Int, after: String, last: Int, before: String): LeaguePlayerConnection!
-}
-
-input CreateLeaguePlaceholderPlayerInput {
-  leagueId: ID!
-  displayName: String!
-}
-
-input UpdateLeaguePlaceholderPlayerInput {
-  playerId: ID!
-  displayName: String
-}
-
 input AddLeaguePlayerToTeamInput {
   teamId: ID!
-  playerId: ID!
+  memberId: ID!
 }
 
 input RemoveLeaguePlayerFromTeamInput {
   teamId: ID!
-  playerId: ID!
+  memberId: ID!
 }
 
 input SwapLeagueTeamPlayerInput {
   teamId: ID!
-  fromPlayerId: ID!
-  toPlayerId: ID!
-}
-
-input RemoveLeaguePlayerInput {
-  playerId: ID!
-}
-
-type CreateLeaguePlaceholderPlayerResponse {
-  player: LeaguePlayer!
-}
-
-type UpdateLeaguePlaceholderPlayerResponse {
-  player: LeaguePlayer!
-}
-
-type DeleteLeaguePlaceholderPlayerResponse implements DeleteResponse {
-  id: ID!
+  fromMemberId: ID!
+  toMemberId: ID!
 }
 
 type AddLeaguePlayerToTeamResponse {
@@ -84,41 +28,18 @@ type SwapLeagueTeamPlayerResponse {
   addedEntry: LeagueTeamRoster!
 }
 
-type RemoveLeaguePlayerResponse {
-  player: LeaguePlayer!
-}
-
-union CreateLeaguePlaceholderPlayerResult =
-    CreateLeaguePlaceholderPlayerResponse
-  | LeagueNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-
-union UpdateLeaguePlaceholderPlayerResult =
-    UpdateLeaguePlaceholderPlayerResponse
-  | LeaguePlayerNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-
-union DeleteLeaguePlaceholderPlayerResult =
-    DeleteLeaguePlaceholderPlayerResponse
-  | LeaguePlayerNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
-  | PlaceholderHasReferencesError
-
 union AddLeaguePlayerToTeamResult =
     AddLeaguePlayerToTeamResponse
   | LeagueTeamNotFoundError
   | LeaguePlayerNotFoundError
   | LeagueArchivedError
   | InsufficientLeagueRoleError
-  | CrossLeaguePlayerError
   | ArchivedLeagueTeamError
 
 union RemoveLeaguePlayerFromTeamResult =
     RemoveLeaguePlayerFromTeamResponse
   | LeagueTeamNotFoundError
+  | LeaguePlayerNotFoundError
   | LeagueArchivedError
   | InsufficientLeagueRoleError
   | ArchivedLeagueTeamError
@@ -129,59 +50,26 @@ union SwapLeagueTeamPlayerResult =
   | LeaguePlayerNotFoundError
   | LeagueArchivedError
   | InsufficientLeagueRoleError
-  | CrossLeaguePlayerError
   | ArchivedLeagueTeamError
-
-union RemoveLeaguePlayerResult =
-    RemoveLeaguePlayerResponse
-  | LeaguePlayerNotFoundError
-  | LeagueArchivedError
-  | InsufficientLeagueRoleError
 
 extend type Mutation {
   """
-  Creates a placeholder `LeaguePlayer` in a League. League admins only.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  createLeaguePlaceholderPlayer(
-    input: CreateLeaguePlaceholderPlayerInput!
-  ): CreateLeaguePlaceholderPlayerResult!
-  """
-  Renames a placeholder `LeaguePlayer`. League admins only.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  updateLeaguePlaceholderPlayer(
-    input: UpdateLeaguePlaceholderPlayerInput!
-  ): UpdateLeaguePlaceholderPlayerResult!
-  """
-  Hard-delete a placeholder `LeaguePlayer`. Fails with
-  `PlaceholderHasReferencesError` when any `LeagueTeamRoster` references it.
-  Real-user players use `removeLeaguePlayer` (which flips status to REMOVED
-  and cascades roster removal).
-  Returns LeagueArchivedError once the League is archived.
-  """
-  deleteLeaguePlaceholderPlayer(playerId: ID!): DeleteLeaguePlaceholderPlayerResult!
-  """
-  Adds a player to a team's roster. League admins only.
+  Puts a member of the League on a team, with or without an account. League admins only.
+  Who is on the team already stays on it.
   Returns LeagueArchivedError once the League is archived.
   """
   addLeaguePlayerToTeam(input: AddLeaguePlayerToTeamInput!): AddLeaguePlayerToTeamResult!
   """
-  Takes a player off a team's roster. League admins only.
+  Takes a member of the League off a team; they stay a member. League admins only.
+  Returns LeaguePlayerNotFoundError when they are not on the team.
   Returns LeagueArchivedError once the League is archived.
   """
   removeLeaguePlayerFromTeam(
     input: RemoveLeaguePlayerFromTeamInput!
   ): RemoveLeaguePlayerFromTeamResult!
   """
-  Atomic soft-remove + insert. Rejects `fromPlayerId == toPlayerId`.
+  Takes one member off a team and puts another on it, both or neither. Rejects `fromMemberId == toMemberId`.
   Returns LeagueArchivedError once the League is archived.
   """
   swapLeagueTeamPlayer(input: SwapLeagueTeamPlayerInput!): SwapLeagueTeamPlayerResult!
-  """
-  Flip a real-user `LeaguePlayer` status to REMOVED and cascade soft-remove
-  of any active `LeagueTeamRoster` entries for the player.
-  Returns LeagueArchivedError once the League is archived.
-  """
-  removeLeaguePlayer(input: RemoveLeaguePlayerInput!): RemoveLeaguePlayerResult!
 }

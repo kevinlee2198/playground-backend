@@ -7,8 +7,10 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
@@ -38,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
@@ -65,6 +68,7 @@ class MembershipServiceImpl implements MembershipService {
     private final CommunityRepository communityRepository;
     private final SeasonRepository seasonRepository;
     private final LeagueTeamRepository leagueTeamRepository;
+    private final LeagueTeamRosterRepository rosterRepository;
     private final PersonService personService;
     private final Communities communities;
     private final LeaguePermissionContext permissionContext;
@@ -77,6 +81,7 @@ class MembershipServiceImpl implements MembershipService {
             CommunityRepository communityRepository,
             SeasonRepository seasonRepository,
             LeagueTeamRepository leagueTeamRepository,
+            LeagueTeamRosterRepository rosterRepository,
             PersonService personService,
             Communities communities,
             LeaguePermissionContext permissionContext,
@@ -86,6 +91,7 @@ class MembershipServiceImpl implements MembershipService {
         this.communityRepository = communityRepository;
         this.seasonRepository = seasonRepository;
         this.leagueTeamRepository = leagueTeamRepository;
+        this.rosterRepository = rosterRepository;
         this.personService = personService;
         this.communities = communities;
         this.permissionContext = permissionContext;
@@ -121,6 +127,41 @@ class MembershipServiceImpl implements MembershipService {
                 LeaguePermissionContext.membershipResource(organizationId, null, userId),
                 PlaygroundResourceAction.REMOVE);
         return remove(organization, activeMembership(organization, userId), principal);
+    }
+
+    @Override
+    @Transactional
+    public Membership addTypedName(
+            CommunityKind kind, Long communityId, String name, UUID requestId, PlaygroundPrincipal principal) {
+        Community community = locked(kind, communityId);
+        permissionContext.assertAllowed(
+                principal,
+                LeaguePermissionContext.membershipResource(communityId, null, null),
+                PlaygroundResourceAction.ADD);
+        if (!isRoleOf(kind, MembershipRole.MEMBER)) {
+            throw new InvalidRequestException();
+        }
+        Optional<Membership> added = membershipRepository.findByCommunityIdAndRequestId(communityId, requestId);
+        if (added.isPresent()) {
+            return added.get();
+        }
+        requireNotArchived(community);
+        Person person = personService.addMember(name, principal.id());
+        return membershipRepository.save(Membership.ofTypedName(communityId, person, Instant.now(), requestId));
+    }
+
+    @Override
+    @Transactional
+    public Membership rename(Long membershipId, String name, PlaygroundPrincipal principal) {
+        Community community = lockedCommunityOf(membershipId, principal);
+        Membership membership = activeMembership(membershipId);
+        requireAllowed(membership, PlaygroundResourceAction.UPDATE, principal);
+        if (membership.getUserId() != null) {
+            throw new InvalidRequestException();
+        }
+        requireNotArchived(community);
+        personService.rename(membership.getPerson(), name);
+        return membership;
     }
 
     @Override
@@ -209,6 +250,24 @@ class MembershipServiceImpl implements MembershipService {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<Long> findReadableLists(Collection<Long> communityIds, PlaygroundPrincipal principal) {
+        return communityIds.stream()
+                .distinct()
+                .filter(communityId ->
+                        permissionContext.isListAllowed(principal, ResourceKinds.MEMBERSHIP, communityId))
+                .collect(Collectors.toSet());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Membership> findActive(Collection<Long> communityIds, Collection<Long> personIds) {
+        return communityIds.isEmpty() || personIds.isEmpty()
+                ? List.of()
+                : membershipRepository.findByCommunityIdInAndPerson_IdInAndEndedAtIsNull(communityIds, personIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean seesDeparted(Long leagueId, PlaygroundPrincipal principal) {
         if (principal == null) {
             return false;
@@ -239,13 +298,7 @@ class MembershipServiceImpl implements MembershipService {
             throw new IllegalArgumentException(
                     "There is no " + role + " in a community of kind " + community.getKind());
         }
-        if (community.isArchived()) {
-            throw switch (community.getKind()) {
-                case LEAGUE -> new LeagueArchivedException(communityId);
-                case GROUP -> new GroupArchivedException(communityId);
-                case ORGANIZATION -> new OrganizationArchivedException(communityId);
-            };
-        }
+        requireNotArchived(community);
         Optional<Membership> active =
                 membershipRepository.findByCommunityIdAndPerson_UserIdAndEndedAtIsNull(communityId, userId);
         if (active.isPresent()) {
@@ -267,19 +320,29 @@ class MembershipServiceImpl implements MembershipService {
     }
 
     private Membership end(Community community, Membership membership, MembershipEndReason reason, Long actorUserId) {
-        membership.end(Instant.now(), reason);
+        Instant now = Instant.now();
+        membership.end(now, reason);
         Membership saved = membershipRepository.save(membership);
+        Long userId = membership.getUserId();
         if (community.getKind() == CommunityKind.LEAGUE) {
-            clearCaptaincy(community.getId(), membership.getUserId());
+            endTeamPlaces(community.getId(), membership.getPerson().getId(), now);
+            if (userId != null) {
+                clearCaptaincy(community.getId(), userId);
+            }
         }
-        eventPublisher.publishEvent(new MembershipChanged(
-                community.getKind(),
-                community.getId(),
-                membership.getUserId(),
-                membership.getRole(),
-                null,
-                actorUserId));
+        if (userId != null) {
+            eventPublisher.publishEvent(new MembershipChanged(
+                    community.getKind(), community.getId(), userId, membership.getRole(), null, actorUserId));
+        }
         return saved;
+    }
+
+    private void endTeamPlaces(Long leagueId, Long personId, Instant now) {
+        List<LeagueTeamRoster> places = rosterRepository.findActiveInLeague(personId, leagueId);
+        for (LeagueTeamRoster place : places) {
+            place.setRemovedAt(now);
+        }
+        rosterRepository.saveAll(places);
     }
 
     /** Load-and-save rather than a bulk UPDATE because {@code LeagueTeam} is {@code @Version}ed. */
@@ -350,6 +413,16 @@ class MembershipServiceImpl implements MembershipService {
                         case ORGANIZATION -> "Organization";
                     },
                     community.getId());
+        }
+    }
+
+    private static void requireNotArchived(Community community) {
+        if (community.isArchived()) {
+            throw switch (community.getKind()) {
+                case LEAGUE -> new LeagueArchivedException(community.getId());
+                case GROUP -> new GroupArchivedException(community.getId());
+                case ORGANIZATION -> new OrganizationArchivedException(community.getId());
+            };
         }
     }
 

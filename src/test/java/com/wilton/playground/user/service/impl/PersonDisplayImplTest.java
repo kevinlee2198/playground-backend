@@ -88,6 +88,39 @@ class PersonDisplayImplTest {
         }
     }
 
+    @Nested
+    class InALeagueGroupOrOrganization {
+
+        @Test
+        void aTypedName_isShownToFellowMembers() {
+            assertThat(personDisplay.toFellowMember(GUEST, blocksOf())).isEqualTo(new ShownPerson("Dave", null));
+        }
+
+        @Test
+        void aTypedName_isShownToOutsiders_onlyByAPublicLeague() {
+            assertThat(personDisplay.toOutsider(GUEST, true, blocksOf())).isEqualTo(new ShownPerson("Dave", null));
+            assertThat(personDisplay.toOutsider(GUEST, true, null)).isEqualTo(new ShownPerson("Dave", null));
+            assertThat(personDisplay.toOutsider(GUEST, false, blocksOf())).isEqualTo(NOTHING);
+            assertThat(personDisplay.toOutsider(GUEST, false, null)).isEqualTo(NOTHING);
+        }
+
+        @Test
+        void anAccount_isShownToOutsiders_unlessThereIsABlock() {
+            for (boolean inPublicLeague : new boolean[] {true, false}) {
+                assertThat(personDisplay.toOutsider(MEMBER, inPublicLeague, blocksOf()))
+                        .isEqualTo(new ShownPerson("Ann Lee", 10L));
+                assertThat(personDisplay.toOutsider(MEMBER, inPublicLeague, blocksOf(10L)))
+                        .isEqualTo(NOTHING);
+            }
+        }
+
+        @Test
+        void aPersonOfWhomNothingIsKnown_hasNoName() {
+            assertThat(personDisplay.toFellowMember(new PersonToShow(null, null, null), blocksOf()))
+                    .isEqualTo(NOTHING);
+        }
+    }
+
     @Test
     void athletesOfWhomNothingIsShown_comeLast_andTheOthersKeepTheirOrder() {
         assertThat(shownTo(blocksOf(10L, 11L), MEMBER, MEMBER_WITHOUT_A_NAME, CLAIMED_GUEST, GUEST))

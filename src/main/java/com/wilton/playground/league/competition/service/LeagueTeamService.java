@@ -39,5 +39,7 @@ public interface LeagueTeamService {
 
     List<LeagueTeam> findAllByIds(Collection<Long> ids);
 
+    Map<Long, Long> findLeagueIdByTeamId(Collection<Long> teamIds);
+
     Map<PlayerInSeason, List<LeagueTeam>> findTeamsOf(Collection<PlayerInSeason> players);
 }

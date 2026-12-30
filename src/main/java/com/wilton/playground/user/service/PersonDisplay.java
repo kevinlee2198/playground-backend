@@ -25,6 +25,12 @@ public interface PersonDisplay {
      */
     ShownPerson toFellowMember(PersonToShow person, BlockedUserContext viewersBlocks);
 
+    /**
+     * How a member is shown to somebody who may not read the list of members, such as on a team. A public league shows
+     * a name that was typed in to everybody; anywhere else it is for the members only.
+     */
+    ShownPerson toOutsider(PersonToShow person, boolean inPublicLeague, BlockedUserContext viewersBlocks);
+
     String hiddenUserId(Long accountId, Long gameId, PlaygroundPrincipal viewer);
 
     static boolean hides(Long userId, BlockedUserContext context) {

@@ -22,9 +22,11 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
+import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
@@ -51,6 +53,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -91,6 +94,9 @@ class MembershipServiceImplTest {
     private LeagueTeamRepository leagueTeamRepository;
 
     @Mock
+    private LeagueTeamRosterRepository rosterRepository;
+
+    @Mock
     private PersonService personService;
 
     @Mock
@@ -116,6 +122,7 @@ class MembershipServiceImplTest {
                 communityRepository,
                 seasonRepository,
                 leagueTeamRepository,
+                rosterRepository,
                 personService,
                 communities,
                 permissionContext,
@@ -630,6 +637,140 @@ class MembershipServiceImplTest {
             team.setSeasonId(SEASON_ID);
             team.setCaptainUserId(captainUserId);
             return team;
+        }
+    }
+
+    @Nested
+    class SomebodyWithoutAnAccount {
+
+        private static final UUID REQUEST_ID = new UUID(0, 1);
+        private static final Long PERSON_ID = 3L;
+
+        @BeforeEach
+        void stubPerson() {
+            when(personService.addMember("Sam", CALLER_ID)).thenReturn(typed());
+        }
+
+        @Test
+        void adding_locks_thenAsks_thenLooksForTheFirstAnswer_thenSaves_andTellsNobody() {
+            Community community = stubCommunity(CommunityKind.GROUP);
+
+            Membership added = add(CommunityKind.GROUP);
+
+            assertThat(added.getUserId()).isNull();
+            assertThat(added.getRole()).isEqualTo(MembershipRole.MEMBER);
+            InOrder order = inOrder(communities, permissionContext, membershipRepository);
+            order.verify(communities).lock(community);
+            order.verify(permissionContext).assertAllowed(eq(principal), any(), eq(PlaygroundResourceAction.ADD));
+            order.verify(membershipRepository).findByCommunityIdAndRequestId(COMMUNITY_ID, REQUEST_ID);
+            order.verify(membershipRepository).save(added);
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void aRepeat_returnsTheFirst_alsoWhenArchivedSince() {
+            stubCommunity(CommunityKind.LEAGUE).setArchivedAt(Instant.EPOCH);
+            Membership first = Membership.ofTypedName(COMMUNITY_ID, typed(), Instant.EPOCH, REQUEST_ID);
+            when(membershipRepository.findByCommunityIdAndRequestId(COMMUNITY_ID, REQUEST_ID))
+                    .thenReturn(Optional.of(first));
+
+            assertThat(add(CommunityKind.LEAGUE)).isSameAs(first);
+            verifyNothingWritten();
+            verifyNoInteractions(personService);
+        }
+
+        @Test
+        void adding_isRefused_whenArchived_andToWhoMayNot() {
+            Community league = stubCommunity(CommunityKind.LEAGUE);
+            league.setArchivedAt(Instant.EPOCH);
+            assertThatThrownBy(() -> add(CommunityKind.LEAGUE)).isInstanceOf(LeagueArchivedException.class);
+
+            league.setArchivedAt(null);
+            deny(PlaygroundResourceAction.ADD);
+            assertThatThrownBy(() -> add(CommunityKind.LEAGUE)).isInstanceOf(AccessDeniedException.class);
+            verifyNothingWritten();
+        }
+
+        @Test
+        void anOrganization_hasNone() {
+            stubCommunity(CommunityKind.ORGANIZATION);
+
+            assertThatThrownBy(() -> add(CommunityKind.ORGANIZATION)).isInstanceOf(InvalidRequestException.class);
+            verifyNothingWritten();
+        }
+
+        @Test
+        void renaming_isForATypedNameOnly() {
+            stubCommunity(CommunityKind.LEAGUE);
+            Membership typed = stubTyped();
+
+            assertThat(service.rename(MEMBERSHIP_ID, "Samuel", principal)).isSameAs(typed);
+            verify(permissionContext).assertAllowed(eq(principal), any(), eq(PlaygroundResourceAction.UPDATE));
+            verify(personService).rename(typed.getPerson(), "Samuel");
+
+            stubActive(TARGET_USER_ID, MembershipRole.MEMBER);
+            assertThatThrownBy(() -> service.rename(MEMBERSHIP_ID, "Samuel", principal))
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+
+        @Test
+        void renaming_isRefused_whenArchived_andToWhoMayNot() {
+            Community group = stubCommunity(CommunityKind.GROUP);
+            stubTyped();
+            group.setArchivedAt(Instant.EPOCH);
+            assertThatThrownBy(() -> service.rename(MEMBERSHIP_ID, "Samuel", principal))
+                    .isInstanceOf(GroupArchivedException.class);
+
+            group.setArchivedAt(null);
+            deny(PlaygroundResourceAction.UPDATE);
+            assertThatThrownBy(() -> service.rename(MEMBERSHIP_ID, "Samuel", principal))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(personService, never()).rename(any(), any());
+        }
+
+        @Test
+        void removing_endsTheirPlaces_andTellsNobody() {
+            stubCommunity(CommunityKind.LEAGUE);
+            Membership typed = stubTyped();
+            LeagueTeamRoster place = new LeagueTeamRoster();
+            when(rosterRepository.findActiveInLeague(PERSON_ID, COMMUNITY_ID)).thenReturn(List.of(place));
+
+            service.remove(MEMBERSHIP_ID, principal);
+
+            assertThat(typed.getEndedAt()).isNotNull();
+            assertThat(place.getRemovedAt()).isEqualTo(typed.getEndedAt());
+            verifyNoInteractions(eventPublisher, seasonRepository, leagueTeamRepository);
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = MembershipRole.class,
+                names = {"ADMIN", "SCOREKEEPER"})
+        void theyGetNoOtherRole(MembershipRole role) {
+            stubCommunity(CommunityKind.LEAGUE);
+            stubTyped();
+
+            assertThatThrownBy(() -> service.changeRole(MEMBERSHIP_ID, role, principal))
+                    .isInstanceOf(InvalidRequestException.class);
+            verifyNothingWritten();
+        }
+
+        private Membership add(CommunityKind kind) {
+            return service.addTypedName(kind, COMMUNITY_ID, "Sam", REQUEST_ID, principal);
+        }
+
+        private Membership stubTyped() {
+            Membership membership = Membership.ofTypedName(COMMUNITY_ID, typed(), Instant.EPOCH, REQUEST_ID);
+            membership.setId(MEMBERSHIP_ID);
+            when(membershipRepository.findCommunityIdById(MEMBERSHIP_ID)).thenReturn(Optional.of(COMMUNITY_ID));
+            when(membershipRepository.findByIdAndEndedAtIsNull(MEMBERSHIP_ID)).thenReturn(Optional.of(membership));
+            return membership;
+        }
+
+        private static Person typed() {
+            Person person = Person.member("Sam", CALLER_ID);
+            person.setId(PERSON_ID);
+            return person;
         }
     }
 

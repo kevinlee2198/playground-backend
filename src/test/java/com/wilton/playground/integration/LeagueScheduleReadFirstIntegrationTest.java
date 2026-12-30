@@ -110,7 +110,7 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
         String redsId = fixtures.createTeam(seasonId, "Reds");
         Long memberId = getCurrentUserId(member);
         fixtures.addMember(leagueId, member, memberId);
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, memberId), memberId);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, memberId), memberId);
         String gameId =
                 fixtures.scheduleGame(leagueId, seasonId, redsId, fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
 

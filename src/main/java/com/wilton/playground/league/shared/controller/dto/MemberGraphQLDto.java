@@ -11,13 +11,20 @@ import java.time.Instant;
  * {@code person}.
  */
 public record MemberGraphQLDto(
-        Long id, Long communityId, Long userId, String typedName, MembershipRole role, Instant joinedAt) {
+        Long id,
+        Long communityId,
+        Long personId,
+        Long userId,
+        String typedName,
+        MembershipRole role,
+        Instant joinedAt) {
 
     public static MemberGraphQLDto of(Membership membership) {
         Person person = membership.getPerson();
         return new MemberGraphQLDto(
                 membership.getId(),
                 membership.getCommunityId(),
+                person.getId(),
                 person.getUserId(),
                 person.getName(),
                 membership.getRole(),

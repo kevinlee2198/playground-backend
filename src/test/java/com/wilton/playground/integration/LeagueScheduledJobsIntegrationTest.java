@@ -489,26 +489,10 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
         provisionUser(member);
         Long memberUserId = getCurrentUserId(member);
         acceptInvitation(member, sendInvitation(admin, leagueId, memberUserId));
-        Long leaguePlayerId =
-                selectLong("SELECT id FROM league_player WHERE league_id = ? AND user_id = ?", leagueId, memberUserId);
 
         Long teamId = createLeagueTeam(admin, seasonId, teamName);
-        admin.document("""
-                        mutation { addLeaguePlayerToTeam(input: { teamId: "%d", playerId: "%d" }) { __typename } }
-                        """.formatted(teamId, leaguePlayerId))
-                .execute()
-                .path("addLeaguePlayerToTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("AddLeaguePlayerToTeamResponse");
-        admin.document("""
-                        mutation { setLeagueTeamCaptain(input: { teamId: "%d", captainUserId: "%d" }) {
-                          __typename
-                        } }
-                        """.formatted(teamId, memberUserId))
-                .execute()
-                .path("setLeagueTeamCaptain.__typename")
-                .entity(String.class)
-                .isEqualTo("SetLeagueTeamCaptainResponse");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        leagues.rosterAndCaptain(teamId.toString(), leagues.memberId(leagueId.toString(), memberUserId), memberUserId);
         return teamId;
     }
 

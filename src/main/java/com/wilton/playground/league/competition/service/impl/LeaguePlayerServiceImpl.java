@@ -1,372 +1,147 @@
 package com.wilton.playground.league.competition.service.impl;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.League;
-import com.wilton.playground.league.competition.domain.LeaguePlayer;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
-import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.repository.LeaguePlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
-import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeaguePlayerService;
-import com.wilton.playground.league.competition.service.dto.CreateLeaguePlaceholderPlayerRequest;
 import com.wilton.playground.league.competition.service.dto.SwapLeagueTeamPlayerResult;
-import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlaceholderPlayerRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
-import com.wilton.playground.league.exception.CrossLeaguePlayerException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
-import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeaguePlayerNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
-import com.wilton.playground.league.exception.PlaceholderHasReferencesException;
-import com.wilton.playground.league.exception.SeasonNotFoundException;
-import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
-import com.wilton.playground.league.shared.domain.OwnerType;
-import com.wilton.playground.league.shared.domain.PlayerStatus;
+import com.wilton.playground.league.shared.domain.Membership;
+import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import com.wilton.playground.league.shared.service.Communities;
+import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
-import java.util.Collection;
-import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Supplier;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade {
+class LeaguePlayerServiceImpl implements LeaguePlayerService {
 
-    private static final Logger log = LoggerFactory.getLogger(LeaguePlayerServiceImpl.class);
-
-    static final String LEAGUE_PLAYER_RESOURCE_KIND = ResourceKinds.LEAGUE_PLAYER;
-    static final String LEAGUE_TEAM_RESOURCE_KIND = ResourceKinds.LEAGUE_TEAM;
-
-    private final LeaguePlayerRepository playerRepository;
     private final LeagueTeamRepository teamRepository;
     private final LeagueTeamRosterRepository rosterRepository;
-    private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
+    private final MembershipRepository membershipRepository;
+    private final Communities communities;
     private final LeaguePermissionContext permissionContext;
-    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     LeaguePlayerServiceImpl(
-            LeaguePlayerRepository playerRepository,
             LeagueTeamRepository teamRepository,
             LeagueTeamRosterRepository rosterRepository,
-            SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
-            LeaguePermissionContext permissionContext,
-            OwnerArchiveGate ownerArchiveGate) {
-        this.playerRepository = playerRepository;
+            MembershipRepository membershipRepository,
+            Communities communities,
+            LeaguePermissionContext permissionContext) {
         this.teamRepository = teamRepository;
         this.rosterRepository = rosterRepository;
-        this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
+        this.membershipRepository = membershipRepository;
+        this.communities = communities;
         this.permissionContext = permissionContext;
-        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     @Override
     @Transactional
-    public LeaguePlayer createPlaceholder(CreateLeaguePlaceholderPlayerRequest request, PlaygroundPrincipal principal) {
-        League league = requireLeague(request.leagueId());
-        assertLeagueAllowed(
-                principal,
-                playerResource(null, league),
-                league,
-                PlaygroundResourceAction.CREATE,
-                () -> new LeagueNotFoundException(league.getId()));
-        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
-
-        LeaguePlayer player = new LeaguePlayer();
-        player.setLeagueId(league.getId());
-        player.setUserId(null);
-        player.setDisplayName(request.displayName());
-        player.setStatus(PlayerStatus.ACTIVE);
-        LeaguePlayer saved = playerRepository.save(player);
-        log.debug("Placeholder LeaguePlayer {} created in league {}", saved.getId(), league.getId());
-        return saved;
+    public LeagueTeamRoster addPlayerToTeam(Long teamId, Long memberId, PlaygroundPrincipal principal) {
+        League league = lockedLeagueOf(teamId);
+        requireChangeable(teamId, league, principal);
+        return putOnTeam(teamId, personOf(memberId, league));
     }
 
     @Override
     @Transactional
-    public LeaguePlayer updatePlaceholder(UpdateLeaguePlaceholderPlayerRequest request, PlaygroundPrincipal principal) {
-        LeaguePlayer player = requireById(request.playerId());
-        League league = requireLeague(player.getLeagueId());
-        assertLeagueAllowed(
-                principal,
-                playerResource(player.getId(), league),
-                league,
-                PlaygroundResourceAction.UPDATE,
-                () -> new LeaguePlayerNotFoundException(player.getId()));
-        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
-
-        if (player.getUserId() != null) {
-            throw new IllegalArgumentException(
-                    "LeaguePlayer " + player.getId() + " is backed by a real user; updatePlaceholder is not allowed");
-        }
-        if (request.displayName() != null) {
-            player.setDisplayName(request.displayName());
-        }
-        return playerRepository.save(player);
-    }
-
-    @Override
-    @Transactional
-    public void deletePlaceholder(Long playerId, PlaygroundPrincipal principal) {
-        LeaguePlayer player = requireById(playerId);
-        League league = requireLeague(player.getLeagueId());
-        assertLeagueAllowed(
-                principal,
-                playerResource(player.getId(), league),
-                league,
-                PlaygroundResourceAction.DELETE,
-                () -> new LeaguePlayerNotFoundException(playerId));
-        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
-
-        if (player.getUserId() != null) {
-            throw new IllegalArgumentException(
-                    "LeaguePlayer " + player.getId() + " is backed by a real user; use removePlayer instead");
-        }
-        long refs = rosterRepository.countByPlayerIdAndRemovedAtIsNull(player.getId());
-        if (refs > 0) {
-            throw new PlaceholderHasReferencesException(player.getId(), refs);
-        }
-        playerRepository.delete(player);
-    }
-
-    @Override
-    @Transactional
-    public LeagueTeamRoster addPlayerToTeam(Long teamId, Long playerId, PlaygroundPrincipal principal) {
-        LeagueTeam team = requireTeam(teamId);
-        Season season = requireSeason(team.getSeasonId());
-        League league = requireLeague(season.getLeagueId());
-        assertLeagueAllowed(
-                principal,
-                teamResource(team.getId(), league),
-                league,
-                PlaygroundResourceAction.UPDATE,
-                () -> new LeagueTeamNotFoundException(teamId));
-        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
-        requireTeamNotArchived(team);
-
-        LeaguePlayer player = requireById(playerId);
-        if (!player.getLeagueId().equals(league.getId())) {
-            throw new CrossLeaguePlayerException(player.getId(), league.getId());
-        }
-        if (player.getStatus() == PlayerStatus.REMOVED) {
-            throw new IllegalStateException("LeaguePlayer " + player.getId() + " is REMOVED; cannot roster");
-        }
-        Optional<LeagueTeamRoster> existing =
-                rosterRepository.findByTeamIdAndPlayerIdAndRemovedAtIsNull(team.getId(), player.getId());
-        if (existing.isPresent()) {
-            return existing.get();
-        }
-        LeagueTeamRoster entry = new LeagueTeamRoster();
-        entry.setTeamId(team.getId());
-        entry.setPlayerId(player.getId());
-        entry.setAddedAt(Instant.now());
-        return rosterRepository.save(entry);
-    }
-
-    @Override
-    @Transactional
-    public LeagueTeamRoster removePlayerFromTeam(Long teamId, Long playerId, PlaygroundPrincipal principal) {
-        LeagueTeam team = requireTeam(teamId);
-        Season season = requireSeason(team.getSeasonId());
-        League league = requireLeague(season.getLeagueId());
-        assertLeagueAllowed(
-                principal,
-                teamResource(team.getId(), league),
-                league,
-                PlaygroundResourceAction.UPDATE,
-                () -> new LeagueTeamNotFoundException(teamId));
-        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
-        requireTeamNotArchived(team);
-
-        LeagueTeamRoster entry = rosterRepository
-                .findByTeamIdAndPlayerIdAndRemovedAtIsNull(team.getId(), playerId)
-                .orElseThrow(() -> new IllegalStateException(
-                        "No active roster entry for team " + team.getId() + " player " + playerId));
-        entry.setRemovedAt(Instant.now());
-        return rosterRepository.save(entry);
+    public LeagueTeamRoster removePlayerFromTeam(Long teamId, Long memberId, PlaygroundPrincipal principal) {
+        League league = lockedLeagueOf(teamId);
+        requireChangeable(teamId, league, principal);
+        return takeOffTeam(teamId, memberId, league);
     }
 
     @Override
     @Transactional
     public SwapLeagueTeamPlayerResult swapTeamPlayer(
-            Long teamId, Long fromPlayerId, Long toPlayerId, PlaygroundPrincipal principal) {
-        if (Objects.equals(fromPlayerId, toPlayerId)) {
-            throw new IllegalArgumentException("fromPlayerId and toPlayerId must differ (got " + fromPlayerId + ")");
+            Long teamId, Long fromMemberId, Long toMemberId, PlaygroundPrincipal principal) {
+        if (Objects.equals(fromMemberId, toMemberId)) {
+            throw new IllegalArgumentException("fromMemberId and toMemberId must differ (got " + fromMemberId + ")");
         }
-
-        LeagueTeam team = requireTeam(teamId);
-        Season season = requireSeason(team.getSeasonId());
-        League league = requireLeague(season.getLeagueId());
-        assertLeagueAllowed(
-                principal,
-                teamResource(team.getId(), league),
-                league,
-                PlaygroundResourceAction.UPDATE,
-                () -> new LeagueTeamNotFoundException(teamId));
-        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
-        requireTeamNotArchived(team);
-
-        LeaguePlayer toPlayer = requireById(toPlayerId);
-        if (!toPlayer.getLeagueId().equals(league.getId())) {
-            throw new CrossLeaguePlayerException(toPlayer.getId(), league.getId());
-        }
-
-        LeagueTeamRoster fromEntry = rosterRepository
-                .findByTeamIdAndPlayerIdAndRemovedAtIsNull(team.getId(), fromPlayerId)
-                .orElseThrow(() -> new IllegalStateException(
-                        "No active roster entry for team " + team.getId() + " player " + fromPlayerId));
-        fromEntry.setRemovedAt(Instant.now());
-        LeagueTeamRoster removed = rosterRepository.save(fromEntry);
-
-        LeagueTeamRoster newEntry = new LeagueTeamRoster();
-        newEntry.setTeamId(team.getId());
-        newEntry.setPlayerId(toPlayer.getId());
-        newEntry.setAddedAt(Instant.now());
-        LeagueTeamRoster added = rosterRepository.save(newEntry);
-
-        return new SwapLeagueTeamPlayerResult(removed, added);
+        League league = lockedLeagueOf(teamId);
+        requireChangeable(teamId, league, principal);
+        Person coming = personOf(toMemberId, league);
+        LeagueTeamRoster removed = takeOffTeam(teamId, fromMemberId, league);
+        return new SwapLeagueTeamPlayerResult(removed, putOnTeam(teamId, coming));
     }
 
-    @Override
-    @Transactional
-    public LeaguePlayer removePlayer(Long playerId, PlaygroundPrincipal principal) {
-        LeaguePlayer player = requireById(playerId);
-        League league = requireLeague(player.getLeagueId());
-        assertLeagueAllowed(
-                principal,
-                playerResource(player.getId(), league),
-                league,
-                PlaygroundResourceAction.REMOVE,
-                () -> new LeaguePlayerNotFoundException(playerId));
-        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
-
-        if (player.getStatus() == PlayerStatus.REMOVED) {
-            return player;
-        }
-        List<LeagueTeamRoster> active = rosterRepository.findByPlayerIdAndRemovedAtIsNull(player.getId());
-        Instant now = Instant.now();
-        for (LeagueTeamRoster entry : active) {
-            entry.setRemovedAt(now);
-            rosterRepository.save(entry);
-        }
-        player.setStatus(PlayerStatus.REMOVED);
-        return playerRepository.save(player);
+    private League lockedLeagueOf(Long teamId) {
+        League league = teamRepository
+                .findLeagueIdById(teamId)
+                .flatMap(leagueRepository::findById)
+                .orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
+        communities.lock(league);
+        return league;
     }
 
-    @Override
-    @Transactional
-    public LeaguePlayer createOrReactivatePlayer(Long leagueId, Long userId, String displayName) {
-        Optional<LeaguePlayer> existing = playerRepository.findByLeagueIdAndUserId(leagueId, userId);
-        LeaguePlayer player;
-        if (existing.isPresent()) {
-            player = existing.get();
-            if (player.getStatus() == PlayerStatus.ACTIVE) {
-                return player;
-            }
-            player.setStatus(PlayerStatus.ACTIVE);
-            if (displayName != null) {
-                player.setDisplayName(displayName);
-            }
-        } else {
-            player = new LeaguePlayer();
-            player.setLeagueId(leagueId);
-            player.setUserId(userId);
-            player.setDisplayName(displayName);
-            player.setStatus(PlayerStatus.ACTIVE);
-        }
-        return playerRepository.save(player);
-    }
-
-    @Override
-    @Transactional
-    public void createOrReactivate(long leagueId, long userId, String displayName) {
-        createOrReactivatePlayer(leagueId, userId, displayName);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public LeaguePlayer requireById(Long playerId) {
-        return playerRepository.findById(playerId).orElseThrow(() -> new LeaguePlayerNotFoundException(playerId));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Window<LeaguePlayer> findByLeague(Long leagueId, Scrollable scrollable) {
-        return playerRepository.findByLeagueIdAndStatus(
-                leagueId, PlayerStatus.ACTIVE, scrollable.position(), scrollable.limit(), scrollable.sort());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<LeaguePlayer> findAllByIds(Collection<Long> ids) {
-        return ids.isEmpty() ? List.of() : playerRepository.findByIdIn(ids);
-    }
-
-    private LeagueTeam requireTeam(Long teamId) {
-        return teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
-    }
-
-    private void requireTeamNotArchived(LeagueTeam team) {
-        if (team.getArchivedAt() != null) {
-            throw new ArchivedLeagueTeamException(team.getId());
-        }
-    }
-
-    private Season requireSeason(Long seasonId) {
-        return seasonRepository.findById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
-    }
-
-    private League requireLeague(Long leagueId) {
-        return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
-    }
-
-    private void assertLeagueAllowed(
-            PlaygroundPrincipal principal,
-            PermissionResource resource,
-            League league,
-            PlaygroundResourceAction action,
-            Supplier<? extends RuntimeException> notFound) {
-        try {
-            permissionContext.assertAllowed(principal, resource, action);
-        } catch (AccessDeniedException e) {
-            permissionContext.requireReadable(principal, permissionContext.leagueResource(league), notFound);
-            throw new InsufficientLeagueRoleException(league.getId(), "LEAGUE_ADMIN");
-        }
-    }
-
-    private PermissionResource resource(String kind, Long id, League league) {
-        return PermissionResource.builder()
-                .kind(kind)
-                .id(id == null ? null : id.toString())
+    private void requireChangeable(Long teamId, League league, PlaygroundPrincipal principal) {
+        LeagueTeam team = teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
+        PermissionResource resource = PermissionResource.builder()
+                .kind(ResourceKinds.LEAGUE_TEAM)
+                .id(teamId.toString())
                 .attributes(LeaguePermissionContext.leagueAttributes(league))
                 .build();
+        try {
+            permissionContext.assertAllowed(principal, resource, PlaygroundResourceAction.UPDATE);
+        } catch (AccessDeniedException e) {
+            permissionContext.requireReadable(
+                    principal, permissionContext.leagueResource(league), () -> new LeagueTeamNotFoundException(teamId));
+            throw new InsufficientLeagueRoleException(league.getId(), "LEAGUE_ADMIN");
+        }
+        if (league.isArchived()) {
+            throw new LeagueArchivedException(league.getId());
+        }
+        if (team.getArchivedAt() != null) {
+            throw new ArchivedLeagueTeamException(teamId);
+        }
     }
 
-    private PermissionResource playerResource(Long id, League league) {
-        return resource(LEAGUE_PLAYER_RESOURCE_KIND, id, league);
+    private Person personOf(Long memberId, League league) {
+        return membershipRepository
+                .findByIdAndEndedAtIsNull(memberId)
+                .filter(member -> member.getCommunityId().equals(league.getId()))
+                .map(Membership::getPerson)
+                .orElseThrow(() -> new LeaguePlayerNotFoundException(memberId));
     }
 
-    private PermissionResource teamResource(Long id, League league) {
-        return resource(LEAGUE_TEAM_RESOURCE_KIND, id, league);
+    private LeagueTeamRoster putOnTeam(Long teamId, Person person) {
+        return rosterRepository
+                .findByTeamIdAndPerson_IdAndRemovedAtIsNull(teamId, person.getId())
+                .orElseGet(() -> {
+                    LeagueTeamRoster place = new LeagueTeamRoster();
+                    place.setTeamId(teamId);
+                    place.setPerson(person);
+                    place.setAddedAt(Instant.now());
+                    return rosterRepository.save(place);
+                });
+    }
+
+    private LeagueTeamRoster takeOffTeam(Long teamId, Long memberId, League league) {
+        LeagueTeamRoster place = rosterRepository
+                .findByTeamIdAndPerson_IdAndRemovedAtIsNull(
+                        teamId, personOf(memberId, league).getId())
+                .orElseThrow(() -> new LeaguePlayerNotFoundException(memberId));
+        place.setRemovedAt(Instant.now());
+        return rosterRepository.save(place);
     }
 }

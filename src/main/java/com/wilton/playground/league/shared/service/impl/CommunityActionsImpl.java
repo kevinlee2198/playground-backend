@@ -82,12 +82,19 @@ class CommunityActionsImpl implements CommunityActions {
             }
             Membership membership = own.get(question.communityId());
             CommunityState state = new CommunityState(
-                    community.isArchived(), membership != null, isTheOnlyAdmin(membership, withOneAdmin));
+                    community.getKind(),
+                    community.isArchived(),
+                    membership != null,
+                    isTheOnlyAdmin(membership, withOneAdmin));
             Rule<CommunityState> rule = CommunityRules.OF_A_COMMUNITY.get(question.action());
             if (rule.possibleNow().test(state)) {
-                PermissionResource resource = question.action() == Action.LEAVE
-                        ? LeaguePermissionContext.membershipResource(membership)
-                        : permissionContext.communityResource(community);
+                PermissionResource resource =
+                        switch (question.action()) {
+                            case LEAVE -> LeaguePermissionContext.membershipResource(membership);
+                            case ADD_MEMBER ->
+                                LeaguePermissionContext.membershipResource(community.getId(), null, null);
+                            default -> permissionContext.communityResource(community);
+                        };
                 requests.put(question, new PermissionActionsOnResource(resource, rule.policyActions()));
             }
         }
@@ -109,8 +116,10 @@ class CommunityActionsImpl implements CommunityActions {
             if (member == null) {
                 continue;
             }
+            Community community = communities.get(member.getCommunityId());
             MemberState state = new MemberState(
-                    communities.get(member.getCommunityId()).getKind(),
+                    community.getKind(),
+                    community.isArchived(),
                     member.getUserId() != null,
                     isTheOnlyAdmin(member, withOneAdmin));
             Rule<MemberState> rule = CommunityRules.OF_A_MEMBER.get(question.action());

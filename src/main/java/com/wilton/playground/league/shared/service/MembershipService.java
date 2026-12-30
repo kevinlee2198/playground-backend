@@ -7,7 +7,10 @@ import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.data.domain.Window;
 
 public interface MembershipService {
@@ -18,6 +21,12 @@ public interface MembershipService {
     Membership addOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal);
 
     Membership removeOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal);
+
+    /** Makes somebody without an account a member of a league or group. A repeat returns the member it made. */
+    Membership addTypedName(
+            CommunityKind kind, Long communityId, String name, UUID requestId, PlaygroundPrincipal principal);
+
+    Membership rename(Long membershipId, String name, PlaygroundPrincipal principal);
 
     Membership changeRole(Long membershipId, MembershipRole role, PlaygroundPrincipal principal);
 
@@ -37,6 +46,11 @@ public interface MembershipService {
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext viewersBlocks);
+
+    /** Those of these communities whose list of members the viewer may read. */
+    Set<Long> findReadableLists(Collection<Long> communityIds, PlaygroundPrincipal principal);
+
+    List<Membership> findActive(Collection<Long> communityIds, Collection<Long> personIds);
 
     boolean seesDeparted(Long leagueId, PlaygroundPrincipal principal);
 

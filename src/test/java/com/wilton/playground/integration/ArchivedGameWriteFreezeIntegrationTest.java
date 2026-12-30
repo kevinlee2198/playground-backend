@@ -506,9 +506,9 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         String homeTeamId = leagues.createTeam(seasonId, "Home");
         String awayTeamId = leagues.createTeam(seasonId, "Away");
         leagues.addMember(leagueId, homeCaptain, homeCaptainId);
-        leagues.rosterAndCaptain(homeTeamId, leagues.leaguePlayerId(leagueId, homeCaptainId), homeCaptainId);
+        leagues.rosterAndCaptain(homeTeamId, leagues.memberId(leagueId, homeCaptainId), homeCaptainId);
         leagues.addMember(leagueId, awayCaptain, awayCaptainId);
-        leagues.rosterAndCaptain(awayTeamId, leagues.leaguePlayerId(leagueId, awayCaptainId), awayCaptainId);
+        leagues.rosterAndCaptain(awayTeamId, leagues.memberId(leagueId, awayCaptainId), awayCaptainId);
         leagues.addMember(leagueId, member, memberId);
         String gameId = leagues.scheduleGame(
                 leagueId,

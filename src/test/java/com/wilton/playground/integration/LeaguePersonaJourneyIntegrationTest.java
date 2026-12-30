@@ -39,22 +39,7 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         createTeam(rick, season1, "Blues");
 
         inviteAndAccept(rick, "leagueId: " + leagueId, player, playerId);
-        String leaguePlayerId = rick.document("""
-                        query { league(idOrSlug: "%s") { players(first: 10) { edges { node { id user { id } } } } } }
-                        """.formatted(leagueId))
-                .execute()
-                .path("league.players.edges[?(@.node.user.id == '%d')].node.id".formatted(playerId))
-                .entityList(String.class)
-                .hasSize(1)
-                .get()
-                .getFirst();
-        rick.document("""
-                        mutation { addLeaguePlayerToTeam(input: { teamId: "%s", playerId: "%s" }) { __typename } }
-                        """.formatted(reds1, leaguePlayerId))
-                .execute()
-                .path("addLeaguePlayerToTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("AddLeaguePlayerToTeamResponse");
+        ricksFixtures.addPlayerToTeam(reds1, ricksFixtures.memberId(leagueId, playerId));
 
         String season2 = createSeason(rick, leagueId, "Fall");
         List<Map<String, Object>> copied = maps(rick.document("""
