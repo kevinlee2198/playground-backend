@@ -35,7 +35,186 @@ type ReportResponse {
 
 union ReportResult = ReportResponse | RefusedError | InputError | RateLimitedError
 
+extend type CurrentUser {
+  """Whether you are of the staff, who read and decide the reports."""
+  decidesReports: Boolean!
+}
+
+extend type Query {
+  """
+  What has reports that nobody decided yet: the urgent first, then by the oldest of those reports. At most 100.
+  Staff only. For anybody else as if it did not exist.
+  User must be authenticated.
+  """
+  waitingReportCases: [ReportCase!]!
+  """
+  What the staff decided, newest first. first: at most 100, default 20.
+  Staff only. For anybody else as if it did not exist.
+  User must be authenticated.
+  """
+  reportDecisions(first: Int, after: String): ReportActionConnection!
+  """
+  Everything known of one reported thing. Null when there is no such case.
+  Staff only. For anybody else as if it did not exist.
+  User must be authenticated.
+  """
+  reportCase(id: ID!): ReportCase
+}
+
+"""One thing that was reported, with all its reports and decisions."""
+type ReportCase {
+  id: ID!
+  kind: ReportKind!
+  """The reports nobody decided yet. Null when there are none, and then there is nothing to decide."""
+  waiting: WaitingReports
+  """Oldest first."""
+  reports: [Report!]!
+  """What the thing said and showed when it was reported, oldest first. Equal copies are given once."""
+  copies: [ReportCopy!]!
+  """Oldest first."""
+  actions: [ReportAction!]!
+  """
+  Who the reported person is, or who made what was reported. Null when nobody with an account is responsible.
+  """
+  responsible: ReportPerson
+}
+
+type WaitingReports {
+  """Whether one of them is about danger or an intimate picture."""
+  urgent: Boolean!
+  count: Int!
+  """When the oldest of them was made."""
+  since: DateTime!
+}
+
+type Report {
+  """Counts up within the case. Send the highest one shown as DecideReportInput.lastReportNumber."""
+  number: Int!
+  reporter: ReportPerson!
+  createdDate: DateTime!
+  reason: ReportReason!
+  note: String
+}
+
+type ReportCopy {
+  """The number of the first report that holds this copy."""
+  number: Int!
+  createdDate: DateTime!
+  lines: [ReportLine!]!
+  """The picture or video. Null when there was none."""
+  file: ReportedFile
+}
+
+type ReportLine {
+  part: ReportPart!
+  """Null for a picture in the chat. Only the one of the reported message is kept, as ReportCopy.file."""
+  text: String
+  """Who wrote a chat message. Null for the other parts."""
+  author: ReportPerson
+  """When a chat message was written. Null for the other parts."""
+  writtenAt: DateTime
+}
+
+type ReportedFile {
+  isVideo: Boolean!
+  """
+  Opens the file for a short time, also after its owner deleted it. Ask for it only when somebody wants to see the file,
+  and do not cache it.
+  """
+  url: String!
+}
+
+"""A person as the staff see them: also across a block and with a private profile."""
+type ReportPerson {
+  id: ID!
+  username: String
+  firstName: String
+  lastName: String
+  displayName: String
+}
+
+"""A decision of the staff."""
+type ReportAction implements Node {
+  id: ID!
+  decision: ReportDecision!
+  decidedBy: ReportPerson!
+  createdDate: DateTime!
+  reportCase: ReportCase!
+}
+
+type ReportActionEdge implements Edge {
+  cursor: String!
+  node: ReportAction!
+}
+
+type ReportActionConnection implements Connection {
+  edges: [ReportActionEdge!]!
+  pageInfo: PageInfo!
+}
+
+enum ReportKind {
+  PERSON
+  GAME
+  CHAT_MESSAGE
+  GAME_MEDIA
+}
+
+"""What a line of a copy was."""
+enum ReportPart {
+  """The reported message, or its caption."""
+  MESSAGE
+  """One of the messages before it."""
+  EARLIER_MESSAGE
+  CHAT_NAME
+  DISPLAY_NAME
+  BIOGRAPHY
+  DESCRIPTION
+  TEAM_NAME
+  GUEST_NAME
+  PLACE_NAME
+  TITLE
+  """Where a link leads."""
+  ADDRESS
+}
+
+enum ReportDecision {
+  """Nothing is wrong with it. It stays as it is."""
+  DISMISS
+}
+
+input DecideReportInput {
+  caseId: ID!
+  """
+  The highest Report.number that was shown. The decision covers the waiting reports up to it, and one that arrived later
+  keeps waiting.
+  """
+  lastReportNumber: Int!
+  decision: ReportDecision!
+}
+
+type DecideReportResponse {
+  reportCase: ReportCase!
+}
+
+union DecideReportResult = DecideReportResponse | RefusedError
+
+"""The staff decided something you reported."""
+type ReportDecidedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """Whether they did something about it. False when they found nothing wrong."""
+  actionTaken: Boolean!
+}
+
 extend type Mutation {
+  """
+  Decide the reports of one case. Everybody whose report it covers is told once.
+  Refused when there is no such case, and for everybody but the staff.
+  User must be authenticated.
+  """
+  decideReport(input: DecideReportInput!): DecideReportResult!
+
   """
   Report a person, a game, a chat message, or a picture, video or link in a game. What it says and shows is kept as it is
   now, also when it is changed or deleted later. Nobody but the staff learns of the report, and the same thing may be

@@ -62,7 +62,7 @@ Some types have a field `can(action)`. It says whether the viewer may do that ri
 | `anonymous` | Unauthenticated user. Limited read-only access.       |
 | `user`      | Any authenticated user.                               |
 | `system`    | Internal system operations. Not available to clients. |
-| `staff`     | The people who run the app. No policy names it yet.   |
+| `staff`     | Who runs the app. They decide [reports](#reports).    |
 
 `staff` is the only role read from the sign-in token, and only as a role of this app's own Keycloak client, which the setting `playground.security.client-id` names. Every signed-in person is a `user`, whatever the token says.
 
@@ -921,7 +921,24 @@ Any signed-in user may report what they can see with `report`. What it says and 
 - Something that is gone, that the caller may not see, or that they may not report is the same `RefusedError`. So are a deleted message and a "joined" or "left" line.
 - An account may make 20 reports a day; then the answer is `RateLimitedError`. Refused reports do not count.
 - The same `requestId` again is a success and makes no second report, even when the thing is gone by then or the limit is reached.
-- Nobody is told of a report, and no query returns one.
+- Nobody but the staff learns of a report.
+
+### Deciding Reports
+
+Only `staff` read and decide reports: `report_case:decide` covers both, and `CurrentUser.decidesReports` says whether the caller may.
+
+| Operation                    | GraphQL              |
+| ---------------------------- | -------------------- |
+| See what waits, urgent first | `waitingReportCases` |
+| See everything of one case   | `reportCase`         |
+| See what was decided         | `reportDecisions`    |
+| Decide                       | `decideReport`       |
+
+- For any other user the queries answer as for a case that does not exist, and `decideReport` is refused like one on such a case. A visitor gets `UNAUTHORIZED` for all of them.
+- Staff see who reported, who is responsible and who wrote a message, also across a block and with a private profile. This holds for these answers only: elsewhere staff see what any other user sees.
+- `ReportedFile.url` opens the reported picture or video for a short time, also after its owner deleted it.
+- A decision covers the waiting reports up to `lastReportNumber`, the newest one the page showed. A report that came later keeps waiting.
+- Everybody whose report is covered gets one `ReportDecidedNotification`. It says whether something was done, and neither about whom nor by whom.
 
 ---
 
@@ -1059,6 +1076,7 @@ Every event of `notificationEvents`, the first included, has the number of unrea
 | `GameInvitationReceivedNotification` | Someone invites you to a game                        |
 | `FollowRequestReceivedNotification`  | Someone sends you a follow request (private profile) |
 | `FollowRequestApprovedNotification`  | Someone approves your follow request                 |
+| `ReportDecidedNotification`          | The staff decided something you reported             |
 
 ---
 
