@@ -209,8 +209,8 @@ class LeagueScheduleController {
             case ArchivedLeagueTeamException ex -> new ArchivedLeagueTeamError(ex.getMessage(), ex.getTeamId());
             case InsufficientLeagueRoleException ex ->
                 new InsufficientLeagueRoleError(ex.getMessage(), ex.getLeagueId());
-            case InvalidScheduleInputException ex -> new InvalidScheduleInputError(ex.getMessage());
-            case InputNotAcceptedException ex -> new InvalidScheduleInputError(ex.getMessage());
+            case InvalidScheduleInputException _, InputNotAcceptedException _ ->
+                new InvalidScheduleInputError(e.getMessage());
             case ResourceNotFoundException ex -> refused("a scheduled game", ex);
             default -> {
                 FailureLog.write(log, Level.ERROR, "Mutation.createScheduledGames", RequestReference.current(), e);

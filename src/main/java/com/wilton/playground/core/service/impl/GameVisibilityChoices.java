@@ -12,12 +12,12 @@ final class GameVisibilityChoices {
     private GameVisibilityChoices() {}
 
     static void requireAllowed(Game game, GameVisibility visibility) {
-        if (!of(game).contains(visibility)) {
+        if (!allowedFor(game).contains(visibility)) {
             throw new InputNotAcceptedException();
         }
     }
 
-    private static Set<GameVisibility> of(Game game) {
+    private static Set<GameVisibility> allowedFor(Game game) {
         boolean belongsToNothing = game.getSeasonId() == null && game.getGroupId() == null;
         return belongsToNothing && game.getOrigin() == GameOrigin.PLANNED
                 ? EnumSet.allOf(GameVisibility.class)
