@@ -147,14 +147,16 @@ class GameSidesChangeIntegrationTest extends AbstractGameRecordingIntegrationTes
         }
 
         @Test
-        void takingOffSomebodyWhoCannotCome_changesNothing() {
+        void takingSomebodyOffTwice_changesNothingTheSecondTime() {
             String call = removeAthletes(
                     teams.gameId(), rosters.placesOn(teams.first()).getFirst());
             done(athlete, call, ATHLETES_REMOVED);
 
-            assertNothingChanges(organizer, call, ATHLETES_REMOVED);
             assertNothingChanges(athlete, call, ATHLETES_REMOVED);
             assertNothingChanges(stranger, call, "RefusedError");
+
+            done(organizer, call, ATHLETES_REMOVED);
+            assertNothingChanges(organizer, call, ATHLETES_REMOVED);
         }
 
         @Test

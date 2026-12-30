@@ -83,6 +83,17 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
+        void aPlaceFreedByTheOrganizer_goesToTheFirstInLine() {
+            String gameId = fullGameWithTwoWaiting(Duration.ofHours(25));
+
+            takesOff(gameId, ann);
+
+            assertThat(viewerAthlete(ann, gameId)).isNull();
+            assertThat(answerOf(ben, gameId)).isEqualTo("IN");
+            assertThat(answerOf(cat, gameId)).isEqualTo("WAITING");
+        }
+
+        @Test
         void aPlaceThatComesFree23HoursBefore_goesToWhoeverSaysInFirst() {
             String gameId = fullGameWithTwoWaiting(Duration.ofHours(23));
 
@@ -214,6 +225,25 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
+        void inSinglesForTwo_whoIsTakenOff_leavesNoEmptySide() {
+            String gameId = comingGame(owner, TENNIS_SINGLES, "PUBLIC", IN_A_WEEK, 2);
+            for (Account person : List.of(ann, ben, cat)) {
+                answers(person, sayIn(gameId));
+            }
+
+            takesOff(gameId, ann);
+
+            assertThat(rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId)))
+                    .containsExactly(ben.id(), cat.id());
+            Long sideOfBen = rosters.sideOrNull(ben.id(), Long.valueOf(gameId));
+            assertThat(mutationTypename(owner, removeSide(sideOfBen))).isEqualTo(SIDE_REMOVED);
+            assertThat(rosters.accountOrNullOnEachSinglesSide(Long.valueOf(gameId)))
+                    .containsExactly(cat.id());
+            assertThat(viewerAthlete(ann, gameId)).isNull();
+            assertThat(viewerAthlete(ben, gameId)).isNull();
+        }
+
+        @Test
         void aTeamThatIsRemoved_leavesItsPlayersInAndOnNoTeam() {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
             String home = teamIn(gameId, "Home", ann.id());
@@ -296,20 +326,6 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void whoIsTakenOff_cannotCome_andComesBackOnlyThemselves() {
-            String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
-            String home = teamIn(gameId, "Home", ann.id());
-
-            assertThat(mutationTypename(owner, removeAthletes(gameId, placeOf(ann, gameId))))
-                    .isEqualTo(ATHLETES_REMOVED);
-
-            assertThat(answerOf(ann, gameId)).isEqualTo("OUT");
-            assertRefused(owner, addToTeam(gameId, home, ann.id()));
-            answers(ann, sayIn(gameId, home));
-            assertThat(rosterOf(home)).containsExactly(ann.id());
-        }
-
-        @Test
         void onAPrivateGame_theyKeepReadingIt() {
             String gameId = comingGame(owner, THREES, "PRIVATE", IN_A_WEEK, null);
             teamIn(gameId, "Home", ann.id());
@@ -357,6 +373,112 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             long afterOut = gameRevision(owner.tester(), gameId);
             answers(ann, sayCannot(gameId));
             assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(afterOut).isGreaterThan(afterIn);
+        }
+    }
+
+    @Nested
+    class TakenOff {
+
+        @Test
+        void aPrivateGame_isClosedToThem_untilTheOrganizerAddsThemAgain() {
+            String gameId = comingGame(owner, THREES, "PRIVATE", IN_A_WEEK, null);
+            String home = teamIn(gameId, "Home", ann.id());
+            assertThat(gamesListedTo(ann)).containsExactly(gameId);
+
+            takesOff(gameId, ann);
+
+            assertThat(refusal(body(ann, RosterQueries.ofGame(gameId, "")), "game"))
+                    .as("the answer for somebody who never had a place")
+                    .isEqualTo(refusal(body(ben, RosterQueries.ofGame(gameId, "")), "game"));
+            assertThat(gamesListedTo(ann)).isEmpty();
+            assertThat(refusalWithoutReference(ann, sayIn(gameId)))
+                    .isEqualTo(refusalWithoutReference(ann, sayIn(999_999_999L)));
+
+            assertThat(mutationTypename(owner, addToTeam(gameId, home, ann.id())))
+                    .isEqualTo(ATHLETE_ADDED);
+            assertThat(rosterOf(home)).containsExactly(ann.id());
+            assertThat(reads(ann, gameId)).isTrue();
+        }
+
+        @Test
+        void aPublicGame_canStillBeAnswered() {
+            String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
+            String home = teamIn(gameId, "Home", ann.id());
+
+            takesOff(gameId, ann);
+
+            assertThat(viewerAthlete(ann, gameId)).isNull();
+            assertThat(field(body(ann, RosterQueries.ofGame(gameId, "can(action: ANSWER)")), "game"))
+                    .containsEntry("can", true);
+            assertThat(can(ann, gameId, home, "ANSWER")).isTrue();
+            answers(ann, sayIn(gameId, home));
+            assertThat(rosterOf(home)).containsExactly(ann.id());
+        }
+
+        @Test
+        void whoSaidTheyCannotCome_losesThePlaceToo_soTheOrganizerCanAddThem() {
+            String gameId = comingGame(owner, THREES, "PRIVATE", IN_A_WEEK, null);
+            String home = teamIn(gameId, "Home", ann.id());
+            assertThat(mutationTypename(ann, removeAthletes(gameId, placeOf(ann, gameId))))
+                    .isEqualTo(ATHLETES_REMOVED);
+            assertThat(answerOf(ann, gameId)).isEqualTo("OUT");
+            assertRefused(owner, addToTeam(gameId, home, ann.id()));
+
+            takesOff(gameId, ann);
+
+            assertThat(reads(ann, gameId)).isFalse();
+            assertThat(mutationTypename(owner, addToTeam(gameId, home, ann.id())))
+                    .isEqualTo(ATHLETE_ADDED);
+        }
+
+        @Test
+        void anOrganizerWhoTakesThemselvesOffWithOthers_keepsTheirOwnAnswer() {
+            String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
+            teamIn(gameId, "Home", owner.id(), ann.id());
+
+            assertThat(mutationTypename(owner, removeAthletes(gameId, placeOf(owner, gameId), placeOf(ann, gameId))))
+                    .isEqualTo(ATHLETES_REMOVED);
+
+            assertThat(answerOf(owner, gameId)).isEqualTo("OUT");
+            assertThat(viewerAthlete(ann, gameId)).isNull();
+        }
+
+        @Test
+        void inAGroupsGame_aMemberKeepsReadingAsSomebodyWhoCannotCome_andSomebodyElseIsGone() {
+            String gameId = publicGroupGameWithAnn();
+            String home = teamIn(gameId, "Home", ann.id(), ben.id());
+            setVisibility(gameId, "PRIVATE");
+            assertThat(reads(ben, gameId)).isTrue();
+
+            takesOff(gameId, ann);
+            takesOff(gameId, ben);
+
+            assertThat(answerOf(ann, gameId)).isEqualTo("OUT");
+            assertThat(countOf(owner, gameId)).containsEntry("cannot", 1);
+            assertRefused(owner, addToTeam(gameId, home, ann.id()));
+            assertThat(reads(ben, gameId)).isFalse();
+            assertThat(gamesListedTo(ben)).isEmpty();
+            assertThat(mutationTypename(owner, addToTeam(gameId, home, ben.id())))
+                    .isEqualTo(ATHLETE_ADDED);
+        }
+
+        @Test
+        void inALeaguesGame_theTeamKeepsTheirName() {
+            LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+            String leagueId = leagues.createLeague(leagues.createOrganization("Off Org"), "Off League", "PUBLIC");
+            String seasonId = leagues.createSeason(leagueId);
+            String homeTeam = leagues.createTeam(seasonId, "Home");
+            leagues.addMember(leagueId, ann.tester(), ann.id());
+            leagues.addPlayerToTeam(homeTeam, leagues.memberId(leagueId, ann.id()));
+            String gameId = leagues.scheduleGame(seasonId, homeTeam, leagues.createTeam(seasonId, "Away"), "PRIVATE");
+            String place = placeOf(ann, gameId);
+
+            takesOff(gameId, ann);
+
+            assertThat(answerOf(ann, gameId)).isEqualTo("OUT");
+            assertThat(rosters.placeOn(Long.valueOf(leagues.sideId(gameId, "Home")), ann.id()))
+                    .isEqualTo(Long.valueOf(place));
+            assertThat(countOf(owner, gameId)).containsEntry("cannot", 1);
         }
     }
 
@@ -545,8 +667,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         groups.addMember(groupId, ann.tester(), ann.id());
         String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
         moveStart(gameId, Instant.now().plus(IN_A_WEEK));
-        assertThat(mutationTypename(owner, "updateGame(input: { id: %s, visibility: PUBLIC })".formatted(gameId)))
-                .isEqualTo("UpdateGameResponse");
+        setVisibility(gameId, "PUBLIC");
         block(owner, ann);
         block(owner, ben);
 
@@ -638,6 +759,27 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static void answers(Account person, String call) {
         assertThat(mutationTypename(person, call)).isEqualTo(ANSWERED);
+    }
+
+    private void takesOff(String gameId, Account person) {
+        assertThat(mutationTypename(owner, removeAthletes(gameId, placeOf(person, gameId))))
+                .isEqualTo(ATHLETES_REMOVED);
+    }
+
+    private String publicGroupGameWithAnn() {
+        GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
+        String groupId = groups.createGroup("Expecting Group");
+        groups.addMember(groupId, ann.tester(), ann.id());
+        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        moveStart(gameId, Instant.now().plus(IN_A_WEEK));
+        setVisibility(gameId, "PUBLIC");
+        return gameId;
+    }
+
+    private void setVisibility(String gameId, String visibility) {
+        assertThat(mutationTypename(
+                        owner, "updateGame(input: { id: %s, visibility: %s })".formatted(gameId, visibility)))
+                .isEqualTo("UpdateGameResponse");
     }
 
     private void setPlaces(String gameId, Integer places) {

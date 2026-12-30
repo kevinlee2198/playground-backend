@@ -8,7 +8,6 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
@@ -204,13 +203,10 @@ class GameSideServiceImpl implements GameSideService {
             return;
         }
         if (gameAnswers.isComing(game)) {
-            List<GameAthlete> stillExpected = gameAthleteRepository.findByGame_IdAndIdIn(gameId, athleteIds).stream()
-                    .filter(athlete -> athlete.getAnswer() != GameAnswer.OUT)
-                    .toList();
-            if (stillExpected.isEmpty()) {
+            List<GameAthlete> athletes = gameAthleteRepository.findByGame_IdAndIdIn(gameId, athleteIds);
+            if (!gameAnswers.takeOff(locked, athletes, principal.id())) {
                 return;
             }
-            gameAnswers.takeOff(locked, stillExpected);
         } else {
             Set<Long> before = accountsBefore(game);
             remove(places, game, principal);
@@ -260,7 +256,7 @@ class GameSideServiceImpl implements GameSideService {
             throw new WrongStateException();
         }
         if (gameAnswers.isComing(game) && game.getLeagueId() == null) {
-            gameAnswers.takeSideAway(locked, side);
+            gameAnswers.takeSideAway(locked, side, principal.id());
         } else {
             Set<Long> before = accountsBefore(game);
             gameSideRepository.delete(side);

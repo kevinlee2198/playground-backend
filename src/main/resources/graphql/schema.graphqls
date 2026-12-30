@@ -538,8 +538,10 @@ type Mutation {
   moveAthlete(input: MoveAthleteInput!): MoveAthleteResult!
   """
   Take athletes off a game, all of them or none. In a singles game the side and its score go with the athlete.
-  Before the start an account that is taken off keeps its place with the answer OUT, so only that person can say IN
-  again, and the first in line on the waiting list gets the free place (see answerGame). A guest is gone.
+  Before the start the first in line on the waiting list gets the free place (see answerGame), and who keeps a place has
+  the answer OUT: whoever takes themselves off, a member of the Game's Group, and everybody with an account in a
+  League's game. Only that person can say IN again. Everybody else has no place any more, also one who had said OUT, and
+  can be added again.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may take off only themselves
   (GameAction.LEAVE; for everybody else GameAction.ADD_PARTICIPANTS).
   On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that

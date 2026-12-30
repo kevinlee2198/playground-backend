@@ -300,7 +300,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 **Places.** `Game.places` limits how many can be in; a league game has no such number. Whoever says `IN` while no place is free, or while others wait, waits. When a place comes free or there are more places, the first in line is in. On the last day before the start nobody moves up: a free place goes to whoever says `IN` first. Fewer places put nobody out. The game's row lock decides who gets the last place.
 
-**Organizers** put somebody in with `addAthlete`, past those who wait, while a place is free. They cannot put in somebody who said `OUT`; only that person can. Taking an account off a game that is still ahead leaves it a place with `OUT`. Once the game has started, `answerGame` is refused, places no longer count and the organizers correct who played.
+**Organizers** put somebody in with `addAthlete`, past those who wait, while a place is free. They cannot put in somebody who said `OUT`; only that person can. Whoever takes themselves off a game that is still ahead keeps a place with `OUT`. When an organizer takes an account off, it keeps one only if the game expects it: a member of the game's group, or anybody in a league game. Everybody else loses the place, also one with `OUT`, and with it the right to read a `PRIVATE` game, unless an invitation or a role gives it to them; the organizers can add them again. Once the game has started, `answerGame` is refused, places no longer count and the organizers correct who played.
 
 **A block** with one of the game's organizers stops `IN` as it stops joining, but not for a member of the game's group, nor for somebody a league put on a side. Nobody is stopped from saying `OUT`.
 
