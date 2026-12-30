@@ -49,6 +49,7 @@ import org.springframework.web.client.RestClient;
 class UrlResolutionServiceImpl implements UrlResolutionService {
     private static final Logger log = LoggerFactory.getLogger(UrlResolutionServiceImpl.class);
 
+    private static final int HTTPS_PORT = 443;
     private static final int MAX_URL_LENGTH = 2048;
     private static final int MAX_REDIRECTS = 3;
     private static final int MAX_HEAD_BYTES = 100_000;
@@ -177,7 +178,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
 
     @Override
     public UrlResolutionResult resolve(String rawUrl) {
-        validateScheme(rawUrl);
+        validateStandardWebAddress(rawUrl);
 
         String normalizedUrl = normalizeUrl(rawUrl);
         validateUrlLength(normalizedUrl);
@@ -206,9 +207,10 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         }
     }
 
-    private void validateScheme(String url) {
+    private void validateStandardWebAddress(String url) {
         URI uri = parseUri(url);
-        if (!"https".equalsIgnoreCase(uri.getScheme())) {
+        boolean isStandardPort = uri.getPort() == -1 || uri.getPort() == HTTPS_PORT;
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || !StringUtils.hasLength(uri.getHost()) || !isStandardPort) {
             throw new InputNotAcceptedException();
         }
     }
@@ -233,11 +235,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         String query = buildNormalizedQuery(uri.getQuery());
 
         StringBuilder sb = new StringBuilder();
-        sb.append("https://").append(host);
-        if (uri.getPort() != -1 && uri.getPort() != 443) {
-            sb.append(':').append(uri.getPort());
-        }
-        sb.append(path);
+        sb.append("https://").append(host).append(path);
         if (StringUtils.hasLength(query)) {
             sb.append('?').append(query);
         }
@@ -341,7 +339,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 }
 
                 validateUrlLength(newUrl);
-                validateScheme(newUrl);
+                validateStandardWebAddress(newUrl);
                 parseUri(newUrl);
                 currentUrl = newUrl;
             } catch (InputNotAcceptedException e) {
