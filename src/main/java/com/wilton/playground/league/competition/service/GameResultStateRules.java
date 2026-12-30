@@ -1,7 +1,7 @@
 package com.wilton.playground.league.competition.service;
 
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.core.domain.GameResult;
 
 public final class GameResultStateRules {
 

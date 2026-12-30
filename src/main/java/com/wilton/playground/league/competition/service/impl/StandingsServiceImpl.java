@@ -6,8 +6,8 @@ import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.SeasonGameRepository;
 import com.wilton.playground.league.competition.repository.StandingsRawRow;
 import com.wilton.playground.league.competition.service.StandingsService;
 import com.wilton.playground.league.competition.service.dto.StandingRow;
@@ -42,16 +42,16 @@ class StandingsServiceImpl implements StandingsService {
             .thenComparing(StandingRow::teamName, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(StandingRow::teamId);
 
-    private final GameResultRepository gameResultRepository;
+    private final SeasonGameRepository seasonGameRepository;
     private final GameScoreService gameScoreService;
     private final LeagueTeamRepository leagueTeamRepository;
 
     @Autowired
     StandingsServiceImpl(
-            GameResultRepository gameResultRepository,
+            SeasonGameRepository seasonGameRepository,
             GameScoreService gameScoreService,
             LeagueTeamRepository leagueTeamRepository) {
-        this.gameResultRepository = gameResultRepository;
+        this.seasonGameRepository = seasonGameRepository;
         this.gameScoreService = gameScoreService;
         this.leagueTeamRepository = leagueTeamRepository;
     }
@@ -59,7 +59,7 @@ class StandingsServiceImpl implements StandingsService {
     @Override
     @Transactional(readOnly = true)
     public List<StandingRow> standingsForSeason(Long seasonId) {
-        List<StandingsRawRow> rawRows = gameResultRepository.findStandingsRawRows(seasonId);
+        List<StandingsRawRow> rawRows = seasonGameRepository.findStandingsRawRows(seasonId);
 
         Map<Long, List<StandingsRawRow>> rowsByGameId = new HashMap<>();
         Set<Long> nonForfeitGameIds = new HashSet<>();

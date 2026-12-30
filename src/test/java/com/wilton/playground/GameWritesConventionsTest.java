@@ -55,19 +55,53 @@ class GameWritesConventionsTest {
             + " WRITES_UNTIL_THE_CORE_DOES_THEM: that list only shrinks";
 
     private static final Map<String, Set<String>> WRITES_UNTIL_THE_CORE_DOES_THEM = Map.of(
-            "decides a game's result, which the league keeps, under the league's own lock. Goes when results move into"
-                    + " the core",
+            "reports, confirms, disputes, voids or forfeits a game's result in the league, under the league's own lock."
+                    + " Goes when the core does these acts",
             Set.of(
                     "LeagueScheduleServiceImpl.forfeitGame calls GameRepository.findWithLockById",
+                    "LeagueScheduleServiceImpl.forfeitGame calls GameResultRepository.findWithLockById",
+                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setId",
+                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setReportedById",
+                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setReportedAt",
+                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setConfirmedById",
+                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setConfirmedAt",
+                    "LeagueScheduleServiceImpl.forfeitGame calls GameResult.setForfeitWinnerSideId",
+                    "LeagueScheduleServiceImpl.forfeitGame calls GameResultRepository.save",
                     "GameResultServiceImpl.report calls GameRepository.findWithLockById",
+                    "GameResultServiceImpl.requireReportable calls GameResultRepository.findWithLockById",
+                    "GameResultServiceImpl.newResult calls GameResult.setId",
+                    "GameResultServiceImpl.report calls GameResult.setReportedById",
+                    "GameResultServiceImpl.report calls GameResult.setReportedByTeamIds",
+                    "GameResultServiceImpl.report calls GameResult.setReportedAt",
+                    "GameResultServiceImpl.report calls GameResult.setConfirmedById",
+                    "GameResultServiceImpl.report calls GameResult.setConfirmedAt",
+                    "GameResultServiceImpl.report calls GameResultRepository.save",
                     "GameResultServiceImpl.report calls GameEventPublisher.pushGameChanged",
                     "GameResultServiceImpl.confirm calls GameRepository.findWithLockById",
+                    "GameResultServiceImpl.confirm calls GameResultRepository.findWithLockById",
+                    "GameResultServiceImpl.confirm calls GameResult.setConfirmedById",
+                    "GameResultServiceImpl.confirm calls GameResult.setConfirmedAt",
+                    "GameResultServiceImpl.confirm calls GameResultRepository.save",
                     "GameResultServiceImpl.dispute calls GameRepository.findWithLockById",
+                    "GameResultServiceImpl.dispute calls GameResultRepository.findWithLockById",
+                    "GameResultServiceImpl.dispute calls GameResultRepository.delete",
                     "GameResultServiceImpl.dispute calls GameEventPublisher.pushGameChanged",
-                    "GameResultServiceImpl.voidResult calls GameRepository.findWithLockById"));
+                    "GameResultServiceImpl.voidResult calls GameRepository.findWithLockById",
+                    "GameResultServiceImpl.voidResult calls GameResultRepository.findWithLockById",
+                    "GameResultServiceImpl.voidResult calls GameResultRepository.delete",
+                    "GameResultServiceImpl.voidResult calls GameResultRepository.flush"),
+            "takes back the confirmation when the core opens a finished game again, under the core's lock. Goes when"
+                    + " the core does this itself",
+            Set.of(
+                    "GameResultFinalizationHook.beforeUnfinalize calls GameResultRepository.findWithLockById",
+                    "GameResultFinalizationHook.beforeUnfinalize calls GameResult.setConfirmedById",
+                    "GameResultFinalizationHook.beforeUnfinalize calls GameResult.setConfirmedAt",
+                    "GameResultFinalizationHook.beforeUnfinalize calls GameResultRepository.save"));
 
     private static final Set<String> USE_THE_REPOSITORIES_UNTIL_A_SERVICE_ANSWERS = Set.of(
+            "GameResultFinalizationHook",
             "GameResultSchemaContributor",
+            "GameResultScoreEditAuditHook",
             "GameResultServiceImpl",
             "GameSeriesServiceImpl",
             "GroupServiceImpl",

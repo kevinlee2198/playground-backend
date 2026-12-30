@@ -45,7 +45,7 @@ Profiles:
 
 **Spring Modulith** with feature-based modules:
 
-- **core**: Games, their sides and athletes, game invitations, game media
+- **core**: Games, their sides, athletes and results, game invitations, game media
 - **user**: Users, follows, blocks, preferences
 - **league**: Leagues, seasons, groups, organizations, invite links, calendar feeds
 - **notification**: Chat, notifications, WebSocket subscriptions

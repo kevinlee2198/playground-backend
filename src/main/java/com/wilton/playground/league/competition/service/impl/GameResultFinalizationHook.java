@@ -1,14 +1,14 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.service.GameFinalizationHook;
 import com.wilton.playground.core.service.GameScoreService;
-import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
-import com.wilton.playground.league.competition.repository.GameResultRepository;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
