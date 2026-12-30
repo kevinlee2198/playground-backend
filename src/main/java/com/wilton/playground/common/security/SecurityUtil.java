@@ -229,13 +229,6 @@ public final class SecurityUtil {
                 enricher);
     }
 
-    /**
-     * Variant of {@link #canUserPerformActionStrict(PermissionService, PlaygroundPrincipal, String,
-     * AbstractAuditingEntity, PlaygroundResourceAction, ResourceAttributeEnricher)} for callers that
-     * build a principal carrying extra attributes (e.g. core's group-aware game principal).
-     *
-     * @throws AccessDeniedException if the action is denied
-     */
     public static <T extends AbstractAuditingEntity<?>> void canUserPerformActionStrict(
             PermissionService permissionService,
             PermissionPrincipal permissionPrincipal,
