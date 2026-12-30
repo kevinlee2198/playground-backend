@@ -624,7 +624,8 @@ type Mutation {
   """
   addGameMediaLink(input: AddGameMediaLinkInput!): AddGameMediaLinkResult!
   """
-  Delete a GameMedia item. For uploads, also deletes the backing Resource and S3 object.
+  Delete a GameMedia item. For uploads, also deletes the backing Resource and its file, except that a file somebody
+  reported is kept for the staff. Nobody else can open it, and the answer does not say so.
   Refused when the item is gone, or the caller may not delete it.
   """
   deleteGameMedia(input: DeleteGameMediaInput!): DeleteGameMediaResult!
@@ -867,9 +868,10 @@ type Mutation {
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
-  Delete a confirmed file and its backing object. For profile pictures and logos; game and chat media are
-  removed through deleteGameMedia and deleteChatMessage. Authorized like an upload to the file's target: a profile
-  picture by its owner, a logo by an admin of its league, group or organization, even an archived one.
+  Delete a confirmed file and its backing object, which is kept for the staff if somebody reported it. For profile
+  pictures and logos; game and chat media are removed through deleteGameMedia and deleteChatMessage.
+  Authorized like an upload to the file's target: a profile picture by its owner, a logo by an admin of its league, group
+  or organization, even an archived one.
   Also stops the caller's own unfinished upload in parts and throws away what was sent, even when the caller may no
   longer upload to its target. Any other unconfirmed upload expires on its own.
   Refused when the file is gone, unconfirmed but not in parts, or confirmed game or chat media, or the caller may not

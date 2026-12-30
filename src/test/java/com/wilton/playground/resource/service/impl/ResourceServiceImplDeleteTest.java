@@ -24,6 +24,7 @@ import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
+import com.wilton.playground.resource.service.HeldFiles;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
@@ -87,6 +88,9 @@ class ResourceServiceImplDeleteTest {
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
+    @Mock
+    private HeldFiles heldFiles;
+
     private ResourceServiceImpl service;
     private PlaygroundPrincipal principal;
     private ResourceMetadata row;
@@ -103,6 +107,7 @@ class ResourceServiceImplDeleteTest {
                 uploadTargetGuards,
                 uploadRateLimiter,
                 uploadVerifier,
+                new StoredFileRemoval(resourceMetadataRepository, heldFiles, applicationEventPublisher),
                 applicationEventPublisher,
                 new PlaygroundConfigurationProperties(),
                 mock(PlatformTransactionManager.class));
@@ -134,14 +139,27 @@ class ResourceServiceImplDeleteTest {
     }
 
     private void assertNothingDeleted() {
-        verify(resourceMetadataRepository, never()).delete(any(ResourceMetadata.class));
+        verify(resourceMetadataRepository, never()).deleteAllByIdInBatch(any());
         verifyNoInteractions(s3StorageClient, applicationEventPublisher);
     }
 
     private void assertRowDeletedNow_objectLeftToTheListener() {
-        verify(resourceMetadataRepository).delete(row);
+        verify(resourceMetadataRepository).deleteAllByIdInBatch(List.of(RESOURCE_ID));
         verify(applicationEventPublisher).publishEvent(new StoredFileRemovedEvent(KEY));
         verifyNoInteractions(s3StorageClient);
+    }
+
+    @Test
+    void aHeldFile_staysInStorage_andItsRowGoesBeforeThatIsAsked() {
+        when(heldFiles.heldAmong(List.of(KEY))).thenReturn(Set.of(KEY));
+
+        service.deleteForOwningModule(RESOURCE_ID);
+
+        InOrder inOrder = inOrder(resourceMetadataRepository, heldFiles);
+        inOrder.verify(resourceMetadataRepository).flush();
+        inOrder.verify(resourceMetadataRepository).deleteAllByIdInBatch(List.of(RESOURCE_ID));
+        inOrder.verify(heldFiles).heldAmong(List.of(KEY));
+        verifyNoInteractions(s3StorageClient, applicationEventPublisher);
     }
 
     @Test
@@ -212,7 +230,7 @@ class ResourceServiceImplDeleteTest {
         verify(guard).check(UploadPurpose.LEAGUE_LOGO, leagueId, principal);
         verify(advisoryLock).lock(List.of("LEAGUE_LOGO:7"));
         verify(resourceMetadataRepository).existsById(RESOURCE_ID);
-        verify(resourceMetadataRepository).delete(row);
+        verify(resourceMetadataRepository).deleteAllByIdInBatch(List.of(RESOURCE_ID));
     }
 
     @Test
@@ -223,7 +241,7 @@ class ResourceServiceImplDeleteTest {
         inOrder.verify(guard).check(UploadPurpose.USER_PROFILE_PICTURE, OWNER, principal);
         inOrder.verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:" + OWNER));
         inOrder.verify(resourceMetadataRepository).existsById(RESOURCE_ID);
-        inOrder.verify(resourceMetadataRepository).delete(row);
+        inOrder.verify(resourceMetadataRepository).deleteAllByIdInBatch(List.of(RESOURCE_ID));
         verify(resourceMetadataRepository, never()).findById(any());
     }
 

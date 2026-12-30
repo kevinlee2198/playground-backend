@@ -67,6 +67,7 @@ class ResourceServiceImpl implements ResourceService {
     private final UploadTargetGuards uploadTargetGuards;
     private final UploadRateLimiter uploadRateLimiter;
     private final UploadVerifier uploadVerifier;
+    private final StoredFileRemoval storedFileRemoval;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final ResourceStorageProperties.VideoUpload videoUploadProperties;
     private final TransactionTemplate transaction;
@@ -81,6 +82,7 @@ class ResourceServiceImpl implements ResourceService {
             UploadTargetGuards uploadTargetGuards,
             UploadRateLimiter uploadRateLimiter,
             UploadVerifier uploadVerifier,
+            StoredFileRemoval storedFileRemoval,
             ApplicationEventPublisher applicationEventPublisher,
             PlaygroundConfigurationProperties configProperties,
             PlatformTransactionManager transactionManager) {
@@ -92,6 +94,7 @@ class ResourceServiceImpl implements ResourceService {
         this.uploadTargetGuards = uploadTargetGuards;
         this.uploadRateLimiter = uploadRateLimiter;
         this.uploadVerifier = uploadVerifier;
+        this.storedFileRemoval = storedFileRemoval;
         this.applicationEventPublisher = applicationEventPublisher;
         this.videoUploadProperties = configProperties.getStorage().getVideoUpload();
         this.transaction = new TransactionTemplate(transactionManager);
@@ -348,7 +351,10 @@ class ResourceServiceImpl implements ResourceService {
     @Transactional(propagation = Propagation.MANDATORY)
     public ResourceMetadata promote(ResourceMetadata pending, CleanUpload upload, Long linkOwnerEntityId) {
         if (pending.getPurpose().single()) {
-            replaceCurrent(pending, Objects.requireNonNullElse(linkOwnerEntityId, pending.getOwnerEntityId()));
+            // Before pending changes: the removal flushes, and a flushed promote ahead of the delete would trip
+            // resource_metadata_single_current_uidx.
+            storedFileRemoval.remove(lockSlot(
+                    pending.getPurpose(), Objects.requireNonNullElse(linkOwnerEntityId, pending.getOwnerEntityId())));
         }
 
         pending.setFormat(upload.format());
@@ -358,28 +364,21 @@ class ResourceServiceImpl implements ResourceService {
             pending.setOwnerEntityId(linkOwnerEntityId);
         }
         if (!pending.isSentInParts()) {
-            deleteAfterCommit(pending.incomingKey());
+            applicationEventPublisher.publishEvent(new StoredFileRemovedEvent(pending.incomingKey()));
         }
         return resourceMetadataRepository.save(pending);
     }
 
-    /**
-     * Deletes the owner's current file of a single purpose, under the owner's slot lock, so that promoting
-     * {@code pending} leaves exactly one. Runs before {@code pending} is mutated: the bulk delete auto-flushes, and
-     * a flushed promote ahead of the delete would trip {@code resource_metadata_single_current_uidx}. Keep
-     * {@code deleteAllInBatch}: {@code delete}, {@code deleteAll} and derived deletes queue per-entity DELETEs
-     * that Hibernate flushes after the UPDATE.
-     */
-    private void replaceCurrent(ResourceMetadata pending, Long owner) {
-        UploadPurpose purpose = pending.getPurpose();
+    private List<ResourceMetadata> lockSlot(UploadPurpose purpose, Long owner) {
         advisoryLock.lock(List.of(purpose.slotKey(owner)));
-        List<ResourceMetadata> previous = resourceMetadataRepository.findByPurposeAndOwnerEntityIdAndResourceStatus(
+        return resourceMetadataRepository.findByPurposeAndOwnerEntityIdAndResourceStatus(
                 purpose, owner, ResourceStatus.PERMANENT);
-        if (previous.isEmpty()) {
-            return;
-        }
-        resourceMetadataRepository.deleteAllInBatch(previous);
-        previous.forEach(resource -> deleteAfterCommit(resource.getKey()));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ResourceMetadata> lockCurrent(UploadPurpose purpose, Long ownerEntityId) {
+        return lockSlot(purpose, ownerEntityId).stream().findFirst();
     }
 
     @Override
@@ -430,8 +429,7 @@ class ResourceServiceImpl implements ResourceService {
             }
         }
 
-        resourceMetadataRepository.delete(resourceMetadata);
-        deleteAfterCommit(resourceMetadata.getKey());
+        storedFileRemoval.remove(List.of(resourceMetadata));
     }
 
     @Override
@@ -441,12 +439,7 @@ class ResourceServiceImpl implements ResourceService {
                 .findById(resourceId)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
-        resourceMetadataRepository.delete(resourceMetadata);
-        deleteAfterCommit(resourceMetadata.getKey());
-    }
-
-    private void deleteAfterCommit(String key) {
-        applicationEventPublisher.publishEvent(new StoredFileRemovedEvent(key));
+        storedFileRemoval.remove(List.of(resourceMetadata));
     }
 
     @Override

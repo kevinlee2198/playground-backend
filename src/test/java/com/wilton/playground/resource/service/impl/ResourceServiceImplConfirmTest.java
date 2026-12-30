@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -27,6 +28,7 @@ import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.CleanUpload;
+import com.wilton.playground.resource.service.HeldFiles;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
@@ -104,6 +106,7 @@ class ResourceServiceImplConfirmTest {
                 uploadTargetGuards,
                 uploadRateLimiter,
                 uploadVerifier,
+                new StoredFileRemoval(resourceMetadataRepository, mock(HeldFiles.class), applicationEventPublisher),
                 applicationEventPublisher,
                 new PlaygroundConfigurationProperties(),
                 transactionManager);
@@ -275,7 +278,7 @@ class ResourceServiceImplConfirmTest {
                         return null;
                     })
                     .when(resourceMetadataRepository)
-                    .deleteAllInBatch(List.of(previous));
+                    .deleteAllByIdInBatch(List.of(previous.getId()));
 
             ResourceMetadata result = service.promote(pending, UPLOAD, null);
 
@@ -284,7 +287,7 @@ class ResourceServiceImplConfirmTest {
             inOrder.verify(resourceMetadataRepository)
                     .findByPurposeAndOwnerEntityIdAndResourceStatus(
                             UploadPurpose.USER_PROFILE_PICTURE, 7L, ResourceStatus.PERMANENT);
-            inOrder.verify(resourceMetadataRepository).deleteAllInBatch(List.of(previous));
+            inOrder.verify(resourceMetadataRepository).deleteAllByIdInBatch(List.of(previous.getId()));
             inOrder.verify(resourceMetadataRepository).save(pending);
             assertThat(statusAtDelete).containsExactly(ResourceStatus.REQUESTED);
             assertThat(formatAtDelete).containsExactly(FileFormat.JPEG);
@@ -316,7 +319,7 @@ class ResourceServiceImplConfirmTest {
             ResourceMetadata result = service.promote(pending, UPLOAD, null);
 
             verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:7"));
-            verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
+            verify(resourceMetadataRepository, never()).deleteAllByIdInBatch(anyIterable());
             verify(applicationEventPublisher).publishEvent(new StoredFileRemovedEvent(INCOMING_KEY));
             verifyNoMoreInteractions(applicationEventPublisher);
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
@@ -332,7 +335,7 @@ class ResourceServiceImplConfirmTest {
             verifyNoInteractions(advisoryLock);
             verify(resourceMetadataRepository, never())
                     .findByPurposeAndOwnerEntityIdAndResourceStatus(any(), any(), any());
-            verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
+            verify(resourceMetadataRepository, never()).deleteAllByIdInBatch(anyIterable());
         }
     }
 

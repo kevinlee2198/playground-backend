@@ -1,0 +1,48 @@
+"""Why something is reported."""
+enum ReportReason {
+  """Somebody is in danger or being threatened, or a person under 18 is at risk."""
+  DANGER
+  """An intimate picture."""
+  INTIMATE_IMAGE
+  """Something else that breaks the rules, such as abuse, spam or a fake account."""
+  OTHER
+}
+
+"""What is reported."""
+input ReportSubjectInput @oneOf {
+  userId: ID
+  gameId: ID
+  chatMessageId: ID
+  """A picture, a video or a link in a game."""
+  gameMediaId: ID
+}
+
+input ReportInput {
+  """Made by the app when the form opens. Sending it again changes nothing and is answered like the first time."""
+  requestId: ID!
+  subject: ReportSubjectInput!
+  """The link's token (Game.shareToken), when the game was opened by its link. Also for something in that game."""
+  shareToken: String
+  reason: ReportReason!
+  """At most 1000 characters. Only spaces count as nothing."""
+  note: String
+}
+
+type ReportResponse {
+  """The one of the input."""
+  requestId: ID!
+}
+
+union ReportResult = ReportResponse | RefusedError | InputError | RateLimitedError
+
+extend type Mutation {
+  """
+  Report a person, a game, a chat message, or a picture, video or link in a game. What it says and shows is kept as it is
+  now, also when it is changed or deleted later. Nobody but the staff learns of the report, and the same thing may be
+  reported again.
+  Refused when it is gone or not shown to the caller, when it is the caller themselves, their own message or their own
+  picture, and for a message that nobody wrote. At most 20 reports a day.
+  User must be authenticated.
+  """
+  report(input: ReportInput!): ReportResult!
+}

@@ -87,6 +87,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * locks its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
      * {@code resource_metadata} row in between.
      *
+     * <p>Reports: game or game_media ({@code FOR SHARE}) → report_case. A report locks one thing and its case and no
+     * other row named here. The delete of a game or a media item takes the case with it, when the database empties the
+     * case's reference, and {@code resource_metadata} after it.
+     *
      * <p>Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
      * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory locks, one for each category and
      * {@code game_athlete} row, before the rows; the foreign key check of a new row takes {@code FOR KEY SHARE} on its
