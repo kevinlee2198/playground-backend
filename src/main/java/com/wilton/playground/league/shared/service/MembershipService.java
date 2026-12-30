@@ -22,7 +22,6 @@ public interface MembershipService {
 
     Membership removeOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal);
 
-    /** Makes somebody without an account a member of a league or group. A repeat returns the member it made. */
     Membership addTypedName(
             CommunityKind kind, Long communityId, String name, UUID requestId, PlaygroundPrincipal principal);
 
@@ -47,7 +46,6 @@ public interface MembershipService {
             PlaygroundPrincipal principal,
             BlockedUserContext viewersBlocks);
 
-    /** Those of these communities whose list of members the viewer may read. */
     Set<Long> findReadableLists(Collection<Long> communityIds, PlaygroundPrincipal principal);
 
     List<Membership> findActive(Collection<Long> communityIds, Collection<Long> personIds);
