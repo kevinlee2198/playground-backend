@@ -30,7 +30,6 @@ final class ArchiveRaceSupport {
     static final String GROUP_SHARE_LOCK = COMMUNITY_SHARE_LOCK;
     static final String ORGANIZATION_SHARE_LOCK = COMMUNITY_SHARE_LOCK;
 
-    /** The row lock that an edit or an archive takes before it reads. */
     static final String LEAGUE_UPDATE = COMMUNITY_UPDATE;
 
     static final String GROUP_UPDATE = COMMUNITY_UPDATE;

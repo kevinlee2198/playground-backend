@@ -392,7 +392,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return Pattern.compile("(?<![0-9])" + account.id() + "(?![0-9])");
     }
 
-    /** The id of the one athlete on this team who has neither a name nor an account for this reader. */
     static String namelessAthlete(Account reader, String gameId, String teamName) {
         Map<String, Object> game = field(body(reader, RosterQueries.ofGame(gameId, RosterQueries.ATHLETES)), "game");
         List<Map<String, Object>> nameless = athletesOfTeamNamed(game, teamName).stream()

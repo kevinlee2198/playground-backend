@@ -10,10 +10,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * A captain who leaves or is removed from a league stops being the captain of their teams there, and
- * is denied the captain-only result mutations.
- */
 class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

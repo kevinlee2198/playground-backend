@@ -212,7 +212,6 @@ final class GameRowLockGate implements AutoCloseable {
         return runBehindTheHolder(first, second, false);
     }
 
-    /** Like {@link #runInQueueOrder}, but the second call may also finish while the first one waits. */
     List<String> runSecondWhileFirstWaits(Callable<String> first, Callable<String> second) throws Exception {
         return runBehindTheHolder(first, second, true);
     }

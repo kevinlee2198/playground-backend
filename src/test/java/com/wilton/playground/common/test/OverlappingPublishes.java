@@ -17,12 +17,6 @@ import java.util.function.Supplier;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 
-/**
- * Forces two publishes to one subscriber to overlap, and asserts the subscriber receives both. Each round holds A's emit
- * open inside the subscriber until B has either returned from {@code publish} or is blocked waiting for A, so the
- * overlap never depends on chance. The publishes run on platform threads, where {@link Thread.State#BLOCKED} is
- * observable.
- */
 public final class OverlappingPublishes {
     private static final int ROUNDS = 10;
     private static final Duration WAIT = Duration.ofSeconds(5);
@@ -31,10 +25,6 @@ public final class OverlappingPublishes {
 
     public record Target<E>(Flux<E> events, Consumer<E> publish) {}
 
-    /**
-     * A is told from B by identity, not equals, since some events are records that can be equal; pass two distinct
-     * objects.
-     */
     public static <E> void assertBothArrive(E eventA, E eventB, Supplier<Target<E>> newTarget) throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {

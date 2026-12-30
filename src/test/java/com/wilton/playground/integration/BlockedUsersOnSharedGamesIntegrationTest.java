@@ -311,7 +311,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
                 .toList();
     }
 
-    /** The account id of each athlete, or null for one who has neither a name nor an account for the reader. */
     private static List<Object> shownAccounts(List<Map<String, Object>> athletes) {
         return athletes.stream()
                 .map(athlete -> map(athlete.get("person")))

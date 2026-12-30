@@ -64,7 +64,6 @@ final class RosterMutations {
         return "refreshSideFromTeam(input: { sideId: %s })".formatted(sideId);
     }
 
-    /** Makes this call to add a side or an athlete, and gives the id of the side in its answer. */
     static String sideFrom(HttpGraphQlTester caller, String call) {
         String field = call.substring(0, call.indexOf('('));
         String response = field.equals("addSide") ? SIDE_ADDED : ATHLETE_ADDED;
