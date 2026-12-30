@@ -37,6 +37,7 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Field-Level Anonymization](#field-level-anonymization)
   - [Blocking Summary Table](#blocking-summary-table)
 - [Resources (File Uploads)](#resources-file-uploads)
+- [Reports](#reports)
 - [Game Invitations](#game-invitations)
 - [Invitations to a League, a Group or an Organization](#invitations-to-a-league-a-group-or-an-organization)
 - [Subscriptions](#subscriptions)
@@ -901,6 +902,26 @@ A video can also be sent in parts (`requestUpload` with `inParts`), so that a lo
 | Delete                  | Resource owner only; profile pictures only, game and chat media go through their own delete | `deleteResource`       |
 
 **Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out resources uploaded by blocked users. `User.profilePicture` and `MediaChatMessage.resource` batch mappings are unaffected by blocking.
+
+**Deleted files:** When a file is deleted or replaced, or its game or message is deleted, its row goes at once and the file soon after. A file that somebody [reported](#reports) stays in storage. No field leads to it any more, and nothing tells its owner.
+
+---
+
+## Reports
+
+Any signed-in user may report what they can see with `report`. What it says and shows is copied at that moment, so changing or deleting it later does not change the report. The copy holds only what the caller is shown: no biography of a private profile they do not follow, and no [place after a game](#visibility-based-access) they are not in.
+
+| Subject         | Who Can Report It                                                                                  | Never             |
+| --------------- | -------------------------------------------------------------------------------------------------- | ----------------- |
+| `userId`        | Everybody who is not in a block with the person                                                    | Oneself           |
+| `gameId`        | Everybody who may read the game; a game opened by its link needs `shareToken`                      |                   |
+| `gameMediaId`   | Everybody who may read the game, as above, and is not in a block with the person who added the item | One's own item    |
+| `chatMessageId` | Everybody in the chat, also across a block                                                         | One's own message |
+
+- Something that is gone, that the caller may not see, or that they may not report is the same `RefusedError`. So are a deleted message and a "joined" or "left" line.
+- An account may make 20 reports a day; then the answer is `RateLimitedError`. Refused reports do not count.
+- The same `requestId` again is a success and makes no second report, even when the thing is gone by then or the limit is reached.
+- Nobody is told of a report, and no query returns one.
 
 ---
 

@@ -47,6 +47,9 @@ CREATE SEQUENCE game_series_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE invite_link_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_result_audit_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE report_case_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE report_action_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE report_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE playground_user
 (
@@ -1733,6 +1736,75 @@ CREATE TABLE stats_save_request
 CREATE INDEX idx_stats_save_request_created ON stats_save_request (created_at);
 CREATE INDEX idx_stats_save_request_game ON stats_save_request (game_id);
 CREATE INDEX idx_stats_save_request_saver ON stats_save_request (saver_id);
+
+CREATE TABLE report_case
+(
+    id              BIGINT PRIMARY KEY DEFAULT nextval('report_case_seq'),
+    kind            TEXT NOT NULL CHECK (kind IN ('PERSON', 'GAME', 'CHAT_MESSAGE', 'GAME_MEDIA')),
+    user_id         BIGINT REFERENCES playground_user (id),
+    game_id         BIGINT REFERENCES game (id) ON DELETE SET NULL,
+    chat_message_id BIGINT REFERENCES chat_message (id) ON DELETE SET NULL,
+    game_media_id   BIGINT REFERENCES game_media (id) ON DELETE SET NULL,
+    responsible_id  BIGINT REFERENCES playground_user (id),
+    CONSTRAINT report_case_target_fits_kind CHECK (
+        (user_id IS NULL OR kind = 'PERSON')
+        AND (game_id IS NULL OR kind = 'GAME')
+        AND (chat_message_id IS NULL OR kind = 'CHAT_MESSAGE')
+        AND (game_media_id IS NULL OR kind = 'GAME_MEDIA'))
+);
+
+CREATE UNIQUE INDEX report_case_user_uq ON report_case (user_id);
+CREATE UNIQUE INDEX report_case_game_uq ON report_case (game_id);
+CREATE UNIQUE INDEX report_case_message_uq ON report_case (chat_message_id);
+CREATE UNIQUE INDEX report_case_media_uq ON report_case (game_media_id);
+
+CREATE TABLE report_action
+(
+    id             BIGINT PRIMARY KEY DEFAULT nextval('report_action_seq'),
+    case_id        BIGINT      NOT NULL REFERENCES report_case (id),
+    decision       TEXT        NOT NULL
+        CHECK (decision IN ('DISMISS', 'REMOVE', 'SHOW_AGAIN', 'SUSPEND', 'LIFT_SUSPENSION')),
+    decided_by_id  BIGINT REFERENCES playground_user (id),
+    to_authorities BOOLEAN     NOT NULL DEFAULT FALSE,
+    created_date   TIMESTAMPTZ NOT NULL,
+    CONSTRAINT report_action_authorities_ck CHECK (NOT to_authorities OR decision IN ('REMOVE', 'SUSPEND'))
+);
+
+CREATE INDEX report_action_newest_idx ON report_action (created_date DESC, id DESC);
+CREATE INDEX report_action_case_idx ON report_action (case_id, created_date, id);
+
+CREATE TABLE report
+(
+    id           BIGINT PRIMARY KEY DEFAULT nextval('report_seq'),
+    case_id      BIGINT      NOT NULL REFERENCES report_case (id),
+    number       INTEGER     NOT NULL,
+    reporter_id  BIGINT      NOT NULL REFERENCES playground_user (id),
+    request_id   UUID        NOT NULL,
+    reason       TEXT        NOT NULL CHECK (reason IN ('DANGER', 'INTIMATE_IMAGE', 'OTHER')),
+    note         TEXT CHECK (char_length(note) BETWEEN 1 AND 1000),
+    file_key     TEXT,
+    file_type    TEXT,
+    action_id    BIGINT REFERENCES report_action (id),
+    created_date TIMESTAMPTZ NOT NULL,
+    CONSTRAINT report_number_uq UNIQUE (case_id, number),
+    CONSTRAINT report_request_uq UNIQUE (reporter_id, request_id),
+    CONSTRAINT report_file_whole CHECK ((file_key IS NULL) = (file_type IS NULL))
+);
+
+CREATE INDEX report_waiting_idx ON report (case_id) WHERE action_id IS NULL;
+CREATE INDEX report_action_ref_idx ON report (action_id);
+CREATE INDEX report_file_idx ON report (file_key) WHERE file_key IS NOT NULL;
+
+CREATE TABLE report_line
+(
+    report_id  BIGINT  NOT NULL REFERENCES report (id) ON DELETE CASCADE,
+    position   INTEGER NOT NULL,
+    part       TEXT    NOT NULL,
+    text       TEXT,
+    author_id  BIGINT REFERENCES playground_user (id),
+    written_at TIMESTAMPTZ,
+    PRIMARY KEY (report_id, position)
+);
 
 CREATE TABLE game_revision
 (

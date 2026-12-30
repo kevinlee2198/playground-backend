@@ -103,6 +103,7 @@ class ResourceServiceImplRequestUploadTest {
                 uploadTargetGuards,
                 uploadRateLimiter,
                 uploadVerifier,
+                mock(StoredFileRemoval.class),
                 applicationEventPublisher,
                 new PlaygroundConfigurationProperties(),
                 mock(PlatformTransactionManager.class));

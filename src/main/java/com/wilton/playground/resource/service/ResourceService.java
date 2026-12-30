@@ -75,7 +75,7 @@ public interface ResourceService {
      * transaction that locked {@code pending} via {@link #lockPendingUpload}.
      *
      * <p>For a {@link UploadPurpose#single() single-file} purpose, the owner's current file is replaced: its row is
-     * deleted under the owner's slot lock, and its object after commit.
+     * deleted under the owner's slot lock, and its object after commit, unless {@link HeldFiles} keeps it.
      *
      * @param pending           the row returned by {@link #lockPendingUpload}
      * @param upload            what {@link #cleanUpload} returned for this upload
@@ -96,7 +96,8 @@ public interface ResourceService {
     void deleteResource(Long resourceId, PlaygroundPrincipal principal);
 
     /**
-     * Delete a resource's metadata now and its backing file after the surrounding transaction commits.
+     * Delete a resource's metadata now and its backing file after the surrounding transaction commits, unless
+     * {@link HeldFiles} keeps it.
      *
      * <p><b>No Cerbos check is performed here.</b> The caller must already have authorized the delete
      * through its own resource (e.g. {@code game_media:delete}); only the owning module's delete path
@@ -133,6 +134,12 @@ public interface ResourceService {
      * @throws IllegalArgumentException if {@code purpose} allows more than one file per owner
      */
     Map<Long, ResourceMetadata> getCurrentByOwners(UploadPurpose purpose, Collection<Long> ownerEntityIds);
+
+    /**
+     * The owner's current file of a {@link UploadPurpose#single() single-file} purpose, which nobody replaces or removes
+     * until the caller's transaction ends.
+     */
+    Optional<ResourceMetadata> lockCurrent(UploadPurpose purpose, Long ownerEntityId);
 
     int cleanupStaleResources(Instant threshold);
 
