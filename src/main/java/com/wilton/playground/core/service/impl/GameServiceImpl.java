@@ -497,12 +497,11 @@ class GameServiceImpl implements GameService {
         callIfNotOmitted(request.getKind(), kind -> changeKind(game, kind));
 
         Game saved = gameRepository.save(game);
-        boolean changed = metadataChanged.get() || !GameDetails.of(game).equals(before);
-        if (game.getVisibility() != before.visibility()) {
-            gameRepository.flush();
-            entityManager.refresh(saved);
-        }
-        if (changed) {
+        if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
+            if (game.getVisibility() != before.visibility()) {
+                gameRepository.flush();
+                entityManager.refresh(saved);
+            }
             gameAnswers.settleAfterAChange(locked);
             gameEventPublisher.pushGameChanged(game.getId());
         }

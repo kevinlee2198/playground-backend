@@ -192,7 +192,10 @@ public class GameGraphQLDto {
         if (seasonId != null) {
             return GameBelongsTo.SEASON;
         }
-        return groupId == null ? GameBelongsTo.NOTHING : GameBelongsTo.GROUP;
+        if (groupId != null) {
+            return GameBelongsTo.GROUP;
+        }
+        return GameBelongsTo.NOTHING;
     }
 
     public Long getSourceSeriesId() {
