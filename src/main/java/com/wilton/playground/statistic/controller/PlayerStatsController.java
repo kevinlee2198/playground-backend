@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,21 +39,16 @@ class PlayerStatsController {
                 .map(AbstractStatisticGraphQLDto::getGameId)
                 .collect(Collectors.toSet());
 
+        Set<Long> gameIds = rowsByGameId.keySet();
+        List<Game> games = gameService
+                .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, linkGrantedGameIds)
+                .getContent();
+
         Map<AbstractStatisticGraphQLDto, GameGraphQLDto> gameByRow = new HashMap<>();
-        Scrollable scrollable = Scrollable.unbounded();
-        boolean hasNext;
-        do {
-            Window<Game> window =
-                    gameService.getGames(rowsByGameId.keySet(), scrollable, principal, linkGrantedGameIds);
-            gameGraphQLDtoFactory.createMap(window.getContent()).forEach((gameId, game) -> {
-                game.setLinkAuthorized(linkGrantedGameIds.contains(gameId));
-                rowsByGameId.get(gameId).forEach(row -> gameByRow.put(row, game));
-            });
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
+        gameGraphQLDtoFactory.createMap(games).forEach((gameId, game) -> {
+            game.setLinkAuthorized(linkGrantedGameIds.contains(gameId));
+            rowsByGameId.get(gameId).forEach(row -> gameByRow.put(row, game));
+        });
         return gameByRow;
     }
 }
