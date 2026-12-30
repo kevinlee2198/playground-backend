@@ -1,26 +1,20 @@
 package com.wilton.playground.league.shared.service;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.shared.domain.Community;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InviteLink;
-import com.wilton.playground.league.shared.domain.OwnerType;
-import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
-import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
-import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
-import org.springframework.data.domain.Window;
+import java.util.Optional;
 
 public interface InviteLinkService {
 
-    CreateInviteLinkResult createInviteLink(CreateInviteLinkRequest request, PlaygroundPrincipal principal);
+    InviteLink share(CommunityKind kind, Long communityId, PlaygroundPrincipal principal);
 
-    InviteLink revokeInviteLink(Long linkId, PlaygroundPrincipal principal);
+    void revoke(Long linkId, PlaygroundPrincipal principal);
 
-    RedeemInviteLinkResult redeemInviteLink(String token, PlaygroundPrincipal principal);
+    Optional<InviteLink> findGood(Long communityId, PlaygroundPrincipal principal);
 
-    Window<InviteLink> listForOwner(
-            OwnerType ownerType,
-            Long ownerId,
-            boolean includeInactive,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal);
+    Optional<Community> findCommunity(String token, PlaygroundPrincipal principal);
+
+    Community join(String token, PlaygroundPrincipal principal);
 }

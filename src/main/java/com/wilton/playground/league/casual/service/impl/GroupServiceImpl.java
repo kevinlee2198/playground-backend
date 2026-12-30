@@ -22,9 +22,7 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.CommunitySpecifications;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
@@ -185,9 +183,8 @@ class GroupServiceImpl implements GroupService {
         }
         gameSeriesRepository.saveAll(activeSeries);
 
-        invitationRepository.revokePendingForOwner(
-                OwnerType.GROUP, groupId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
-        inviteLinkRepository.revokeActiveForOwner(OwnerType.GROUP, groupId, now, principal.id());
+        invitationRepository.revokeOpen(groupId, now, principal.id());
+        inviteLinkRepository.revokeAll(groupId, now, principal.id());
         gameCommands.cancelForOwnerArchive(
                 gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(groupId, GameStatus.SCHEDULED, now), now);
 

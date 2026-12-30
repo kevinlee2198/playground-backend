@@ -1,7 +1,6 @@
 package com.wilton.playground.configuration;
 
 import com.wilton.playground.common.job.AfterCommitRetryJob;
-import com.wilton.playground.league.job.InvitationExpirySweepJob;
 import com.wilton.playground.league.job.PreGameReminderJob;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
 import com.wilton.playground.resource.job.StaleResourceCleanupJob;
@@ -45,16 +44,6 @@ class QuartzConfiguration {
     @Bean
     public Trigger seasonAutoTransitionTrigger(JobDetail seasonAutoTransitionJobDetail) {
         return utcCronTrigger(seasonAutoTransitionJobDetail, "seasonAutoTransitionTrigger", "0 5 * * * ?");
-    }
-
-    @Bean
-    public JobDetail invitationExpirySweepJobDetail() {
-        return durableJob(InvitationExpirySweepJob.class, "invitationExpirySweepJob");
-    }
-
-    @Bean
-    public Trigger invitationExpirySweepTrigger(JobDetail invitationExpirySweepJobDetail) {
-        return utcCronTrigger(invitationExpirySweepJobDetail, "invitationExpirySweepTrigger", "0 10 * * * ?");
     }
 
     @Bean

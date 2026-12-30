@@ -2,6 +2,7 @@ package com.wilton.playground.notification.controller.dto;
 
 public class InvitationReceivedNotificationGraphQLDto extends NotificationGraphQLDto {
     private Long invitationId;
+    private Long communityId;
     private Long inviterId;
 
     public Long getInvitationId() {
@@ -10,6 +11,14 @@ public class InvitationReceivedNotificationGraphQLDto extends NotificationGraphQ
 
     public void setInvitationId(Long invitationId) {
         this.invitationId = invitationId;
+    }
+
+    public Long getCommunityId() {
+        return communityId;
+    }
+
+    public void setCommunityId(Long communityId) {
+        this.communityId = communityId;
     }
 
     public Long getInviterId() {

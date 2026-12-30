@@ -28,6 +28,8 @@ type Organization implements Community & Node {
   leagues(first: Int, after: String, last: Int, before: String): LeagueConnection!
   """Its administrators, by when they joined. Empty for everyone else."""
   members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
+  """The invitations nobody answered yet, newest first. For its administrators; empty for everyone else."""
+  openInvitations(first: Int, after: String): InvitationConnection!
   """Whether the viewer may do this right now."""
   can(action: OrganizationAction!): Boolean!
   """The viewer's own membership. Null when the viewer is not in it or not signed in."""
@@ -38,6 +40,8 @@ type Organization implements Community & Node {
 enum OrganizationAction {
   """Edit and archive this Organization. False once it is archived."""
   UPDATE
+  """Invite people to administer it, for its administrators. False once it is archived."""
+  INVITE
   """False for who is not in it and for the only administrator."""
   LEAVE
 }
@@ -71,26 +75,6 @@ input UpdateOrganizationInput {
   description: String
 }
 
-"""
-Identifies the target user of an Organization admin add. Exactly one field
-must be set. Email path delegates to `sendInvitations` — no admin row is
-created until the invitation is accepted.
-"""
-input AddOrganizationAdminRecipientInput @oneOf {
-  userId: ID
-  email: String
-}
-
-input AddOrganizationAdminInput {
-  organizationId: ID!
-  recipient: AddOrganizationAdminRecipientInput!
-}
-
-input RemoveOrganizationAdminInput {
-  organizationId: ID!
-  userId: ID!
-}
-
 type CreateOrganizationResponse {
   organization: Organization!
 }
@@ -103,60 +87,11 @@ type ArchiveOrganizationResponse {
   organization: Organization!
 }
 
-type AddOrganizationAdminResponse {
-  member: Member!
-}
-
-type RemoveOrganizationAdminResponse {
-  """The id of the Member who was removed."""
-  memberId: ID!
-}
-
-type OrganizationNotFoundError implements Error {
-  message: String!
-  organizationId: ID
-}
-
-"""
-The Organization is archived and cannot accept the requested mutation.
-"""
-type OrganizationArchivedError implements Error {
-  message: String!
-  organizationId: ID!
-}
-
-"""The only administrator of an Organization cannot be removed."""
-type LastAdminError implements Error {
-  message: String!
-  organizationId: ID!
-}
-
-"""
-The caller does not hold the role required for this Organization mutation.
-"""
-type InsufficientOrganizationRoleError implements Error & AuthorizationError {
-  message: String!
-  organizationId: ID!
-}
-
 union CreateOrganizationResult = CreateOrganizationResponse | InputError | RefusedError
 
 union UpdateOrganizationResult = UpdateOrganizationResponse | InputError | RefusedError
 
 union ArchiveOrganizationResult = ArchiveOrganizationResponse | RefusedError
-
-union AddOrganizationAdminResult =
-    AddOrganizationAdminResponse
-  | OrganizationNotFoundError
-  | OrganizationArchivedError
-  | InsufficientOrganizationRoleError
-  | SendInvitationsResponse
-
-union RemoveOrganizationAdminResult =
-    RemoveOrganizationAdminResponse
-  | OrganizationNotFoundError
-  | InsufficientOrganizationRoleError
-  | LastAdminError
 
 extend type Query {
   """
@@ -201,16 +136,9 @@ extend type Mutation {
   Soft-archive an Organization. Sets `archivedAt = now`. Leagues under this
   Organization are not implicitly archived — they continue to enforce their
   own lifecycle. Archiving is permanent. The Organization can then no longer
-  be edited, and no League and no admin can be added to it.
+  be edited, no League can be added to it and nobody can be invited to it. Its
+  open invitations are revoked.
   Archiving an archived Organization changes nothing.
   """
   archiveOrganization(organizationId: ID!): ArchiveOrganizationResult!
-  """
-  Add a new admin. Direct-add (userId) creates the admin row immediately;
-  email path delegates to the shared `sendInvitations` pipeline and returns
-  `SendInvitationsResponse` instead of `AddOrganizationAdminResponse`.
-  Returns `OrganizationArchivedError` when the Organization is archived.
-  """
-  addOrganizationAdmin(input: AddOrganizationAdminInput!): AddOrganizationAdminResult!
-  removeOrganizationAdmin(input: RemoveOrganizationAdminInput!): RemoveOrganizationAdminResult!
 }

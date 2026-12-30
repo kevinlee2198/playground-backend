@@ -14,6 +14,7 @@ import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.repository.CommunitySpecifications;
+import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
@@ -40,6 +41,7 @@ class OrganizationServiceImpl implements OrganizationService {
 
     private final OrganizationRepository organizationRepository;
     private final MembershipService membershipService;
+    private final InvitationRepository invitationRepository;
     private final LeaguePermissionContext permissionContext;
     private final Communities communities;
 
@@ -47,10 +49,12 @@ class OrganizationServiceImpl implements OrganizationService {
     OrganizationServiceImpl(
             OrganizationRepository organizationRepository,
             MembershipService membershipService,
+            InvitationRepository invitationRepository,
             LeaguePermissionContext permissionContext,
             Communities communities) {
         this.organizationRepository = organizationRepository;
         this.membershipService = membershipService;
+        this.invitationRepository = invitationRepository;
         this.permissionContext = permissionContext;
         this.communities = communities;
     }
@@ -128,8 +132,10 @@ class OrganizationServiceImpl implements OrganizationService {
         if (organization.isArchived()) {
             return organization;
         }
-        organization.setArchivedAt(Instant.now());
+        Instant now = Instant.now();
+        organization.setArchivedAt(now);
         Organization saved = organizationRepository.saveAndFlush(organization);
+        invitationRepository.revokeOpen(organizationId, now, principal.id());
         log.debug("Organization {} archived by user {}", saved.getId(), principal.id());
         return saved;
     }

@@ -80,6 +80,11 @@ type League implements Community & Node {
   administrators of its Organization; empty for everyone else.
   """
   members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
+  """
+  The invitations nobody answered yet, newest first. For its administrators and those of its Organization; empty for
+  everyone else.
+  """
+  openInvitations(first: Int, after: String): InvitationConnection!
   """Whether the viewer may do this right now."""
   can(action: LeagueAction!): Boolean!
   """
@@ -104,6 +109,10 @@ enum LeagueAction {
   Add somebody without an account, for its admins and the admins of its Organization. False once it is archived.
   """
   ADD_MEMBER
+  """
+  Invite people and share the link, for its admins and the admins of its Organization. False once it is archived.
+  """
+  INVITE
   """False for who is not a member, and for the only administrator of a League that belongs to no Organization."""
   LEAVE
 }

@@ -21,12 +21,8 @@ import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.GameIssueConcernType;
 import com.wilton.playground.league.shared.domain.MembershipRole;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
-import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
-import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
-import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
 import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
@@ -71,57 +67,13 @@ class LeagueNotificationFanoutListenerTest {
         listener = new LeagueNotificationFanoutListener(recipients, notificationPublisher);
     }
 
-    @Nested
-    class Invitations {
+    @Test
+    void anInvitation_notifiesTheInvitee() {
+        listener.on(new InvitationSentEvent(5L, LEAGUE_ID, 42L, 1L));
 
-        @Test
-        void sent_toKnownUser_notifiesInvitee() {
-            listener.on(new InvitationSentEvent(5L, OwnerType.LEAGUE, LEAGUE_ID, 42L, 1L));
-
-            assertPublished(
-                    NotificationTemplate.INVITATION_RECEIVED, Map.of(42L, Map.of("invitationId", 5L, "inviterId", 1L)));
-        }
-
-        @Test
-        void sent_emailOnly_publishesNothing() {
-            listener.on(new InvitationSentEvent(5L, OwnerType.LEAGUE, LEAGUE_ID, null, 1L));
-
-            verifyNoInteractions(notificationPublisher);
-        }
-
-        @Test
-        void accepted_notifiesInviter() {
-            listener.on(new InvitationAcceptedEvent(5L, OwnerType.GROUP, GROUP_ID, 1L, 42L));
-
-            assertPublished(
-                    NotificationTemplate.INVITATION_ACCEPTED,
-                    Map.of(1L, Map.of("invitationId", 5L, "accepterId", 42L)));
-        }
-
-        @Test
-        void declined_notifiesInviter() {
-            listener.on(new InvitationDeclinedEvent(5L, OwnerType.LEAGUE, LEAGUE_ID, 1L, 42L));
-
-            assertPublished(
-                    NotificationTemplate.INVITATION_DECLINED,
-                    Map.of(1L, Map.of("invitationId", 5L, "declinerId", 42L)));
-        }
-
-        @Test
-        void linkRedeemed_notifiesCreator() {
-            listener.on(new InviteLinkRedeemedEvent(6L, OwnerType.LEAGUE, LEAGUE_ID, 1L, 42L));
-
-            assertPublished(
-                    NotificationTemplate.INVITE_LINK_REDEEMED,
-                    Map.of(1L, Map.of("inviteLinkId", 6L, "redeemerId", 42L)));
-        }
-
-        @Test
-        void linkRedeemedByItsCreator_publishesNothing() {
-            listener.on(new InviteLinkRedeemedEvent(6L, OwnerType.LEAGUE, LEAGUE_ID, 1L, 1L));
-
-            verifyNoInteractions(notificationPublisher);
-        }
+        assertPublished(
+                NotificationTemplate.INVITATION_RECEIVED,
+                Map.of(42L, Map.of("invitationId", 5L, "communityId", LEAGUE_ID, "inviterId", 1L)));
     }
 
     @Nested
@@ -129,7 +81,29 @@ class LeagueNotificationFanoutListenerTest {
 
         @ParameterizedTest
         @EnumSource(CommunityKind.class)
-        void joined_publishesNothing(CommunityKind kind) {
+        void joined_notifiesWhoLetThemIn(CommunityKind kind) {
+            when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L, 2L));
+
+            listener.on(joined(kind, LEAGUE_ID, 42L, 1L));
+
+            assertPublished(
+                    NotificationTemplate.MEMBER_JOINED, Map.of(1L, Map.of("communityId", LEAGUE_ID, "userId", 42L)));
+        }
+
+        @Test
+        void whoStartedIt_isNotToldThatTheyJoined() {
+            when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(1L));
+
+            listener.on(joined(CommunityKind.LEAGUE, LEAGUE_ID, 1L, 1L));
+
+            verifyNoInteractions(notificationPublisher);
+        }
+
+        @ParameterizedTest
+        @EnumSource(CommunityKind.class)
+        void joined_publishesNothing_onceWhoLetThemInNoLongerRunsIt(CommunityKind kind) {
+            when(recipients.whoeverRuns(LEAGUE_ID)).thenReturn(Set.of(2L));
+
             listener.on(joined(kind, LEAGUE_ID, 42L, 1L));
 
             verifyNoInteractions(notificationPublisher);

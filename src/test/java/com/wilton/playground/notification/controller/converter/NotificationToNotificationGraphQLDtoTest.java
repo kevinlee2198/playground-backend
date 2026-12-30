@@ -13,11 +13,9 @@ import com.wilton.playground.notification.controller.dto.GameResultDisputedNotif
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
@@ -33,44 +31,25 @@ class NotificationToNotificationGraphQLDtoTest {
 
     private final NotificationToNotificationGraphQLDto converter = new NotificationToNotificationGraphQLDto();
 
-    @Nested
-    class Invitations {
-
-        @Test
-        void invitationReceived() {
-            var dto = (InvitationReceivedNotificationGraphQLDto)
-                    convert(NotificationTemplate.INVITATION_RECEIVED, Map.of("invitationId", 5, "inviterId", 1));
-            assertThat(dto.getInvitationId()).isEqualTo(5L);
-            assertThat(dto.getInviterId()).isEqualTo(1L);
-        }
-
-        @Test
-        void invitationAccepted() {
-            var dto = (InvitationAcceptedNotificationGraphQLDto)
-                    convert(NotificationTemplate.INVITATION_ACCEPTED, Map.of("invitationId", 5, "accepterId", 42));
-            assertThat(dto.getInvitationId()).isEqualTo(5L);
-            assertThat(dto.getAccepterId()).isEqualTo(42L);
-        }
-
-        @Test
-        void invitationDeclined() {
-            var dto = (InvitationDeclinedNotificationGraphQLDto)
-                    convert(NotificationTemplate.INVITATION_DECLINED, Map.of("invitationId", 5, "declinerId", 42));
-            assertThat(dto.getInvitationId()).isEqualTo(5L);
-            assertThat(dto.getDeclinerId()).isEqualTo(42L);
-        }
-
-        @Test
-        void inviteLinkRedeemed() {
-            var dto = (InviteLinkRedeemedNotificationGraphQLDto)
-                    convert(NotificationTemplate.INVITE_LINK_REDEEMED, Map.of("inviteLinkId", 6, "redeemerId", 42));
-            assertThat(dto.getInviteLinkId()).isEqualTo(6L);
-            assertThat(dto.getRedeemerId()).isEqualTo(42L);
-        }
+    @Test
+    void invitationReceived() {
+        var dto = (InvitationReceivedNotificationGraphQLDto) convert(
+                NotificationTemplate.INVITATION_RECEIVED, Map.of("invitationId", 5, "communityId", 9, "inviterId", 1));
+        assertThat(dto.getInvitationId()).isEqualTo(5L);
+        assertThat(dto.getCommunityId()).isEqualTo(9L);
+        assertThat(dto.getInviterId()).isEqualTo(1L);
     }
 
     @Nested
     class Memberships {
+
+        @Test
+        void memberJoined() {
+            var dto = (MemberJoinedNotificationGraphQLDto)
+                    convert(NotificationTemplate.MEMBER_JOINED, Map.of("communityId", 9, "userId", 42));
+            assertThat(dto.getCommunityId()).isEqualTo(9L);
+            assertThat(dto.getUserId()).isEqualTo(42L);
+        }
 
         @Test
         void memberRemoved_withActor() {

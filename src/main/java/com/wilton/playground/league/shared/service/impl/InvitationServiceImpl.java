@@ -1,595 +1,226 @@
 package com.wilton.playground.league.shared.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.SizeException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.league.casual.repository.GroupRepository;
-import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
-import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
-import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
-import com.wilton.playground.league.exception.InvitationExpiredException;
-import com.wilton.playground.league.exception.InvitationNotFoundException;
-import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
-import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
+import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Invitation;
-import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
-import com.wilton.playground.league.shared.domain.InviteTokenKind;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
-import com.wilton.playground.league.shared.domain.OwnerType;
-import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
-import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
-import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
-import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
-import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.MembershipService;
-import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
-import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
-import com.wilton.playground.league.shared.service.dto.InvitePreview;
-import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
-import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
-import java.security.SecureRandom;
-import java.time.Duration;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Base64;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
-import org.springframework.util.StringUtils;
 
 @Service
 class InvitationServiceImpl implements InvitationService {
 
-    private static final Logger log = LoggerFactory.getLogger(InvitationServiceImpl.class);
+    private static final int MAX_AT_ONCE = 60;
 
-    static final String INVITATION_RESOURCE_KIND = ResourceKinds.INVITATION;
-
-    static final int MAX_BATCH_RECIPIENTS = 200;
-
-    static final Duration INVITATION_TTL = Duration.ofDays(7);
-
-    private static final int TOKEN_BYTES = 32;
-
-    private final EntityManager entityManager;
     private final InvitationRepository invitationRepository;
-    private final InviteLinkRepository inviteLinkRepository;
-    private final LeagueRateLimiter rateLimiter;
-    private final MembershipService membershipService;
-    private final LeaguePermissionContext permissionContext;
-    private final InvitationOwnerReadGate ownerReadGate;
-    private final OwnerArchiveGate ownerArchiveGate;
-    private final LeagueRepository leagueRepository;
-    private final GroupRepository groupRepository;
     private final MembershipRepository membershipRepository;
+    private final MembershipService membershipService;
+    private final Communities communities;
+    private final PlaygroundUserService playgroundUserService;
+    private final FollowService followService;
+    private final LeaguePermissionContext permissionContext;
+    private final LeagueRateLimiter rateLimiter;
     private final ApplicationEventPublisher eventPublisher;
-    private final SecureRandom secureRandom;
 
     @Autowired
     InvitationServiceImpl(
-            EntityManager entityManager,
             InvitationRepository invitationRepository,
-            InviteLinkRepository inviteLinkRepository,
-            LeagueRateLimiter rateLimiter,
-            MembershipService membershipService,
-            LeaguePermissionContext permissionContext,
-            InvitationOwnerReadGate ownerReadGate,
-            OwnerArchiveGate ownerArchiveGate,
-            LeagueRepository leagueRepository,
-            GroupRepository groupRepository,
             MembershipRepository membershipRepository,
+            MembershipService membershipService,
+            Communities communities,
+            PlaygroundUserService playgroundUserService,
+            FollowService followService,
+            LeaguePermissionContext permissionContext,
+            LeagueRateLimiter rateLimiter,
             ApplicationEventPublisher eventPublisher) {
-        this.entityManager = entityManager;
         this.invitationRepository = invitationRepository;
-        this.inviteLinkRepository = inviteLinkRepository;
-        this.rateLimiter = rateLimiter;
-        this.membershipService = membershipService;
-        this.permissionContext = permissionContext;
-        this.ownerReadGate = ownerReadGate;
-        this.ownerArchiveGate = ownerArchiveGate;
-        this.leagueRepository = leagueRepository;
-        this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
+        this.membershipService = membershipService;
+        this.communities = communities;
+        this.playgroundUserService = playgroundUserService;
+        this.followService = followService;
+        this.permissionContext = permissionContext;
+        this.rateLimiter = rateLimiter;
         this.eventPublisher = eventPublisher;
-        this.secureRandom = new SecureRandom();
     }
 
     @Override
     @Transactional
-    public SendInvitationsResult sendInvitations(SendInvitationsRequest request, PlaygroundPrincipal principal) {
-        ownerReadGate.requireReadable(
-                request.ownerType(),
-                request.ownerId(),
+    public InvitedPeople invite(
+            CommunityKind kind, Long communityId, List<Long> userIds, PlaygroundPrincipal principal) {
+        Community community = communities.lock(kind, communityId);
+        permissionContext.assertAllowed(
                 principal,
-                () -> new InvitationOwnerNotFoundException(request.ownerType(), request.ownerId()));
-        permissionContext.assertOwnerAdmin(
-                principal,
-                ownerResource(request.ownerId(), null, Map.of()),
-                request.ownerType(),
-                request.ownerId(),
+                LeaguePermissionContext.resourceIn(communityId, ResourceKinds.INVITATION, null),
                 PlaygroundResourceAction.SEND);
-        ownerArchiveGate.requireNotArchived(request.ownerType(), request.ownerId());
-
-        List<InvitationRecipient> recipients = request.recipients();
-        if (CollectionUtils.isEmpty(recipients)) {
-            return new SendInvitationsResult(List.of(), List.of());
-        }
-        if (recipients.size() > MAX_BATCH_RECIPIENTS) {
-            throw new InvitationBatchCapExceededException(recipients.size(), MAX_BATCH_RECIPIENTS);
-        }
-        if (recipients.stream().anyMatch(recipient -> recipient.email() != null)) {
-            throw new EmailInvitationsUnavailableException();
+        Communities.requireNotArchived(community);
+        Set<Long> asked = new LinkedHashSet<>(userIds);
+        if (asked.isEmpty() || asked.size() > MAX_AT_ONCE) {
+            throw new SizeException();
         }
 
-        Map<String, InvitationRecipient> uniqueByKey = new LinkedHashMap<>();
-        List<String> skippedDuplicateKeys = new ArrayList<>();
-        for (InvitationRecipient recipient : recipients) {
-            InvitationRecipient normalized = normalize(recipient);
-            String key = normalized.dedupeKey();
-            if (uniqueByKey.containsKey(key)) {
-                skippedDuplicateKeys.add(key);
-            } else {
-                uniqueByKey.put(key, normalized);
-            }
+        List<Membership> members =
+                membershipRepository.findByCommunityIdAndPerson_UserIdInAndEndedAtIsNull(communityId, asked);
+        List<Invitation> open = invitationRepository.findByCommunityIdAndInviteeUserIdInAndStatus(
+                communityId, asked, InvitationStatus.SENT);
+        Set<Long> others = new LinkedHashSet<>(asked);
+        members.forEach(member -> others.remove(member.getUserId()));
+        open.forEach(invitation -> others.remove(invitation.getInviteeUserId()));
+
+        Set<Long> invitable = invitable(communityId, others, principal);
+        List<Long> notInvited =
+                others.stream().filter(userId -> !invitable.contains(userId)).toList();
+        List<Invitation> sent =
+                send(communityId, others.stream().filter(invitable::contains).toList(), principal);
+        return new InvitedPeople(
+                members, Stream.concat(open.stream(), sent.stream()).toList(), notInvited);
+    }
+
+    private Set<Long> invitable(Long communityId, Set<Long> userIds, PlaygroundPrincipal principal) {
+        if (userIds.isEmpty()) {
+            return Set.of();
         }
+        Set<Long> invitable = playgroundUserService.getUsers(userIds, Scrollable.unbounded(), principal).stream()
+                .map(PlaygroundUser::getId)
+                .collect(Collectors.toCollection(HashSet::new));
+        invitable.removeAll(followService.blockedAmong(userIds, Set.of(principal.id())));
+        invitable.removeAll(invitationRepository.findUserIdsWhoDeclinedAndNeverJoinedSince(communityId, userIds));
+        return invitable;
+    }
 
-        rateLimiter.tryConsumeOrThrow(
-                "sendInvitations:" + principal.id() + ":" + request.ownerId(), uniqueByKey.size());
-
-        InvitationRole role = Objects.requireNonNullElse(request.role(), InvitationRole.MEMBER);
+    private List<Invitation> send(Long communityId, List<Long> userIds, PlaygroundPrincipal principal) {
+        if (userIds.isEmpty()) {
+            return List.of();
+        }
+        rateLimiter.tryConsumeOrThrow("sendInvitations:" + principal.id(), userIds.size());
         Instant now = Instant.now();
-        Instant expiresAt = now.plus(INVITATION_TTL);
-
-        List<Invitation> persisted = new ArrayList<>();
-        for (InvitationRecipient recipient : uniqueByKey.values()) {
-            Optional<Invitation> priorOpt = findPriorSent(request.ownerType(), request.ownerId(), recipient);
-            priorOpt.ifPresent(prior -> {
-                lockForTransition(prior);
-                if (prior.getStatus() != InvitationStatus.SENT) {
-                    return;
-                }
-                prior.setStatus(InvitationStatus.REVOKED);
-                prior.setLastEventAt(now);
-                // Flushed now: Hibernate flushes inserts before updates, so a deferred revoke would leave this
-                // row SENT when the new row below hits the pending unique index. After the owner gate.
-                invitationRepository.saveAndFlush(prior);
-            });
-
-            Invitation invitation = new Invitation();
-            invitation.setOwnerType(request.ownerType());
-            invitation.setOwnerId(request.ownerId());
-            invitation.setInviteeUserId(recipient.userId());
-            invitation.setEmail(recipient.email());
-            invitation.setInvitedById(principal.id());
-            invitation.setRole(role);
-            invitation.setStatus(InvitationStatus.SENT);
-            invitation.setToken(generateToken());
-            invitation.setExpiresAt(expiresAt);
-            invitation.setSentAt(now);
-            invitation.setLastEventAt(now);
-
-            Invitation saved = invitationRepository.save(invitation);
-            persisted.add(saved);
+        List<Invitation> sent = invitationRepository.saveAll(userIds.stream()
+                .map(userId -> new Invitation(communityId, userId, principal.id(), now))
+                .toList());
+        for (Invitation invitation : sent) {
             eventPublisher.publishEvent(new InvitationSentEvent(
-                    saved.getId(),
-                    saved.getOwnerType(),
-                    saved.getOwnerId(),
-                    saved.getInviteeUserId(),
-                    saved.getInvitedById()));
+                    invitation.getId(), communityId, invitation.getInviteeUserId(), principal.id()));
         }
-
-        log.debug(
-                "Sent {} invitations for owner {}:{} (skipped {} duplicates)",
-                persisted.size(),
-                request.ownerType(),
-                request.ownerId(),
-                skippedDuplicateKeys.size());
-        return new SendInvitationsResult(persisted, skippedDuplicateKeys);
+        return sent;
     }
 
     @Override
     @Transactional
-    public Invitation resendInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        Invitation invitation = requireReadableInvitationAndOwner(invitationId, principal);
-        permissionContext.assertOwnerAdmin(
-                principal,
-                invitationResource(invitation),
-                invitation.getOwnerType(),
-                invitation.getOwnerId(),
-                PlaygroundResourceAction.SEND);
-        ownerArchiveGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
-        lockForTransition(invitation);
-        requireSentAndUnexpired(invitation);
-
-        rateLimiter.tryConsumeOrThrow("resendInvitation:" + invitationId, 1);
-
-        Instant now = Instant.now();
-        invitation.setExpiresAt(now.plus(INVITATION_TTL));
-        invitation.setLastEventAt(now);
-        return invitationRepository.save(invitation);
-    }
-
-    @Override
-    @Transactional
-    public Invitation revokeInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        Invitation invitation = requireReadableInvitationAndOwner(invitationId, principal);
-        permissionContext.assertOwnerAdmin(
-                principal,
-                invitationResource(invitation),
-                invitation.getOwnerType(),
-                invitation.getOwnerId(),
-                PlaygroundResourceAction.REVOKE);
-        lockForTransition(invitation);
+    public Community accept(Long invitationId, PlaygroundPrincipal principal) {
+        Community community = lockedCommunityOf(invitationId);
+        Invitation invitation = requireAllowed(invitationId, PlaygroundResourceAction.ACCEPT, principal);
         if (invitation.getStatus() != InvitationStatus.SENT) {
-            throw new InvitationAlreadyRespondedException(invitationId, invitation.getStatus());
+            if (membershipRepository.existsByCommunityIdAndPerson_UserIdAndEndedAtIsNull(
+                    community.getId(), principal.id())) {
+                return community;
+            }
+            throw new WrongStateException();
         }
-
-        Instant now = Instant.now();
-        invitation.setStatus(InvitationStatus.REVOKED);
-        invitation.setLastEventAt(now);
-        return invitationRepository.save(invitation);
-    }
-
-    @Override
-    @Transactional
-    public Invitation acceptInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal) {
-        Invitation invitation = resolveInvitation(request, principal);
-        boolean tokenMatches = request.hasToken() && request.token().equals(invitation.getToken());
-        assertRecipient(
-                principal,
-                invitationResourceForAccept(invitation, tokenMatches, recipientMatches(invitation, principal)),
-                PlaygroundResourceAction.ACCEPT);
-        InvitationStatus status = invitation.getStatus();
-        if ((status == InvitationStatus.SENT || status == InvitationStatus.REVOKED) && !isExpired(invitation)) {
-            ownerArchiveGate.requireNotArchivedToJoin(invitation.getOwnerType(), invitation.getOwnerId());
-            lockForTransition(invitation);
-        }
-        requireSentAndUnexpired(invitation);
-
         membershipService.join(
-                CommunityKind.of(invitation.getOwnerType()),
-                invitation.getOwnerId(),
+                community.getKind(),
+                community.getId(),
                 principal.id(),
-                invitation.getRole().membershipRole(),
+                community.getKind() == CommunityKind.ORGANIZATION ? MembershipRole.ADMIN : MembershipRole.MEMBER,
                 invitation.getInvitedById());
-
-        Instant now = Instant.now();
-        invitation.setStatus(InvitationStatus.ACCEPTED);
-        invitation.setAcceptedByUserId(principal.id());
-        invitation.setLastEventAt(now);
-        Invitation saved = invitationRepository.save(invitation);
-        eventPublisher.publishEvent(new InvitationAcceptedEvent(
-                saved.getId(), saved.getOwnerType(), saved.getOwnerId(), saved.getInvitedById(), principal.id()));
         principal.attributes().clear();
-        return saved;
+        return community;
     }
 
     @Override
     @Transactional
-    public Invitation declineInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        Invitation invitation = requireReadableInvitation(invitationId, principal);
-        assertRecipient(
-                principal, invitationResourceForAccept(invitation, false, false), PlaygroundResourceAction.DECLINE);
-        lockForTransition(invitation);
-        requireSentAndUnexpired(invitation);
+    public void decline(Long invitationId, PlaygroundPrincipal principal) {
+        lockedCommunityOf(invitationId);
+        Invitation invitation = requireAllowed(invitationId, PlaygroundResourceAction.DECLINE, principal);
+        if (invitation.getStatus() == InvitationStatus.DECLINED) {
+            return;
+        }
+        requireOpen(invitation);
+        invitation.decline(Instant.now());
+        invitationRepository.save(invitation);
+    }
 
-        Instant now = Instant.now();
-        invitation.setStatus(InvitationStatus.DECLINED);
-        invitation.setLastEventAt(now);
-        Invitation saved = invitationRepository.save(invitation);
-        eventPublisher.publishEvent(new InvitationDeclinedEvent(
-                saved.getId(), saved.getOwnerType(), saved.getOwnerId(), saved.getInvitedById(), principal.id()));
-        return saved;
+    @Override
+    @Transactional
+    public void revoke(Long invitationId, PlaygroundPrincipal principal) {
+        lockedCommunityOf(invitationId);
+        Invitation invitation = requireAllowed(invitationId, PlaygroundResourceAction.REVOKE, principal);
+        if (invitation.getStatus() == InvitationStatus.REVOKED) {
+            return;
+        }
+        requireOpen(invitation);
+        invitation.revoke();
+        invitationRepository.save(invitation);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Invitation> listForOwner(
-            OwnerType ownerType,
-            Long ownerId,
-            InvitationStatus status,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal) {
-        if (!permissionContext.isListAllowed(principal, INVITATION_RESOURCE_KIND, ownerId)) {
+    public Window<Invitation> findMine(Scrollable scrollable, PlaygroundPrincipal principal) {
+        return invitationRepository.findByInviteeUserIdAndStatus(
+                principal.id(), InvitationStatus.SENT, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Invitation> findOpen(Long communityId, Scrollable scrollable, PlaygroundPrincipal principal) {
+        if (!permissionContext.isListAllowed(principal, ResourceKinds.INVITATION, communityId)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        if (status == null) {
-            return invitationRepository.findByOwnerTypeAndOwnerId(
-                    ownerType, ownerId, scrollable.position(), scrollable.limit(), scrollable.sort());
-        }
-        if (status == InvitationStatus.SENT) {
-            return invitationRepository.findByOwnerTypeAndOwnerIdAndStatusAndExpiresAtAfter(
-                    ownerType,
-                    ownerId,
-                    status,
-                    Instant.now(),
-                    scrollable.position(),
-                    scrollable.limit(),
-                    scrollable.sort());
-        }
-        return invitationRepository.findByOwnerTypeAndOwnerIdAndStatus(
-                ownerType, ownerId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
+        return invitationRepository.findByCommunityIdAndStatus(
+                communityId, InvitationStatus.SENT, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
-    @Override
-    @Transactional
-    public int expireOverdueInvitations(Instant now) {
-        return invitationRepository.expireOverdue(InvitationStatus.SENT, InvitationStatus.EXPIRED, now);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<InvitePreview> resolveInvite(String token) {
-        if (!StringUtils.hasText(token)) {
-            return Optional.empty();
-        }
-
-        Optional<Invitation> invitation = invitationRepository.findByTokenAndStatus(token, InvitationStatus.SENT);
-        if (invitation.isPresent()) {
-            Invitation inv = invitation.get();
-            if (inv.getExpiresAt() != null && inv.getExpiresAt().isBefore(Instant.now())) {
-                return Optional.empty();
-            }
-            return buildPreview(
-                    inv.getOwnerType(),
-                    inv.getOwnerId(),
-                    inv.getInvitedById(),
-                    InviteTokenKind.INVITATION,
-                    inv.getExpiresAt(),
-                    null,
-                    false);
-        }
-
-        return inviteLinkRepository.findByToken(token).flatMap(link -> {
-            boolean revokedByArchive = link.getRevokedAt() != null && link.getRevokedById() == null;
-            if (link.getRevokedAt() != null && !revokedByArchive) {
-                return Optional.empty();
-            }
-            if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
-                return Optional.empty();
-            }
-            if (link.getUsesRemaining() != null && link.getUsesRemaining() <= 0) {
-                return Optional.empty();
-            }
-            return buildPreview(
-                    link.getOwnerType(),
-                    link.getOwnerId(),
-                    link.getCreatedById(),
-                    InviteTokenKind.INVITE_LINK,
-                    link.getExpiresAt(),
-                    link.getUsesRemaining(),
-                    revokedByArchive);
-        });
-    }
-
-    private Optional<InvitePreview> buildPreview(
-            OwnerType ownerType,
-            Long ownerId,
-            Long invitedByUserId,
-            InviteTokenKind kind,
-            Instant expiresAt,
-            Integer usesRemaining,
-            boolean revokedByArchive) {
-        if (ownerType == OwnerType.LEAGUE) {
-            return leagueRepository.findById(ownerId).flatMap(league -> {
-                boolean archived = league.isArchived();
-                if (revokedByArchive && !archived) {
-                    return Optional.empty();
-                }
-                long count = membershipRepository.countByCommunityIdAndEndedAtIsNull(ownerId);
-                List<Long> adminUserIds = firstAdminUserIds(ownerId);
-                int memberCount =
-                        league.getVisibility() == LeagueVisibility.PUBLIC ? (int) count : coarsenMemberCount(count);
-                return Optional.of(new InvitePreview(
-                        league.getName(),
-                        ownerType,
-                        ownerId,
-                        league.getSportType(),
-                        memberCount,
-                        invitedByUserId,
-                        adminUserIds,
-                        kind,
-                        archived ? InvitationStatus.REVOKED : InvitationStatus.SENT,
-                        expiresAt,
-                        usesRemaining,
-                        archived));
-            });
-        }
-        return groupRepository.findById(ownerId).flatMap(group -> {
-            boolean archived = group.isArchived();
-            if (revokedByArchive && !archived) {
-                return Optional.empty();
-            }
-            long count = membershipRepository.countByCommunityIdAndEndedAtIsNull(ownerId);
-            List<Long> adminUserIds = firstAdminUserIds(ownerId);
-            return Optional.of(new InvitePreview(
-                    group.getName(),
-                    ownerType,
-                    ownerId,
-                    group.getSportType(),
-                    coarsenMemberCount(count),
-                    invitedByUserId,
-                    adminUserIds,
-                    kind,
-                    archived ? InvitationStatus.REVOKED : InvitationStatus.SENT,
-                    expiresAt,
-                    usesRemaining,
-                    archived));
-        });
-    }
-
-    private List<Long> firstAdminUserIds(Long communityId) {
-        return membershipRepository
-                .findTop3ByCommunityIdAndRoleAndEndedAtIsNullOrderByJoinedAtAscIdAsc(communityId, MembershipRole.ADMIN)
-                .stream()
-                .map(Membership::getUserId)
-                .toList();
-    }
-
-    static int coarsenMemberCount(long count) {
-        return (int) Math.max(5, (count / 5) * 5);
-    }
-
-    private Invitation resolveInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal) {
-        if (request.hasToken()) {
-            return invitationRepository
-                    .findByToken(request.token())
-                    .orElseThrow(() -> new InvitationNotFoundException("Invitation not found for token"));
-        }
-        return requireReadableInvitation(request.invitationId(), principal);
-    }
-
-    private Invitation requireReadableInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        Invitation invitation = requireInvitationById(invitationId);
-        permissionContext.requireReadable(
-                principal, invitationResource(invitation), () -> new InvitationNotFoundException(invitationId));
-        return invitation;
-    }
-
-    private Invitation requireReadableInvitationAndOwner(Long invitationId, PlaygroundPrincipal principal) {
-        Invitation invitation = requireReadableInvitation(invitationId, principal);
-        ownerReadGate.requireReadable(
-                invitation.getOwnerType(),
-                invitation.getOwnerId(),
-                principal,
-                () -> new InvitationNotFoundException(invitationId));
-        return invitation;
-    }
-
-    private void assertRecipient(
-            PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
-        try {
-            permissionContext.assertAllowed(principal, resource, action);
-        } catch (AccessDeniedException e) {
-            throw new InvitationRecipientMismatchException();
-        }
-    }
-
-    private Invitation requireInvitationById(Long invitationId) {
-        if (invitationId == null) {
-            throw new InvitationNotFoundException("Invitation id is required");
-        }
+    private Community lockedCommunityOf(Long invitationId) {
         return invitationRepository
-                .findById(invitationId)
-                .orElseThrow(() -> new InvitationNotFoundException(invitationId));
+                .findCommunityIdById(invitationId)
+                .map(communities::lock)
+                .orElseThrow(() -> notFound(invitationId));
     }
 
-    private void lockForTransition(Invitation invitation) {
-        entityManager.refresh(invitation, LockModeType.PESSIMISTIC_WRITE);
+    private Invitation requireAllowed(
+            Long invitationId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        Invitation invitation = invitationRepository.findById(invitationId).orElseThrow(() -> notFound(invitationId));
+        permissionContext.assertAllowed(principal, LeaguePermissionContext.invitationResource(invitation), action);
+        return invitation;
     }
 
-    private void requireSentAndUnexpired(Invitation invitation) {
+    private static void requireOpen(Invitation invitation) {
         if (invitation.getStatus() != InvitationStatus.SENT) {
-            throw new InvitationAlreadyRespondedException(invitation.getId(), invitation.getStatus());
-        }
-        if (invitation.getExpiresAt() != null && invitation.getExpiresAt().isBefore(Instant.now())) {
-            throw new InvitationExpiredException(invitation.getId());
+            throw new WrongStateException();
         }
     }
 
-    private Optional<Invitation> findPriorSent(OwnerType ownerType, Long ownerId, InvitationRecipient recipient) {
-        if (recipient.userId() != null) {
-            return invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
-                    ownerType, ownerId, recipient.userId(), InvitationStatus.SENT);
-        }
-        return invitationRepository.findByOwnerTypeAndOwnerIdAndEmailAndStatus(
-                ownerType, ownerId, recipient.email(), InvitationStatus.SENT);
-    }
-
-    private InvitationRecipient normalize(InvitationRecipient recipient) {
-        if (recipient.email() != null) {
-            return new InvitationRecipient(null, recipient.email().trim().toLowerCase(Locale.ROOT));
-        }
-        return recipient;
-    }
-
-    private String generateToken() {
-        byte[] bytes = new byte[TOKEN_BYTES];
-        secureRandom.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    private static PermissionResource ownerResource(
-            Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
-        Map<String, PermissionAttribute> attrs = LeaguePermissionContext.communityAttributes(ownerId);
-        attrs.putAll(extra);
-        PermissionResource.Builder builder =
-                PermissionResource.builder().kind(INVITATION_RESOURCE_KIND).attributes(attrs);
-        if (resourceId != null) {
-            builder.id(resourceId.toString());
-        }
-        return builder.build();
-    }
-
-    private PermissionResource invitationResource(Invitation invitation) {
-        Map<String, PermissionAttribute> extra = new HashMap<>();
-        extra.put(
-                "status", PermissionAttribute.stringValue(invitation.getStatus().name()));
-        extra.put("isExpired", PermissionAttribute.boolValue(isExpired(invitation)));
-        if (invitation.getInviteeUserId() != null) {
-            extra.put(
-                    "inviteeUserId",
-                    PermissionAttribute.stringValue(
-                            invitation.getInviteeUserId().toString()));
-        }
-        return ownerResource(invitation.getOwnerId(), invitation.getId(), extra);
-    }
-
-    private PermissionResource invitationResourceForAccept(
-            Invitation invitation, boolean tokenMatches, boolean recipientMatches) {
-        Map<String, PermissionAttribute> extra = new HashMap<>();
-        extra.put(
-                "status", PermissionAttribute.stringValue(invitation.getStatus().name()));
-        extra.put("isExpired", PermissionAttribute.boolValue(isExpired(invitation)));
-        extra.put("tokenMatches", PermissionAttribute.boolValue(tokenMatches));
-        extra.put("recipientMatches", PermissionAttribute.boolValue(recipientMatches));
-        if (invitation.getInviteeUserId() != null) {
-            extra.put(
-                    "inviteeUserId",
-                    PermissionAttribute.stringValue(
-                            invitation.getInviteeUserId().toString()));
-        }
-        return ownerResource(invitation.getOwnerId(), invitation.getId(), extra);
-    }
-
-    private static boolean recipientMatches(Invitation invitation, PlaygroundPrincipal principal) {
-        return principal.authorities().stream()
-                        .anyMatch(a -> SecurityConstants.EMAIL_VERIFIED_AUTHORITY.equals(a.getAuthority()))
-                && invitation.getEmail() != null
-                && invitation.getEmail().equalsIgnoreCase(principal.email());
-    }
-
-    private static boolean isExpired(Invitation invitation) {
-        return invitation.getExpiresAt() != null && invitation.getExpiresAt().isBefore(Instant.now());
+    private static RuntimeException notFound(Long invitationId) {
+        return new ResourceNotFoundException("Invitation", "id", invitationId);
     }
 }

@@ -37,9 +37,7 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -441,16 +439,8 @@ class GroupServiceImplTest {
                     gameCommands);
             order.verify(groupRepository).saveAndFlush(group);
             order.verify(gameSeriesRepository).findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE);
-            order.verify(invitationRepository)
-                    .revokePendingForOwner(
-                            eq(OwnerType.GROUP),
-                            eq(GROUP_ID),
-                            eq(InvitationStatus.SENT),
-                            eq(InvitationStatus.REVOKED),
-                            now.capture(),
-                            eq(CREATOR_ID));
-            order.verify(inviteLinkRepository)
-                    .revokeActiveForOwner(eq(OwnerType.GROUP), eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
+            order.verify(invitationRepository).revokeOpen(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
+            order.verify(inviteLinkRepository).revokeAll(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
             order.verify(gameRepository)
                     .findIdsByGroupIdAndGameStatusAndStartDateAfter(
                             eq(GROUP_ID), eq(GameStatus.SCHEDULED), now.capture());
@@ -479,16 +469,8 @@ class GroupServiceImplTest {
                     groupRepository, gameSeriesRepository, invitationRepository, inviteLinkRepository, eventPublisher);
             order.verify(groupRepository).saveAndFlush(group);
             order.verify(gameSeriesRepository).saveAll(any());
-            order.verify(invitationRepository)
-                    .revokePendingForOwner(
-                            eq(OwnerType.GROUP),
-                            eq(GROUP_ID),
-                            eq(InvitationStatus.SENT),
-                            eq(InvitationStatus.REVOKED),
-                            now.capture(),
-                            eq(CREATOR_ID));
-            order.verify(inviteLinkRepository)
-                    .revokeActiveForOwner(eq(OwnerType.GROUP), eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
+            order.verify(invitationRepository).revokeOpen(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
+            order.verify(inviteLinkRepository).revokeAll(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
             order.verify(eventPublisher).publishEvent(any(GroupArchivedEvent.class));
             assertThat(now.getAllValues()).hasSize(2);
             assertThat(now.getAllValues().get(1)).isEqualTo(now.getAllValues().get(0));

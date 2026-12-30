@@ -1,59 +1,32 @@
 package com.wilton.playground.league.shared.controller;
 
-import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.InvalidInputError;
-import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
-import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
-import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
-import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
-import com.wilton.playground.league.exception.GroupArchivedException;
-import com.wilton.playground.league.exception.InsufficientGroupRoleException;
-import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
-import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
-import com.wilton.playground.league.exception.InviteLinkExhaustedException;
-import com.wilton.playground.league.exception.InviteLinkExpiredException;
-import com.wilton.playground.league.exception.InviteLinkNotFoundException;
-import com.wilton.playground.league.exception.InviteLinkRevokedException;
-import com.wilton.playground.league.exception.LeagueArchivedException;
-import com.wilton.playground.league.exception.RateLimitException;
-import com.wilton.playground.league.shared.controller.dto.CreateInviteLinkInputGraphQLDto;
-import com.wilton.playground.league.shared.controller.dto.CreateInviteLinkResponseGraphQLDto;
+import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.CommunityPreviewGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.CommunityRefInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
-import com.wilton.playground.league.shared.controller.dto.RedeemInviteLinkInputGraphQLDto;
-import com.wilton.playground.league.shared.controller.dto.RedeemInviteLinkResponseGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.InviteLinkPageGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.JoinByLinkResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.RevokeInviteLinkResponseGraphQLDto;
-import com.wilton.playground.league.shared.controller.dto.error.InvitationOwnerArchivedError;
-import com.wilton.playground.league.shared.controller.dto.error.InvitationOwnerNotFoundError;
-import com.wilton.playground.league.shared.controller.dto.error.InviteLinkExhaustedError;
-import com.wilton.playground.league.shared.controller.dto.error.InviteLinkExpiredError;
-import com.wilton.playground.league.shared.controller.dto.error.InviteLinkNotFoundError;
-import com.wilton.playground.league.shared.controller.dto.error.InviteLinkRevokedError;
-import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
+import com.wilton.playground.league.shared.controller.dto.ShareInviteLinkResponseGraphQLDto;
+import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.InviteLink;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InviteLinkService;
-import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
-import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
-import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
+import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
-import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RestController;
 
-@Controller
+@RestController
 class InviteLinkController {
 
     private final InviteLinkService inviteLinkService;
@@ -65,102 +38,64 @@ class InviteLinkController {
         this.conversionService = conversionService;
     }
 
-    @SchemaMapping(typeName = "League", field = "inviteLinks")
-    public Window<InviteLinkGraphQLDto> leagueInviteLinks(
-            LeagueGraphQLDto league,
-            @Argument Boolean includeInactive,
-            ScrollSubrange subrange,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return inviteLinks(OwnerType.LEAGUE, league.getId(), includeInactive, subrange, principal);
-    }
-
-    @SchemaMapping(typeName = "Group", field = "inviteLinks")
-    public Window<InviteLinkGraphQLDto> groupInviteLinks(
-            GroupGraphQLDto group,
-            @Argument Boolean includeInactive,
-            ScrollSubrange subrange,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return inviteLinks(OwnerType.GROUP, group.getId(), includeInactive, subrange, principal);
-    }
-
-    private Window<InviteLinkGraphQLDto> inviteLinks(
-            OwnerType ownerType,
-            Long ownerId,
-            Boolean includeInactive,
-            ScrollSubrange subrange,
-            PlaygroundPrincipal principal) {
-        Scrollable scrollable = new Scrollable(
-                GraphQLScrollUtil.defaultKeysetPosition(subrange),
-                GraphQLScrollUtil.defaultLimit(subrange),
-                Sort.by("id").descending());
+    @QueryMapping
+    public InviteLinkPageGraphQLDto inviteLink(
+            @Argument String token, @ContextValue(required = false) PlaygroundPrincipal principal) {
         return inviteLinkService
-                .listForOwner(ownerType, ownerId, Boolean.TRUE.equals(includeInactive), scrollable, principal)
-                .map(this::toDto);
+                .findCommunity(token, principal)
+                .map(InviteLinkController::page)
+                .orElse(null);
+    }
+
+    @SchemaMapping(typeName = "League", field = "inviteLink")
+    public InviteLinkGraphQLDto leagueInviteLink(
+            CommunityGraphQLDto league, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return goodLink(league, principal);
+    }
+
+    @SchemaMapping(typeName = "Group", field = "inviteLink")
+    public InviteLinkGraphQLDto groupInviteLink(
+            CommunityGraphQLDto group, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return goodLink(group, principal);
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Object createInviteLink(
-            @Argument CreateInviteLinkInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            CreateInviteLinkRequest request = conversionService.convert(input, CreateInviteLinkRequest.class);
-            CreateInviteLinkResult result = inviteLinkService.createInviteLink(request, principal);
-            return new CreateInviteLinkResponseGraphQLDto(toDto(result.inviteLink()), result.plaintextToken());
-        } catch (InvitationOwnerNotFoundException e) {
-            return new InvitationOwnerNotFoundError(e.getMessage(), e.getOwnerType(), e.getOwnerId());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        } catch (InsufficientGroupRoleException e) {
-            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
-        } catch (LeagueArchivedException e) {
-            return new LeagueArchivedError(e.getMessage(), input.owner().leagueId());
-        } catch (GroupArchivedException e) {
-            return new GroupArchivedError(e.getMessage(), input.owner().groupId());
-        } catch (InvalidInputException e) {
-            return InvalidInputError.from(e);
-        } catch (RateLimitException e) {
-            return RateLimitError.from(e);
-        }
+    public Object shareInviteLink(
+            @Argument CommunityRefInputGraphQLDto in, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        InviteLink link = inviteLinkService.share(in.kind(), in.id(), principal);
+        return new ShareInviteLinkResponseGraphQLDto(InviteLinkGraphQLDto.of(link), link.getToken());
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object revokeInviteLink(@Argument Long linkId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            InviteLink link = inviteLinkService.revokeInviteLink(linkId, principal);
-            return new RevokeInviteLinkResponseGraphQLDto(toDto(link));
-        } catch (InviteLinkNotFoundException e) {
-            return new InviteLinkNotFoundError(e.getMessage());
-        } catch (InsufficientLeagueRoleException e) {
-            return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
-        } catch (InsufficientGroupRoleException e) {
-            return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
-        }
+        inviteLinkService.revoke(linkId, principal);
+        return new RevokeInviteLinkResponseGraphQLDto(linkId);
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Object redeemInviteLink(
-            @Argument RedeemInviteLinkInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            RedeemInviteLinkResult result = inviteLinkService.redeemInviteLink(input.token(), principal);
-            return new RedeemInviteLinkResponseGraphQLDto(toDto(result.inviteLink()), result.alreadyMember());
-        } catch (InviteLinkNotFoundException e) {
-            return new InviteLinkNotFoundError(e.getMessage());
-        } catch (InviteLinkExhaustedException e) {
-            return new InviteLinkExhaustedError(e.getMessage(), e.getLinkId());
-        } catch (InviteLinkRevokedException e) {
-            return new InviteLinkRevokedError(e.getMessage(), e.getLinkId());
-        } catch (InviteLinkExpiredException e) {
-            return new InviteLinkExpiredError(e.getMessage(), e.getLinkId());
-        } catch (LeagueArchivedException e) {
-            return InvitationOwnerArchivedError.forOwner(OwnerType.LEAGUE);
-        } catch (GroupArchivedException e) {
-            return InvitationOwnerArchivedError.forOwner(OwnerType.GROUP);
-        }
+    public Object joinByLink(@Argument String token, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new JoinByLinkResponseGraphQLDto(
+                conversionService.convert(inviteLinkService.join(token, principal), CommunityGraphQLDto.class));
     }
 
-    private InviteLinkGraphQLDto toDto(InviteLink link) {
-        return conversionService.convert(link, InviteLinkGraphQLDto.class);
+    private InviteLinkGraphQLDto goodLink(CommunityGraphQLDto community, PlaygroundPrincipal principal) {
+        return inviteLinkService
+                .findGood(community.getId(), principal)
+                .map(InviteLinkGraphQLDto::of)
+                .orElse(null);
+    }
+
+    private static InviteLinkPageGraphQLDto page(Community community) {
+        CommunityPreviewGraphQLDto preview = CommunityPreviewGraphQLDto.of(community);
+        return switch (community) {
+            case League league ->
+                new InviteLinkPageGraphQLDto(
+                        preview, league.getSportType(), league.getVisibility() == LeagueVisibility.PUBLIC);
+            case Group group -> new InviteLinkPageGraphQLDto(preview, group.getSportType(), false);
+            default -> throw new IllegalStateException("No link leads to a " + community.getKind());
+        };
     }
 }

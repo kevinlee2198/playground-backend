@@ -1125,10 +1125,6 @@ type CancelGameInvitationResponse {
   invitation: GameInvitation!
 }
 
-type InvitationNotFoundError implements Error {
-  message: String!
-}
-
 union SendGameInvitationsResult = SendGameInvitationsResponse | RefusedError
 union AcceptGameInvitationResult = AcceptGameInvitationResponse | RefusedError
 union DeclineGameInvitationResult = DeclineGameInvitationResponse | RefusedError

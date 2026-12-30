@@ -60,6 +60,10 @@ public class NotificationRecipients {
         return membershipRepository.findUserIdsByRole(communityId, MembershipRole.ADMIN);
     }
 
+    public Set<Long> whoeverRuns(Long communityId) {
+        return membershipRepository.findUserIdsOfAdmins(communityId);
+    }
+
     public Set<Long> gameManagers(Long gameId) {
         return gameMemberRepository.findByGame_Id(gameId).stream()
                 .map(member -> member.getUser().getId())

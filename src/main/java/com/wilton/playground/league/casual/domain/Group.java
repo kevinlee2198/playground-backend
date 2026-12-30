@@ -3,8 +3,6 @@ package com.wilton.playground.league.casual.domain;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.InvitationOwner;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
@@ -16,7 +14,7 @@ import jakarta.validation.constraints.NotNull;
 @Entity
 @Table(name = "casual_group")
 @DiscriminatorValue("GROUP")
-public class Group extends Community implements InvitationOwner {
+public class Group extends Community {
 
     @Column(name = "sport_type")
     @Enumerated(EnumType.STRING)
@@ -32,11 +30,6 @@ public class Group extends Community implements InvitationOwner {
     @Override
     public CommunityKind getKind() {
         return CommunityKind.GROUP;
-    }
-
-    @Override
-    public OwnerType getOwnerType() {
-        return OwnerType.GROUP;
     }
 
     public SportType getSportType() {

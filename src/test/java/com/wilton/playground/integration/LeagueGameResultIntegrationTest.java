@@ -571,21 +571,8 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         provisionUser(member);
         Long memberUserId = getCurrentUserId(member);
 
-        String invitationId = admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { leagueId: %d },
-                          recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(leagueId, memberUserId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-        member.document("""
-                        mutation { acceptInvitation(input: { invitationId: %s }) { __typename } }
-                        """.formatted(invitationId)).execute();
-
         LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        leagues.addMember(leagueId.toString(), member, memberUserId);
         Long memberId = Long.valueOf(leagues.memberId(leagueId.toString(), memberUserId));
 
         Long teamId = Long.parseLong(createLeagueTeam(admin, seasonId, teamName));

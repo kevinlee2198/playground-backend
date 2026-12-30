@@ -23,13 +23,11 @@ import com.wilton.playground.notification.controller.dto.GameResultVoidedNotific
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GroupChatRoomGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedChatMessageGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberLeftChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
@@ -233,12 +231,8 @@ class GraphQLConfig {
                                     env.getSchema().getObjectType("FollowRequestApprovedNotification");
                                 case InvitationReceivedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("InvitationReceivedNotification");
-                                case InvitationAcceptedNotificationGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("InvitationAcceptedNotification");
-                                case InvitationDeclinedNotificationGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("InvitationDeclinedNotification");
-                                case InviteLinkRedeemedNotificationGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("InviteLinkRedeemedNotification");
+                                case MemberJoinedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("MemberJoinedNotification");
                                 case MemberRemovedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("MemberRemovedNotification");
                                 case LeagueArchivedNotificationGraphQLDto ignored ->

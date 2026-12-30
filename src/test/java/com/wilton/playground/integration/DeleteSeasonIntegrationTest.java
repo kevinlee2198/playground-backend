@@ -117,7 +117,7 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
                     case ADMIN -> admin;
                     case ADMIN_OF_THE_ORGANIZATION -> {
                         Account orgAdmin = account("delete-season-org-admin");
-                        leagues.addOrgAdmin(organizationId(), orgAdmin.id());
+                        leagues.addOrgAdmin(organizationId(), orgAdmin.tester(), orgAdmin.id());
                         yield orgAdmin;
                     }
                     case MEMBER -> {

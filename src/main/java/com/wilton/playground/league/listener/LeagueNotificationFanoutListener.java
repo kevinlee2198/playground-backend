@@ -10,10 +10,7 @@ import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
-import com.wilton.playground.league.shared.event.InvitationAcceptedEvent;
-import com.wilton.playground.league.shared.event.InvitationDeclinedEvent;
 import com.wilton.playground.league.shared.event.InvitationSentEvent;
-import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
 import com.wilton.playground.league.shared.event.MembershipChanged;
 import com.wilton.playground.league.shared.service.NotificationRecipients;
 import com.wilton.playground.notification.domain.NotificationTemplate;
@@ -47,9 +44,6 @@ class LeagueNotificationFanoutListener {
 
     @ApplicationModuleListener
     public void on(InvitationSentEvent event) {
-        if (event.inviteeUserId() == null) {
-            return;
-        }
         publish(
                 "invitation " + event.invitationId(),
                 requests(
@@ -57,50 +51,40 @@ class LeagueNotificationFanoutListener {
                         NotificationTemplate.INVITATION_RECEIVED,
                         Set.of(event.inviteeUserId()),
                         event.invitedById(),
-                        Map.of("invitationId", event.invitationId(), "inviterId", event.invitedById())));
-    }
-
-    @ApplicationModuleListener
-    public void on(InvitationAcceptedEvent event) {
-        publish(
-                "invitation " + event.invitationId(),
-                requests(
-                        event.eventId(),
-                        NotificationTemplate.INVITATION_ACCEPTED,
-                        Set.of(event.invitedById()),
-                        event.acceptedByUserId(),
-                        Map.of("invitationId", event.invitationId(), "accepterId", event.acceptedByUserId())));
-    }
-
-    @ApplicationModuleListener
-    public void on(InvitationDeclinedEvent event) {
-        publish(
-                "invitation " + event.invitationId(),
-                requests(
-                        event.eventId(),
-                        NotificationTemplate.INVITATION_DECLINED,
-                        Set.of(event.invitedById()),
-                        event.declinedByUserId(),
-                        Map.of("invitationId", event.invitationId(), "declinerId", event.declinedByUserId())));
-    }
-
-    @ApplicationModuleListener
-    public void on(InviteLinkRedeemedEvent event) {
-        publish(
-                "invite link " + event.inviteLinkId(),
-                requests(
-                        event.eventId(),
-                        NotificationTemplate.INVITE_LINK_REDEEMED,
-                        Set.of(event.createdById()),
-                        event.redeemedByUserId(),
-                        Map.of("inviteLinkId", event.inviteLinkId(), "redeemerId", event.redeemedByUserId())));
+                        Map.of(
+                                "invitationId",
+                                event.invitationId(),
+                                "communityId",
+                                event.communityId(),
+                                "inviterId",
+                                event.invitedById())));
     }
 
     @ApplicationModuleListener
     public void on(MembershipChanged event) {
-        if (event.kind() == CommunityKind.ORGANIZATION || !event.ended()) {
+        if (event.joined()) {
+            tellWhoLetThemIn(event);
+        } else if (event.ended() && event.kind() != CommunityKind.ORGANIZATION) {
+            tellWhoWasRemoved(event);
+        }
+    }
+
+    private void tellWhoLetThemIn(MembershipChanged event) {
+        if (event.actorUserId() == null
+                || !recipients.whoeverRuns(event.communityId()).contains(event.actorUserId())) {
             return;
         }
+        publish(
+                event.kind() + " " + event.communityId(),
+                requests(
+                        event.eventId(),
+                        NotificationTemplate.MEMBER_JOINED,
+                        Set.of(event.actorUserId()),
+                        event.userId(),
+                        Map.of("communityId", event.communityId(), "userId", event.userId())));
+    }
+
+    private void tellWhoWasRemoved(MembershipChanged event) {
         publish(
                 event.kind() + " " + event.communityId(),
                 requests(

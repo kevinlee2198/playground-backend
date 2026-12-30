@@ -5,8 +5,6 @@ import static com.wilton.playground.integration.UploadTestFixtures.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -15,11 +13,8 @@ import static org.mockito.Mockito.verify;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.service.ResourceService;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -27,10 +22,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -58,9 +51,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private AdvisoryLock advisoryLock;
-
-    @MockitoSpyBean
-    private ResourceService resourceService;
 
     private UploadTestFixtures fixtures;
 
@@ -100,7 +90,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     void orgAdmin_notMember_unlistedLeague_setsLogo() {
         LeagueSetup setup = leagueSetup("lg-req-orgadmin", "UNLISTED");
         HttpGraphQlTester orgAdmin = provisioned("lg-req-orgadmin-o");
-        setup.leagues().addOrgAdmin(setup.orgId(), getCurrentUserId(orgAdmin));
+        setup.leagues().addOrgAdmin(setup.orgId(), orgAdmin, getCurrentUserId(orgAdmin));
 
         String resourceId = requestedLogo(orgAdmin, leagueLogo(setup.leagueId()));
 
@@ -598,61 +588,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void ownerLogo_resolvesThroughInviteLinkOwner() {
-        LeagueSetup setup = leagueSetup("lg-read-link", "PUBLIC");
-        GroupSetup group = groupSetup("lg-read-link-g");
-        String leagueResource = confirmedLogo(setup.creator(), leagueLogo(setup.leagueId()));
-        String groupResource = confirmedLogo(group.creator(), groupLogo(group.groupId()));
-
-        assertThat(inviteLinkOwnerLogoId(setup.creator(), "leagueId", setup.leagueId()))
-                .isEqualTo(leagueResource);
-        assertThat(inviteLinkOwnerLogoId(group.creator(), "groupId", group.groupId()))
-                .isEqualTo(groupResource);
-    }
-
-    @Test
-    void ownerLogo_throughInvitationOwner_dispatchesAndBatchesOneLookupPerType() {
-        LeagueSetup setup = leagueSetup("lg-read-batch", "PUBLIC");
-        HttpGraphQlTester admin = setup.creator();
-        String leagueWithLogo = setup.leagueId();
-        String leagueWithout = setup.leagues().createLeague(setup.orgId(), "lg-read-batch League 2", "PUBLIC");
-        GroupTestFixtures groups = new GroupTestFixtures(admin);
-        String groupWithLogo = groups.createGroup("lg-read-batch Group 1");
-        String groupWithout = groups.createGroup("lg-read-batch Group 2");
-        String leagueResource = confirmedLogo(admin, leagueLogo(leagueWithLogo));
-        String groupResource = confirmedLogo(admin, groupLogo(groupWithLogo));
-        HttpGraphQlTester invitee = provisioned("lg-read-batch-i");
-        Long inviteeId = getCurrentUserId(invitee);
-        sendInvitation(admin, "leagueId", leagueWithLogo, inviteeId);
-        sendInvitation(admin, "leagueId", leagueWithout, inviteeId);
-        String groupInvitation1 = sendInvitation(admin, "groupId", groupWithLogo, inviteeId);
-        String groupInvitation2 = sendInvitation(admin, "groupId", groupWithout, inviteeId);
-        awaitNotificationCount(invitee, 4);
-        acceptInvitation(invitee, groupInvitation1);
-        acceptInvitation(invitee, groupInvitation2);
-        clearInvocations(resourceService);
-
-        Map<String, String> logoByOwner = ownerLogosFromNotifications(invitee);
-
-        assertThat(logoByOwner)
-                .containsEntry("League:" + leagueWithLogo, leagueResource)
-                .containsEntry("League:" + leagueWithout, null)
-                .containsEntry("Group:" + groupWithLogo, groupResource)
-                .containsEntry("Group:" + groupWithout, null)
-                .hasSize(4);
-        verify(resourceService, times(1))
-                .getCurrentByOwners(
-                        eq(UploadPurpose.LEAGUE_LOGO),
-                        argThat(ids -> Set.copyOf(ids)
-                                .equals(Set.of(Long.valueOf(leagueWithLogo), Long.valueOf(leagueWithout)))));
-        verify(resourceService, times(1))
-                .getCurrentByOwners(
-                        eq(UploadPurpose.GROUP_LOGO),
-                        argThat(ids -> Set.copyOf(ids)
-                                .equals(Set.of(Long.valueOf(groupWithLogo), Long.valueOf(groupWithout)))));
-    }
-
-    @Test
     void logoReplaceQueuedFirst_removeIsRefused_newIsCurrent() throws Exception {
         LeagueSetup setup = leagueSetup("lg-race-replace", "PUBLIC");
         HttpGraphQlTester admin1 = leagueAdmin(setup, "lg-race-replace-a1");
@@ -708,66 +643,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 .entity(Map.class)
                 .get();
         return (Map<String, Object>) owner.get("logo");
-    }
-
-    private static String inviteLinkOwnerLogoId(HttpGraphQlTester admin, String ownerField, String ownerId) {
-        return admin.document("""
-                        mutation { createInviteLink(input: { owner: { %s: %s } }) {
-                          ... on CreateInviteLinkResponse { inviteLink { owner { logo { id } } } }
-                        } }
-                        """.formatted(ownerField, ownerId))
-                .execute()
-                .errors()
-                .verify()
-                .path("createInviteLink.inviteLink.owner.logo.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private static String sendInvitation(HttpGraphQlTester admin, String ownerField, String ownerId, Long inviteeId) {
-        return admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { %s: %s }, recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(ownerField, ownerId, inviteeId))
-                .execute()
-                .errors()
-                .verify()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-    }
-
-    private static void acceptInvitation(HttpGraphQlTester t, String invitationId) {
-        assertMutation(
-                t, "acceptInvitation(input: { invitationId: %s })".formatted(invitationId), "AcceptInvitationResponse");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, String> ownerLogosFromNotifications(HttpGraphQlTester invitee) {
-        List<Map<String, Object>> edges = invitee.document("""
-                        query { notifications(first: 10) { edges { node {
-                          ... on InvitationReceivedNotification { invitation { owner { __typename id logo { id } } } }
-                        } } } }
-                        """)
-                .execute()
-                .errors()
-                .verify()
-                .path("notifications.edges")
-                .entityList(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .get();
-        Map<String, String> logoByOwner = new HashMap<>();
-        for (Map<String, Object> edge : edges) {
-            Map<String, Object> node = (Map<String, Object>) edge.get("node");
-            Map<String, Object> invitation = node == null ? null : (Map<String, Object>) node.get("invitation");
-            Map<String, Object> owner = invitation == null ? null : (Map<String, Object>) invitation.get("owner");
-            if (owner != null) {
-                Map<String, Object> logo = (Map<String, Object>) owner.get("logo");
-                logoByOwner.put(
-                        owner.get("__typename") + ":" + owner.get("id"), logo == null ? null : (String) logo.get("id"));
-            }
-        }
-        return logoByOwner;
     }
 
     private record LeagueSetup(HttpGraphQlTester creator, LeagueTestFixtures leagues, String orgId, String leagueId) {}

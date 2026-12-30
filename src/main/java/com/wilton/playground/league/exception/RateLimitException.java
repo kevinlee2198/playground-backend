@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class RateLimitException extends RuntimeException {
+import com.wilton.playground.common.exception.RateLimitedException;
+
+public class RateLimitException extends RateLimitedException {
 
     private final long retryAfterNanos;
 

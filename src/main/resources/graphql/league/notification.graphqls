@@ -1,42 +1,28 @@
-"""#1 — You were invited to a league or group."""
+"""#1 — You were invited to a League, a Group or an Organization."""
 type InvitationReceivedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  """The invitation. Null if it no longer exists."""
+  """Where to. Null if it no longer exists."""
+  community: CommunityPreview
+  """The invitation. Null once it is not open anymore."""
   invitation: Invitation
   """Who sent the invitation."""
   inviter: User!
 }
 
-"""#2 — Someone accepted an invitation you sent."""
-type InvitationAcceptedNotification implements Notification & Node {
+"""
+Somebody joined by an invitation you sent or a link you shared. Only while you still run the League, Group or
+Organization.
+"""
+type MemberJoinedNotification implements Notification & Node {
   id: ID!
   isRead: Boolean!
   createdDate: DateTime!
-  """The invitation. Null if it no longer exists."""
-  invitation: Invitation
-  acceptedBy: User!
-}
-
-"""#3 — Someone declined an invitation you sent."""
-type InvitationDeclinedNotification implements Notification & Node {
-  id: ID!
-  isRead: Boolean!
-  createdDate: DateTime!
-  """The invitation. Null if it no longer exists."""
-  invitation: Invitation
-  declinedBy: User!
-}
-
-"""#4 — Someone joined through an invite link you created."""
-type InviteLinkRedeemedNotification implements Notification & Node {
-  id: ID!
-  isRead: Boolean!
-  createdDate: DateTime!
-  """The invite link. Null if it no longer exists."""
-  inviteLink: InviteLink
-  redeemedBy: User!
+  """What they joined. Null if it no longer exists."""
+  community: CommunityPreview
+  """Who joined. In a block, name and user are null."""
+  person: Person!
 }
 
 """#6 — You were removed from a league or a group."""
