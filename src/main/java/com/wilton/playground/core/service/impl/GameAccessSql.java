@@ -12,9 +12,13 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -58,6 +62,11 @@ class GameAccessSql {
                         new SqlFragment(GameQueryBuilder.playedBy(prefix), Map.of(prefix, SqlFragment.toLong(val)))));
 
         map.put(
+                "request.resource.attr.game_place_user_ids",
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) ->
+                        new SqlFragment(GameQueryBuilder.hasAPlace(prefix), Map.of(prefix, SqlFragment.toLong(val)))));
+
+        map.put(
                 "request.resource.attr.game_pending_invitee_ids",
                 new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> new SqlFragment(
                         "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id"
@@ -92,11 +101,16 @@ class GameAccessSql {
 
     private final PermissionService permissionService;
     private final GamePermissionPrincipals gamePermissionPrincipals;
+    private final EntityManager entityManager;
 
     @Autowired
-    GameAccessSql(PermissionService permissionService, GamePermissionPrincipals gamePermissionPrincipals) {
+    GameAccessSql(
+            PermissionService permissionService,
+            GamePermissionPrincipals gamePermissionPrincipals,
+            EntityManager entityManager) {
         this.permissionService = permissionService;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.entityManager = entityManager;
     }
 
     SqlQueryPlanResult readableBy(PlaygroundPrincipal principal) {
@@ -119,6 +133,24 @@ class GameAccessSql {
 
     SqlQueryPlanResult wholePlaceReadableBy(PlaygroundPrincipal principal) {
         return allowed(principal, "read_whole_place", ATTRIBUTES);
+    }
+
+    Set<Long> findWholePlaceReadable(Set<Long> gameIds, PlaygroundPrincipal principal) {
+        return findAllowed(gameIds, wholePlaceReadableBy(principal).condition());
+    }
+
+    Set<Long> findAnswersReadable(Set<Long> gameIds, PlaygroundPrincipal principal) {
+        return findAllowed(
+                gameIds, allowed(principal, "read_answers", ATTRIBUTES).condition());
+    }
+
+    private Set<Long> findAllowed(Set<Long> gameIds, SqlFragment allowed) {
+        Query query = entityManager
+                .createNativeQuery("SELECT g.id FROM game g WHERE g.id IN (:gameIds) AND " + allowed.sql(), Long.class)
+                .setParameter("gameIds", gameIds);
+        allowed.parameters().forEach(query::setParameter);
+        List<?> ids = query.getResultList();
+        return ids.stream().map(Long.class::cast).collect(Collectors.toSet());
     }
 
     private SqlQueryPlanResult allowed(

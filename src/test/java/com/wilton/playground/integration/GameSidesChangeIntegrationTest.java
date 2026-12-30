@@ -136,12 +136,24 @@ class GameSidesChangeIntegrationTest extends AbstractGameRecordingIntegrationTes
 
         @Test
         void aPlaceThatIsGone_isDoneForAnOrganizer_andRefusedForEverybodyElse() {
-            Long own = rosters.placesOn(teams.first()).getFirst();
-            String call = removeAthletes(teams.gameId(), own);
-            done(athlete, call, ATHLETES_REMOVED);
+            done(organizer, addGuestToTeam(teams.gameId(), teams.first(), "Dave"), ATHLETE_ADDED);
+            Long guest = rosters.placesOn(teams.first()).getLast();
+            String call = removeAthletes(teams.gameId(), guest);
+            done(organizer, call, ATHLETES_REMOVED);
 
             assertNothingChanges(organizer, call, ATHLETES_REMOVED);
             assertNothingChanges(athlete, call, "RefusedError");
+            assertNothingChanges(stranger, call, "RefusedError");
+        }
+
+        @Test
+        void takingOffSomebodyWhoCannotCome_changesNothing() {
+            String call = removeAthletes(
+                    teams.gameId(), rosters.placesOn(teams.first()).getFirst());
+            done(athlete, call, ATHLETES_REMOVED);
+
+            assertNothingChanges(organizer, call, ATHLETES_REMOVED);
+            assertNothingChanges(athlete, call, ATHLETES_REMOVED);
             assertNothingChanges(stranger, call, "RefusedError");
         }
 
@@ -182,8 +194,15 @@ class GameSidesChangeIntegrationTest extends AbstractGameRecordingIntegrationTes
         }
 
         @Test
-        void withoutASide_nobodyIsAdded() {
-            assertNothingChanges(organizer, addGuestToSingles(teams.gameId(), "Dave"), "RefusedError");
+        void withoutATeam_onlyAnOrganizerAddsSomebody_andOnlyBeforeTheStart() {
+            assertNothingChanges(stranger, addToSingles(teams.gameId(), stranger.id()), "RefusedError");
+            assertThat(sideAdded(organizer, addGuestToSingles(teams.gameId(), "Dave")))
+                    .isNull();
+
+            jdbcTemplate.update(
+                    "UPDATE game SET start_date = now() - interval '1 minute' WHERE id = ?",
+                    Long.valueOf(teams.gameId()));
+            assertNothingChanges(organizer, addGuestToSingles(teams.gameId(), "Cy"), "RefusedError");
             assertNothingChanges(stranger, addToSingles(teams.gameId(), stranger.id()), "RefusedError");
         }
 

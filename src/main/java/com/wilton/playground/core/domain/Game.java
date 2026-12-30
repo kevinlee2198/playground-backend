@@ -83,6 +83,9 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Enumerated(value = EnumType.STRING)
     private StatEntryMode statEntryMode = StatEntryMode.OPEN;
 
+    @Column(name = "places")
+    private Integer places;
+
     @Column(name = "league_id")
     private Long leagueId;
 
@@ -251,6 +254,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setStatEntryMode(StatEntryMode statEntryMode) {
         this.statEntryMode = statEntryMode;
+    }
+
+    public Integer getPlaces() {
+        return places;
+    }
+
+    public void setPlaces(Integer places) {
+        this.places = places;
     }
 
     public Long getLeagueId() {

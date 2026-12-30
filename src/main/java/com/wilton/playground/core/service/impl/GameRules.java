@@ -24,6 +24,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameQuestion.Declining;
 import com.wilton.playground.core.service.GameQuestion.OfGame;
 import com.wilton.playground.core.service.GameQuestion.OfSide;
 import com.wilton.playground.core.service.GameSideAction;
@@ -64,7 +65,7 @@ final class GameRules {
                     ROSTER,
                     notCalledOff().and(when(GameState::hasRoomForATeam))),
             rule(GameAction.ENTER_STATS, GameRules::enterAnyStats, STATS, always()),
-            rule(GameAction.ENTER_OWN_STATS, GameRules::enterOwnStats, STATS, when(GameState::viewerPlays)),
+            rule(GameAction.ENTER_OWN_STATS, GameRules::enterOwnStats, STATS, when(GameState::viewerPlaysOnASide)),
             rule(
                     GameAction.ADD_MEDIA,
                     media(PlaygroundResourceAction.CREATE),
@@ -75,17 +76,21 @@ final class GameRules {
                     GameAction.JOIN,
                     GameRules::join,
                     ROSTER,
-                    openForJoining().and(when(state -> !state.viewerPlays() && state.hasRoomForSingles()))),
+                    openForJoining()
+                            .and(when(state ->
+                                    !state.viewerPlays() && state.hasRoomForSingles() && state.letsTheViewerIn()))),
+            rule(GameAction.ANSWER, GameRules::answer, ROSTER, coming().and(when(state -> !state.viewerSaidIn()))),
             rule(GameAction.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
 
-    static final Map<GameSideAction, GameRule> SIDE_RULES = Map.ofEntries(rule(
-            GameSideAction.JOIN,
-            GameRules::join,
-            ROSTER,
-            openForJoining()
-                    .and((question, state) -> question instanceof OfSide side
-                            && !state.viewerPlaysOn(side.sideId())
-                            && state.hasRoomOn(side.sideId()))));
+    static final Map<GameSideAction, GameRule> SIDE_RULES = Map.ofEntries(
+            rule(GameSideAction.JOIN, GameRules::join, ROSTER, openForJoining().and(roomForTheViewer())),
+            rule(
+                    GameSideAction.ANSWER,
+                    GameRules::answer,
+                    ROSTER,
+                    coming().and(when(state -> !state.ofLeague())).and(roomForTheViewer())));
+
+    private static final GameRule DECLINING = new GameRule(GameRules::answer, ROSTER, coming());
 
     private GameRules() {}
 
@@ -100,13 +105,27 @@ final class GameRules {
         return switch (question) {
             case OfGame ofGame -> GAME_RULES.get(ofGame.action());
             case OfSide ofSide -> SIDE_RULES.get(ofSide.action());
+            case Declining _ -> DECLINING;
         };
     }
 
-    static boolean isJoin(GameQuestion question) {
+    private static boolean isJoin(GameQuestion question) {
         return switch (question) {
             case OfGame ofGame -> ofGame.action() == GameAction.JOIN;
             case OfSide ofSide -> ofSide.action() == GameSideAction.JOIN;
+            case Declining _ -> false;
+        };
+    }
+
+    static boolean isStoppedByABlock(GameQuestion question, GameState state) {
+        return isJoin(question) || isAnswer(question) && !state.viewerIsOnASideInALeague();
+    }
+
+    private static boolean isAnswer(GameQuestion question) {
+        return switch (question) {
+            case OfGame ofGame -> ofGame.action() == GameAction.ANSWER;
+            case OfSide ofSide -> ofSide.action() == GameSideAction.ANSWER;
+            case Declining _ -> false;
         };
     }
 
@@ -145,6 +164,33 @@ final class GameRules {
 
     private static BiPredicate<GameQuestion, GameState> openForJoining() {
         return during(SCHEDULED, IN_PROGRESS, COMPLETE).and(notLogged());
+    }
+
+    private static BiPredicate<GameQuestion, GameState> coming() {
+        return when(state -> state.attendance().coming());
+    }
+
+    private static BiPredicate<GameQuestion, GameState> roomForTheViewer() {
+        return (question, state) -> question instanceof OfSide side
+                && !state.viewerPlaysOn(side.sideId())
+                && state.hasRoomOn(side.sideId())
+                && state.letsTheViewerIn();
+    }
+
+    private static PermissionActionsOnResource answer(GameQuestion question, PolicyFacts facts, GameState state) {
+        return ask(
+                question,
+                GAME,
+                PlaygroundResourceAction.ANSWER,
+                scoped(
+                        facts,
+                        ResourceAttributeEnrichers.gameAnswerContext(
+                                facts.ownership().ownerId(),
+                                facts.ownership().editorIds(),
+                                facts.scope().visibility(),
+                                state.placeUserIds(),
+                                facts.invitees().pendingInviteeIds(),
+                                facts.invitees().acceptedInviteeIds())));
     }
 
     private static PolicyOf game(PlaygroundResourceAction action) {
@@ -249,6 +295,7 @@ final class GameRules {
             case OfGame(Long gameId, GameAction action) -> action + ":game-" + gameId;
             case OfSide(Long gameId, Long sideId, GameSideAction action) ->
                 action + ":game-" + gameId + ":side-" + sideId;
+            case Declining(Long gameId) -> "DECLINE:game-" + gameId;
         };
     }
 }

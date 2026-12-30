@@ -16,6 +16,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         destination.setTimeZone(source.timeZone());
         destination.setDescription(source.description());
         destination.setPlace(PlaceInputs.toPlace(source));
+        destination.setPlaces(source.places());
         if (source.visibility() != null) {
             destination.setVisibility(source.visibility());
         }

@@ -46,6 +46,9 @@ public interface MembershipService {
             PlaygroundPrincipal principal,
             BlockedUserContext viewersBlocks);
 
+    /** The members with an account, without these accounts. The caller has checked that the viewer may know them. */
+    Window<Membership> findMembersWithAccountExcept(Long communityId, Set<Long> userIds, Scrollable scrollable);
+
     Set<Long> findReadableLists(Collection<Long> communityIds, PlaygroundPrincipal principal);
 
     List<Membership> findActive(Collection<Long> communityIds, Collection<Long> personIds);

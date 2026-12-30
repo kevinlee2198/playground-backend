@@ -44,12 +44,14 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({GameSideController.class, GameController.class})
+@Import(AthletesAsShown.class)
 class GameSideControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean

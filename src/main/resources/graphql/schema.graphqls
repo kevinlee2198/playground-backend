@@ -488,11 +488,25 @@ type Mutation {
   Refused when the Game is gone, cancelled, forfeited, a singles game or has no room for another team, the caller may
   not add one of the accounts, one of them took itself off a game whose result was entered after it was played, or the
   Game's League or Group is archived.
+  Before the start also refused when there are more new people than free places, or one of the accounts said they can't
+  come and is not the caller. Somebody who is in and on no team yet is put on this one.
   Not accepted when one of the accounts is on another team of the Game, or there are more of them than the team size.
   """
   addSide(input: AddSideInput!): AddSideResult!
   """
-  Add one athlete to a game, an account or a guest. In a singles game the athlete gets a side of their own.
+  Say whether you come to a game that has not started. Who says IN while no place is free, or while others wait for one,
+  is put on the waiting list, which is a success. When a place comes free, the first in line is in, except on the last
+  day before the start: then it goes to whoever says IN first. Before the start this is also how to join a team or to
+  change it (GameSideAction.ANSWER).
+  An open invitation of yours to the game is answered with it.
+  Refused when the Game is gone or has started, the caller may not answer it (GameAction.ANSWER), the team is gone or
+  full, or the Game's League or Group is archived.
+  The same answer again changes nothing.
+  """
+  answerGame(input: AnswerGameInput!): AnswerGameResult!
+  """
+  Add one athlete to a game, an account or a guest. They are in without being asked. In a singles game the athlete gets
+  a side of their own, unless Game.places is another number than 2.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the
   Game lets them join (GameAction.JOIN, or GameSideAction.JOIN on a team; for everybody else, guests included,
   GameAction.ADD_PARTICIPANTS).
@@ -500,7 +514,8 @@ type Mutation {
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
   Refused when the Game or the team is gone, the team or the singles game is full, the Game is cancelled or forfeited, a
-  team is named in a singles game or none in a team game, the caller may not add the account, a caller who may add only
+  team is named in a singles game or none where one is needed, before the start when no place is free or the account
+  said they can't come and is not the caller, the caller may not add the account, a caller who may add only
   themselves joins while on another team of the Game, the account took itself off a game whose result was entered after
   it was played, or the Game's League or Group is archived.
   Not accepted when a caller who may add others adds an account that is on another team of the Game, their own
@@ -509,19 +524,22 @@ type Mutation {
   """
   addAthlete(input: AddAthleteInput!): AddAthleteResult!
   """
-  Put an athlete of a team game on another team of that game. They keep their place, so GameAthlete.id and their stats
-  stay, and nobody counts as having left or been added.
+  Put an athlete of a team game, who is on another team of that game or on none yet, on a team. They keep their place,
+  so GameAthlete.id and their stats stay, and nobody counts as having left or been added.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may move only themselves, where the
   team lets them join (GameSideAction.JOIN; for everybody else, guests included, GameAction.ADD_PARTICIPANTS).
   Only a caller who may move just themselves needs room on the team: with the other right a full team takes one more, so
   that two partners can be exchanged.
-  Refused when the athlete or the team is gone, they are not of one Game, the Game is a singles game, cancelled or
-  forfeited, the team is full, the caller may not move the athlete, or the Game's League or Group is archived.
+  Refused when the athlete or the team is gone, they are not of one Game, the athlete waits for a place or can't come,
+  the Game is a singles game, cancelled or forfeited, the team is full, the caller may not move the athlete, or the
+  Game's League or Group is archived.
   An athlete who is on the team already counts as moved.
   """
   moveAthlete(input: MoveAthleteInput!): MoveAthleteResult!
   """
   Take athletes off a game, all of them or none. In a singles game the side and its score go with the athlete.
+  Before the start an account that is taken off keeps its place with the answer OUT, so only that person can say IN
+  again, and the first in line on the waiting list gets the free place (see answerGame). A guest is gone.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may take off only themselves
   (GameAction.LEAVE; for everybody else GameAction.ADD_PARTICIPANTS).
   On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
@@ -533,6 +551,8 @@ type Mutation {
   removeAthletes(input: RemoveAthletesInput!): RemoveAthletesResult!
   """
   Remove a side of any game with its athletes and its score: a team, a singles side, or one that nobody is on.
+  Before the start of a game that is not a League's, the athletes of a team stay in and are on no team, and the athlete
+  of a singles side is taken off the game as with removeAthletes.
   Only the Game's owner, an editor, or an admin of its League or Group may (GameAction.ADD_PARTICIPANTS).
   On a game whose result was entered after it was played, the accounts on the side lose their stats for that game.
   Refused when the side is gone, the caller may not remove it, the Game is forfeited, or its League or Group is archived.
@@ -773,7 +793,8 @@ type Mutation {
     input: SaveSoccerStatsInput!
   ): SaveSoccerStatsResult!
   """
-  Invite people to a game. The answer says who has an open invitation now and who was not invited.
+  Invite people to a game. The answer says who has an open invitation now and who was not invited. Somebody who has a
+  place in the game, also who waits or said they can't come, is not invited and hears nothing.
   Refused, and nothing is sent, when the game is over, cancelled or forfeited, the caller does not manage it, or its
   League or Group is archived.
   """

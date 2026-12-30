@@ -162,7 +162,8 @@ CREATE TABLE game
     court              TEXT,
     visibility         TEXT        NOT NULL DEFAULT 'PUBLIC',
     stat_entry_mode    TEXT        NOT NULL DEFAULT 'OPEN',
-    origin                TEXT        NOT NULL DEFAULT 'PLANNED',
+    places             INT,
+    origin                TEXT       NOT NULL DEFAULT 'PLANNED',
     start_day             DATE,
     result_recorded_at    TIMESTAMPTZ,
     result_recorded_by_id BIGINT,
@@ -182,6 +183,7 @@ CREATE TABLE game
     CONSTRAINT game_court_needs_place CHECK (court IS NULL
         OR place_name IS NOT NULL OR place_city IS NOT NULL OR venue_id IS NOT NULL),
     CONSTRAINT game_court_length CHECK (char_length(court) BETWEEN 1 AND 50),
+    CONSTRAINT game_places_positive CHECK (places > 0),
     CONSTRAINT game_origin_chk CHECK (origin IN ('PLANNED', 'LOGGED')),
     CONSTRAINT game_recording_atomic CHECK (
         (result_recorded_at IS NULL AND record_request_id IS NULL AND result_recorded_by_id IS NULL)
@@ -480,10 +482,10 @@ CREATE TABLE game_athlete
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_athlete_seq'),
     game_id            BIGINT NOT NULL,
-    side_id            BIGINT NOT NULL,
+    side_id            BIGINT,
     person_id          BIGINT NOT NULL,
     request_id         UUID,
-    answer             TEXT CHECK (answer IN ('IN', 'WAITING', 'OUT')),
+    answer            TEXT CHECK (answer IN ('IN', 'WAITING', 'OUT')),
     waiting_since      TIMESTAMPTZ,
     plays              BOOLEAN NOT NULL GENERATED ALWAYS AS (COALESCE(answer = 'IN', side_id IS NOT NULL)) STORED,
     created_by         BIGINT,
@@ -1772,6 +1774,7 @@ ALTER TABLE game ADD CONSTRAINT game_logged_shape CHECK (origin = 'PLANNED' OR (
     visibility IN ('PUBLIC', 'PRIVATE') AND league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_recorded_standalone CHECK (result_recorded_at IS NULL OR (
     league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
+ALTER TABLE game ADD CONSTRAINT game_season_without_places CHECK (season_id IS NULL OR places IS NULL);
 CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
 CREATE INDEX game_season_idx ON game(season_id) WHERE season_id IS NOT NULL;
 CREATE INDEX game_league_start_idx ON game(league_id, start_date) WHERE league_id IS NOT NULL;

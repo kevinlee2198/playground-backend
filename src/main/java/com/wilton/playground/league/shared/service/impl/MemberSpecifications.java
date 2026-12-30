@@ -27,6 +27,14 @@ final class MemberSpecifications {
         };
     }
 
+    static Specification<Membership> withAccountExcept(Set<Long> userIds) {
+        return (root, query, cb) -> {
+            Path<Object> userId = root.get("person").get("userId");
+            Predicate hasAccount = cb.isNotNull(userId);
+            return userIds.isEmpty() ? hasAccount : cb.and(hasAccount, cb.not(userId.in(userIds)));
+        };
+    }
+
     static Specification<Membership> shownAs(String nameContains, Set<Long> hiddenUserIds) {
         String pattern = "%" + EscapeCharacter.DEFAULT.escape(nameContains.toLowerCase(Locale.ROOT)) + "%";
         return (root, query, cb) -> {

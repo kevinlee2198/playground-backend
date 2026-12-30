@@ -32,6 +32,7 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_EDITOR_IDS = "game_editor_ids";
     static final String GAME_VISIBILITY = "game_visibility";
     static final String GAME_PARTICIPANT_IDS = "game_participant_ids";
+    static final String GAME_PLACE_USER_IDS = "game_place_user_ids";
     static final String GAME_PENDING_INVITEE_IDS = "game_pending_invitee_ids";
     static final String GAME_ACCEPTED_INVITEE_IDS = "game_accepted_invitee_ids";
     static final String SIDE_MEMBER_IDS = "side_member_ids";
@@ -81,7 +82,7 @@ public final class ResourceAttributeEnrichers {
     }
 
     /**
-     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_participant_ids,
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_place_user_ids,
      * game_pending_invitee_ids, game_accepted_invitee_ids, game_origin and link_access attributes.
      * Used for game READ checks where Cerbos needs to evaluate PRIVATE visibility conditions,
      * invitee-based access, and whether someone not in a LOGGED game presented its link.
@@ -89,23 +90,51 @@ public final class ResourceAttributeEnrichers {
      * @param ownerUserId             user ID of the game owner
      * @param editorUserIds           user IDs of game editors
      * @param visibility              the game's visibility setting
-     * @param participantUserIds      user IDs of all participants in the game
+     * @param placeUserIds            user IDs of everybody with a place in the game, whatever they answered
      * @param pendingInviteeUserIds   user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds  user IDs of users with ACCEPTED invitations
-     * @param origin                  the name of the game's origin ("PLANNED" or "LOGGED")
+     * @param origin                 the name of the game's origin ("PLANNED" or "LOGGED")
      * @param linkAccess              true only when the caller presented the game's own share token
      */
     public static ResourceAttributeEnricher gameReadContext(
             Long ownerUserId,
             List<Long> editorUserIds,
             GameVisibility visibility,
-            List<Long> participantUserIds,
+            List<Long> placeUserIds,
             List<Long> pendingInviteeUserIds,
             List<Long> acceptedInviteeUserIds,
             String origin,
             boolean linkAccess) {
+        ResourceAttributeEnricher involved = gameAnswerContext(
+                ownerUserId, editorUserIds, visibility, placeUserIds, pendingInviteeUserIds, acceptedInviteeUserIds);
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>(involved.enrich());
+            attrs.put(GAME_ORIGIN, PermissionAttribute.stringValue(origin));
+            attrs.put(LINK_ACCESS, PermissionAttribute.boolValue(linkAccess));
+            return attrs;
+        };
+    }
+
+    /**
+     * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_place_user_ids,
+     * game_pending_invitee_ids and game_accepted_invitee_ids attributes. Used to ask who may answer whether they come.
+     *
+     * @param ownerUserId            user ID of the game owner
+     * @param editorUserIds          user IDs of game editors
+     * @param visibility             the game's visibility setting
+     * @param placeUserIds           user IDs of everybody with a place in the game, whatever they answered
+     * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
+     * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
+     */
+    public static ResourceAttributeEnricher gameAnswerContext(
+            Long ownerUserId,
+            List<Long> editorUserIds,
+            GameVisibility visibility,
+            List<Long> placeUserIds,
+            List<Long> pendingInviteeUserIds,
+            List<Long> acceptedInviteeUserIds) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
-        PermissionAttribute participants = toUserIdList(participantUserIds);
+        PermissionAttribute places = toUserIdList(placeUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
         return () -> Map.of(
@@ -115,16 +144,12 @@ public final class ResourceAttributeEnrichers {
                 editors,
                 GAME_VISIBILITY,
                 PermissionAttribute.stringValue(visibility.name()),
-                GAME_PARTICIPANT_IDS,
-                participants,
+                GAME_PLACE_USER_IDS,
+                places,
                 GAME_PENDING_INVITEE_IDS,
                 pendingInvitees,
                 GAME_ACCEPTED_INVITEE_IDS,
-                acceptedInvitees,
-                GAME_ORIGIN,
-                PermissionAttribute.stringValue(origin),
-                LINK_ACCESS,
-                PermissionAttribute.boolValue(linkAccess));
+                acceptedInvitees);
     }
 
     /**

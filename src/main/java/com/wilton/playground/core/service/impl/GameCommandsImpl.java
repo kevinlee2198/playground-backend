@@ -4,13 +4,13 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -46,6 +46,7 @@ class GameCommandsImpl implements GameCommands {
     private final GameEventPublisher gameEventPublisher;
     private final GameWriteGate gameWriteGate;
     private final GameMover gameMover;
+    private final GameAnswers gameAnswers;
     private final FileRemoval fileRemoval;
     private final Clock clock;
 
@@ -60,6 +61,7 @@ class GameCommandsImpl implements GameCommands {
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover,
+            GameAnswers gameAnswers,
             FileRemoval fileRemoval) {
         this(
                 gameRepository,
@@ -71,6 +73,7 @@ class GameCommandsImpl implements GameCommands {
                 gameEventPublisher,
                 gameWriteGate,
                 gameMover,
+                gameAnswers,
                 fileRemoval,
                 Clock.systemUTC());
     }
@@ -85,6 +88,7 @@ class GameCommandsImpl implements GameCommands {
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover,
+            GameAnswers gameAnswers,
             FileRemoval fileRemoval,
             Clock clock) {
         this.gameRepository = gameRepository;
@@ -96,6 +100,7 @@ class GameCommandsImpl implements GameCommands {
         this.gameEventPublisher = gameEventPublisher;
         this.gameWriteGate = gameWriteGate;
         this.gameMover = gameMover;
+        this.gameAnswers = gameAnswers;
         this.fileRemoval = fileRemoval;
         this.clock = clock;
     }
@@ -137,6 +142,7 @@ class GameCommandsImpl implements GameCommands {
             if (ComingGames.isComing(game, now) && isWhereTheSeriesWas) {
                 gameMover.moveTo(locked, actorId, after, timeZone == null ? game.getTimeZone() : timeZone);
                 gameRepository.save(game);
+                gameAnswers.settleAfterAChange(locked);
                 gameEventPublisher.pushGameChanged(game.getId());
             }
         }
@@ -149,14 +155,23 @@ class GameCommandsImpl implements GameCommands {
         Long gameId = locked.game().getId();
         Set<Long> joining = new HashSet<>(userIds);
         Set<Long> leaving = new HashSet<>();
-        for (SideRosterRow place : gameSideRepository.findRosterRowsByGameId(gameId)) {
-            Long userId = place.getUserId();
+        boolean placed = false;
+        for (GameAthlete athlete : gameAthleteRepository.findByGame_IdOrderByIdAsc(gameId)) {
+            Long userId = athlete.getPerson().getUserId();
+            if (userId == null) {
+                continue;
+            }
             joining.remove(userId);
-            if (userId != null && place.getSideId().equals(sideId) && !userIds.contains(userId)) {
+            GameSide current = athlete.getSide();
+            if (current == null && userIds.contains(userId)) {
+                athlete.moveTo(side);
+                placed = true;
+            } else if (current != null && current.getId().equals(sideId) && !userIds.contains(userId)) {
                 leaving.add(userId);
             }
         }
-        boolean differs = !leaving.isEmpty()
+        boolean differs = placed
+                || !leaving.isEmpty()
                 || !joining.isEmpty()
                 || !Objects.equals(side.getName(), name)
                 || !Objects.equals(side.getColor(), color);

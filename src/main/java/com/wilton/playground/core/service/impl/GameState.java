@@ -1,36 +1,58 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.GameAnswer;
+import com.wilton.playground.core.repository.AthletePlaceRow;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 record GameState(
         GameStatus status,
         boolean recorded,
         boolean placeOpen,
+        boolean ofLeague,
         ParticipationRule rule,
-        Map<Long, SideAthletes> athletesBySide,
+        Attendance attendance,
+        Set<Long> sideIds,
+        List<AthletePlaceRow> athletes,
         Long viewerId) {
-
-    record SideAthletes(Set<Long> userIds, long count) {}
 
     boolean isSingles() {
         return rule.isSingles();
     }
 
     boolean viewerPlays() {
-        return athletesBySide.values().stream()
-                .anyMatch(athletes -> athletes.userIds().contains(viewerId));
+        return viewerIs(AthletePlaceRow::plays);
+    }
+
+    boolean viewerPlaysOnASide() {
+        return viewerIs(athlete -> athlete.plays() && athlete.sideId() != null);
     }
 
     boolean viewerPlaysOn(Long sideId) {
-        SideAthletes athletes = athletesBySide.get(sideId);
-        return athletes != null && athletes.userIds().contains(viewerId);
+        return viewerIs(athlete -> athlete.plays() && sideId.equals(athlete.sideId()));
+    }
+
+    boolean viewerSaidIn() {
+        return viewerIs(athlete -> athlete.answer() == GameAnswer.IN);
+    }
+
+    boolean viewerIsOnASideInALeague() {
+        return ofLeague && viewerIs(athlete -> athlete.sideId() != null);
+    }
+
+    private boolean viewerIs(Predicate<AthletePlaceRow> athlete) {
+        return viewerId != null
+                && athletes.stream()
+                        .filter(each -> viewerId.equals(each.userId()))
+                        .anyMatch(athlete);
     }
 
     boolean hasRoomForSingles() {
-        return isSingles() && hasRoomForASide();
+        return isSingles() && (!rule.addsASideEach(attendance.places()) || hasRoomForASide());
     }
 
     boolean hasRoomForATeam() {
@@ -38,18 +60,32 @@ record GameState(
     }
 
     boolean hasRoomOn(Long sideId) {
-        SideAthletes athletes = athletesBySide.get(sideId);
-        return !isSingles() && athletes != null && rule.allowsTeamOf(athletes.count() + 1);
+        long playing = athletes.stream()
+                .filter(athlete -> athlete.plays() && sideId.equals(athlete.sideId()))
+                .count();
+        return !isSingles() && sideIds.contains(sideId) && rule.allowsTeamOf(playing + 1);
+    }
+
+    boolean letsTheViewerIn() {
+        return viewerPlays() || attendance.letsTheNextOneIn();
     }
 
     List<Long> athleteUserIds() {
-        return athletesBySide.values().stream()
-                .flatMap(athletes -> athletes.userIds().stream())
+        return userIdsOf(athletes.stream().filter(AthletePlaceRow::plays));
+    }
+
+    List<Long> placeUserIds() {
+        return userIdsOf(athletes.stream());
+    }
+
+    private static List<Long> userIdsOf(Stream<AthletePlaceRow> athletes) {
+        return athletes.map(AthletePlaceRow::userId)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
     }
 
     private boolean hasRoomForASide() {
-        return ParticipationRule.allowsSidesOf(athletesBySide.size() + 1);
+        return ParticipationRule.allowsSidesOf(sideIds.size() + 1);
     }
 }

@@ -43,12 +43,66 @@ resourcePolicy:
       derivedRoles:
         - game_owner
         - game_editor
-        - game_participant
         - game_pending_invitee
         - game_accepted_invitee
         - game_group_member
         - game_group_admin
         - game_league_admin
+
+    - actions:
+        - read
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_place_holder
+
+    - actions:
+        - read_whole_place
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_participant
+
+    - actions:
+        - read_answers
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+        - game_group_member
+        - game_group_admin
+        - game_league_admin
+
+    - actions:
+        - answer
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_place_holder
+        - game_pending_invitee
+        - game_accepted_invitee
+
+    - actions:
+        - answer
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_owner
+        - game_editor
+        - game_group_member
+        - game_group_admin
+      condition:
+        match:
+          expr: "!has(request.resource.attr.game_league_id)"
+
+    - actions:
+        - answer
+      effect: EFFECT_ALLOW
+      roles:
+        - user
+        - anonymous
+      condition:
+        match:
+          all:
+            of:
+              - expr: request.resource.attr.game_visibility == "PUBLIC"
+              - expr: "!has(request.resource.attr.game_league_id)"
 
     - actions:
         - update

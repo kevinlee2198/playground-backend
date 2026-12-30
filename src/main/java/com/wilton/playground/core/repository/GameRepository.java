@@ -41,7 +41,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * row but decide on the members the lock protects. Sending game invitations takes it too, so that two
      * senders never insert invitations to one game at the same time. Roster writers (adds through
      * {@code UserRosterCommands}, moves and removals of athletes, deletes of a side, the refresh of a side from its
-     * league team) and score writers take this lock before loading any side. The mutations of a game's sides, a
+     * league team), answers to a game, so that two people never get its last place, and score writers take this lock
+     * before loading any side. The mutations of a game's sides, a
      * league's result report and that refresh authorize on scalar rows before taking it, so that a caller without
      * rights does not wait for a game, and again after it, with the caller's roles read again
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
@@ -81,7 +82,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * games before it deletes the games: game_side → game_invitation → game_media, each in ascending id order. The rows
      * of {@code game_athlete}, of {@code game_member} and of the other tables go after them, with the database's
      * cascade, and the {@code resource_metadata} rows of the confirmed uploads last. Accepting, declining and cancelling
-     * a game invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item
+     * a game invitation lock only its {@code game_invitation} row before {@code game_revision}. An answer to a game
+     * locks the caller's own invitation last, after the sides and athletes. Deleting a media item
      * locks its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
      * {@code resource_metadata} row in between.
      *

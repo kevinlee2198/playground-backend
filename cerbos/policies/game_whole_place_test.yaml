@@ -39,6 +39,9 @@ principals:
       groupMemberIds: []
       groupAdminIds: []
       leagueAdminIds: ["20"]
+  whoCannotCome:
+    id: "6"
+    roles: [user]
   stranger:
     id: "9"
     roles: [user]
@@ -62,6 +65,7 @@ resources:
       game_editor_ids: ["2"]
       game_visibility: PUBLIC
       game_participant_ids: ["5"]
+      game_place_user_ids: ["5", "6"]
       game_pending_invitee_ids: ["3"]
       game_accepted_invitee_ids: ["4"]
       game_origin: PLANNED
@@ -72,6 +76,12 @@ resources:
     attr:
       <<: *game
       game_visibility: PROTECTED
+  privateGame:
+    kind: game
+    id: privateGame
+    attr:
+      <<: *game
+      game_visibility: PRIVATE
   loggedGameWithItsLink:
     kind: game
     id: loggedGameWithItsLink
@@ -119,6 +129,114 @@ tests:
         resource: publicGame
         actions:
           read_whole_place: EFFECT_ALLOW
+
+  - name: whoever said they can't come still reads a private game, but not its whole place
+    input:
+      principals: [whoCannotCome, stranger]
+      resources: [privateGame]
+      actions: [read, read_whole_place, answer]
+    expected:
+      - principal: whoCannotCome
+        resource: privateGame
+        actions:
+          read: EFFECT_ALLOW
+          read_whole_place: EFFECT_DENY
+          answer: EFFECT_ALLOW
+      - principal: stranger
+        resource: privateGame
+        actions:
+          read: EFFECT_DENY
+          read_whole_place: EFFECT_DENY
+          answer: EFFECT_DENY
+
+  - name: anybody answers a public game, and only whom it concerns answers one that is not
+    input:
+      principals: [owner, editor, pendingInvitee, acceptedInvitee, participant, stranger, anonymous]
+      resources: [publicGame, protectedGame]
+      actions: [answer]
+    expected:
+      - principal: owner
+        resource: publicGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: owner
+        resource: protectedGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: editor
+        resource: publicGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: editor
+        resource: protectedGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: pendingInvitee
+        resource: publicGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: pendingInvitee
+        resource: protectedGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: acceptedInvitee
+        resource: publicGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: acceptedInvitee
+        resource: protectedGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: participant
+        resource: publicGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: participant
+        resource: protectedGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: stranger
+        resource: publicGame
+        actions:
+          answer: EFFECT_ALLOW
+      - principal: anonymous
+        resource: publicGame
+        actions:
+          answer: EFFECT_ALLOW
+
+  - name: the group answers its game, and in a league only who has a place
+    input:
+      principals: [groupMember, adminOfOthers, leagueAdmin, owner, participant, stranger]
+      resources: [leagueGame]
+      actions: [answer]
+    expected:
+      - principal: participant
+        resource: leagueGame
+        actions:
+          answer: EFFECT_ALLOW
+
+  - name: who runs the game and its group read the answers, and nobody else does
+    input:
+      principals: [owner, editor, groupMember, groupAdmin, participant, whoCannotCome, stranger, anonymous]
+      resources: [groupGame]
+      actions: [read_answers]
+    expected:
+      - principal: owner
+        resource: groupGame
+        actions:
+          read_answers: EFFECT_ALLOW
+      - principal: editor
+        resource: groupGame
+        actions:
+          read_answers: EFFECT_ALLOW
+      - principal: groupMember
+        resource: groupGame
+        actions:
+          read_answers: EFFECT_ALLOW
+      - principal: groupAdmin
+        resource: groupGame
+        actions:
+          read_answers: EFFECT_ALLOW
 
   - name: somebody else reads the game but not its whole place
     input:
