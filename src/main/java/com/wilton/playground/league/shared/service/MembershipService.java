@@ -10,16 +10,8 @@ import java.util.Collection;
 import java.util.Map;
 import org.springframework.data.domain.Window;
 
-/**
- * Who belongs to a league, a group or an organization. Every change locks the community's row first and reads after, so
- * two changes to the same community come one after the other. A caller that locks something else as well takes the
- * community's lock before it.
- */
 public interface MembershipService {
 
-    /**
-     * Makes the account a member without asking whether anybody may. Somebody who is in already stays as they are.
-     */
     Membership join(CommunityKind kind, Long communityId, Long userId, MembershipRole role, Long actorUserId);
 
     Membership addOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal);
@@ -32,10 +24,6 @@ public interface MembershipService {
 
     Membership leave(CommunityKind kind, Long communityId, PlaygroundPrincipal principal);
 
-    /**
-     * Takes the person out of everything, each community in a transaction of its own, also where they are the only
-     * administrator: who runs it then is for the caller to settle before. Must not be called inside a transaction.
-     */
     void endAllMemberships(Long personId);
 
     Window<Membership> findMembers(
@@ -47,7 +35,6 @@ public interface MembershipService {
 
     boolean seesDeparted(Long leagueId, PlaygroundPrincipal principal);
 
-    /** The account's active memberships among these communities, by the community's id. */
     Map<Long, Membership> findActive(Collection<Long> communityIds, Long userId);
 
     record MemberFilter(String nameContains, Long withoutTeamInSeasonId) {}
