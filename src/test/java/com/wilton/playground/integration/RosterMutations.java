@@ -9,6 +9,7 @@ final class RosterMutations {
 
     static final String SIDE_ADDED = "AddSideResponse";
     static final String ATHLETE_ADDED = "AddAthleteResponse";
+    static final String ATHLETE_MOVED = "MoveAthleteResponse";
     static final String ATHLETES_REMOVED = "RemoveAthletesResponse";
     static final String SIDE_REMOVED = "RemoveSideResponse";
 
@@ -50,6 +51,10 @@ final class RosterMutations {
 
     static String guestName(String name) {
         return "guestName: \"%s\"".formatted(name);
+    }
+
+    static String moveAthlete(Object athleteId, Object sideId) {
+        return "moveAthlete(input: { athleteId: %s, sideId: %s })".formatted(athleteId, sideId);
     }
 
     static String removeAthletes(Object gameId, Object... athleteIds) {

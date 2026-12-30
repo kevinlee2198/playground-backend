@@ -105,6 +105,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String ADD_TEAM = "addSide(input: { requestId: \"%7$s\", gameId: %1$s, name: \"New\" })";
     private static final String REMOVE_TEAM = "removeSide(input: { id: %4$d })";
     private static final String LEAVE = "removeAthletes(input: { gameId: %1$s, athleteIds: [%6$d] })";
+    private static final String MOVE_ONESELF = "moveAthlete(input: { athleteId: %6$d, sideId: %4$d })";
+    private static final String MOVE_ANOTHER = "moveAthlete(input: { athleteId: %12$d, sideId: %4$d })";
     private static final String TAKE_ANOTHER_OFF = "removeAthletes(input: { gameId: %1$s, athleteIds: [%12$d] })";
 
     private static final String SAVE_OWN_STATS =
@@ -228,6 +230,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         "joiningAfterTheGame",
         "addingOthers",
         "addingGuestsAndTakingOthersOff",
+        "movingOneself",
+        "movingOthers",
         "leaving",
         "enteringStats",
         "theScore",
@@ -372,7 +376,6 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(JOIN_TEAM, JOINING, EDITOR_BLOCKED_BY_AN_EDITOR, PICKUP, SCHEDULED, ALLOWED),
                 row(JOIN_TEAM, JOINING, STRANGER, PROTECTED, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, STRANGER, FULL_TEAM, SCHEDULED, REFUSED),
-                row(JOIN_TEAM, JOINING, ON_THE_OTHER_TEAM, PICKUP, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, STRANGER, PICKUP, CANCELLED, REFUSED),
                 row(JOIN_TEAM, JOINING, STRANGER, LEAGUE, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, LEAGUE_MEMBER, LEAGUE, SCHEDULED, REFUSED),
@@ -449,6 +452,33 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         row(mutation, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
                         row(mutation, Action.ADD_PARTICIPANTS, STRANGER, PICKUP, SCHEDULED, REFUSED),
                         row(mutation, Action.ADD_PARTICIPANTS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED)));
+    }
+
+    private static Stream<Row> movingOneself() {
+        return Stream.of(
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, SCHEDULED, ALLOWED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, COMPLETE, ALLOWED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, FINALIZED, REFUSED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PICKUP, CANCELLED, REFUSED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, FULL_TEAM, SCHEDULED, REFUSED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PROTECTED, SCHEDULED, REFUSED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, LEAGUE, SCHEDULED, REFUSED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, PUBLIC_GROUP, SCHEDULED, ALLOWED),
+                row(MOVE_ONESELF, JOINING, ON_THE_OTHER_TEAM, ARCHIVED_GROUP, SCHEDULED, REFUSED));
+    }
+
+    private static Stream<Row> movingOthers() {
+        return Stream.of(
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, EDITOR, FULL_TEAM, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, STRANGER, PICKUP, SCHEDULED, REFUSED),
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED),
+                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> leaving() {
@@ -697,7 +727,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             people.put(row.person(), arrived(row.person(), gameId, people));
         }
         switch (row.mutation()) {
-            case SAVE_ANOTHERS_STATS, SAVE_OWN_AND_ANOTHERS_STATS, TAKE_ANOTHER_OFF ->
+            case SAVE_ANOTHERS_STATS, SAVE_OWN_AND_ANOTHERS_STATS, TAKE_ANOTHER_OFF, MOVE_ANOTHER ->
                 change(owner, addTo(otherTeamOf(gameId), otherEditor));
             case SAVE_SETS -> {
                 if (row.place() == SINGLES) {

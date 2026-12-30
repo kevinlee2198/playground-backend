@@ -99,11 +99,13 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         }
         if (request.userId() != null) {
             refuseMissingOrBlocked(List.of(request.userId()), principal);
-            Optional<GameSide> there = gameSideRepository
-                    .findSideOfUser(gameId, request.userId())
-                    .filter(side -> singles || side.getId().equals(request.sideId()));
-            if (there.isPresent()) {
-                return there.get();
+            Optional<GameSide> current = gameSideRepository.findSideOfUser(gameId, request.userId());
+            if (current.isPresent()) {
+                if (singles || current.get().getId().equals(request.sideId())) {
+                    return current.get();
+                }
+                sidePermissions.requireOrganizer(
+                        PlaygroundResourceAction.CREATE, sidePermissions.behindTheLock(locked), principal);
             }
             refuseSelfRemoved(locked.game(), Set.of(request.userId()), principal);
         }

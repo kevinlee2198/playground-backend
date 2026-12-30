@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.ExpectedCount.never;
 import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.anything;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
@@ -32,6 +33,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
@@ -259,11 +262,146 @@ class UrlResolutionServiceImplTest {
             assertRefusedBeforeAnyRequest("https://" + host, InputNotAcceptedException.class);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"0.1.2.3", "192.88.99.1", "224.0.0.1"})
+        void specialPurposeIpv4Address_isRefusedBeforeAnyRequest(String host) {
+            assertRefusedBeforeAnyRequest("https://" + host, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "[fc00::1]",
+                    "[fd12:3456:789a::1]",
+                    "[fe80::1]",
+                    "[fec0::1]",
+                    "[ff02::1]",
+                    "[::]",
+                    "[64:ff9b:1::1]",
+                    "[2001:db8::1]",
+                    "[3fff::1]"
+                })
+        void ipv6AddressThatIsNotPublic_isRefusedBeforeAnyRequest(String host) {
+            assertRefusedBeforeAnyRequest("https://" + host, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "[::ffff:a00:1]",
+                    "[::ffff:7f00:1]",
+                    "[::ffff:a9fe:101]",
+                    "[::a00:1]",
+                    "[::7f00:1]",
+                    "[::a9fe:101]",
+                    "[::808:808]",
+                    "[2002:a00:1::1]",
+                    "[2002:7f00:1::1]",
+                    "[2002:a9fe:101::1]",
+                    "[2002:808:808::1]",
+                    "[64:ff9b::a00:1]",
+                    "[64:ff9b::7f00:1]",
+                    "[64:ff9b::a9fe:101]",
+                    "[64:ff9b::808:808]",
+                    "[2001:0:808:808::f5ff:fffe]",
+                    "[2001:0:808:808::80ff:fffe]",
+                    "[2001:0:808:808::5601:fefe]",
+                    "[2001:0:808:808::f7f7:f7f7]"
+                })
+        void ipv6AddressThatCarriesAnIpv4Address_isRefusedBeforeAnyRequest(String host) {
+            assertRefusedBeforeAnyRequest("https://" + host, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "1.1.1.1",
+                    "100.63.0.1",
+                    "100.128.0.1",
+                    "172.32.0.1",
+                    "[::ffff:808:808]",
+                    "[2001:4860:4860::8888]",
+                    "[2606:4700:4700::1111]",
+                    "[2a00:1450:4001::1]"
+                })
+        void publicAddress_isAccepted(String host) {
+            String url = "https://" + host;
+            server.expect(method(HttpMethod.HEAD)).andRespond(withSuccess());
+            server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
+
+            assertThat(service.resolve(url).resolvedUrl()).isEqualTo(url);
+        }
+
+        @Test
+        void redirectToAnInternalAddress_isRefusedWhenTheClientConnects() {
+            RestClient.Builder redirecting = RestClient.builder().requestInterceptor((request, body, execution) -> {
+                if (request.getMethod() != HttpMethod.HEAD) {
+                    return execution.execute(request, body);
+                }
+                var redirect = new MockClientHttpResponse(new byte[0], HttpStatus.FOUND);
+                redirect.getHeaders().setLocation(URI.create("https://127.0.0.1"));
+                return redirect;
+            });
+            service = new UrlResolutionServiceImpl(redirecting, "");
+
+            assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
+        }
+
         @Test
         void redirectToHttp_isNotAccepted() {
             expectRedirectTo("http://8.8.8.8");
 
             assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"https://8.8.8.8:80", "https://8.8.8.8:8443/a"})
+        void addressOnAnotherPort_isRefusedBeforeAnyRequest(String url) {
+            assertRefusedBeforeAnyRequest(url, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"https://1.1.1.1:8443/a", "https://host_name.test:8443/a"})
+        void redirectToAnotherPort_isRefusedBeforeItIsRequested(String url) {
+            server.expect(requestTo(PASTED_URL)).andRespond(redirectTo(url));
+
+            assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
+
+            server.verify();
+        }
+
+        @Test
+        void addressThatNamesTheStandardPort_isFollowed() {
+            server.expect(method(HttpMethod.HEAD))
+                    .andExpect(requestTo(PASTED_URL))
+                    .andRespond(withSuccess());
+            server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
+
+            assertThat(service.resolve("https://8.8.8.8:443/" + MARKER).resolvedUrl())
+                    .isEqualTo(PASTED_URL);
+
+            server.verify();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"https://1.1.1.1/a", "https://1.1.1.1:443/a"})
+        void redirectOnTheStandardPort_isFollowed(String url) {
+            server.expect(requestTo(PASTED_URL)).andRespond(redirectTo(url));
+            server.expect(method(HttpMethod.HEAD)).andExpect(requestTo(url)).andRespond(withSuccess());
+            server.expect(method(HttpMethod.GET)).andExpect(requestTo(url)).andRespond(withResourceNotFound());
+
+            assertThat(service.resolve(PASTED_URL).resolvedUrl()).isEqualTo(url);
+
+            server.verify();
+        }
+
+        @Test
+        void linkToAKnownVideoSite_getsItsTitle() {
+            expectRedirectTo(YOUTUBE_URL);
+            server.expect(method(HttpMethod.GET))
+                    .andRespond(withSuccess("{\"title\": \"Final\"}", MediaType.APPLICATION_JSON));
+
+            assertThat(service.resolve(PASTED_URL).title()).isEqualTo("Final");
         }
 
         @Test
