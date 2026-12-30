@@ -18,30 +18,12 @@ public interface ResourceService {
 
     PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal);
 
-    /**
-     * Opens an upload in parts for a video. Asks storage, so this must not run inside a transaction. The video is
-     * confirmed or sent in a chat like any other upload; its file already lies where download links point.
-     */
     VideoUpload requestVideoUpload(RequestUploadRequest request, PlaygroundPrincipal principal);
 
-    /**
-     * The caller's own unfinished upload in parts, with the parts that arrived. Empty as well when it was completed but
-     * not confirmed, and when the caller may not upload to its target now. Asks storage, so this must not run inside a
-     * transaction.
-     */
     Optional<VideoUpload> findVideoUpload(Long resourceId, PlaygroundPrincipal principal);
 
-    /**
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if this is not an unfinished upload in
-     *         parts of the caller, or the caller may not upload to its target now
-     * @throws InputNotAcceptedException if the video has no such part
-     */
     String signVideoPart(Long resourceId, int partNumber, PlaygroundPrincipal principal);
 
-    /**
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if this is not an unfinished upload in
-     *         parts of the caller, or the caller may not upload to its target now
-     */
     String signVideoCompletion(Long resourceId, PlaygroundPrincipal principal);
 
     /**
@@ -111,10 +93,6 @@ public interface ResourceService {
      */
     String generateDownloadUrl(Long resourceId);
 
-    /**
-     * Deletes a confirmed file of a generically confirmed purpose, or stops the caller's own unfinished upload in parts
-     * and throws away what was sent. The latter needs no right on the target, which the caller may have lost.
-     */
     void deleteResource(Long resourceId, PlaygroundPrincipal principal);
 
     /**
@@ -156,10 +134,8 @@ public interface ResourceService {
      */
     Map<Long, ResourceMetadata> getCurrentByOwners(UploadPurpose purpose, Collection<Long> ownerEntityIds);
 
-    /** Uploads in parts are left alone: they may take days, see {@link #removeUnfinishedVideoUploads}. */
     int cleanupStaleResources(Instant threshold);
 
-    /** Removes every upload in parts begun before {@code threshold} and not confirmed, with what storage has of it. */
     int removeUnfinishedVideoUploads(Instant threshold);
 
     /**

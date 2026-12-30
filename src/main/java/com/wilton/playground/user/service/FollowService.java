@@ -41,13 +41,10 @@ public interface FollowService {
 
     boolean isFollowing(Long followerId, Long followingId);
 
-    /** Batch check: does viewer follow these users? Returns set of user IDs the viewer follows. */
     Set<Long> filterFollowing(Long viewerId, Set<Long> userIds);
 
-    /** Batch check: do these users follow the viewer? Returns set of user IDs that follow the viewer. */
     Set<Long> filterFollowers(Long viewerId, Set<Long> userIds);
 
-    /** Batch check: which of these users follow the viewer and are followed back? Returns their user IDs. */
     Set<Long> filterMutualFollows(Long viewerId, Set<Long> userIds);
 
     UserBlock blockUser(Long targetUserId, PlaygroundPrincipal principal);

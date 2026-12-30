@@ -42,11 +42,6 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
             "select count(m) from ChatRoomMember m where m.user.id = :userId and m.readDate < m.chatRoom.lastMessageDate")
     int countUnreadRooms(@Param("userId") Long userId);
 
-    /**
-     * Moves the person's position forward to the message. The date never leaves the database, which keeps it exact.
-     *
-     * @return rows updated: 0 when they had read that far, are not in the room, or it has no such message
-     */
     @Modifying
     @Query(value = """
             UPDATE chat_room_member
@@ -61,7 +56,6 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     int readUpTo(
             @Param("chatRoomId") Long chatRoomId, @Param("messageId") Long messageId, @Param("userId") Long userId);
 
-    /** Moves the sender's position to their own message, if they had read everything before it. */
     @Modifying
     @Query("update ChatRoomMember m set m.readDate = :current"
             + " where m.chatRoom.id = :chatRoomId and m.user.id = :userId and m.readDate >= :previous")

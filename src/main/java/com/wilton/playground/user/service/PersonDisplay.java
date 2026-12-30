@@ -25,7 +25,6 @@ public interface PersonDisplay {
      */
     ShownPerson toFellowMember(PersonToShow person, BlockedUserContext viewersBlocks);
 
-    /** The id that stands for an account in this game when the viewer is not shown the account. */
     String hiddenUserId(Long accountId, Long gameId, PlaygroundPrincipal viewer);
 
     static boolean hides(Long userId, BlockedUserContext context) {

@@ -40,7 +40,6 @@ public enum FileFormat {
         return category;
     }
 
-    /** What a stored file is called when somebody saves it. The name it had on the uploader's device is never known. */
     public String filename() {
         return switch (category) {
             case IMAGE -> "photo." + extension;
@@ -48,11 +47,6 @@ public enum FileFormat {
         };
     }
 
-    /**
-     * Matches a declared MIME type case-insensitively, ignoring parameters and surrounding whitespace, and accepts
-     * the aliases {@code image/jpg} (JPEG) and {@code video/x-m4v} (MP4). Aliases are safe because the PUT's
-     * Content-Type comes from uploadHeaders, which always carry the canonical type.
-     */
     public static Optional<FileFormat> fromMime(String mimeType) {
         if (mimeType == null) {
             return Optional.empty();

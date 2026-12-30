@@ -19,11 +19,6 @@ import org.springframework.data.domain.Window;
 public interface ChatRoomService {
     ChatRoom getChatRoomStrict(Long id, PlaygroundPrincipal principal);
 
-    /**
-     * Batched membership lookup: the subset of {@code chatRoomIds} in which {@code userId} is a
-     * member, keyed by room id. No permission check — membership is the gate. A {@code null}
-     * user, or empty ids, yields an empty map without querying.
-     */
     Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId);
 
     /**
@@ -34,10 +29,6 @@ public interface ChatRoomService {
 
     Optional<Long> findCommunityRoomId(Long communityId);
 
-    /**
-     * Those of the rooms with a message the person has not read. A room they are not in is never among them, so
-     * somebody removed a moment ago still gets an answer.
-     */
     Set<Long> findUnreadRoomIds(Set<Long> chatRoomIds, Long userId);
 
     int countUnreadRooms(PlaygroundPrincipal principal);
@@ -82,11 +73,6 @@ public interface ChatRoomService {
 
     Window<ChatRoomMember> getChatRoomMembers(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    /**
-     * Adds all of them or nobody. Somebody who is in the room already is no reason to refuse.
-     *
-     * @return the members the people are now, also those who were before
-     */
     List<ChatRoomMember> addChatRoomMembers(Long chatRoomId, Set<Long> userIds, PlaygroundPrincipal principal);
 
     void removeChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
@@ -98,9 +84,5 @@ public interface ChatRoomService {
 
     void leaveChatRoom(Long chatRoomId, PlaygroundPrincipal principal);
 
-    /**
-     * Moves the person's position forward to the message. No permission check: membership is the gate, and somebody who
-     * is not in the room is refused as if the room or the message did not exist.
-     */
     void readChatRoom(Long chatRoomId, Long messageId, PlaygroundPrincipal principal);
 }
