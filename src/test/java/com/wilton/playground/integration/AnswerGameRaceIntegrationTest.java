@@ -107,6 +107,27 @@ class AnswerGameRaceIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     @Test
+    void theSecondGuestIsAdded_whileAnotherOneWaitsForTheGame_soTheThirdIsRefused() throws Exception {
+        String gameId = gameWithPlaces(PLACES);
+        assertThat(mutationTypename(ann, sayIn(gameId))).isEqualTo(ANSWERED);
+        bringAGuestOf(ann, gameId);
+
+        String third = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "game",
+                () -> {
+                    lockGame(gameId);
+                    bringAGuestOf(ann, gameId);
+                },
+                GameLockSql.SINGLE_GAME,
+                () -> mutationTypename(ann, addGuestToSingles(gameId, "Finn")));
+
+        assertThat(third).isEqualTo("RefusedError");
+        assertThat(rosters.guestIdsIn(Long.valueOf(gameId))).hasSize(2);
+    }
+
+    @Test
     void aGuestIsAdded_whileTheHostsCannotWaitsForTheGame_soTheGuestIsGoneToo() throws Exception {
         String gameId = gameWithPlaces(PLACES);
         assertThat(mutationTypename(ann, sayIn(gameId))).isEqualTo(ANSWERED);
