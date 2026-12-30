@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import java.util.List;
@@ -12,6 +13,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,16 +33,22 @@ class SeasonDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private GameRepository gameRepository;
+
     private HttpGraphQlTester admin;
+    private LeagueTestFixtures leagues;
     private Long seasonId;
     private String homeTeamId;
     private String awayTeamId;
+    private String homeSideId;
+    private String awaySideId;
 
     @BeforeEach
     void setUp() {
         admin = authenticatedTester("season-deletion-admin");
         provisionUser(admin);
-        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        leagues = new LeagueTestFixtures(admin);
         String leagueId = leagues.createLeague(leagues.createOrganization("Deletion Org"), "Deletion League", "PUBLIC");
         String season = leagues.createSeason(leagueId);
         seasonId = Long.valueOf(season);
@@ -82,6 +91,66 @@ class SeasonDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly("DeleteSeasonResponse", "SeasonNotFoundError");
 
         assertThat(gameRows()).isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void aGamePlayedWhileTheDeleteWaits_keepsTheSeason(Play play) throws Exception {
+        Long gameId = plannedGame();
+
+        List<String> answers = whileTheGameIsHeld(gameId, () -> play(play, gameId), this::deleteSeason);
+
+        assertThat(answers.getFirst()).endsWith("Response");
+        assertThat(answers.getLast()).isEqualTo("RefusedError");
+        assertThat(seasonRepository.existsById(seasonId)).isTrue();
+        assertThat(gameRows()).isOne();
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void aGameThatGoesWithItsSeason_isNotPlayed(Play play) throws Exception {
+        Long gameId = plannedGame();
+
+        List<String> answers = whileTheGameIsHeld(gameId, this::deleteSeason, () -> play(play, gameId));
+
+        assertThat(answers.getFirst()).isEqualTo("DeleteSeasonResponse");
+        assertThat(answers.getLast()).endsWith("Error");
+        assertThat(gameRows()).isZero();
+    }
+
+    private enum Play {
+        START,
+        REPORT,
+        FORFEIT
+    }
+
+    private String play(Play play, Long gameId) {
+        String call =
+                switch (play) {
+                    case START -> "startGame(input: { id: %d })".formatted(gameId);
+                    case REPORT -> LeagueTestFixtures.report(gameId, homeSideId, 21, awaySideId, 15);
+                    case FORFEIT ->
+                        "forfeitGame(input: { gameId: %d, winnerSideId: %s })".formatted(gameId, homeSideId);
+                };
+        return admin.document("mutation { %s { __typename } }".formatted(call))
+                .execute()
+                .path(call.substring(0, call.indexOf('(')) + ".__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    private Long plannedGame() {
+        String gameId = leagues.scheduleGame(seasonId.toString(), homeTeamId, awayTeamId, "PUBLIC");
+        homeSideId = leagues.sideId(gameId, "Home");
+        awaySideId = leagues.sideId(gameId, "Away");
+        return Long.valueOf(gameId);
+    }
+
+    private List<String> whileTheGameIsHeld(Long gameId, Callable<String> first, Callable<String> second)
+            throws Exception {
+        try (GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, gameId)) {
+            return gate.runInQueueOrder(first, second);
+        }
     }
 
     private List<String> whileTheSeasonIsHeld(Callable<String> first, Callable<String> second) throws Exception {

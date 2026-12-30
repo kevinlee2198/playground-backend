@@ -1,6 +1,7 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mockingDetails;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -144,6 +146,14 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
         assertThat(canDelete(admin.tester())).isFalse();
         assertThat(deleteSeason(admin)).isEqualTo(REFUSED);
         assertThat(seasonRows()).isOne();
+    }
+
+    @Test
+    void theDatabaseKeepsASeasonThatHasAGame() {
+        scheduledGame();
+
+        assertThatThrownBy(() -> jdbcTemplate.update("delete from season where id = ?", Long.valueOf(seasonId)))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
