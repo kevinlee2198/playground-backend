@@ -44,7 +44,8 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
                 place,
                 "Court 3",
                 GameVisibility.PROTECTED,
-                StatEntryMode.SELF_REPORT));
+                StatEntryMode.SELF_REPORT,
+                12));
 
         assertThat(result.getRequestId()).isEqualTo(REQUEST_ID);
         assertThat(result.getMetadata().sportType()).isEqualTo(SportType.VOLLEYBALL);
@@ -55,12 +56,13 @@ class CreateGameInputGraphQLDtoToCreateGameRequestTest {
         assertThat(result.getPlace()).isEqualTo(new Place("A beach", null, null, "Court 3"));
         assertThat(result.getVisibility()).isEqualTo(GameVisibility.PROTECTED);
         assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
+        assertThat(result.getPlaces()).isEqualTo(12);
     }
 
     @Test
     void convert_nothingOptionalGiven_isPublicAndOpen() {
         CreateGameRequest result = converter.convert(
-                new CreateGameInputGraphQLDto(REQUEST_ID, SPORT, START, TIME_ZONE, null, null, null, null, null));
+                new CreateGameInputGraphQLDto(REQUEST_ID, SPORT, START, TIME_ZONE, null, null, null, null, null, null));
 
         assertThat(result.getDescription()).isNull();
         assertThat(result.getPlace()).isNull();

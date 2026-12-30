@@ -29,6 +29,10 @@ public interface GameInvitationRepository extends JpaRepository<GameInvitation, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameInvitation> findWithLockByGame_IdInOrderByIdAsc(Collection<Long> gameIds);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<GameInvitation> findWithLockByGame_IdAndInvitee_IdAndStatusIn(
+            Long gameId, Long inviteeId, Collection<GameInvitationStatus> statuses);
+
     Optional<GameInvitation> findByGame_IdAndInvitee_Id(Long gameId, Long inviteeId);
 
     Window<GameInvitation> findByGame_IdAndStatus(

@@ -54,7 +54,7 @@ class AthletesOfAGameConventionsTest {
             "Person.user", "GameSide.athletes");
 
     private static final Set<String> NOT_INSIDE_A_GAME =
-            Set.of("User", "League", "Season", "Group", "GameSeries", "GameSeriesOccurrence");
+            Set.of("User", "League", "Season", "Group", "GameSeries", "GameSeriesOccurrence", "Member");
 
     private static final Map<String, String> GIVE_SOMEBODY_ELSE = Map.ofEntries(
             entry("ViewerFollowingUsers.nodes", "whom the viewer follows; nobody follows across a block"),

@@ -10,7 +10,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -33,9 +32,11 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
+import com.wilton.playground.core.repository.AthletePlaceRow;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.repository.SideRosterRow;
+import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -51,7 +52,9 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.LockedGame;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -66,6 +69,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.security.access.AccessDeniedException;
 
 class GameActionsImplTest {
@@ -82,6 +86,9 @@ class GameActionsImplTest {
 
     @Mock
     private GameSideRepository gameSideRepository;
+
+    @Mock
+    private GameAthleteRepository gameAthleteRepository;
 
     @Mock
     private GameMetadataService gameMetadataService;
@@ -108,6 +115,8 @@ class GameActionsImplTest {
     private SelfJoinAcrossABlock selfJoinAcrossABlock;
 
     private final Map<Long, Game> gamesById = new HashMap<>();
+    private final Map<Long, List<SideIdRow>> sides = new HashMap<>();
+    private final Map<Long, List<AthletePlaceRow>> athletes = new HashMap<>();
     private final Set<PlaygroundResourceAction> denied = new HashSet<>();
     private final List<PermissionActionsOnResource> asked = new ArrayList<>();
     private final PlaygroundPrincipal viewer = TestConstants.principal(VIEWER_ID);
@@ -120,7 +129,8 @@ class GameActionsImplTest {
         gameActions = new GameActionsImpl(
                 gameRepository,
                 gameSideRepository,
-                gameMetadataService,
+                gameAthleteRepository,
+                new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
                 gameOwnershipResolver,
                 gameInviteeResolver,
                 gameResultPresence,
@@ -135,12 +145,15 @@ class GameActionsImplTest {
                     .map(gamesById::get)
                     .toList();
         });
+        when(gameSideRepository.findIdRowsByGameIdIn(any())).thenAnswer(invocation -> rowsOf(sides, invocation));
+        when(gameAthleteRepository.findPlaceRowsByGameIdIn(any()))
+                .thenAnswer(invocation -> rowsOf(athletes, invocation));
         BasketballGameMetadata metadata = new BasketballGameMetadata();
         metadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameMetadataService.getGameMetadata(any(Game.class))).thenReturn(metadata);
         when(gameOwnershipResolver.resolve(anyLong())).thenReturn(new GameOwnership(OWNER_ID, List.of()));
         when(gameInviteeResolver.resolve(anyLong())).thenReturn(new GameInvitees(List.of(), List.of()));
-        when(gamePermissionPrincipals.build(viewer))
+        when(gamePermissionPrincipals.build(any()))
                 .thenReturn(PermissionPrincipal.builder()
                         .id(VIEWER_ID.toString())
                         .roles(Set.of("user"))
@@ -177,6 +190,20 @@ class GameActionsImplTest {
 
         assertThat(answers).containsOnlyKeys(questions);
         verify(permissionService, times(1)).hasPermission(any(PermissionPrincipal.class), anyList());
+        verify(gameSideRepository, times(1)).findIdRowsByGameIdIn(any());
+        verify(gameAthleteRepository, times(1)).findPlaceRowsByGameIdIn(any());
+    }
+
+    @Test
+    void aVisitor_isAskedAboutLikeSomebodyWithoutAPlace() {
+        game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, 8L));
+        gamesById.get(GAME_ID).setStartDate(Instant.now().plus(2, ChronoUnit.DAYS));
+        GameQuestion answer = GameQuestion.ofGame(GAME_ID, GameAction.ANSWER);
+
+        assertThat(gameActions.can(Set.of(answer), null)).containsEntry(answer, true);
+        verify(gamePermissionPrincipals).build(null);
+        denied.add(PlaygroundResourceAction.ANSWER);
+        assertThat(gameActions.can(Set.of(answer), null)).containsEntry(answer, false);
     }
 
     @Test
@@ -185,7 +212,7 @@ class GameActionsImplTest {
         answers(GameAction.UPDATE);
 
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer)).containsEntry(joinTeam(TEAM_ID), true);
-        verify(gameSideRepository, times(1)).findPlayingRosterRowsByGameId(GAME_ID);
+        verify(gameSideRepository, times(1)).findIdRowsByGameIdIn(Set.of(GAME_ID));
         verify(gameOwnershipResolver, times(1)).resolve(GAME_ID);
 
         game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
@@ -203,7 +230,7 @@ class GameActionsImplTest {
         gameActions.can(Set.of(update), viewer);
         gameActions.can(Set.of(update), viewer.withEmptyAttributes());
 
-        verify(gameSideRepository, times(2)).findPlayingRosterRowsByGameId(GAME_ID);
+        verify(gameSideRepository, times(2)).findIdRowsByGameIdIn(Set.of(GAME_ID));
     }
 
     @Test
@@ -320,13 +347,13 @@ class GameActionsImplTest {
         denied.clear();
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID)), viewer))
                 .doesNotContainValue(false);
-        verify(selfJoinAcrossABlock, times(1)).stops(any(), any(), eq(VIEWER_ID));
+        verify(selfJoinAcrossABlock, times(1)).stops(any(), any(), eq(viewer));
     }
 
     @Test
     void aBlock_stopsJoiningEveryTeam_andNothingElse() {
         game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
-        when(selfJoinAcrossABlock.stops(any(), any(), eq(VIEWER_ID))).thenReturn(true);
+        when(selfJoinAcrossABlock.stops(any(), any(), eq(viewer))).thenReturn(true);
         GameQuestion update = GameQuestion.ofGame(GAME_ID, GameAction.UPDATE);
 
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID), update), viewer))
@@ -522,7 +549,7 @@ class GameActionsImplTest {
         @Test
         void aBlock_stopsJoining() {
             game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null));
-            when(selfJoinAcrossABlock.stops(any(), any(), eq(VIEWER_ID))).thenReturn(true);
+            when(selfJoinAcrossABlock.stops(any(), any(), eq(viewer))).thenReturn(true);
 
             assertThatThrownBy(() -> require(open(), joinTeam(TEAM_ID))).isInstanceOf(WrongStateException.class);
         }
@@ -595,11 +622,29 @@ class GameActionsImplTest {
                         Function.identity(), action -> answers.get(GameQuestion.ofGame(GAME_ID, action))));
     }
 
-    private void game(Long id, GameStatus status, SideRosterRow... rosterRows) {
+    private void game(Long id, GameStatus status, RosterRow... rosterRows) {
         Game game = TestConstants.game(id, SportType.BASKETBALL, status);
         game.setStartDate(Instant.now());
         gamesById.put(id, game);
-        when(gameSideRepository.findPlayingRosterRowsByGameId(id)).thenReturn(List.of(rosterRows));
+        sides.put(
+                id,
+                Stream.of(rosterRows)
+                        .map(row -> new SideIdRow(id, row.sideId()))
+                        .distinct()
+                        .toList());
+        athletes.put(
+                id,
+                Stream.of(rosterRows)
+                        .filter(row -> row.userId() != null)
+                        .map(row -> new AthletePlaceRow(id, row.sideId(), row.userId(), null, true))
+                        .toList());
+    }
+
+    private static <T> List<T> rowsOf(Map<Long, List<T>> rowsByGame, InvocationOnMock invocation) {
+        Collection<Long> gameIds = invocation.getArgument(0);
+        return gameIds.stream()
+                .flatMap(gameId -> rowsByGame.getOrDefault(gameId, List.of()).stream())
+                .toList();
     }
 
     private void archive(Long... gameIds) {
@@ -610,10 +655,9 @@ class GameActionsImplTest {
         return GameQuestion.ofSide(GAME_ID, teamId, GameSideAction.JOIN);
     }
 
-    private static SideRosterRow row(Long sideId, Long userId) {
-        SideRosterRow row = mock(SideRosterRow.class);
-        when(row.getSideId()).thenReturn(sideId);
-        when(row.getUserId()).thenReturn(userId);
-        return row;
+    private static RosterRow row(Long sideId, Long userId) {
+        return new RosterRow(sideId, userId);
     }
+
+    private record RosterRow(Long sideId, Long userId) {}
 }

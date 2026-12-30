@@ -107,8 +107,12 @@ class GameAthleteRepositoryTest extends AbstractDataJpaTest {
         insertAthlete(gameId, sideId, insertGuest("Cy", null));
 
         assertThat(gameAthleteRepository.findUserIdsByGameId(gameId)).containsExactlyInAnyOrder(aliceId, bobId);
-        assertThat(gameAthleteRepository.findUserIdsInGame(gameId, Set.of(bobId, 99L)))
+        assertThat(gameAthleteRepository.findUserIdsOnASide(gameId, Set.of(bobId, 99L)))
                 .containsExactly(bobId);
+        assertThat(gameAthleteRepository.findByGame_IdAndPerson_UserId(gameId, bobId))
+                .isPresent();
+        assertThat(gameAthleteRepository.findByGame_IdAndPerson_UserId(gameId, 99L))
+                .isEmpty();
         assertThat(gameAthleteRepository.findUserIdsByGameId(insertGame())).isEmpty();
     }
 

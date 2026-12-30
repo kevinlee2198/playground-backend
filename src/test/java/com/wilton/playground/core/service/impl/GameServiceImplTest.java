@@ -174,6 +174,9 @@ class GameServiceImplTest {
     private GameCommands gameCommands;
 
     @Mock
+    private GameAnswers gameAnswers;
+
+    @Mock
     private GameActions gameActions;
 
     @Mock
@@ -197,15 +200,16 @@ class GameServiceImplTest {
                 gameAthleteUserIdResolver,
                 gameInviteeResolver,
                 gamePermissionPrincipals,
-                new GameAccessSql(permissionService, gamePermissionPrincipals),
+                new GameAccessSql(permissionService, gamePermissionPrincipals, entityManager),
                 gameWriteGate,
                 userPreferencesService,
                 gameEventPublisher,
                 gameCommands,
                 gameActions,
-                new GameMover(placeTimeZones, applicationEventPublisher));
+                new GameMover(placeTimeZones, applicationEventPublisher),
+                gameAnswers);
 
-        when(gameAthleteUserIdResolver.resolveAthleteUserIds(any())).thenReturn(Set.of());
+        when(gameAthleteUserIdResolver.resolvePlaceUserIds(any())).thenReturn(Set.of());
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
 

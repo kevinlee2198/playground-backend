@@ -16,5 +16,6 @@ public enum GameAction {
     ADD_MEDIA,
     MODERATE_MEDIA,
     JOIN,
+    ANSWER,
     LEAVE
 }

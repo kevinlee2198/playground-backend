@@ -8,6 +8,7 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
@@ -109,6 +110,7 @@ class GameServiceImpl implements GameService {
     private final GameCommands gameCommands;
     private final GameActions gameActions;
     private final GameMover gameMover;
+    private final GameAnswers gameAnswers;
 
     @Autowired
     GameServiceImpl(
@@ -129,7 +131,8 @@ class GameServiceImpl implements GameService {
             GameEventPublisher gameEventPublisher,
             GameCommands gameCommands,
             GameActions gameActions,
-            GameMover gameMover) {
+            GameMover gameMover,
+            GameAnswers gameAnswers) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -148,6 +151,7 @@ class GameServiceImpl implements GameService {
         this.gameCommands = gameCommands;
         this.gameActions = gameActions;
         this.gameMover = gameMover;
+        this.gameAnswers = gameAnswers;
     }
 
     @Override
@@ -182,7 +186,7 @@ class GameServiceImpl implements GameService {
     @Override
     public boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
         var ownership = gameOwnershipResolver.resolve(game.getId());
-        List<Long> athleteUserIds = List.copyOf(gameAthleteUserIdResolver.resolveAthleteUserIds(game.getId()));
+        List<Long> placeUserIds = List.copyOf(gameAthleteUserIdResolver.resolvePlaceUserIds(game.getId()));
         var invitees = gameInviteeResolver.resolve(game.getId());
         return SecurityUtil.canUserPerformAction(
                 permissionService,
@@ -195,7 +199,7 @@ class GameServiceImpl implements GameService {
                                 ownership.ownerId(),
                                 ownership.editorIds(),
                                 game.getVisibility(),
-                                athleteUserIds,
+                                placeUserIds,
                                 invitees.pendingInviteeIds(),
                                 invitees.acceptedInviteeIds(),
                                 game.getOrigin().name(),
@@ -420,6 +424,7 @@ class GameServiceImpl implements GameService {
         gameToSave.setSourceSeriesId(request.getSourceSeriesId());
         gameToSave.setSourceOccurrenceDate(request.getSourceOccurrenceDate());
         gameToSave.setCreateRequestId(request.getRequestId());
+        gameToSave.setPlaces(request.getPlaces());
 
         Game savedGame = gameRepository.save(gameToSave);
 
@@ -470,9 +475,16 @@ class GameServiceImpl implements GameService {
                 "visibility");
         callIfNotOmittedRejectNull(request.getStatEntryMode(), game::setStatEntryMode, "statEntryMode");
         callIfNotOmitted(request.getDescription(), game::setDescription);
+        callIfNotOmitted(request.getPlaces(), places -> {
+            if (places != null && game.getLeagueId() != null) {
+                throw new InvalidRequestException();
+            }
+            game.setPlaces(places);
+        });
 
         Game saved = gameRepository.save(game);
         if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
+            gameAnswers.settleAfterAChange(locked);
             gameEventPublisher.pushGameChanged(game.getId());
         }
         return saved;
@@ -484,7 +496,8 @@ class GameServiceImpl implements GameService {
             Place place,
             GameVisibility visibility,
             StatEntryMode statEntryMode,
-            String description) {
+            String description,
+            Integer places) {
 
         static GameDetails of(Game game) {
             return new GameDetails(
@@ -493,7 +506,8 @@ class GameServiceImpl implements GameService {
                     game.getPlace(),
                     game.getVisibility(),
                     game.getStatEntryMode(),
-                    game.getDescription());
+                    game.getDescription(),
+                    game.getPlaces());
         }
     }
 

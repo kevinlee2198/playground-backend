@@ -191,7 +191,7 @@ class RosterTestFixtures {
     List<Long> membersOfTeam(Long teamId) {
         return jdbc.queryForList(
                 "SELECT p.user_id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
-                        + " WHERE gp.side_id = ? AND p.user_id IS NOT NULL ORDER BY p.user_id",
+                        + " WHERE gp.side_id = ? AND gp.plays AND p.user_id IS NOT NULL ORDER BY p.user_id",
                 Long.class,
                 teamId);
     }

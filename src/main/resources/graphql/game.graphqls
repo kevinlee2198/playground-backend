@@ -295,17 +295,63 @@ type GameSide {
   athletes: [GameAthlete!]!
   """Null until a score is entered."""
   score: SideScore
+  """What the people on this side answered. Somebody who can't come is counted here only in a League's game."""
+  answers: AnswerCount!
   """Whether the viewer may do this to the side right now. False for a visitor."""
   can(action: GameSideAction!): Boolean!
+}
+
+"""What somebody said about coming to a game that has not started."""
+enum GameAnswer {
+  IN
+  """On the waiting list, because no place was free. Never sent: say IN."""
+  WAITING
+  """Can't come."""
+  OUT
+}
+
+"""How many people gave which answer."""
+type AnswerCount {
+  """Said they come, guests included."""
+  in: Int!
+  """
+  Have not answered: who was put on a team by a League and, for a whole game, every member of its Group with an account
+  who has no place in the game. Null when it is not for the viewer, and when the game is no longer ahead.
+  """
+  notAnswered: Int
+  """Said they can't come. Null when it is not for the viewer."""
+  cannot: Int
+}
+
+"""
+The answers to a game. Who waits, who can't come and who has not answered is only for the game's owner and editors, the
+members of its Group and the admins of its League.
+"""
+type GameAnswers {
+  count: AnswerCount!
+  """How many people are on the waiting list."""
+  waitingCount: Int!
+  """Who plays and is on no side yet."""
+  withoutSide: [GameAthlete!]!
+  """The waiting list, first in line first; those without a name come last. Null when it is not for the viewer."""
+  waiting: [GameAthlete!]
+  """Null when it is not for the viewer."""
+  cannot: [GameAthlete!]
 }
 
 """What a person may do about a GameSide."""
 enum GameSideAction {
   """
   Join this team, with addAthlete, or with moveAthlete for a viewer who is on another team of the game. False when it is
-  full, and always in a singles game: ask the game.
+  full, when no place in the game is free for the viewer, and always in a singles game: ask the game.
   """
   JOIN
+  """
+  Say "I'm in" on this team, with answerGame, before the game starts; also for a viewer who is in and on another team or
+  on none. False when the team is full, when no place in the game is free for the viewer, and always in a singles game
+  and a League's game.
+  """
+  ANSWER
 }
 
 """One person's place in one game."""
@@ -313,6 +359,13 @@ type GameAthlete {
   """The place's id, not the person's. It means nothing outside this game."""
   id: ID!
   person: Person!
+  """
+  Null when they have not answered, and when it is not for the viewer (see GameAnswers). The viewer always gets their own,
+  and everybody gets IN outside a League's game.
+  """
+  answer: GameAnswer
+  """Where they are on the waiting list, from 1. Null for who does not wait, and when the answer is null."""
+  waitingPosition: Int
 }
 
 """
@@ -406,6 +459,11 @@ type Game implements Node {
   LogGameInput.sides in a logged game, and otherwise the order in which they were added.
   """
   sides: [GameSide!]!
+  """How many people can be in. Null means no limit. Always null in a League's game."""
+  places: Int
+  """The viewer's own place, whatever they answered. Null when they have none, and for a visitor."""
+  viewerAthlete: GameAthlete
+  answers: GameAnswers!
   """
   Media (images, videos, links) attached to this game.
   """
@@ -455,7 +513,10 @@ type ViewerFollowingUsers {
 }
 
 extend type Game {
-  """Whether the viewer may do this to the game right now. False for a visitor."""
+  """
+  Whether the viewer may do this to the game right now. False for a visitor, except ANSWER: a visitor gets what somebody
+  who signs in and has no place in the game would get.
+  """
   can(action: GameAction!): Boolean!
 }
 
@@ -482,6 +543,12 @@ enum GameAction {
   MODERATE_MEDIA
   """Join a singles game. False when it is full, and always in a team game: ask the side."""
   JOIN
+  """
+  Say "I'm in", with answerGame. False for a viewer who said so already, and once the game has started. Stays true when
+  no place is free: the viewer is then put on the waiting list. A viewer who plays, waits or gets true may also say that
+  they can't come.
+  """
+  ANSWER
   LEAVE
 }
 
@@ -618,7 +685,10 @@ input AddAthleteInput {
   """
   requestId: ID!
   gameId: ID!
-  """The team. Needed in a team game, refused in a singles game, where the athlete gets a side of their own."""
+  """
+  The team. Refused in a singles game. Needed in a team game, except before the start when it is not a League's: without
+  one the athlete is in and on no team yet.
+  """
   sideId: ID
   athlete: NewAthleteInput!
 }
@@ -631,8 +701,25 @@ input NewAthleteInput @oneOf {
 }
 
 type AddAthleteResponse {
-  """The side the athlete is on."""
-  side: GameSide!
+  """The side the athlete is on. Null when they are on none yet."""
+  side: GameSide
+}
+
+"""Your own answer to a game."""
+input AnswerGameInput {
+  gameId: ID!
+  """IN or OUT. WAITING is refused: whether somebody waits follows from the free places."""
+  answer: GameAnswer!
+  """
+  The team to be on, together with IN. Refused in a singles game and in a League's game. Who goes on the waiting list
+  is on no team.
+  """
+  sideId: ID
+}
+
+type AnswerGameResponse {
+  """Game.viewerAthlete says whether the caller is in or waits."""
+  game: Game!
 }
 
 input MoveAthleteInput {
@@ -774,6 +861,8 @@ input CreateGameInput {
   Defaults to OPEN if not provided.
   """
   statEntryMode: StatEntryMode
+  """How many people can be in. Omit for no limit."""
+  places: PositiveInt
 }
 
 """When a game was played, at the place."""
@@ -860,6 +949,12 @@ input UpdateGameInput {
   visibility: GameVisibility
   """Omit to leave unchanged. Null is refused. Fixed at SELF_REPORT on a game whose result was entered after it was played."""
   statEntryMode: StatEntryMode
+  """
+  How many people can be in. Omit to leave unchanged. Null removes the limit. A number is refused in a League's game.
+  With more places the first ones waiting are in, except on the last day before the start; with fewer, nobody is out.
+  In a singles game with 2 places everybody who is in has a side of their own, with any other number nobody has.
+  """
+  places: PositiveInt
 }
 
 """
@@ -994,6 +1089,7 @@ union FinalizeGameResultsResult = FinalizeGameResultsResponse | RefusedError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | RefusedError
 union CancelGameResult = CancelGameResponse | RefusedError
 union AddSideResult = AddSideResponse | RefusedError | InputError
+union AnswerGameResult = AnswerGameResponse | RefusedError
 union AddAthleteResult = AddAthleteResponse | RefusedError | InputError
 union MoveAthleteResult = MoveAthleteResponse | RefusedError
 union RemoveAthletesResult = RemoveAthletesResponse | RefusedError

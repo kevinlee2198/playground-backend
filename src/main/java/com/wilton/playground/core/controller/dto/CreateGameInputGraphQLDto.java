@@ -20,5 +20,6 @@ public record CreateGameInputGraphQLDto(
         @Valid PlaceInputGraphQLDto place,
         @Size(max = 50) String court,
         GameVisibility visibility,
-        StatEntryMode statEntryMode)
+        StatEntryMode statEntryMode,
+        Integer places)
         implements HasPlaceInput {}

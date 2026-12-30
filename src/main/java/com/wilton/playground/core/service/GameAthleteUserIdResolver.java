@@ -16,8 +16,14 @@ public class GameAthleteUserIdResolver {
         this.gameAthleteRepository = gameAthleteRepository;
     }
 
+    /** The accounts that play. */
     @Transactional(readOnly = true)
     public Set<Long> resolveAthleteUserIds(Long gameId) {
         return gameAthleteRepository.findUserIdsByGameId(gameId);
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> resolvePlaceUserIds(Long gameId) {
+        return gameAthleteRepository.findPlaceUserIdsByGameId(gameId);
     }
 }
