@@ -278,11 +278,6 @@ class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegratio
         private String pickupGame(Integer places) {
             return comingGame(owner, BASKETBALL, "PUBLIC", IN_A_WEEK, places);
         }
-
-        private boolean mayBring(Account viewer, String gameId) {
-            return (boolean) field(body(viewer, RosterQueries.ofGame(gameId, "can(action: BRING_GUEST)")), "game")
-                    .get("can");
-        }
     }
 
     @Nested
@@ -370,9 +365,7 @@ class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegratio
 
             assertRefused(ann, addToTeam(gameId, home, stranger.id()));
             assertRefused(ann, addGuestToTeam(gameId, home, "Dave"));
-            assertThat((boolean) field(body(ann, RosterQueries.ofGame(gameId, "can(action: BRING_GUEST)")), "game")
-                            .get("can"))
-                    .isFalse();
+            assertThat(mayBring(ann, gameId)).isFalse();
         }
 
         @Test
@@ -538,6 +531,11 @@ class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegratio
 
     private static void takesOff(Account caller, String gameId, Long athleteId) {
         assertThat(mutationTypename(caller, removeAthletes(gameId, athleteId))).isEqualTo(ATHLETES_REMOVED);
+    }
+
+    private static boolean mayBring(Account viewer, String gameId) {
+        return (boolean) field(body(viewer, RosterQueries.ofGame(gameId, "can(action: BRING_GUEST)")), "game")
+                .get("can");
     }
 
     private void setPlaces(String gameId, Integer places) {

@@ -23,7 +23,7 @@ record GameState(
         List<AthletePlaceRow> athletes,
         Long viewerId) {
 
-    static final int GUESTS_OF_ONE_PERSON = 2;
+    private static final int GUESTS_OF_ONE_PERSON = 2;
 
     boolean isSingles() {
         return rule.isSingles();

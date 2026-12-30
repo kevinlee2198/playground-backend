@@ -20,10 +20,10 @@ import org.springframework.stereotype.Component;
 @Component
 class AnswerReaders {
 
-    record ReadableAnswers(Set<Long> gameIds, Map<Long, Set<Long>> ownSideIdsByGameId) {
+    record ReadableAnswers(Set<Long> wholeGameIds, Map<Long, Set<Long>> ownSideIdsByGameId) {
 
         boolean includes(Long gameId, Long sideId) {
-            return gameIds.contains(gameId)
+            return wholeGameIds.contains(gameId)
                     || sideId != null && ownSidesOf(gameId).contains(sideId);
         }
 
@@ -53,10 +53,10 @@ class AnswerReaders {
         if (viewer == null || gameIds.isEmpty()) {
             return new ReadableAnswers(Set.of(), Map.of());
         }
-        Set<Long> wholeGames = gameAccessSql.findAnswersReadable(gameIds, viewer);
+        Set<Long> wholeGameIds = gameAccessSql.findAnswersReadable(gameIds, viewer);
         Set<Long> others = new HashSet<>(gameIdsWithTeams);
-        others.removeAll(wholeGames);
-        return new ReadableAnswers(wholeGames, others.isEmpty() ? Map.of() : ownSides(others, viewer));
+        others.removeAll(wholeGameIds);
+        return new ReadableAnswers(wholeGameIds, others.isEmpty() ? Map.of() : ownSides(others, viewer));
     }
 
     private Map<Long, Set<Long>> ownSides(Set<Long> gameIds, PlaygroundPrincipal viewer) {

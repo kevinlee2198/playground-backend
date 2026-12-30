@@ -154,7 +154,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
         ReadableAnswers readable = answerReaders.readableBy(viewer, gameIds, leagueGameIds);
         Instant now = Instant.now();
         Set<Long> groupIds = games.stream()
-                .filter(game -> readable.gameIds().contains(game.getId()) && ComingGames.isComing(game, now))
+                .filter(game -> readable.wholeGameIds().contains(game.getId()) && ComingGames.isComing(game, now))
                 .map(Game::getGroupId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -176,7 +176,7 @@ class GameAnswerServiceImpl implements GameAnswerService {
             ReadableAnswers readable,
             boolean coming,
             Map<Long, Set<Long>> members) {
-        boolean known = readable.gameIds().contains(game.getId());
+        boolean known = readable.wholeGameIds().contains(game.getId());
         Set<Long> placeUserIds = athletes.stream()
                 .map(athlete -> athlete.getPerson().getUserId())
                 .filter(Objects::nonNull)

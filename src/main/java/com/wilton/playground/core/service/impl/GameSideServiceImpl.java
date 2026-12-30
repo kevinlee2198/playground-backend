@@ -236,7 +236,7 @@ class GameSideServiceImpl implements GameSideService {
             sidePermissions.requireOrganizerOrCaptain(
                     PlaygroundResourceAction.REMOVE_USER,
                     unlocked,
-                    theOnlyOne(SideRosterRow::getLeagueTeamId, asked, athleteIds),
+                    sharedByAll(SideRosterRow::getLeagueTeamId, asked, athleteIds),
                     principal);
         }
 
@@ -246,7 +246,7 @@ class GameSideServiceImpl implements GameSideService {
         if (areOwnPlaces(places, athleteIds, principal)) {
             requireMayLeave(locked, principal);
         } else {
-            requireMayTakeOff(theOnlyOne(SideRosterRow::getSideId, places, athleteIds), locked, principal);
+            requireMayTakeOff(sharedByAll(SideRosterRow::getSideId, places, athleteIds), locked, principal);
         }
         if (places.isEmpty()) {
             return;
@@ -274,7 +274,7 @@ class GameSideServiceImpl implements GameSideService {
                                 || principal.id().equals(place.getBroughtByUserId()));
     }
 
-    private static Long theOnlyOne(
+    private static Long sharedByAll(
             Function<SideRosterRow, Long> idOf, List<SideRosterRow> places, Set<Long> athleteIds) {
         Set<Long> ids = places.stream().map(idOf).collect(Collectors.toSet());
         return places.size() == athleteIds.size() && ids.size() == 1

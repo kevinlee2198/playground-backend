@@ -1,5 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
+
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -25,8 +27,6 @@ import org.springframework.stereotype.Component;
 class SidePermissions {
 
     record GameAccess(GameAuthScope scope, GameOwnership ownership, GameInvitees invitees) {}
-
-    private static final String GAME = "game";
 
     private final GameRepository gameRepository;
     private final GameAthleteRepository gameAthleteRepository;
@@ -72,19 +72,16 @@ class SidePermissions {
     }
 
     boolean isOrganizer(PlaygroundResourceAction action, GameAccess game, PlaygroundPrincipal principal) {
-        return isOrganizerOrCaptain(action, game, null, principal);
+        return allows(
+                RosterResources.GAME_SIDE,
+                action,
+                side(game, List.of(), null),
+                gamePermissionPrincipals.build(principal));
     }
 
     void requireOrganizerOrCaptain(
             PlaygroundResourceAction action, GameAccess game, Long leagueTeamId, PlaygroundPrincipal principal) {
-        if (!isOrganizerOrCaptain(action, game, leagueTeamId, principal)) {
-            throw denied(action, RosterResources.GAME_SIDE);
-        }
-    }
-
-    private boolean isOrganizerOrCaptain(
-            PlaygroundResourceAction action, GameAccess game, Long leagueTeamId, PlaygroundPrincipal principal) {
-        return allows(
+        require(
                 RosterResources.GAME_SIDE,
                 action,
                 RosterResources.sideOfLeagueTeam(game.scope(), game.ownership(), game.invitees(), leagueTeamId),
@@ -96,35 +93,40 @@ class SidePermissions {
     void requireBringingAGuest(GameAccess game, PlaygroundPrincipal principal) {
         List<Long> playing = List.copyOf(
                 gameAthleteRepository.findUserIdsByGameId(game.scope().gameId()));
-        if (!allows(
-                GAME,
+        require(
+                GAME_RESOURCE_NAME,
                 PlaygroundResourceAction.BRING_GUEST,
                 RosterResources.bringingAGuest(game.scope(), game.ownership(), playing),
-                gamePermissionPrincipals.build(principal))) {
-            throw denied(PlaygroundResourceAction.BRING_GUEST, GAME);
-        }
+                gamePermissionPrincipals.build(principal));
     }
 
     void requireAdding(Long userId, GameAccess game, PlaygroundPrincipal principal) {
-        require(PlaygroundResourceAction.ADD_USER, game, List.of(), userId, principal);
+        require(
+                RosterResources.GAME_SIDE,
+                PlaygroundResourceAction.ADD_USER,
+                side(game, List.of(), userId),
+                gamePermissionPrincipals.build(principal));
     }
 
     void requireLeaving(GameAccess game, PlaygroundPrincipal principal) {
-        require(PlaygroundResourceAction.REMOVE_USER, game, List.of(principal.id()), principal.id(), principal);
+        require(
+                RosterResources.GAME_SIDE,
+                PlaygroundResourceAction.REMOVE_USER,
+                side(game, List.of(principal.id()), principal.id()),
+                gamePermissionPrincipals.build(principal));
+    }
+
+    private static ResourceAttributeEnricher side(GameAccess game, List<Long> memberUserIds, Long targetUserId) {
+        return RosterResources.side(game.scope(), game.ownership(), game.invitees(), memberUserIds, targetUserId);
     }
 
     private void require(
+            String kind,
             PlaygroundResourceAction action,
-            GameAccess game,
-            List<Long> memberUserIds,
-            Long targetUserId,
-            PlaygroundPrincipal principal) {
-        if (!allows(
-                RosterResources.GAME_SIDE,
-                action,
-                RosterResources.side(game.scope(), game.ownership(), game.invitees(), memberUserIds, targetUserId),
-                gamePermissionPrincipals.build(principal))) {
-            throw denied(action, RosterResources.GAME_SIDE);
+            ResourceAttributeEnricher attributes,
+            PermissionPrincipal principal) {
+        if (!allows(kind, action, attributes, principal)) {
+            throw new AccessDeniedException("User cannot " + action + " on " + kind);
         }
     }
 
@@ -140,9 +142,5 @@ class SidePermissions {
         return Boolean.TRUE.equals(permissionService
                 .hasPermission(principal, new PermissionActionsOnResource(resource, action))
                 .get(action));
-    }
-
-    private static AccessDeniedException denied(PlaygroundResourceAction action, String kind) {
-        return new AccessDeniedException("User cannot " + action + " on " + kind);
     }
 }
