@@ -10,7 +10,7 @@ type GameSeries implements Node {
   everyWeeks: PositiveInt!
   """Never empty; Monday first."""
   days: [DayOfWeek!]!
-  """No game is before this day. The first one is on it, or on the next of the days after it."""
+  """No game is before this day. It says which weeks count when the series is every second week, see everyWeeks."""
   firstDay: Date!
   """No game is after this day, a date in the series' time zone. Null while no end is set."""
   lastDay: Date

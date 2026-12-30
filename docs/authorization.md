@@ -136,9 +136,11 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | Start                   | Game owner, editor or admin | `startGame`              |
 | End                     | Game owner, editor or admin | `endGame`                |
 | Delete                  | Game owner only             | `deleteGame`             |
-| Add editor              | Game owner only             | `addGameEditor`          |
-| Remove editor           | Game owner only             | `removeGameEditor`       |
-| Transfer ownership      | Game owner only             | `transferGameOwnership`  |
+| Add editor              | Game owner (1)              | `addGameEditor`          |
+| Remove editor           | Game owner (1)              | `removeGameEditor`       |
+| Transfer ownership      | Game owner (1)              | `transferGameOwnership`  |
+
+(1) While nobody owns a group's game, an admin of the group.
 
 "Admin" here and below is an admin of the game's league or group. When each operation is possible is in the table of actions below.
 
