@@ -35,6 +35,7 @@ import org.springframework.util.StringUtils;
 
 public final class SecurityUtil {
     public static final String PRINCIPAL_CONTEXT_KEY = "principal";
+    public static final String BLOCKED_CONTEXT_KEY = "blockedUserContext";
 
     private static final Logger log = LoggerFactory.getLogger(SecurityUtil.class);
 
@@ -126,6 +127,10 @@ public final class SecurityUtil {
 
     public static PlaygroundPrincipal principalIn(GraphQLContext context) {
         return context.get(PRINCIPAL_CONTEXT_KEY) instanceof PlaygroundPrincipal principal ? principal : null;
+    }
+
+    public static BlockedUserContext blockedUserContextIn(GraphQLContext context) {
+        return context.get(BLOCKED_CONTEXT_KEY);
     }
 
     public static PlaygroundPrincipal getSystemUser() {
