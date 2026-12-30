@@ -5,6 +5,7 @@ import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ConfirmGameResultResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.DisputeGameResultInputGraphQLDto;
@@ -23,7 +24,6 @@ import com.wilton.playground.league.competition.controller.dto.error.Insufficien
 import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.ScoreNotEnteredError;
 import com.wilton.playground.league.competition.controller.dto.error.SelfConfirmBlockedError;
-import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import com.wilton.playground.league.exception.GameNotReportableException;

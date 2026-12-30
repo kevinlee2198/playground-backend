@@ -244,7 +244,7 @@ games(filter: { organizedByMe: true }) { ... }
 | --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `visibility`    | `PUBLIC` / `PROTECTED` / `PRIVATE`                                                 | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. In a league's game the league fills the sides, whatever the visibility. Defaults to `PUBLIC`. |
 | `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, sides and athletes. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` or `FORFEITED` game stays so.                                                                              |
-| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which players can enter statistics while the game is not finalized. Defaults to `OPEN`.                                                                                                                                                                                                            |
+| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which athletes can enter statistics while the game is not finalized. Defaults to `OPEN`.                                                                                                                                                                                                           |
 
 **Stat entry modes:**
 
@@ -346,7 +346,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 ### Sport-Specific Statistics
 
-Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/player_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, whether a result is reported and the `statEntryMode`.
+Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/athlete_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, whether a result is reported and the `statEntryMode`.
 
 | Operation | Who Can Do It         | Condition                           |
 | --------- | --------------------- | ----------------------------------- |

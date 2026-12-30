@@ -8,7 +8,7 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;

@@ -1,34 +1,29 @@
 package com.wilton.playground.league.competition.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.repository.CommunityRows;
-import com.wilton.playground.league.competition.domain.GameResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-class GameResultRepositoryTest extends AbstractDataJpaTest {
+class SeasonGameRepositoryTest extends AbstractDataJpaTest {
 
     private static final Long REPORTER_ID = 30L;
 
     @Autowired
-    private GameResultRepository gameResultRepository;
+    private SeasonGameRepository seasonGameRepository;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -36,135 +31,11 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
     @Autowired
     private EntityManager entityManager;
 
-    private Long gameId;
-
     @BeforeEach
     void setUp() {
         insertUser(REPORTER_ID);
-        gameId = insertGame();
         entityManager.flush();
         entityManager.clear();
-    }
-
-    @Nested
-    class PersistableContract {
-
-        @Test
-        void saveOfNewEntityIssuesSingleInsertNoSelect() {
-            Statistics stats = entityManager
-                    .getEntityManagerFactory()
-                    .unwrap(org.hibernate.SessionFactory.class)
-                    .getStatistics();
-            boolean statsWereEnabled = stats.isStatisticsEnabled();
-            stats.setStatisticsEnabled(true);
-            stats.clear();
-            try {
-                gameResultRepository.save(newResult(gameId));
-                entityManager.flush();
-
-                assertThat(stats.getEntityInsertCount()).isEqualTo(1);
-                assertThat(stats.getEntityLoadCount()).isZero();
-            } finally {
-                stats.setStatisticsEnabled(statsWereEnabled);
-            }
-        }
-
-        @Test
-        void isNewFlipsToFalseAfterPersist() {
-            GameResult result = newResult(gameId);
-
-            assertThat(result.isNew()).isTrue();
-
-            gameResultRepository.save(result);
-            entityManager.flush();
-
-            assertThat(result.isNew()).isFalse();
-        }
-
-        @Test
-        void reloadedEntityHasIsNewFalse() {
-            gameResultRepository.save(newResult(gameId));
-            entityManager.flush();
-            entityManager.clear();
-
-            GameResult reloaded = gameResultRepository.findById(gameId).orElseThrow();
-
-            assertThat(reloaded.isNew()).isFalse();
-        }
-    }
-
-    @Nested
-    class SharedPrimaryKey {
-
-        @Test
-        void idEqualsGameId() {
-            GameResult result = gameResultRepository.save(newResult(gameId));
-            entityManager.flush();
-
-            assertThat(result.getId()).isEqualTo(gameId);
-        }
-
-        @Test
-        void deletingGameCascadesToGameResult() {
-            gameResultRepository.save(newResult(gameId));
-            entityManager.flush();
-            entityManager.clear();
-
-            entityManager
-                    .createNativeQuery("DELETE FROM game WHERE id = :id")
-                    .setParameter("id", gameId)
-                    .executeUpdate();
-
-            assertThat(gameResultRepository.findById(gameId)).isEmpty();
-        }
-    }
-
-    @Test
-    @Tag("conventions")
-    void aForfeitWinnerFromAnotherGame_isRefused() {
-        insertGameResult(gameId, false, insertSide(insertGame()));
-
-        assertThatThrownBy(() -> jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE"))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasStackTraceContaining("fk_game_result_forfeit_winner");
-    }
-
-    @Nested
-    class FindAllByIdIn {
-
-        @Test
-        void returnsOnlyMatchingIds() {
-            Long otherGameId = insertGame();
-            Long thirdGameId = insertGame();
-            entityManager.flush();
-
-            gameResultRepository.save(newResult(gameId));
-            gameResultRepository.save(newResult(otherGameId));
-            gameResultRepository.save(newResult(thirdGameId));
-            entityManager.flush();
-            entityManager.clear();
-
-            List<GameResult> results = gameResultRepository.findAllByIdIn(List.of(gameId, thirdGameId));
-
-            assertThat(results).extracting(GameResult::getId).containsExactlyInAnyOrder(gameId, thirdGameId);
-        }
-    }
-
-    @Nested
-    class FindIdsByIdIn {
-
-        @Test
-        void returnsTheAskedIdsThatHaveAResult_confirmedOrNot() {
-            Long confirmedGameId = insertGame();
-            Long withoutResultGameId = insertGame();
-            Long notAskedGameId = insertGame();
-            insertGameResult(gameId, false, null);
-            insertGameResult(confirmedGameId, true, null);
-            insertGameResult(notAskedGameId, true, null);
-
-            assertThat(gameResultRepository.findIdsByIdIn(List.of(gameId, confirmedGameId, withoutResultGameId)))
-                    .containsExactlyInAnyOrder(gameId, confirmedGameId);
-        }
     }
 
     @Nested
@@ -176,7 +47,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<StandingsRawRow> rows = gameResultRepository.findStandingsRawRows(seasonId);
+            List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
 
             assertThat(rows).isEmpty();
         }
@@ -191,7 +62,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<StandingsRawRow> rows = gameResultRepository.findStandingsRawRows(seasonId);
+            List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
 
             assertThat(rows).hasSize(2);
             assertThat(rows).allMatch(r -> "FORFEITED".equals(r.getGameStatus()));
@@ -208,7 +79,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<StandingsRawRow> rows = gameResultRepository.findStandingsRawRows(seasonId);
+            List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
 
             assertThat(rows).hasSize(2);
             assertThat(rows).allMatch(r -> completeGameId.equals(r.getGameId()));
@@ -223,7 +94,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<StandingsRawRow> rows = gameResultRepository.findStandingsRawRows(seasonId);
+            List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
 
             assertThat(rows).isEmpty();
         }
@@ -236,7 +107,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<StandingsRawRow> rows = gameResultRepository.findStandingsRawRows(seasonId);
+            List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
 
             assertThat(rows).isEmpty();
         }
@@ -251,7 +122,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<StandingsRawRow> rows = gameResultRepository.findStandingsRawRows(seasonId);
+            List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
 
             assertThat(rows).isEmpty();
         }
@@ -277,7 +148,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            List<StandingsRawRow> rows = gameResultRepository.findStandingsRawRows(seasonId);
+            List<StandingsRawRow> rows = seasonGameRepository.findStandingsRawRows(seasonId);
 
             assertThat(rows).hasSize(4);
             long distinctGameCount =
@@ -345,7 +216,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void findIdsToCancelAtArchive_upcomingGames_reportedOrNot_inIdOrder() {
-            List<Long> ids = gameResultRepository.findIdsToCancelAtArchive(leagueL, now);
+            List<Long> ids = seasonGameRepository.findIdsToCancelAtArchive(leagueL, now);
 
             assertThat(ids).containsExactly(gameB, gameA, gameC).doesNotContain(leagueMGame, groupGame);
         }
@@ -355,7 +226,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             Long startingNow = insertLeagueGame(leagueL, "SCHEDULED", now);
             entityManager.flush();
 
-            List<Long> ids = gameResultRepository.findIdsToCancelAtArchive(leagueL, now);
+            List<Long> ids = seasonGameRepository.findIdsToCancelAtArchive(leagueL, now);
 
             assertThat(ids).doesNotContain(startingNow);
         }
@@ -365,7 +236,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             insertLeagueGame(leagueL, "SCHEDULED", now);
             entityManager.flush();
 
-            List<ArchivePreviewCountsRow> rows = gameResultRepository.countArchivePreview(List.of(leagueL), now);
+            List<ArchivePreviewCountsRow> rows = seasonGameRepository.countArchivePreview(List.of(leagueL), now);
 
             assertThat(rows)
                     .extracting(
@@ -381,7 +252,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             insertLeagueGame(leagueN, "COMPLETE", tomorrow);
             entityManager.flush();
 
-            List<ArchivePreviewCountsRow> rows = gameResultRepository.countArchivePreview(List.of(leagueN), now);
+            List<ArchivePreviewCountsRow> rows = seasonGameRepository.countArchivePreview(List.of(leagueN), now);
 
             assertThat(rows)
                     .extracting(
@@ -394,7 +265,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         @Test
         void countArchivePreview_countsEachBucketPerLeague() {
             List<ArchivePreviewCountsRow> rows =
-                    gameResultRepository.countArchivePreview(List.of(leagueL, leagueM, leagueN), now);
+                    seasonGameRepository.countArchivePreview(List.of(leagueL, leagueM, leagueN), now);
 
             assertThat(rows)
                     .extracting(
@@ -408,7 +279,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         @Test
         void countArchivePreview_bucketsAreDisjoint() {
             Map<Long, Long> bucketTotals =
-                    gameResultRepository.countArchivePreview(List.of(leagueL, leagueP), now).stream()
+                    seasonGameRepository.countArchivePreview(List.of(leagueL, leagueP), now).stream()
                             .collect(Collectors.toMap(
                                     ArchivePreviewCountsRow::getLeagueId,
                                     row -> row.getGamesToCancel()
@@ -420,12 +291,12 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void countArchivePreview_gamesToCancelEqualsTheIdsTheArchiveWouldCancel() {
-            ArchivePreviewCountsRow row = gameResultRepository
+            ArchivePreviewCountsRow row = seasonGameRepository
                     .countArchivePreview(List.of(leagueL), now)
                     .getFirst();
 
             assertThat(row.getGamesToCancel())
-                    .isEqualTo(gameResultRepository
+                    .isEqualTo(seasonGameRepository
                             .findIdsToCancelAtArchive(leagueL, now)
                             .size());
         }
@@ -470,14 +341,6 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
-    private GameResult newResult(Long id) {
-        GameResult result = new GameResult();
-        result.setId(id);
-        result.setReportedById(REPORTER_ID);
-        result.setReportedAt(Instant.parse("2026-04-19T18:00:00Z"));
-        return result;
-    }
-
     private void insertUser(Long id) {
         entityManager
                 .createNativeQuery(
@@ -487,14 +350,6 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
                 .setParameter("sub", "gr-sub-" + id)
                 .setParameter("username", "gruser" + id)
                 .executeUpdate();
-    }
-
-    private Long insertGame() {
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, time_zone) "
-                                + "VALUES ('BASKETBALL', 'SCHEDULED', NOW(), 'UTC') RETURNING id")
-                        .getSingleResult())
-                .longValue();
     }
 
     private Long insertGameWithSeason(Long seasonId, String gameStatus) {

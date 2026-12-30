@@ -30,12 +30,12 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
 
         private final GameStatus gameStatus;
         private final boolean staffMayEnter;
-        private final boolean playerMayEnter;
+        private final boolean athleteMayEnter;
 
-        Column(GameStatus gameStatus, boolean staffMayEnter, boolean playerMayEnter) {
+        Column(GameStatus gameStatus, boolean staffMayEnter, boolean athleteMayEnter) {
             this.gameStatus = gameStatus;
             this.staffMayEnter = staffMayEnter;
-            this.playerMayEnter = playerMayEnter;
+            this.athleteMayEnter = athleteMayEnter;
         }
 
         GameStatus gameStatus() {
@@ -46,8 +46,8 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
             return staffMayEnter;
         }
 
-        boolean playerMayEnter() {
-            return playerMayEnter;
+        boolean athleteMayEnter() {
+            return athleteMayEnter;
         }
     }
 
@@ -115,17 +115,17 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
 
         SoftAssertions.assertSoftly(softly -> {
             setStatEntryMode("OPEN");
-            assertMayEnterForAnyone(softly, "participant, OPEN", participant, column.playerMayEnter);
+            assertMayEnterForAnyone(softly, "participant, OPEN", participant, column.athleteMayEnter);
             assertMayEnterForAnyone(softly, "stranger, OPEN", stranger, false);
 
             setStatEntryMode("SELF_REPORT");
             assertMayEnterForAnyone(softly, "participant, SELF_REPORT, other row", participant, false);
             softly.assertThat(outcome(saveAssists(participant, rosters.placeOf(gameId, participantId), gameId, 4)))
                     .as("participant, SELF_REPORT, own row: save")
-                    .isEqualTo(column.playerMayEnter ? SAVED : REFUSED);
+                    .isEqualTo(column.athleteMayEnter ? SAVED : REFUSED);
             softly.assertThat(can(participant, GameAction.ENTER_OWN_STATS))
                     .as("participant, SELF_REPORT, own row: can")
-                    .isEqualTo(column.playerMayEnter);
+                    .isEqualTo(column.athleteMayEnter);
             assertMayEnterForAnyone(softly, "stranger, SELF_REPORT", stranger, false);
 
             setStatEntryMode("MANAGER_ONLY");

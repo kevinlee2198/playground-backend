@@ -39,7 +39,7 @@ final class GameRules {
 
     private static final String GAME = "game";
     private static final String GAME_MEDIA = "game_media";
-    private static final String PLAYER_STATS = "player_stats";
+    private static final String ATHLETE_STATS = "athlete_stats";
 
     static final Map<GameAction, GameRule> GAME_RULES = Map.ofEntries(
             rule(GameAction.UPDATE, game(PlaygroundResourceAction.UPDATE), EDIT, notCalledOff()),
@@ -304,7 +304,7 @@ final class GameRules {
             GameQuestion question, PolicyFacts facts, GameState state, Long targetUserId) {
         return ask(
                 question,
-                PLAYER_STATS,
+                ATHLETE_STATS,
                 PlaygroundResourceAction.CREATE,
                 scoped(
                         facts,

@@ -2,7 +2,7 @@ package com.wilton.playground.league.competition.service;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
 import java.util.Map;
 

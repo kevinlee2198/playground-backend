@@ -37,7 +37,7 @@ interface AthleteStats implements Node {
 }
 
 """
-Filter for the statistics of any category by game and/or user.
+Filter for the statistics of any category by game and/or account.
 At least one of gameIds or userIds must be provided.
 """
 input StatsFilterInput {

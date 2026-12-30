@@ -45,7 +45,7 @@ class StatisticServiceImplTest {
 
     @Test
     void readsWhatThePlansAllow() {
-        plans("player_stats", allowed());
+        plans("athlete_stats", allowed());
         plans("game", allowed());
         BasketballStats row = new BasketballStats();
         when(basketball.findBy(any(Specification.class), any()))
@@ -56,7 +56,7 @@ class StatisticServiceImplTest {
 
     @Test
     void readsNothing_whenThePlanDenies() {
-        plans("player_stats", denied());
+        plans("athlete_stats", denied());
 
         assertThat(rowsOfGames(Set.of(1L))).isEmpty();
         verifyNoInteractions(basketball);
@@ -64,7 +64,7 @@ class StatisticServiceImplTest {
 
     @Test
     void readsNothing_whenNoGameMayBeSeen() {
-        plans("player_stats", allowed());
+        plans("athlete_stats", allowed());
         plans("game", denied());
 
         assertThat(rowsOfGames(Set.of(1L))).isEmpty();
@@ -75,7 +75,7 @@ class StatisticServiceImplTest {
     void rejectsAConditionalPlan() {
         PlanResourcesResult conditional = mock(PlanResourcesResult.class);
         when(conditional.getCondition()).thenReturn(Optional.empty());
-        plans("player_stats", conditional);
+        plans("athlete_stats", conditional);
 
         assertThatThrownBy(() -> rowsOfGames(Set.of(1L))).isInstanceOf(IllegalStateException.class);
     }

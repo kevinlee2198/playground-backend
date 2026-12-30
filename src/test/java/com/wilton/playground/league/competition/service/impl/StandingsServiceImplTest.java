@@ -12,8 +12,8 @@ import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
-import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.SeasonGameRepository;
 import com.wilton.playground.league.competition.repository.StandingsRawRow;
 import com.wilton.playground.league.competition.service.dto.StandingRow;
 import java.util.List;
@@ -46,7 +46,7 @@ class StandingsServiceImplTest {
     private static final Long TEAM_D = 4000L;
 
     @Mock
-    private GameResultRepository gameResultRepository;
+    private SeasonGameRepository seasonGameRepository;
 
     @Mock
     private GameScoreService gameScoreService;
@@ -59,7 +59,7 @@ class StandingsServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new StandingsServiceImpl(gameResultRepository, gameScoreService, leagueTeamRepository);
+        service = new StandingsServiceImpl(seasonGameRepository, gameScoreService, leagueTeamRepository);
     }
 
     private StandingsRawRow row(Long gameId, String gameStatus, Long sideId, Long leagueTeamId, Long forfeitWinnerId) {
@@ -103,7 +103,7 @@ class StandingsServiceImplTest {
         @Test
         void noRawRows_returnsSeededZeroRows() {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of());
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of());
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
 
@@ -120,7 +120,7 @@ class StandingsServiceImplTest {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"), team(TEAM_C, "Greens"));
             StandingsRawRow rowA = row(GAME_1, "COMPLETE", SIDE_A, TEAM_A, null);
             StandingsRawRow rowB = row(GAME_1, "COMPLETE", SIDE_B, TEAM_B, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
             when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_A)));
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
@@ -138,7 +138,7 @@ class StandingsServiceImplTest {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FORFEITED", SIDE_A, TEAM_A, SIDE_A);
             StandingsRawRow rowB = row(GAME_1, "FORFEITED", SIDE_B, TEAM_B, SIDE_A);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
 
@@ -157,7 +157,7 @@ class StandingsServiceImplTest {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", SIDE_A, TEAM_A, null);
             StandingsRawRow rowB = row(GAME_1, "FINALIZED", SIDE_B, TEAM_B, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
             when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_A)));
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
@@ -173,7 +173,7 @@ class StandingsServiceImplTest {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", SIDE_A, TEAM_A, null);
             StandingsRawRow rowB = row(GAME_1, "FINALIZED", SIDE_B, TEAM_B, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
             when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Tie()));
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
@@ -191,7 +191,7 @@ class StandingsServiceImplTest {
             StandingsRawRow rowB1 = row(GAME_1, "FINALIZED", SIDE_B, TEAM_B, null);
             StandingsRawRow rowA2 = row(GAME_2, "FINALIZED", SIDE_C, TEAM_A, null);
             StandingsRawRow rowB2 = row(GAME_2, "FINALIZED", SIDE_D, TEAM_B, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA1, rowB1, rowA2, rowB2));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA1, rowB1, rowA2, rowB2));
             when(gameScoreService.resultsOf(Set.of(GAME_1, GAME_2)))
                     .thenReturn(Map.of(GAME_1, new Winner(SIDE_A), GAME_2, new Tie()));
 
@@ -208,7 +208,7 @@ class StandingsServiceImplTest {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", SIDE_A, TEAM_A, null);
             StandingsRawRow rowB = row(GAME_1, "FINALIZED", SIDE_B, TEAM_B, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
             when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new NotEntered()));
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
@@ -228,7 +228,7 @@ class StandingsServiceImplTest {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", SIDE_A, TEAM_A, null);
             StandingsRawRow rowB = row(GAME_1, "FINALIZED", SIDE_B, TEAM_B, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
             when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of());
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
@@ -241,7 +241,7 @@ class StandingsServiceImplTest {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FORFEITED", SIDE_A, TEAM_A, null);
             StandingsRawRow rowB = row(GAME_1, "FORFEITED", SIDE_B, TEAM_B, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
 
@@ -255,7 +255,7 @@ class StandingsServiceImplTest {
             seedActiveTeams(team(TEAM_A, "Reds"));
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", SIDE_A, TEAM_A, null);
             StandingsRawRow rowD = row(GAME_1, "FINALIZED", SIDE_D, TEAM_D, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowD));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowD));
             when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_D)));
             when(leagueTeamRepository.findByIdIn(Set.of(TEAM_D))).thenReturn(List.of(team(TEAM_D, "Archived")));
 
@@ -269,7 +269,7 @@ class StandingsServiceImplTest {
         @Test
         void noArchivedTeamsPlayed_doesNotLoadExtraTeams() {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of());
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of());
 
             service.standingsForSeason(SEASON_ID);
 
@@ -283,7 +283,7 @@ class StandingsServiceImplTest {
             StandingsRawRow rowB1 = row(GAME_1, "FORFEITED", SIDE_B, TEAM_B, SIDE_A);
             StandingsRawRow rowA2 = row(GAME_2, "FINALIZED", SIDE_C, TEAM_A, null);
             StandingsRawRow rowB2 = row(GAME_2, "FINALIZED", SIDE_D, TEAM_B, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA1, rowB1, rowA2, rowB2));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA1, rowB1, rowA2, rowB2));
             when(gameScoreService.resultsOf(Set.of(GAME_2))).thenReturn(Map.of(GAME_2, new Winner(SIDE_D)));
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
@@ -299,7 +299,7 @@ class StandingsServiceImplTest {
             seedActiveTeams(team(TEAM_B, "Blues"));
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", SIDE_A, null, null);
             StandingsRawRow rowB = row(GAME_1, "FINALIZED", SIDE_B, TEAM_B, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
             when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_B)));
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
@@ -313,7 +313,7 @@ class StandingsServiceImplTest {
         void skipsGamesWithWrongRowCount() {
             seedActiveTeams(team(TEAM_A, "Reds"));
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", SIDE_A, TEAM_A, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA));
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA));
             when(gameScoreService.resultsOf(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, new Winner(SIDE_A)));
 
             List<StandingRow> result = service.standingsForSeason(SEASON_ID);
@@ -331,7 +331,7 @@ class StandingsServiceImplTest {
             StandingsRawRow g2b = row(GAME_2, "FINALIZED", SIDE_D, TEAM_C, null);
             StandingsRawRow g3a = row(GAME_3, "FINALIZED", SIDE_E, TEAM_C, null);
             StandingsRawRow g3b = row(GAME_3, "FINALIZED", SIDE_F, TEAM_A, null);
-            when(gameResultRepository.findStandingsRawRows(SEASON_ID))
+            when(seasonGameRepository.findStandingsRawRows(SEASON_ID))
                     .thenReturn(List.of(g1a, g1b, g2a, g2b, g3a, g3b));
             when(gameScoreService.resultsOf(Set.of(GAME_1, GAME_2, GAME_3)))
                     .thenReturn(

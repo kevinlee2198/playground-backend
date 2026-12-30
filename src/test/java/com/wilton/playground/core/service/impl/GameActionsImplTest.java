@@ -36,6 +36,7 @@ import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
@@ -47,7 +48,6 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameQuestion;
-import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
@@ -105,7 +105,7 @@ class GameActionsImplTest {
     private GameInviteeResolver gameInviteeResolver;
 
     @Mock
-    private GameResultPresence gameResultPresence;
+    private GameResultRepository gameResultRepository;
 
     @Mock
     private GameWriteGate gameWriteGate;
@@ -138,7 +138,7 @@ class GameActionsImplTest {
                 new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
                 gameOwnershipResolver,
                 gameInviteeResolver,
-                gameResultPresence,
+                gameResultRepository,
                 gameWriteGate,
                 gamePermissionPrincipals,
                 permissionService,
@@ -293,7 +293,7 @@ class GameActionsImplTest {
                 .doesNotContainValue(true);
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer))
                 .containsExactly(Map.entry(joinTeam(TEAM_ID), false));
-        verifyNoInteractions(permissionService, gameOwnershipResolver, gameInviteeResolver, gameResultPresence);
+        verifyNoInteractions(permissionService, gameOwnershipResolver, gameInviteeResolver, gameResultRepository);
     }
 
     @Test
@@ -381,7 +381,7 @@ class GameActionsImplTest {
     void aReportedResult_isToldToThePolicy() {
         game(GAME_ID, GameStatus.SCHEDULED);
         game(OTHER_GAME_ID, GameStatus.SCHEDULED);
-        when(gameResultPresence.gameIdsWithResult(anyCollection())).thenReturn(Set.of(OTHER_GAME_ID));
+        when(gameResultRepository.findIdsByIdIn(anyCollection())).thenReturn(Set.of(OTHER_GAME_ID));
 
         answers(GameAction.ENTER_STATS);
         gameActions.can(Set.of(GameQuestion.ofGame(OTHER_GAME_ID, GameAction.ENTER_STATS)), viewer);
@@ -466,7 +466,7 @@ class GameActionsImplTest {
                 .containsEntry("game_editor_ids", "2")
                 .containsEntry("game_league_id", "20")
                 .containsEntry("game_group_id", "21");
-        assertThat(told("player_stats"))
+        assertThat(told("athlete_stats"))
                 .containsEntry("game_owner_id", "1")
                 .containsEntry("game_editor_ids", "2")
                 .containsEntry("game_participant_ids", "8")
@@ -560,7 +560,7 @@ class GameActionsImplTest {
         @Test
         void aReportedResult_isToldToThePolicy() {
             game(GAME_ID, GameStatus.SCHEDULED);
-            when(gameResultPresence.gameIdsWithResult(Set.of(GAME_ID))).thenReturn(Set.of(GAME_ID));
+            when(gameResultRepository.findIdsByIdIn(Set.of(GAME_ID))).thenReturn(Set.of(GAME_ID));
 
             require(open(), GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS));
 
