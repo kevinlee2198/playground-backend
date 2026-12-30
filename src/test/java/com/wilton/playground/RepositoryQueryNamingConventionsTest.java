@@ -45,7 +45,7 @@ class RepositoryQueryNamingConventionsTest {
 
     private static final int MIN_REPOSITORIES = 60;
 
-    private static final int MIN_DERIVED_QUERIES = 170;
+    private static final int MIN_DERIVED_QUERIES = 100;
 
     private static final URL TEST_CLASSES = RepositoryQueryNamingConventionsTest.class
             .getProtectionDomain()

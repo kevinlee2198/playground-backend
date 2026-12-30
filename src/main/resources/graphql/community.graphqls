@@ -11,6 +11,11 @@ interface Community implements Node {
   the administrators of its Organization; empty for everyone else.
   """
   members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
+  """
+  The invitations nobody answered yet, newest first. For its administrators, and in a League also for the administrators
+  of its Organization; empty for everyone else.
+  """
+  openInvitations(first: Int, after: String): InvitationConnection!
   """The viewer's own membership. Null when the viewer is not a member or not signed in."""
   viewerMember: Member
 }
@@ -141,9 +146,9 @@ extend type Mutation {
   """
   changeMemberRole(memberId: ID!, role: MemberRole!): ChangeMemberRoleResult!
   """
-  Take a member out. Administrators only. With an account they are told, and can be invited again. In a League they are
-  then on no team of any season, and no longer the captain of one; games they are in keep them. The only
-  administrator is refused, except in a League of an Organization.
+  Take a member out. Administrators only. With an account they are told, and come back only by a new invitation: links
+  do not work for them. In a League they are then on no team of any season, and no longer the captain of one; games they
+  are in keep them. The only administrator is refused, except in a League of an Organization.
   """
   removeMember(memberId: ID!): RemoveMemberResult!
   """

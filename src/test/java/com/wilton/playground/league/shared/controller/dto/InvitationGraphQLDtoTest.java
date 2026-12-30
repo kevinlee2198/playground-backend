@@ -2,49 +2,19 @@ package com.wilton.playground.league.shared.controller.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.league.shared.domain.InvitationRole;
-import com.wilton.playground.league.shared.domain.InvitationStatus;
-import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.domain.Invitation;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class InvitationGraphQLDtoTest {
 
-    private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
-
     @Test
-    void invitationDtos_haveIdentityEquality() {
-        InvitationGraphQLDto first = invitation();
-        InvitationGraphQLDto second = invitation();
+    void theSameInvitationInTwoLiveEvents_isTwoKeys_soThatTheSecondIsReadAnew() {
+        Invitation invitation = new Invitation(1L, 2L, 3L, Instant.EPOCH);
 
-        assertThat(first).isNotEqualTo(second);
-        assertThat(first).isEqualTo(first);
+        InvitationGraphQLDto inTheFirst = InvitationGraphQLDto.of(invitation);
+        InvitationGraphQLDto inTheSecond = InvitationGraphQLDto.of(invitation);
 
-        InviteLinkGraphQLDto firstLink = inviteLink();
-        InviteLinkGraphQLDto secondLink = inviteLink();
-
-        assertThat(firstLink).isNotEqualTo(secondLink);
-        assertThat(firstLink).isEqualTo(firstLink);
-    }
-
-    private static InvitationGraphQLDto invitation() {
-        return new InvitationGraphQLDto(
-                1L,
-                OwnerType.LEAGUE,
-                2L,
-                null,
-                3L,
-                4L,
-                InvitationRole.MEMBER,
-                InvitationStatus.SENT,
-                null,
-                NOW,
-                NOW,
-                NOW);
-    }
-
-    private static InviteLinkGraphQLDto inviteLink() {
-        return new InviteLinkGraphQLDto(
-                1L, OwnerType.GROUP, 2L, 3L, "…abc123", InvitationRole.MEMBER, null, null, null, null, null, NOW);
+        assertThat(inTheFirst).isEqualTo(inTheFirst).isNotEqualTo(inTheSecond);
     }
 }

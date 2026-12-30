@@ -81,33 +81,7 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
         provisionUser(invitee);
         Long inviteeId = getCurrentUserId(invitee);
 
-        String invitationId = admin.document("""
-                        mutation {
-                          sendInvitations(input: {
-                            owner: { groupId: %d },
-                            recipients: [{ userId: %d }]
-                          }) {
-                            ... on SendInvitationsResponse { invitations { id } }
-                          }
-                        }
-                        """.formatted(groupId, inviteeId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-
-        invitee.document("""
-                        mutation {
-                          acceptInvitation(input: { invitationId: %s }) {
-                            __typename
-                            ... on AcceptInvitationResponse { invitation { status } }
-                          }
-                        }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
+        MemberTestFixtures.join(admin, "groupId", groupIdStr, invitee, inviteeId);
 
         invitee.document("""
                         query { group(id: "%s") {

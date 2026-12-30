@@ -1,11 +1,8 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_UPDATE;
-import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE;
 import static com.wilton.playground.integration.ArchiveRaceSupport.ORGANIZATION_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.ORGANIZATION_UPDATE;
-import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
@@ -14,31 +11,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
-import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.InviteLinkService;
-import com.wilton.playground.league.shared.service.MembershipService;
-import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
-import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
-import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
-import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
-import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -49,13 +35,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     private LeagueService leagueService;
 
     @Autowired
-    private GroupService groupService;
-
-    @Autowired
     private OrganizationService organizationService;
-
-    @Autowired
-    private MembershipService membershipService;
 
     @Autowired
     private InvitationService invitationService;
@@ -73,7 +53,13 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     private Caller joiner;
     private Caller second;
     private LeagueTestFixtures leagues;
-    private GroupTestFixtures groups;
+
+    enum Late {
+        ACCEPT,
+        JOIN_BY_LINK,
+        INVITE,
+        SHARE
+    }
 
     @BeforeEach
     void setUp() {
@@ -81,111 +67,75 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         joiner = provisioned("ajr-joiner");
         second = provisioned("ajr-second");
         leagues = new LeagueTestFixtures(admin.tester());
-        groups = new GroupTestFixtures(admin.tester());
     }
 
-    @Test
-    void archiveInFlight_accept_waitsThenGetsOwnerArchived_noMembership() throws Exception {
-        Long leagueId = newLeague("Accept Race");
-        Long invitationId = sendInvitation("leagueId", leagueId, joiner);
+    @ParameterizedTest
+    @EnumSource
+    void whatArrivesWhileALeagueIsBeingClosed_waits_andIsRefused(Late late) throws Exception {
+        String league = leagues.createLeague(null, "Closing", "UNLISTED");
+        Long leagueId = Long.valueOf(league);
+        String call =
+                switch (late) {
+                    case ACCEPT ->
+                        MemberTestFixtures.accept(
+                                MemberTestFixtures.invite(admin.tester(), "leagueId", league, joiner.id()));
+                    case JOIN_BY_LINK -> MemberTestFixtures.joinByLink(leagues.shareInviteLink("leagueId", league));
+                    case INVITE ->
+                        "inviteMembers(in: { leagueId: \"%s\" }, userIds: [\"%d\"])".formatted(league, joiner.id());
+                    case SHARE -> "shareInviteLink(in: { leagueId: \"%s\" })".formatted(league);
+                };
+        Caller caller = late == Late.ACCEPT || late == Late.JOIN_BY_LINK ? joiner : admin;
 
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "archiveLeague " + leagueId,
+                "archiveLeague " + league,
                 () -> leagueService.archiveLeague(leagueId, principal(admin)),
                 LEAGUE_UPDATE,
-                () -> typename(joiner, "acceptInvitation(input: { invitationId: \"%d\" })".formatted(invitationId)));
+                () -> typename(caller, call));
 
-        assertThat(answer).isEqualTo("InvitationOwnerArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(membershipRows.all(leagueId, joiner.id())).isZero();
-        assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
+        assertNothingIsOpen(leagueId);
     }
 
-    @Test
-    void archiveInFlight_redeemCapped_waitsThenGetsOwnerArchived_usesUnchanged() throws Exception {
-        Long groupId = newGroup("Capped Race");
-        String token = leagues.createInviteLinkToken("groupId", groupId.toString(), 5);
+    @ParameterizedTest
+    @EnumSource
+    void whatCameBeforeALeagueIsClosed_counts_andNothingStaysOpen(Late early) throws Exception {
+        String league = leagues.createLeague(null, "Closing", "UNLISTED");
+        Long leagueId = Long.valueOf(league);
+        Long invitationId = Long.valueOf(MemberTestFixtures.invite(admin.tester(), "leagueId", league, joiner.id()));
+        String token = early == Late.SHARE ? null : leagues.shareInviteLink("leagueId", league);
 
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "archiveGroup " + groupId,
-                () -> groupService.archiveGroup(groupId, principal(admin)),
-                GROUP_UPDATE,
-                () -> typename(joiner, redeem(token)));
+                early + " " + league,
+                () -> {
+                    switch (early) {
+                        case ACCEPT -> invitationService.accept(invitationId, principal(joiner));
+                        case JOIN_BY_LINK -> inviteLinkService.join(token, principal(joiner));
+                        case INVITE ->
+                            invitationService.invite(
+                                    CommunityKind.LEAGUE, leagueId, List.of(second.id()), principal(admin));
+                        case SHARE -> inviteLinkService.share(CommunityKind.LEAGUE, leagueId, principal(admin));
+                    }
+                },
+                LEAGUE_UPDATE,
+                () -> typename(admin, "archiveLeague(leagueId: \"%s\")".formatted(league)));
 
-        assertThat(answer).isEqualTo("InvitationOwnerArchivedError");
-        Map<String, Object> link = link(token);
-        assertThat(link).containsEntry("uses_remaining", 5);
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from invite_link_redemption where invite_link_id = ?",
-                        Integer.class,
-                        link.get("id")))
-                .isZero();
-        assertThat(membershipRows.all(groupId, joiner.id())).isZero();
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
+        assertThat(isArchived(leagueId)).isTrue();
+        assertThat(membershipRows.active(leagueId, joiner.id()))
+                .isEqualTo(early == Late.ACCEPT || early == Late.JOIN_BY_LINK ? 1 : 0);
+        assertNothingIsOpen(leagueId);
     }
 
     @Test
-    void archiveInFlight_createInviteLink_waitsThenGetsLeagueArchived() throws Exception {
-        Long leagueId = newLeague("Link Race");
-        leagues.createInviteLinkToken("leagueId", leagueId.toString());
-        int linksBefore = ownerRows("invite_link", "LEAGUE", leagueId);
-        assertThat(linksBefore).isOne();
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "archiveLeague " + leagueId,
-                () -> leagueService.archiveLeague(leagueId, principal(admin)),
-                LEAGUE_SHARE_LOCK,
-                () -> typename(admin, "createInviteLink(input: { owner: { leagueId: \"%d\" } })".formatted(leagueId)));
-
-        assertThat(answer).isEqualTo("LeagueArchivedError");
-        assertThat(ownerRows("invite_link", "LEAGUE", leagueId)).isEqualTo(linksBefore);
-    }
-
-    @Test
-    void archiveInFlight_sendInvitations_waitsThenGetsLeagueArchived_noNewSentRow() throws Exception {
-        Long leagueId = newLeague("Send Race");
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "archiveLeague " + leagueId,
-                () -> leagueService.archiveLeague(leagueId, principal(admin)),
-                LEAGUE_SHARE_LOCK,
-                () -> typename(
-                        admin,
-                        "sendInvitations(input: { owner: { leagueId: \"%d\" }, recipients: [{ userId: \"%d\" }] })"
-                                .formatted(leagueId, joiner.id())));
-
-        assertThat(answer).isEqualTo("LeagueArchivedError");
-        assertThat(ownerRows("invitation", "LEAGUE", leagueId)).isZero();
-    }
-
-    @Test
-    void archiveInFlight_resend_waitsThenGetsLeagueArchived() throws Exception {
-        Long leagueId = newLeague("Resend Race");
-        Long invitationId = sendInvitation("leagueId", leagueId, joiner);
-        OffsetDateTime expiresAt = expiresAt(invitationId);
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "archiveLeague " + leagueId,
-                () -> leagueService.archiveLeague(leagueId, principal(admin)),
-                LEAGUE_SHARE_LOCK,
-                () -> typename(admin, "resendInvitation(invitationId: \"%d\")".formatted(invitationId)));
-
-        assertThat(answer).isEqualTo("LeagueArchivedError");
-        assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
-        assertThat(expiresAt(invitationId)).isEqualTo(expiresAt);
-    }
-
-    @Test
-    void archiveInFlight_addOrganizationAdmin_waitsThenGetsOrganizationArchived() throws Exception {
-        Long orgId = Long.parseLong(leagues.createOrganization("Admin Race Org"));
+    void archiveInFlight_acceptInAnOrganization_waits_andIsRefused() throws Exception {
+        String organization = leagues.createOrganization("Admin Race Org");
+        Long orgId = Long.valueOf(organization);
+        String invitation = MemberTestFixtures.invite(admin.tester(), "organizationId", organization, joiner.id());
 
         String answer = waiterBehind(
                 transactionManager,
@@ -193,13 +143,11 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 "archiveOrganization " + orgId,
                 () -> organizationService.archiveOrganization(orgId, principal(admin)),
                 ORGANIZATION_UPDATE,
-                () -> typename(
-                        admin,
-                        "addOrganizationAdmin(input: { organizationId: \"%d\", recipient: { userId: \"%d\" } })"
-                                .formatted(orgId, joiner.id())));
+                () -> typename(joiner, MemberTestFixtures.accept(invitation)));
 
-        assertThat(answer).isEqualTo("OrganizationArchivedError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(membershipRows.all(orgId, joiner.id())).isZero();
+        assertNothingIsOpen(orgId);
     }
 
     @Test
@@ -223,117 +171,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from league where organization_id = ?", Integer.class, orgId))
                 .isZero();
-    }
-
-    @Test
-    void acceptInFlight_archiveWaits_thenRevokesTheRest_noDeadlock() throws Exception {
-        Long leagueId = newLeague("Accept First");
-        Long accepted = sendInvitation("leagueId", leagueId, joiner);
-        Long pending = sendInvitation("leagueId", leagueId, second);
-        String token = leagues.createInviteLinkToken("leagueId", leagueId.toString());
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "acceptInvitation " + accepted,
-                () -> invitationService.acceptInvitation(
-                        new AcceptInvitationRequest(accepted, null), principal(joiner)),
-                LEAGUE_UPDATE,
-                () -> typename(admin, archiveLeague(leagueId)));
-
-        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(isArchived(leagueId)).isTrue();
-        assertThat(invitationStatus(accepted)).isEqualTo("ACCEPTED");
-        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
-        assertThat(invitationStatus(pending)).isEqualTo("REVOKED");
-        assertRevokedByArchive(link(token));
-    }
-
-    @Test
-    void redeemInFlight_archiveWaits_memberJoinedBeforeArchive() throws Exception {
-        Long groupId = newGroup("Redeem First");
-        String token = leagues.createInviteLinkToken("groupId", groupId.toString(), 5);
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "redeemInviteLink",
-                () -> inviteLinkService.redeemInviteLink(token, principal(joiner)),
-                GROUP_UPDATE,
-                () -> typename(admin, "archiveGroup(groupId: \"%d\")".formatted(groupId)));
-
-        assertThat(answer).isEqualTo("ArchiveGroupResponse");
-        assertThat(isArchived(groupId)).isTrue();
-        assertThat(membershipRows.active(groupId, joiner.id())).isOne();
-        Map<String, Object> link = link(token);
-        assertThat(link).containsEntry("uses_remaining", 4);
-        assertRevokedByArchive(link);
-    }
-
-    @Test
-    void sendInvitationsInFlight_archiveWaits_thenRevokesTheNewInvitations() throws Exception {
-        Long leagueId = newLeague("Send First");
-        Long prior = sendInvitation("leagueId", leagueId, joiner);
-        SendInvitationsRequest request = new SendInvitationsRequest(
-                OwnerType.LEAGUE,
-                leagueId,
-                List.of(new InvitationRecipient(joiner.id(), null), new InvitationRecipient(second.id(), null)),
-                null);
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "sendInvitations " + leagueId,
-                () -> invitationService.sendInvitations(request, principal(admin)),
-                LEAGUE_UPDATE,
-                () -> typename(admin, archiveLeague(leagueId)));
-
-        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
-        List<Map<String, Object>> invitations = jdbcTemplate.queryForList(
-                "select id, invitee_user_id, status from invitation where owner_type = 'LEAGUE' and owner_id = ?",
-                leagueId);
-        assertThat(invitations).hasSize(3).allSatisfy(row -> assertThat(row).containsEntry("status", "REVOKED"));
-        assertThat(invitations)
-                .extracting(row -> row.get("invitee_user_id"))
-                .containsExactlyInAnyOrder(joiner.id(), joiner.id(), second.id());
-        assertThat(invitations).extracting(row -> row.get("id")).contains(prior);
-    }
-
-    @Test
-    void createInviteLinkInFlight_archiveWaits_thenRevokesTheNewLink() throws Exception {
-        Long groupId = newGroup("Link First");
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "createInviteLink " + groupId,
-                () -> inviteLinkService.createInviteLink(
-                        new CreateInviteLinkRequest(OwnerType.GROUP, groupId, null, null), principal(admin)),
-                GROUP_UPDATE,
-                () -> typename(admin, "archiveGroup(groupId: \"%d\")".formatted(groupId)));
-
-        assertThat(answer).isEqualTo("ArchiveGroupResponse");
-        List<Map<String, Object>> links = jdbcTemplate.queryForList(
-                "select revoked_at, revoked_by_id from invite_link where owner_type = 'GROUP' and owner_id = ?",
-                groupId);
-        assertThat(links).singleElement().satisfies(this::assertRevokedByArchive);
-    }
-
-    @Test
-    void addOrganizationAdminInFlight_archiveWaits_adminStaysAdded() throws Exception {
-        Long orgId = Long.parseLong(leagues.createOrganization("Admin First Org"));
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "addOrganizationAdmin " + orgId,
-                () -> membershipService.addOrganizationAdmin(orgId, joiner.id(), principal(admin)),
-                ORGANIZATION_UPDATE,
-                () -> typename(admin, "archiveOrganization(organizationId: \"%d\")".formatted(orgId)));
-
-        assertThat(answer).isEqualTo("ArchiveOrganizationResponse");
-        assertThat(membershipRows.all(orgId, joiner.id())).isOne();
-        assertThat(isArchived(orgId)).isTrue();
     }
 
     @Test
@@ -365,186 +202,22 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(isArchived(orgId)).isTrue();
     }
 
-    @Test
-    void joinArrivesWhileArchiveQueued_waitsBehindIt_thenGetsOwnerArchived() throws Exception {
-        Long leagueId = newLeague("Overtake");
-        String token = leagues.createInviteLinkToken("leagueId", leagueId.toString());
-
-        String archiveAnswer;
-        String secondJoinAnswer;
-        try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate gate = GameRowLockGate.holding(
-                        transactionManager,
-                        jdbcTemplate,
-                        "redeem J1",
-                        () -> inviteLinkService.redeemInviteLink(token, principal(joiner)))) {
-            gate.hold();
-            Future<String> archive = pool.submit(() -> typename(admin, archiveLeague(leagueId)));
-            gate.awaitWaiterOn(LEAGUE_UPDATE);
-
-            Future<String> secondJoin = pool.submit(() -> typename(second, redeem(token)));
-            gate.awaitWaitersOn(LEAGUE_UPDATE, 2);
-            gate.release();
-            archiveAnswer = archive.get(WAITER_SECONDS, TimeUnit.SECONDS);
-            secondJoinAnswer = secondJoin.get(WAITER_SECONDS, TimeUnit.SECONDS);
-        }
-
-        assertThat(archiveAnswer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(secondJoinAnswer).isEqualTo("InvitationOwnerArchivedError");
-        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
-        assertThat(membershipRows.all(leagueId, second.id())).isZero();
-        assertRevokedByArchive(link(token));
-    }
-
-    @Test
-    void joinInFlight_secondJoinWaits_thenJoins() throws Exception {
-        Long groupId = newGroup("Two Joins");
-        String token = leagues.createInviteLinkToken("groupId", groupId.toString());
-
-        String answer = waiterBehind(
-                transactionManager,
-                jdbcTemplate,
-                "redeem A",
-                () -> inviteLinkService.redeemInviteLink(token, principal(joiner)),
-                GROUP_UPDATE,
-                () -> typename(second, redeem(token)));
-
-        assertThat(answer).isEqualTo("RedeemInviteLinkResponse");
-        assertThat(membershipRows.active(groupId, joiner.id())).isOne();
-        assertThat(membershipRows.active(groupId, second.id())).isOne();
-    }
-
-    @Test
-    void twoConcurrentRedeemers_eachConsumeOneUse_andTheCapHolds() throws Exception {
-        Long leagueId = newLeague("Cap Race");
-        String token = leagues.createInviteLinkToken("leagueId", leagueId.toString(), 2);
-        Caller third = provisioned("ajr-third");
-
-        List<Map<String, Object>> answers = redeemsQueuedOnLeague(leagueId, token, joiner, second);
-
-        assertThat(answers)
-                .allSatisfy(answer -> assertThat(answer)
-                        .containsEntry("__typename", "RedeemInviteLinkResponse")
-                        .containsEntry("alreadyMember", false));
-        assertThat(useCounts(token)).containsEntry("uses_remaining", 0).containsEntry("redemptions", 2L);
-        assertThat(answers)
-                .extracting(answer -> (Object) ((Map<?, ?>) answer.get("inviteLink")).get("usesRemaining"))
-                .containsExactlyInAnyOrder(1, 0);
-
-        assertThat(typename(third, redeem(token))).isEqualTo("InviteLinkExhaustedError");
-        assertThat(membershipRows.all(leagueId, third.id())).isZero();
-    }
-
-    @Test
-    void sameUserRedeemsTwiceAtOnce_usesOneUse_andIsAlreadyMemberOnTheOther() throws Exception {
-        Long leagueId = newLeague("Double Submit");
-        String token = leagues.createInviteLinkToken("leagueId", leagueId.toString(), 3);
-
-        List<Map<String, Object>> answers = redeemsQueuedOnLeague(leagueId, token, joiner, joiner);
-
-        assertThat(answers)
-                .allSatisfy(answer -> assertThat(answer).containsEntry("__typename", "RedeemInviteLinkResponse"));
-        assertThat(useCounts(token)).containsEntry("uses_remaining", 2).containsEntry("redemptions", 1L);
-        assertThat(answers).extracting(answer -> answer.get("alreadyMember")).containsExactlyInAnyOrder(false, true);
-        assertThat(answers)
-                .extracting(answer -> ((Map<?, ?>) answer.get("inviteLink")).get("owner"))
-                .doesNotContainNull();
-        assertThat(answers)
-                .extracting(answer -> (Object) ((Map<?, ?>) answer.get("inviteLink")).get("usesRemaining"))
-                .containsExactly(2, 2);
-        assertThat(membershipRows.active(leagueId, joiner.id())).isOne();
-    }
-
-    private List<Map<String, Object>> redeemsQueuedOnLeague(Long leagueId, String token, Caller a, Caller b)
-            throws Exception {
-        try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate gate = GameRowLockGate.holdingCommunity(transactionManager, jdbcTemplate, leagueId)) {
-            gate.hold();
-            Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(a, token));
-            Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(b, token));
-            gate.awaitWaitersOn(LEAGUE_UPDATE, 2);
-            gate.release();
-            return List.of(
-                    firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
-                    secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
-        }
-    }
-
-    private static Map<String, Object> redeemAnswer(Caller caller, String token) {
-        return caller.tester()
-                .document("mutation { " + redeem(token) + " { __typename ... on RedeemInviteLinkResponse {"
-                        + " alreadyMember inviteLink { usesRemaining owner { __typename } } } } }")
-                .execute()
-                .path("redeemInviteLink")
-                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .get();
-    }
-
-    private static String archiveLeague(Long leagueId) {
-        return "archiveLeague(leagueId: \"%d\")".formatted(leagueId);
-    }
-
-    private static String redeem(String token) {
-        return "redeemInviteLink(input: { token: \"%s\" })".formatted(token);
-    }
-
-    private Long newLeague(String name) {
-        return Long.parseLong(leagues.createLeague(leagues.createOrganization(name + " Org"), name, "UNLISTED"));
-    }
-
-    private Long newGroup(String name) {
-        return Long.parseLong(groups.createGroup(name));
-    }
-
-    private Long sendInvitation(String ownerField, Long ownerId, Caller invitee) {
-        return Long.parseLong(admin.tester()
-                .document("""
-                        mutation { sendInvitations(input: {
-                          owner: { %s: "%d" }, recipients: [{ userId: "%d" }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(ownerField, ownerId, invitee.id()))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get());
-    }
-
-    private void assertRevokedByArchive(Map<String, Object> link) {
-        assertThat(link.get("revoked_at")).isNotNull();
-        assertThat(link.get("revoked_by_id")).isNull();
-    }
-
-    private Map<String, Object> link(String token) {
-        return jdbcTemplate.queryForMap("select * from invite_link where token = ?", token);
-    }
-
-    private Map<String, Object> useCounts(String token) {
-        return jdbcTemplate.queryForMap(
-                "select uses_remaining, (select count(*) from invite_link_redemption r where r.invite_link_id = l.id)"
-                        + " as redemptions from invite_link l where token = ?",
-                token);
-    }
-
-    private String invitationStatus(Long invitationId) {
-        return jdbcTemplate.queryForObject("select status from invitation where id = ?", String.class, invitationId);
-    }
-
-    private OffsetDateTime expiresAt(Long invitationId) {
-        return jdbcTemplate.queryForObject(
-                "select expires_at from invitation where id = ?", OffsetDateTime.class, invitationId);
+    private void assertNothingIsOpen(Long communityId) {
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from invitation where community_id = ? and status = 'SENT'",
+                        Integer.class,
+                        communityId))
+                .isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from invite_link where community_id = ? and revoked_at is null",
+                        Integer.class,
+                        communityId))
+                .isZero();
     }
 
     private boolean isArchived(Long communityId) {
         return jdbcTemplate.queryForObject(
                 "select archived_at is not null from community where id = ?", Boolean.class, communityId);
-    }
-
-    private int ownerRows(String table, String ownerType, Long ownerId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from " + table + " where owner_type = ? and owner_id = ?",
-                Integer.class,
-                ownerType,
-                ownerId);
     }
 
     private Caller provisioned(String sub) {

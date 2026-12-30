@@ -115,7 +115,7 @@ class CreatedOnceIntegrationTest extends AbstractFollowIntegrationTest {
         Account other = account("once-other");
         String parent = parentOf(kind);
         if (kind == Kind.LEAGUE) {
-            leagues.addOrgAdmin(parent, other.id());
+            leagues.addOrgAdmin(parent, other.tester(), other.id());
         }
         if (kind == Kind.SEASON) {
             leagues.addMember(parent, other.tester(), other.id());

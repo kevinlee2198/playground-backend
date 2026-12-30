@@ -99,7 +99,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester orgAdmin = authenticatedTester("feed-org-admin");
         provisionUser(orgAdmin);
         Long orgAdminId = getCurrentUserId(orgAdmin);
-        fixtures.addOrgAdmin(orgId, orgAdminId);
+        fixtures.addOrgAdmin(orgId, orgAdmin, orgAdminId);
 
         GraphQlTester.Response response = calendarFeed(orgAdmin, leagueId);
 

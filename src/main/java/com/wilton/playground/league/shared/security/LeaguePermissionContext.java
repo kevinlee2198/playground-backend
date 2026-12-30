@@ -16,6 +16,7 @@ import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.Community;
+import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -163,6 +164,18 @@ public class LeaguePermissionContext {
         return PermissionResource.builder()
                 .kind(ResourceKinds.MEMBERSHIP)
                 .id(membershipId == null ? null : membershipId.toString())
+                .attributes(attributes)
+                .build();
+    }
+
+    public static PermissionResource invitationResource(Invitation invitation) {
+        Map<String, PermissionAttribute> attributes = communityAttributes(invitation.getCommunityId());
+        attributes.put(
+                "inviteeUserId",
+                PermissionAttribute.stringValue(invitation.getInviteeUserId().toString()));
+        return PermissionResource.builder()
+                .kind(ResourceKinds.INVITATION)
+                .id(invitation.getId().toString())
                 .attributes(attributes)
                 .build();
     }

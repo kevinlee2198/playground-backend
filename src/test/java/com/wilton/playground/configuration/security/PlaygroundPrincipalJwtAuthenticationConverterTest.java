@@ -88,42 +88,13 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
     }
 
     @Test
-    void verifiedClaimAndMatchingStoredEmail_grantsEmailVerified() {
-        AbstractAuthenticationToken token = converter.convert(jwt("alice@example.com", true));
-
-        assertThat(authorityNames(token)).contains(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);
-        PlaygroundPrincipal principal = (PlaygroundPrincipal) token.getPrincipal();
-        assertThat(principal.authorities())
-                .extracting(GrantedAuthority::getAuthority)
-                .contains(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);
-        assertThat(principal.withEmptyAttributes().authorities())
-                .extracting(GrantedAuthority::getAuthority)
-                .contains(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);
-    }
-
-    @Test
-    void verifiedClaimWithDifferentStoredEmail_noAuthority() {
-        AbstractAuthenticationToken token = converter.convert(jwt("someone-else@example.com", true));
-
-        assertThat(authorityNames(token)).doesNotContain(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);
-    }
-
-    @Test
-    void newVerifiedEmail_isOnThePrincipalOfTheSameRequest_withTheStanding() {
+    void newVerifiedEmail_isOnThePrincipalOfTheSameRequest() {
         PlaygroundUser synced = userWithEmail("new@example.com");
         when(playgroundUserService.syncWithToken(any(), any())).thenReturn(synced);
 
         AbstractAuthenticationToken token = converter.convert(jwt("new@example.com", true));
 
         assertThat(((PlaygroundPrincipal) token.getPrincipal()).email()).isEqualTo("new@example.com");
-        assertThat(authorityNames(token)).contains(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);
-    }
-
-    @Test
-    void unverifiedClaim_noAuthority() {
-        AbstractAuthenticationToken token = converter.convert(jwt("alice@example.com", false));
-
-        assertThat(authorityNames(token)).doesNotContain(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);
     }
 
     @Test
@@ -191,7 +162,7 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
     }
 
     @Test
-    void emailVerifiedAuthority_isNotACerbosRole() {
+    void aSignedInPerson_isAUserInThePolicies() {
         AbstractAuthenticationToken token = converter.convert(jwt("alice@example.com", true));
         PlaygroundPrincipal principal = (PlaygroundPrincipal) token.getPrincipal();
 

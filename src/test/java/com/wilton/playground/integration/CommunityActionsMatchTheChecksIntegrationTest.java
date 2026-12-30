@@ -161,7 +161,7 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
     void aLeagueItsOrganizationAndAGroup_inOneQuery_areEachAnswered() {
         String organization = leagues.createOrganization("Metro");
         String league = leagues.createLeague(organization, "Hoops", "PUBLIC");
-        leagues.addOrgAdmin(organization, stranger.id());
+        leagues.addOrgAdmin(organization, stranger.tester(), stranger.id());
         String group = groups.createGroup("Pickup");
         groups.addMember(group, stranger.tester(), stranger.id());
 
@@ -227,7 +227,7 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
                 ? leagues.createLeague(null, "Alone", "PUBLIC")
                 : created(kind, leagues.createOrganization("Metro"));
         if (kind == Kind.ORGANIZATION) {
-            leagues.addOrgAdmin(id, member.id());
+            leagues.addOrgAdmin(id, member.tester(), member.id());
             if (target.equals("founder")) {
                 MemberTestFixtures.does(member.tester(), leaving(kind, id));
             }
@@ -325,6 +325,55 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
                 .containsExactly("Sam");
     }
 
+    @ParameterizedTest(name = "{1}, {0}: {2}")
+    @CsvSource({
+        "LEAGUE,       FOUNDER,                   true",
+        "LEAGUE,       ADMIN_OF_THE_ORGANIZATION, true",
+        "LEAGUE,       MEMBER,                    false",
+        "LEAGUE,       STRANGER,                  false",
+        "GROUP,        FOUNDER,                   true",
+        "GROUP,        MEMBER,                    false",
+        "GROUP,        STRANGER,                  false",
+        "ORGANIZATION, FOUNDER,                   true",
+        "ORGANIZATION, ADMIN_OF_THE_ORGANIZATION, true",
+        "ORGANIZATION, STRANGER,                  false"
+    })
+    void thePageIsTold_whetherSomebodyCanBeInvited_andTheLinkIsForTheSamePeople(
+            Kind kind, Person person, boolean expected) {
+        String organization = leagues.createOrganization("Metro");
+        String id = created(kind, organization);
+        Account viewer = joined(person, kind, organization, id);
+
+        if (kind != Kind.GROUP || person != Person.STRANGER) {
+            assertThat(toldAboutInviting(viewer, kind, id)).isEqualTo(expected);
+        }
+        assertThat(succeeds(viewer, inviting(kind, id))).isEqualTo(expected);
+        assertThat(succeeds(viewer, "shareInviteLink(in: { %sId: \"%s\" })".formatted(kind.query, id)))
+                .isEqualTo(expected && kind != Kind.ORGANIZATION);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void toAnArchivedOne_nobodyIsInvited(Kind kind) {
+        String id = created(kind, leagues.createOrganization("Metro"));
+        assertThat(succeeds(founder, kind.close.formatted(id))).isTrue();
+
+        assertThat(toldAboutInviting(founder, kind, id)).isFalse();
+        assertThat(succeeds(founder, inviting(kind, id))).isFalse();
+    }
+
+    private static boolean toldAboutInviting(Account viewer, Kind kind, String id) {
+        return yes(
+                viewer.tester()
+                        .document("query { %s { can(action: INVITE) } }".formatted(kind.byId(id)))
+                        .execute(),
+                kind.query + ".can");
+    }
+
+    private String inviting(Kind kind, String id) {
+        return "inviteMembers(in: { %sId: \"%s\" }, userIds: [\"%d\"])".formatted(kind.query, id, member.id());
+    }
+
     private static List<Boolean> toldAboutTheTypedName(Account viewer, Kind kind, String id, String action) {
         return membersPage(viewer, kind, id, action)
                 .path("community.members.edges[?(@.node.person.user == null)].node.can")
@@ -384,7 +433,7 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
             }
             case ADMIN_OF_THE_ORGANIZATION -> {
                 Account orgAdmin = account("com-org-admin");
-                leagues.addOrgAdmin(organization, orgAdmin.id());
+                leagues.addOrgAdmin(organization, orgAdmin.tester(), orgAdmin.id());
                 yield orgAdmin;
             }
         };

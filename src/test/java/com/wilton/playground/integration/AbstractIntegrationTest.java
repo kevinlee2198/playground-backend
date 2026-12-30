@@ -150,7 +150,7 @@ public abstract class AbstractIntegrationTest {
                                 + " game, game_invitation, game_media,"
                                 + " game_member,"
                                 + " invitation, invite_link,"
-                                + " invite_link_redemption, league,"
+                                + " league,"
                                 + " league_team, league_team_roster,"
                                 + " notification, organization,"
                                 + " pickleball_game_metadata, pickleball_stats, playground_user,"
@@ -285,12 +285,7 @@ public abstract class AbstractIntegrationTest {
     }
 
     protected HttpGraphQlTester authenticatedTester(String userId, String username) {
-        return authenticatedTester(userId, username, username + "@test.example.com", false);
-    }
-
-    protected HttpGraphQlTester authenticatedTester(
-            String userId, String username, String email, boolean emailVerified) {
-        return authenticatedTester(userId, username, email, emailVerified, "Test", "User");
+        return authenticatedTester(userId, username, username + "@test.example.com", false, "Test", "User");
     }
 
     protected HttpGraphQlTester authenticatedTester(

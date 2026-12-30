@@ -33,36 +33,9 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
         publicLeagueId = createLeague("Open", "PUBLIC");
         hiddenLeagueId = createLeague("Hidden", "UNLISTED");
 
-        leagueAdmin
-                .document("""
-                        mutation { addOrganizationAdmin(input: {
-                          organizationId: "%s", recipient: { userId: "%d" }
-                        }) { __typename } }
-                        """.formatted(orgId, getCurrentUserId(orgAdmin)))
-                .execute()
-                .path("addOrganizationAdmin.__typename")
-                .entity(String.class)
-                .isEqualTo("AddOrganizationAdminResponse");
-
-        String invitationId = leagueAdmin
-                .document("""
-                        mutation { sendInvitations(input: {
-                          owner: { leagueId: %s }, recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(hiddenLeagueId, getCurrentUserId(member)))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-        member.document("""
-                        mutation { acceptInvitation(input: { invitationId: %s }) {
-                          ... on AcceptInvitationResponse { invitation { status } }
-                        } }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(leagueAdmin);
+        leagues.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
+        leagues.addMember(hiddenLeagueId, member, getCurrentUserId(member));
     }
 
     @Test

@@ -79,13 +79,11 @@ class MembershipRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void countsAndUserIds_takeActiveMembershipsOnly() {
+    void userIds_takeActiveMembershipsOnly() {
         memberships.add(leagueId, CREATOR_ID, "ADMIN");
         memberships.add(leagueId, USER_A_ID, "MEMBER");
         memberships.add(leagueId, USER_B_ID, "ADMIN", JOINED, ENDED);
 
-        assertThat(membershipRepository.countByCommunityIdAndEndedAtIsNull(leagueId))
-                .isEqualTo(2);
         assertThat(membershipRepository.findUserIds(leagueId)).containsExactlyInAnyOrder(CREATOR_ID, USER_A_ID);
         assertThat(membershipRepository.findUserIdsByRole(leagueId, MembershipRole.ADMIN))
                 .containsExactly(CREATOR_ID);

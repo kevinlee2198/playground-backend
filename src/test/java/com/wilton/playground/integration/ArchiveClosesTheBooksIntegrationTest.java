@@ -285,7 +285,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester orgAdmin = provisionedTester("acb-org-admin");
         String orgId = jdbcTemplate.queryForObject(
                 "select organization_id from league where id = ?", String.class, books.leagueId());
-        leagues.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        leagues.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
 
         archivePreview(orgAdmin, books.leagueId())
                 .path("league.archivePreview")

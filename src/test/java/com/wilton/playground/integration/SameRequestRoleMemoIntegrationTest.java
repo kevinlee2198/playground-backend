@@ -91,19 +91,19 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void removeOrganizationAdmin_self_sameRequest_noLongerOrgAdmin() {
+    void removingOneselfFromTheOrganization_sameRequest_noLongerOrgAdmin() {
         HttpGraphQlTester admin = authenticatedTester("memo-org-admin");
         provisionUser(admin);
         HttpGraphQlTester second = authenticatedTester("memo-org-second");
         provisionUser(second);
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
         Long orgId = Long.parseLong(fixtures.createOrganization("Memo Removal Org"));
-        fixtures.addOrgAdmin(orgId.toString(), getCurrentUserId(second));
+        fixtures.addOrgAdmin(orgId.toString(), second, getCurrentUserId(second));
 
         PlaygroundPrincipal p = principal(getCurrentUserId(admin), "memo-org-admin");
         assertThat(leaguePermissionContext.roles(p).organizationIds()).contains(orgId);
 
-        membershipService.removeOrganizationAdmin(orgId, p.id(), p);
+        membershipService.remove(Long.valueOf(fixtures.orgAdminId(orgId.toString(), p.id())), p);
 
         assertThat(leaguePermissionContext.roles(p).organizationIds()).doesNotContain(orgId);
     }

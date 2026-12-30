@@ -171,9 +171,10 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
     void theRoomOfAGroup_takesItsMembers_whoeverFollowsWhom(Relation relation) {
         GroupTestFixtures groups = new GroupTestFixtures(chooser.tester());
         String groupId = groups.createGroup("Regulars");
+        String token = new LeagueTestFixtures(chooser.tester()).shareInviteLink("groupId", groupId);
         relate(relation);
 
-        groups.addMember(groupId, other.tester(), other.id());
+        MemberTestFixtures.does(other.tester(), MemberTestFixtures.joinByLink(token));
 
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))

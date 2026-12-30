@@ -195,14 +195,18 @@ class VenuePageIntegrationTest extends AbstractVenueIntegrationTest {
 
     @Test
     void theSportsOfSeveralVenues_areReadWithTheSameStatements_andEachVenueHasItsOwn() {
-        List<String> both = List.of(BASKETBALL_SPORT, TENNIS);
+        Map<String, Object> beach = Map.of("name", "Beach Hall", "sports", List.of(BASKETBALL_SPORT, TENNIS));
         created(at(beachHall));
         basketballAt(beachHall);
-        long forOne = statementsOfTheSportsOf(List.of(both, both));
+        long forOne = statementsOfTheSportsOf(List.of(beach, beach));
         created(at(venue("Hill Hall", LATITUDE, LONGITUDE)));
         basketballAt(venue("Lake Hall", LATITUDE, LONGITUDE));
 
-        assertThat(statementsOfTheSportsOf(List.of(both, both, List.of(TENNIS), List.of(BASKETBALL_SPORT))))
+        assertThat(statementsOfTheSportsOf(List.of(
+                        beach,
+                        beach,
+                        Map.of("name", "Hill Hall", "sports", List.of(TENNIS)),
+                        Map.of("name", "Lake Hall", "sports", List.of(BASKETBALL_SPORT)))))
                 .isEqualTo(forOne);
     }
 
@@ -218,15 +222,15 @@ class VenuePageIntegrationTest extends AbstractVenueIntegrationTest {
                 .count();
     }
 
-    private long statementsOfTheSportsOf(List<List<String>> sportsOfEachGamesVenue) {
+    private long statementsOfTheSportsOf(List<Map<String, Object>> venueOfEachGame) {
         return StatementCounter.preparedStatements(() -> assertThat(stranger.tester()
                                 .document(
-                                        "query { games(input: {}, first: 10) { edges { node { place { venue { sports } } } } } }")
+                                        "query { games(input: {}, first: 10) { edges { node { place { venue { name sports } } } } } }")
                                 .execute()
-                                .path("games.edges[*].node.place.venue.sports")
-                                .entityList(Object.class)
+                                .path("games.edges[*].node.place.venue")
+                                .entityList(MAP)
                                 .get())
-                        .isEqualTo(sportsOfEachGamesVenue))
+                        .containsExactlyInAnyOrderElementsOf(venueOfEachGame))
                 .count();
     }
 

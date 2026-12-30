@@ -40,7 +40,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         String leagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
         leagues.addMember(leagueId, member, memberId);
         HttpGraphQlTester orgAdmin = provisionedTester("freeze-org-admin");
-        leagues.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        leagues.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
         String rename = "updateLeague(input: { leagueId: %s, name: \"Renamed\" })".formatted(leagueId);
 
         done(admin, "archiveLeague(leagueId: %s)".formatted(leagueId));

@@ -1,31 +1,18 @@
 package com.wilton.playground.league.shared.controller.dto;
 
-import com.wilton.playground.league.shared.domain.InvitationRole;
-import com.wilton.playground.league.shared.domain.InvitationStatus;
-import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.domain.Invitation;
 import java.time.Instant;
 
-/**
- * {@code ownerId} and the {@code *UserId} components are Java-only carriers for the {@code owner} and user field
- * batch mappings; the schema exposes the objects instead.
- *
- * <p>Equality is identity, not the record's value equality: this DTO is a {@code @BatchMapping} key reachable
- * from {@code notificationEvents}, and two pushes of the same row on one subscription must not share a cached
- * {@code owner}.
- */
-public record InvitationGraphQLDto(
-        Long id,
-        OwnerType ownerType,
-        Long ownerId,
-        String email,
-        Long inviteeUserId,
-        Long invitedByUserId,
-        InvitationRole role,
-        InvitationStatus status,
-        Long acceptedByUserId,
-        Instant expiresAt,
-        Instant sentAt,
-        Instant lastEventAt) {
+public record InvitationGraphQLDto(Long id, Long communityId, Long inviteeUserId, Long invitedById, Instant sentAt) {
+
+    public static InvitationGraphQLDto of(Invitation invitation) {
+        return new InvitationGraphQLDto(
+                invitation.getId(),
+                invitation.getCommunityId(),
+                invitation.getInviteeUserId(),
+                invitation.getInvitedById(),
+                invitation.getSentAt());
+    }
 
     @Override
     public boolean equals(Object other) {

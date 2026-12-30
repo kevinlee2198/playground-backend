@@ -4,8 +4,6 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.InvitationOwner;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
@@ -19,7 +17,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "league")
 @DiscriminatorValue(League.KIND)
-public class League extends Community implements InvitationOwner {
+public class League extends Community {
 
     public static final String KIND = "LEAGUE";
 
@@ -50,11 +48,6 @@ public class League extends Community implements InvitationOwner {
     @Override
     public CommunityKind getKind() {
         return CommunityKind.LEAGUE;
-    }
-
-    @Override
-    public OwnerType getOwnerType() {
-        return OwnerType.LEAGUE;
     }
 
     public Long getOrganizationId() {

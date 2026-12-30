@@ -244,7 +244,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester caller = provisionedTester("glc-caller");
         Long callerId = getCurrentUserId(caller);
         switch (standing) {
-            case ORGANIZATION_ADMIN -> fixtures.addOrgAdmin(orgId, callerId);
+            case ORGANIZATION_ADMIN -> fixtures.addOrgAdmin(orgId, caller, callerId);
             case MEMBER -> fixtures.addMember(leagueId, caller, callerId);
             case LEAGUE_ADMIN -> {
                 fixtures.addMember(leagueId, caller, callerId);
@@ -255,8 +255,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
         String takeTheRole =
                 switch (standing) {
-                    case ORGANIZATION_ADMIN ->
-                        "removeOrganizationAdmin(input: { organizationId: %s, userId: %d })".formatted(orgId, callerId);
+                    case ORGANIZATION_ADMIN -> MemberTestFixtures.remove(fixtures.orgAdminId(orgId, callerId));
                     case MEMBER -> MemberTestFixtures.remove(fixtures.memberId(leagueId, callerId));
                     case LEAGUE_ADMIN -> MemberTestFixtures.changeRole(fixtures.memberId(leagueId, callerId), "MEMBER");
                 };

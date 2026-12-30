@@ -45,28 +45,12 @@ public class LeagueRateLimiter {
     }
 
     enum BucketKind {
-        SEND_INVITATIONS(
-                "sendInvitations",
+        INVITE_MEMBERS(
+                "inviteMembers",
                 () -> Bucket.builder()
                         .addLimit(Bandwidth.builder()
-                                .capacity(10)
-                                .refillGreedy(10, Duration.ofHours(1))
-                                .build())
-                        .build()),
-        RESEND_INVITATION(
-                "resendInvitation",
-                () -> Bucket.builder()
-                        .addLimit(Bandwidth.builder()
-                                .capacity(3)
-                                .refillGreedy(3, Duration.ofHours(1))
-                                .build())
-                        .build()),
-        CREATE_INVITE_LINK(
-                "createInviteLink",
-                () -> Bucket.builder()
-                        .addLimit(Bandwidth.builder()
-                                .capacity(10)
-                                .refillGreedy(10, Duration.ofHours(1))
+                                .capacity(60)
+                                .refillGreedy(60, Duration.ofHours(1))
                                 .build())
                         .build()),
         REPORT_GAME_ISSUE(

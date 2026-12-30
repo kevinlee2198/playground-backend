@@ -18,10 +18,6 @@ public interface MembershipService {
     /** Makes the account a member without asking whether anybody may. */
     Membership join(CommunityKind kind, Long communityId, Long userId, MembershipRole role, Long actorUserId);
 
-    Membership addOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal);
-
-    Membership removeOrganizationAdmin(Long organizationId, Long userId, PlaygroundPrincipal principal);
-
     Membership addTypedName(
             CommunityKind kind, Long communityId, String name, UUID requestId, PlaygroundPrincipal principal);
 
