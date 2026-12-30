@@ -46,7 +46,6 @@ class GameCreation {
         this.placeTimeZones = placeTimeZones;
     }
 
-    /** @param ownerId the account that owns the game, or null if nobody does */
     Game create(CreateGameRequest request, Long ownerId) {
         Place place = request.getPlace();
         String timeZone = placeTimeZones.zoneOf(place, request.getTimeZone());

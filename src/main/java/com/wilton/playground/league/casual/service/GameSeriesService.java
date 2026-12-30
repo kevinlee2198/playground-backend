@@ -27,10 +27,8 @@ public interface GameSeriesService {
 
     GameSeries removeGameSeriesSkipDate(Long seriesId, LocalDate date, PlaygroundPrincipal principal);
 
-    /** The games of each series that start later than now, earliest first. Asks no permission. */
     Map<Long, List<Game>> findComingGames(Collection<Long> seriesIds);
 
-    /** The dates of the group's series that have no game and start later than now, until {@code to}. */
     List<SeriesDate> findComingDatesWithoutAGame(Long groupId, Instant to);
 
     Optional<GameSeries> findInGroup(Long seriesId, Long groupId);

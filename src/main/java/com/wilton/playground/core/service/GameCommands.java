@@ -15,7 +15,6 @@ import java.util.Set;
  */
 public interface GameCommands {
 
-    /** Creates a planned game that nobody owns. */
     Game createWithoutAnOwner(CreateGameRequest request);
 
     /**

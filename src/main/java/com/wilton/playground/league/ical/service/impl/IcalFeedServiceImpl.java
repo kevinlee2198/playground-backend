@@ -363,7 +363,6 @@ class IcalFeedServiceImpl implements IcalFeedService {
         return "game-" + game.getId() + UID_DOMAIN;
     }
 
-    /** Shared by a date of the series and the game made for it, so the event updates in place. */
     private static String seriesUid(GameSeries series, LocalDate date) {
         return "series-" + series.getId() + "-" + date + UID_DOMAIN;
     }

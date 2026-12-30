@@ -983,7 +983,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         return new GroupSeries(Long.parseLong(groupId), Long.parseLong(groups.createSinglesSeries(groupId)));
     }
 
-    /** A weekly run whose second game came within two weeks since its games were last made. */
     private GroupSeries groupSeriesShortOfAGame() {
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         String groupId = groups.createGroup("Race Group");

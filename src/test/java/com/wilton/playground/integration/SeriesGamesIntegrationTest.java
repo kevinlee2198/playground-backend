@@ -211,7 +211,6 @@ class SeriesGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 groupId, firstStart, "gameDefaults: %s, %s".formatted(TENNIS_SINGLES, otherFields)));
     }
 
-    /** As on the morning a new date has come within two weeks, before the job has run. */
     private String weeklyWithOnlyItsFirstGame() {
         String seriesId = weekly("lastDay: \"%s\"".formatted(tomorrow));
         jdbcTemplate.update("UPDATE game_series SET last_day = NULL WHERE id = ?", Long.valueOf(seriesId));

@@ -38,7 +38,6 @@ final class GroupTestFixtures {
         return createSeries(groupId, "Weekly Singles", "tennis: { format: SINGLES, bestOf: 3 }");
     }
 
-    /** A series whose only date is tomorrow. */
     String createSeriesOfOneGame(String groupId) {
         LocalDateTime tomorrow = tomorrow();
         return createSeries(weeklyFrom(
@@ -82,12 +81,10 @@ final class GroupTestFixtures {
                 UUID.randomUUID(), groupId, days, firstStart.toLocalDate(), firstStart.toLocalTime(), otherFields);
     }
 
-    /** The next game of a series. Nobody owns it: the group's admins run it. */
     String firstGame(String seriesId) {
         return comingGames(seriesId).getFirst();
     }
 
-    /** The next game of a series, given by the group's creator to this owner. */
     String firstGameOwnedBy(Long ownerId, String seriesId) {
         String gameId = firstGame(seriesId);
         giveTo(ownerId, gameId);
