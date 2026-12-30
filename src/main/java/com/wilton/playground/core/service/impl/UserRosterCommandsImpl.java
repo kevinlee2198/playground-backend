@@ -111,7 +111,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                     .orElse(null);
             if (current != null && !getsASideNow(current, locked.game(), principal)) {
                 if (request.sideId() == null || current.isOn(request.sideId())) {
-                    return isPutInBySomebodyElse(current, locked.game(), principal)
+                    return current.getAnswer() == null && gameAnswers.isComing(locked.game())
                             ? gameSideService.putIn(locked, current, principal)
                             : current.getSide();
                 }
@@ -143,7 +143,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             if (!sidePermissions.isOrganizer(PlaygroundResourceAction.ADD_USER, game, principal)) {
                 sidePermissions.requireBringingAGuest(game, principal);
             }
-        } else if (userId.equals(principal.id()) || game.scope().leagueId() == null) {
+        } else if (game.scope().leagueId() == null) {
             sidePermissions.requireAdding(userId, game, principal);
         } else {
             Long leagueTeamId = gameSideRepository.findLeagueTeamIdsByGameIdAndUserId(request.gameId(), userId).stream()
@@ -151,12 +151,6 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                     .orElse(null);
             sidePermissions.requireOrganizerOrCaptain(PlaygroundResourceAction.ADD_USER, game, leagueTeamId, principal);
         }
-    }
-
-    private boolean isPutInBySomebodyElse(GameAthlete athlete, Game game, PlaygroundPrincipal principal) {
-        return athlete.getAnswer() == null
-                && !principal.id().equals(athlete.getPerson().getUserId())
-                && gameAnswers.isComing(game);
     }
 
     private boolean getsASideNow(GameAthlete athlete, Game game, PlaygroundPrincipal principal) {

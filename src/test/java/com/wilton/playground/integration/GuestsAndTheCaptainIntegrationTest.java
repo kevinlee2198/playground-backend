@@ -338,6 +338,15 @@ class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegratio
         }
 
         @Test
+        void aCaptainWhoHasNotAnswered_putsInThemselvesLikeTheOthers() {
+            assertAdded(ann, addToTeam(gameId, home, ann.id()));
+            assertRefused(ben, addToTeam(gameId, home, ben.id()));
+
+            assertThat(answerIn(gameId, ann)).isEqualTo("IN");
+            assertThat(answerIn(gameId, ben)).isNull();
+        }
+
+        @Test
         void anAdmin_putsInWhoHasNotAnswered_onBothTeams() {
             assertThat(mayPutIn(owner, away)).isTrue();
 
