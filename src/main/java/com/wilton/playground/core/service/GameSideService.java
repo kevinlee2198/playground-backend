@@ -18,7 +18,6 @@ public interface GameSideService {
 
     GameSide addAthlete(LockedGame locked, AddAthleteRequest request, PlaygroundPrincipal principal);
 
-    /** For somebody who has a place on a side and has not answered. */
     GameSide putIn(LockedGame locked, GameAthlete athlete, PlaygroundPrincipal principal);
 
     GameSide moveAthlete(Long athleteId, Long sideId, PlaygroundPrincipal principal);

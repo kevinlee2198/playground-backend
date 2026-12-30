@@ -10,8 +10,6 @@ import java.util.Set;
  * answer or can't come are null for a viewer who may not know them.
  *
  * @param groupId the game's group, or null
- * @param cannotBySideId an entry for each side of a team of the viewer's, also when the whole game's answers are not
- *     for them
  * @param placeUserIds the accounts with a place in the game, whatever they answered. Not for the viewer.
  */
 public record AnswersOfGame(

@@ -46,7 +46,6 @@ public class GamePermissionPrincipals {
         this.gameLeagueTeams = gameLeagueTeams;
     }
 
-    /** For a question about the side of a league team: the principal of {@link #build} with their league teams. */
     public PermissionPrincipal buildWithLeagueTeams(PlaygroundPrincipal principal) {
         PermissionPrincipal base = build(principal);
         if (principal == null) {

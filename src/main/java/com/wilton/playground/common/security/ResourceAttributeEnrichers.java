@@ -70,7 +70,6 @@ public final class ResourceAttributeEnrichers {
         };
     }
 
-    /** Decorates a side's enricher with the league team it was made from, or leaves it alone when there is none. */
     public static ResourceAttributeEnricher withSideLeagueTeam(ResourceAttributeEnricher base, Long leagueTeamId) {
         if (leagueTeamId == null) {
             return base;
