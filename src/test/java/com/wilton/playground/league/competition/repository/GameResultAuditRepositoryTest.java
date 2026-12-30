@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
-import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import jakarta.persistence.EntityManager;

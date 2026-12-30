@@ -1,4 +1,4 @@
-package com.wilton.playground.league.competition.domain;
+package com.wilton.playground.core.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;

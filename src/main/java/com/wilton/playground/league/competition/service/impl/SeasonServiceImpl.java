@@ -16,8 +16,8 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
-import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.SeasonGameRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.SeasonQuestion;
 import com.wilton.playground.league.competition.service.SeasonService;
@@ -70,7 +70,7 @@ class SeasonServiceImpl implements SeasonService {
 
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
-    private final GameResultRepository gameResultRepository;
+    private final SeasonGameRepository seasonGameRepository;
     private final GameWriteGate gameWriteGate;
     private final GameCommands gameCommands;
     private final GameService gameService;
@@ -84,7 +84,7 @@ class SeasonServiceImpl implements SeasonService {
     SeasonServiceImpl(
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
-            GameResultRepository gameResultRepository,
+            SeasonGameRepository seasonGameRepository,
             GameWriteGate gameWriteGate,
             GameCommands gameCommands,
             GameService gameService,
@@ -95,7 +95,7 @@ class SeasonServiceImpl implements SeasonService {
         this(
                 seasonRepository,
                 leagueRepository,
-                gameResultRepository,
+                seasonGameRepository,
                 gameWriteGate,
                 gameCommands,
                 gameService,
@@ -109,7 +109,7 @@ class SeasonServiceImpl implements SeasonService {
     SeasonServiceImpl(
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
-            GameResultRepository gameResultRepository,
+            SeasonGameRepository seasonGameRepository,
             GameWriteGate gameWriteGate,
             GameCommands gameCommands,
             GameService gameService,
@@ -120,7 +120,7 @@ class SeasonServiceImpl implements SeasonService {
             Clock clock) {
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
-        this.gameResultRepository = gameResultRepository;
+        this.seasonGameRepository = seasonGameRepository;
         this.gameWriteGate = gameWriteGate;
         this.gameCommands = gameCommands;
         this.gameService = gameService;
@@ -312,8 +312,8 @@ class SeasonServiceImpl implements SeasonService {
             throw new LeagueArchivedException(leagueId);
         }
 
-        List<LockedGame> games = gameWriteGate.lockForWrite(gameResultRepository.findGameIdsOfSeason(seasonId));
-        if (!gameResultRepository.findSeasonIdsWithAPlayedGame(Set.of(seasonId)).isEmpty()) {
+        List<LockedGame> games = gameWriteGate.lockForWrite(seasonGameRepository.findGameIdsOfSeason(seasonId));
+        if (!seasonGameRepository.findSeasonIdsWithAPlayedGame(Set.of(seasonId)).isEmpty()) {
             throw new WrongStateException();
         }
         gameCommands.deleteGames(games);
@@ -343,7 +343,7 @@ class SeasonServiceImpl implements SeasonService {
 
     private Map<Long, PermissionResource> deletableNow(Set<Long> seasonIds) {
         List<Season> seasons = seasonRepository.findAllById(seasonIds);
-        Set<Long> withAPlayedGame = gameResultRepository.findSeasonIdsWithAPlayedGame(seasonIds);
+        Set<Long> withAPlayedGame = seasonGameRepository.findSeasonIdsWithAPlayedGame(seasonIds);
         Map<Long, League> openLeagues =
                 leagueRepository
                         .findAllById(seasons.stream().map(Season::getLeagueId).collect(Collectors.toSet()))
