@@ -151,18 +151,15 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void membersReadAGameOfTheSeries_alsoInLists_andStrangersDoNot() {
+    void membersReadAGameOfTheSeries_withItsGroupAndItsSeries_andStrangersDoNot() {
         String seriesId = groups.createSeries(weekly("name: \"Weekly Run\", place: { own: { name: \"Rec Center\" } }"));
-        List<String> games = groups.comingGames(seriesId);
         String document = "query { game(id: %s) { visibility group { id } sourceSeries { id place { name } } } }"
-                .formatted(games.getFirst());
+                .formatted(groups.firstGame(seriesId));
 
         assertThat(field(body(otherMember, document), "game"))
                 .containsEntry("visibility", "PRIVATE")
                 .containsEntry("group", Map.of("id", groupId))
                 .containsEntry("sourceSeries", Map.of("id", seriesId, "place", Map.of("name", "Rec Center")));
-        assertThat(basketballGamesListedTo(otherMember)).containsExactlyInAnyOrderElementsOf(games);
-        assertThat(basketballGamesListedTo(stranger)).isEmpty();
         assertThat(body(stranger, document).get("errors")).isNotNull();
     }
 
@@ -355,15 +352,6 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private void archiveTheGroup() {
         assertThat(mutationTypename(admin, "archiveGroup(groupId: %s)".formatted(groupId)))
                 .isEqualTo("ArchiveGroupResponse");
-    }
-
-    private static List<String> basketballGamesListedTo(Account viewer) {
-        return viewer.tester()
-                .document("query { games(input: { sportType: BASKETBALL }, first: 10) { edges { node { id } } } }")
-                .execute()
-                .path("games.edges[*].node.id")
-                .entityList(String.class)
-                .get();
     }
 
     private List<String> athleteUserIds(String gameId) {

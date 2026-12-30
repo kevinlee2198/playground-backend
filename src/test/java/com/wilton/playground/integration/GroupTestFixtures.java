@@ -94,7 +94,7 @@ final class GroupTestFixtures {
         return gameId;
     }
 
-    void giveTo(Long ownerId, String gameId) {
+    private void giveTo(Long ownerId, String gameId) {
         creator.document("mutation { transferGameOwnership(input: { gameId: %s, userId: %d }) { __typename } }"
                         .formatted(gameId, ownerId))
                 .execute()

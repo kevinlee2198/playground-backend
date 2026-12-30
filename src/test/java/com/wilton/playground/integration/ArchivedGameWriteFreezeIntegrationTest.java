@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -442,17 +443,13 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     void endGameSeries_onALaterDay_archivedGroup_returnsGroupArchivedError_noNewGame() {
         GroupTestFixtures groups = new GroupTestFixtures(admin);
         String groupId = groups.createGroup("Pickup");
-        LocalDateTime tomorrow = LocalDateTime.now(GROUP_ZONE).plusDays(1).truncatedTo(ChronoUnit.SECONDS);
-        String seriesId = groups.createSeries(GroupTestFixtures.weeklyFrom(
-                groupId,
-                tomorrow,
-                "lastDay: \"%s\", gameDefaults: { tennis: { format: SINGLES } }".formatted(tomorrow.toLocalDate())));
+        String seriesId = groups.createSeriesOfOneGame(groupId);
         archiveGroup(Long.valueOf(groupId));
 
+        LocalDate aWeekAfterItsGame = LocalDate.now(GROUP_ZONE).plusDays(8);
         assertThat(typename(
                         admin,
-                        "endGameSeries(seriesId: %s, lastDay: \"%s\")"
-                                .formatted(seriesId, tomorrow.toLocalDate().plusWeeks(1)),
+                        "endGameSeries(seriesId: %s, lastDay: \"%s\")".formatted(seriesId, aWeekAfterItsGame),
                         "endGameSeries"))
                 .isEqualTo("GroupArchivedError");
         assertThat(jdbcTemplate.queryForList(

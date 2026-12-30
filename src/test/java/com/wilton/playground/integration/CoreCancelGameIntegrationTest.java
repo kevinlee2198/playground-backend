@@ -85,7 +85,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupAdmin_cancelsOccurrenceGame_andTheOtherPlayerHears() {
+    void groupAdmin_cancelsAGameOfTheGroup_andTheOtherPlayerHears() {
         HttpGraphQlTester groupAdmin = provisionedTester("ccg-group-admin");
         HttpGraphQlTester member = provisionedTester("ccg-group-member");
         String groupId = createGroup(groupAdmin);

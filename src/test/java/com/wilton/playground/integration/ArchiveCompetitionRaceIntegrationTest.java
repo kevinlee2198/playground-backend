@@ -400,7 +400,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void makingGamesInFlight_archiveGroupWaitsOnTheGroup_thenCancelsTheNewGameToo() throws Exception {
-        GroupSeries series = groupSeriesShortOfAGame(provisioned("acr-group-member"));
+        GroupSeries series = groupSeriesShortOfAGame();
 
         String answer = waiterBehind(
                 transactionManager,
@@ -416,7 +416,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void archiveGroupInFlight_makingGames_waitsOnTheGroup_thenMakesNone() throws Exception {
-        GroupSeries series = groupSeriesShortOfAGame(provisioned("acr-group-member"));
+        GroupSeries series = groupSeriesShortOfAGame();
 
         String answer = waiterBehind(
                 transactionManager,
@@ -508,7 +508,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void groupHeldRaw_archiveQueuesFirst_thenMakingGames_waitsOnTheGroupHoldingNoSeries() throws Exception {
-        GroupSeries series = groupSeriesShortOfAGame(provisioned("acr-group-member"));
+        GroupSeries series = groupSeriesShortOfAGame();
 
         List<String> answers = archiveThenWriterBehindARawGroupHolder(
                 series, () -> outcome(() -> seriesGames.makeAhead(series.seriesId())));
@@ -984,10 +984,9 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     /** A weekly run whose second game came within two weeks since its games were last made. */
-    private GroupSeries groupSeriesShortOfAGame(Caller member) {
+    private GroupSeries groupSeriesShortOfAGame() {
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         String groupId = groups.createGroup("Race Group");
-        groups.addMember(groupId, member.tester(), member.id());
         Long seriesId = Long.parseLong(groups.createSeriesOfOneGame(groupId));
         jdbcTemplate.update("update game_series set last_day = null where id = ?", seriesId);
         return new GroupSeries(Long.parseLong(groupId), seriesId);
