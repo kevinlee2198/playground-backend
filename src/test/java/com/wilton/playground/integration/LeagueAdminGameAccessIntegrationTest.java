@@ -176,7 +176,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                 .path("startGame.__typename")
                 .entity(String.class)
                 .isEqualTo("StartGameResponse");
-        assertAssistsSaved(saveAssists(leagueAdmin, memberId, gameId, 7), 7);
+        assertAssistsSaved(saveAssists(leagueAdmin, rosters.placeOf(gameId, memberId), gameId, 7), 7);
         LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
         otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Three"), "Their League", "PUBLIC");
 

@@ -9,10 +9,7 @@ public class FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDto
     @Override
     public FootballSpecialTeamsStatsGraphQLDto convert(FootballSpecialTeamsStats source) {
         FootballSpecialTeamsStatsGraphQLDto dto = new FootballSpecialTeamsStatsGraphQLDto();
-        dto.setId(source.getId());
-        dto.setUserId(source.getUser().getId());
-        dto.setGameId(source.getGame().getId());
-        dto.setVersion(source.getVersion());
+        CommonStatFields.copy(source, dto);
         dto.setFieldGoalsMade(source.getFieldGoalsMade());
         dto.setFieldGoalsAttempted(source.getFieldGoalsAttempted());
         dto.setLongestFieldGoal(source.getLongestFieldGoal());

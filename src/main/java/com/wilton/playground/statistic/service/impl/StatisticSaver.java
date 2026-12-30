@@ -4,9 +4,9 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
@@ -20,10 +20,9 @@ import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStats
 import com.wilton.playground.statistic.service.GameStatsService;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import com.wilton.playground.user.service.PersonDisplay;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +41,6 @@ class StatisticSaver {
 
     private final GameService gameService;
     private final GameSideService gameSideService;
-    private final PlaygroundUserRepository playgroundUserRepository;
     private final GameActions gameActions;
     private final GameWriteGate gameWriteGate;
     private final AdvisoryLock advisoryLock;
@@ -54,7 +52,6 @@ class StatisticSaver {
     StatisticSaver(
             GameService gameService,
             GameSideService gameSideService,
-            PlaygroundUserRepository playgroundUserRepository,
             GameActions gameActions,
             GameWriteGate gameWriteGate,
             AdvisoryLock advisoryLock,
@@ -63,7 +60,6 @@ class StatisticSaver {
             PlatformTransactionManager transactionManager) {
         this.gameService = gameService;
         this.gameSideService = gameSideService;
-        this.playgroundUserRepository = playgroundUserRepository;
         this.gameActions = gameActions;
         this.gameWriteGate = gameWriteGate;
         this.advisoryLock = advisoryLock;
@@ -73,14 +69,10 @@ class StatisticSaver {
     }
 
     <T extends AbstractStatistic> List<T> save(
-            StatisticCategory<T> category,
-            StatsSaveRequest request,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
+            StatisticCategory<T> category, StatsSaveRequest request, PlaygroundPrincipal principal) {
         StatsSaveInputRules.requireValid(request);
-        BlockedUserContext blocked = BlockedUserContext.orEmpty(blockedUserContext);
         Supplier<Optional<List<T>>> attempt = () -> transaction.execute(status -> {
-            Optional<List<T>> rows = saveInTransaction(category, request, principal, blocked);
+            Optional<List<T>> rows = saveInTransaction(category, request, principal);
             if (rows.isEmpty()) {
                 status.setRollbackOnly();
             }
@@ -92,31 +84,27 @@ class StatisticSaver {
     }
 
     private <T extends AbstractStatistic> Optional<List<T>> saveInTransaction(
-            StatisticCategory<T> category,
-            StatsSaveRequest request,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blocked) {
+            StatisticCategory<T> category, StatsSaveRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.gameId();
-        List<Long> userIds =
-                request.changes().stream().map(StatsChange::userId).sorted().toList();
 
         GameParentLock parentLock = gameWriteGate.lockParentsOf(Set.of(gameId));
         gameWriteGate.shareLockGames(Set.of(gameId));
-        advisoryLock.lock(userIds.stream()
-                .map(userId -> "stats:%s:%d:%d".formatted(category.statCategory(), gameId, userId))
+        Map<Long, GameAthlete> athletes = athletesNamedBy(request);
+        advisoryLock.lock(athletes.values().stream()
+                .map(athlete -> "stats:%s:%d".formatted(category.statCategory(), athlete.getId()))
                 .toList());
 
         Game game = visibleGame(gameId, principal);
         Optional<AppliedStatsSave> applied = appliedStatsSaves.find(request.requestId());
         if (applied.isPresent()) {
-            return Optional.of(repeated(category, applied.get(), gameId, userIds, principal, blocked));
+            return Optional.of(repeated(category, applied.get(), gameId, athletes.values(), principal));
         }
         parentLock.requireCovers(game);
-        requireMayEnter(userIds, game, parentLock, principal);
+        requireMayEnter(isOnlyTheOwnRow(request, athletes, principal), game, parentLock, principal);
 
-        Map<Long, T> storedRows = storedRows(category, gameId, userIds).stream()
-                .collect(Collectors.toMap(row -> row.getUser().getId(), Function.identity()));
-        List<T> edited = editRows(category, game, request.changes(), storedRows, principal, blocked);
+        Map<Long, T> storedRows = storedRows(category, athletes.values()).stream()
+                .collect(Collectors.toMap(row -> row.getAthlete().getId(), Function.identity()));
+        List<T> edited = editRows(category, game, request.changes(), athletes, storedRows);
         List<T> saved = category.repository().saveAll(edited);
         boolean firstToUseTheId = appliedStatsSaves.flushAndWaitToAdd(
                 request.requestId(), new AppliedStatsSave(gameId, principal.id(), category.statCategory()));
@@ -134,28 +122,25 @@ class StatisticSaver {
             StatisticCategory<T> category,
             Game game,
             List<StatsChange> changes,
-            Map<Long, T> storedRows,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blocked) {
+            Map<Long, GameAthlete> athletes,
+            Map<Long, T> storedRows) {
         if (game.getSportType() != category.statCategory().sportType()) {
             throw new InvalidRequestException();
         }
         List<T> rows = new ArrayList<>();
-        Set<Long> userIds = changes.stream().map(StatsChange::userId).collect(Collectors.toSet());
-        Map<Long, Boolean> inGame = gameSideService.areUsersInGame(userIds, game.getId(), principal);
         for (StatsChange change : changes) {
-            Long userId = change.userId();
-            if (!inGame.getOrDefault(userId, false) || blocked.isBlocked(userId)) {
+            GameAthlete athlete = athletes.get(change.athleteId());
+            if (athlete == null) {
                 throw new InvalidRequestException();
             }
-            boolean isStored = storedRows.containsKey(userId);
-            T row = isStored ? storedRows.get(userId) : newRow(category, game, userId);
+            boolean isStored = storedRows.containsKey(athlete.getId());
+            T row = isStored ? storedRows.get(athlete.getId()) : newRow(category, athlete);
             StatRowEdit.apply(category.sheet(), row, change);
             if (isStored || category.sheet().holdsAValue(row)) {
                 rows.add(row);
             }
         }
-        rows.sort(Comparator.comparing(row -> row.getUser().getId()));
+        rows.sort(Comparator.comparing(row -> row.getAthlete().getId()));
         rows.forEach(StatisticSaver::raiseVersionEvenIfNothingChanged);
         return rows;
     }
@@ -164,20 +149,36 @@ class StatisticSaver {
             StatisticCategory<T> category,
             AppliedStatsSave applied,
             Long gameId,
-            List<Long> userIds,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blocked) {
+            Collection<GameAthlete> athletes,
+            PlaygroundPrincipal principal) {
         if (!applied.gameId().equals(gameId)
                 || !applied.saverId().equals(principal.id())
                 || applied.category() != category.statCategory()) {
             throw new InvalidRequestException();
         }
-        return storedRows(category, gameId, List.copyOf(PersonDisplay.shown(userIds, blocked)));
+        return storedRows(category, athletes);
+    }
+
+    private Map<Long, GameAthlete> athletesNamedBy(StatsSaveRequest request) {
+        Set<Long> named = request.changes().stream().map(StatsChange::athleteId).collect(Collectors.toSet());
+        return gameSideService.getAthletesOfGame(request.gameId()).stream()
+                .filter(athlete -> named.contains(athlete.getId()))
+                .collect(Collectors.toMap(GameAthlete::getId, Function.identity()));
+    }
+
+    private static boolean isOnlyTheOwnRow(
+            StatsSaveRequest request, Map<Long, GameAthlete> athletes, PlaygroundPrincipal principal) {
+        return request.changes().size() == 1
+                && athletes.values().stream()
+                        .anyMatch(athlete ->
+                                principal.id().equals(athlete.getPerson().getUserId()));
     }
 
     private static <T extends AbstractStatistic> List<T> storedRows(
-            StatisticCategory<T> category, Long gameId, List<Long> userIds) {
-        return category.repository().findByGame_IdAndUser_IdInOrderByUser_IdAsc(gameId, userIds);
+            StatisticCategory<T> category, Collection<GameAthlete> athletes) {
+        return category.repository()
+                .findByAthlete_IdInOrderByAthlete_IdAsc(
+                        athletes.stream().map(GameAthlete::getId).collect(Collectors.toSet()));
     }
 
     private Game visibleGame(Long gameId, PlaygroundPrincipal principal) {
@@ -187,17 +188,15 @@ class StatisticSaver {
     }
 
     private void requireMayEnter(
-            List<Long> userIds, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
+            boolean onlyTheOwnRow, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
         GameQuestion anyRow = GameQuestion.ofGame(game.getId(), GameAction.ENTER_STATS);
         GameQuestion ownRow = GameQuestion.ofGame(game.getId(), GameAction.ENTER_OWN_STATS);
-        boolean onlyTheOwnRow = userIds.equals(List.of(principal.id()));
         gameActions.require(onlyTheOwnRow ? Set.of(ownRow, anyRow) : Set.of(anyRow), game, parentLock, principal);
     }
 
-    private <T extends AbstractStatistic> T newRow(StatisticCategory<T> category, Game game, Long userId) {
+    private static <T extends AbstractStatistic> T newRow(StatisticCategory<T> category, GameAthlete athlete) {
         T row = category.sheet().newRow().get();
-        row.setGame(game);
-        row.setUser(playgroundUserRepository.getReferenceById(userId));
+        row.setAthlete(athlete);
         return row;
     }
 

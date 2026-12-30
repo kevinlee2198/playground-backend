@@ -59,18 +59,13 @@ class GameAnswerController {
 
     @BatchMapping(typeName = "Game", field = "viewerAthlete")
     public Map<GameGraphQLDto, GameAthleteGraphQLDto> viewerAthlete(
-            List<GameGraphQLDto> games,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        Map<Long, List<GameAthlete>> own = new HashMap<>();
-        gameAnswerService
-                .ownPlacesByGameId(idsOf(games, GameGraphQLDto::getId), principal)
-                .forEach((gameId, athlete) -> own.put(gameId, List.of(athlete)));
-        Map<Long, List<GameAthleteGraphQLDto>> shown = athletesAsShown.toViewer(own, principal, blockedUserContext);
+            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Map<Long, GameAthlete> own =
+                gameAnswerService.ownPlacesByGameId(idsOf(games, GameGraphQLDto::getId), principal);
         Map<GameGraphQLDto, GameAthleteGraphQLDto> result = new HashMap<>();
         for (GameGraphQLDto game : games) {
-            List<GameAthleteGraphQLDto> athlete = shown.get(game.getId());
-            result.put(game, athlete == null ? null : athlete.getFirst());
+            GameAthlete athlete = own.get(game.getId());
+            result.put(game, athlete == null ? null : GameAthleteGraphQLDto.of(athlete));
         }
         return result;
     }
@@ -91,40 +86,36 @@ class GameAnswerController {
     @BatchMapping(typeName = "GameAnswers", field = "withoutSide")
     public Map<GameAnswersGraphQLDto, List<GameAthleteGraphQLDto>> withoutSide(
             List<GameAnswersGraphQLDto> answers,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return athletes(answers, AnswersOfGame::withoutSide, principal, blockedUserContext);
+        return athletes(answers, AnswersOfGame::withoutSide, blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameAnswers", field = "waiting")
     public Map<GameAnswersGraphQLDto, List<GameAthleteGraphQLDto>> waiting(
             List<GameAnswersGraphQLDto> answers,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return athletes(answers, AnswersOfGame::waiting, principal, blockedUserContext);
+        return athletes(answers, AnswersOfGame::waiting, blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameAnswers", field = "cannot")
     public Map<GameAnswersGraphQLDto, List<GameAthleteGraphQLDto>> cannot(
             List<GameAnswersGraphQLDto> answers,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return athletes(answers, AnswersOfGame::cannot, principal, blockedUserContext);
+        return athletes(answers, AnswersOfGame::cannot, blockedUserContext);
     }
 
     private Map<GameAnswersGraphQLDto, List<GameAthleteGraphQLDto>> athletes(
             List<GameAnswersGraphQLDto> answers,
             Function<AnswersOfGame, List<GameAthlete>> list,
-            PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        Map<GameAnswersGraphQLDto, List<GameAthlete>> known = new HashMap<>();
+        Map<GameAnswersGraphQLDto, List<GameAthleteGraphQLDto>> known = new HashMap<>();
         for (GameAnswersGraphQLDto each : answers) {
             List<GameAthlete> athletes = list.apply(each.answers());
             if (athletes != null) {
-                known.put(each, athletes);
+                known.put(each, athletesAsShown.inOrder(athletes, blockedUserContext));
             }
         }
-        return athletesAsShown.toViewer(known, principal, blockedUserContext);
+        return known;
     }
 
     @BatchMapping(typeName = "GameSide", field = "answers")

@@ -170,7 +170,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     }
 
     @Test
-    void plannedGame_selfLeave_statsKept_noRecord() {
+    void plannedGame_selfLeave_statsGone_noRecord() {
         String gameId = plannedBasketball();
         String teamId = RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(gameId, "Team", owner.id()));
         assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
@@ -180,7 +180,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         assertThat(mutationTypename(owner, removeUserCall(teamId, owner))).isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
         assertThat(roster(teamId)).isEmpty();
-        assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isOne();
+        assertThat(rosters.statsIn(BASKETBALL_STATS, gameId)).isEmpty();
         assertThat(selfRemovals(gameId)).isEmpty();
     }
 
@@ -188,10 +188,11 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     void leaver_cannotSaveStatsAnymore() {
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
+        Long place = rosters.placeOf(gameId, owner.id());
         assertThat(mutationTypename(owner, removeUserCall(teams.get("A"), owner)))
                 .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
-        assertRefusedError(saveAssists(owner.tester(), owner.id(), gameId, 2));
+        assertRefusedError(saveAssists(owner.tester(), place, gameId, 2));
         assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
     }
 
@@ -270,11 +271,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     }
 
     private long statsCount(String table, Account player, String gameId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM " + table + " WHERE user_id = ? AND game_id = ?",
-                Long.class,
-                player.id(),
-                Long.parseLong(gameId));
+        return rosters.countStats(table, gameId, player.id());
     }
 
     private long countFor(String table, String gameId) {

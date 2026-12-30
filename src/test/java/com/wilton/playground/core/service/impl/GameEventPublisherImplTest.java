@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
-import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.AthleteStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
@@ -191,7 +191,7 @@ class GameEventPublisherImplTest {
         @Test
         void pushStatsChanged_readsTheRowsOnceForEverySubscriber_andNotBeforeTheFirstAsks() {
             AtomicInteger reads = new AtomicInteger();
-            PlayerStats row = () -> 7L;
+            AthleteStats row = new AthleteStats() {};
             List<GameStatsChangedEvent> received = new ArrayList<>();
             publisher
                     .subscribe(1L, SUBSCRIBER_ID)

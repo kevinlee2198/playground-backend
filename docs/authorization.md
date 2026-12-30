@@ -162,14 +162,14 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, `moveAthlete` and `removeAthletes`, for other people and guests; `removeSide` |
 | `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addSide` |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
-| `ENTER_OWN_STATS` | The viewer plays and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
+| `ENTER_OWN_STATS` | The viewer plays on a side and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
 | `ADD_MEDIA` | Owner, editor or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
 | `MODERATE_MEDIA` | Owner or editor, for media that other people added | `deleteGameMedia`, which checks each item |
 | `JOIN` on `Game` | A singles game: whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
 | `JOIN` on `GameSide` | Whoever may add themselves to this team, by the same section; the team has room and the viewer is not on it. `false` on a singles game | `addAthlete` with the `sideId`, for oneself; `moveAthlete` when the viewer is on another team of the game |
 | `ANSWER` on `Game` | Whoever may answer, see [Answers](#answers); the game is still ahead and the viewer has not said that they are in. Stays `true` when no place is free | `answerGame` |
 | `ANSWER` on `GameSide` | Whoever may answer, by the same section; also the team has room, a place is free and the viewer is not on it. `false` on a singles game and in a league | `answerGame` with the `sideId` |
-| `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. Allowed on a cancelled game | `removeAthletes`, for oneself |
+| `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. In a league game, for everybody, only until the game begins. Allowed on a cancelled game | `removeAthletes`, for oneself |
 
 Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
 
@@ -277,9 +277,14 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 | Move anybody, guests included   | Game owner, editor or admin | A team game, not cancelled or forfeited; also into a full team         | `moveAthlete`    |
 | Move oneself                    | The athlete themselves      | A team game, and they may add themselves to the other team             | `moveAthlete`    |
 | Remove anybody, guests included | Game owner, editor or admin | Any status                                                             | `removeAthletes` |
-| Remove oneself                  | The athlete themselves      | Game is not finalized                                                  | `removeAthletes` |
+| Remove oneself                  | The athlete themselves      | Game is not finalized; a league game has not begun, or is cancelled    | `removeAthletes` |
+| Copy a league team's players again | League admin             | The side was made from a league team; nobody in the game has a number  | `refreshSideFromTeam` |
 
-`removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game.
+A league game has begun when its start time has passed, or when it was started, finalized or forfeited before that. A cancelled game never counts as begun. The athletes of a game that has begun cannot leave, so that nobody takes their statistics out of the season with them. A result that was reported and then disputed changes nothing about that. When an organizer moves the start of a game that is still `SCHEDULED` to a later time, it has not begun any more, and its athletes can leave again. The owner, editors and admins can still take anybody off, themselves included; for themselves not in a forfeited game, where another of them has to do it.
+
+`refreshSideFromTeam` takes off whoever is no longer on the league team, and their statistics would go with them. It is refused as soon as anybody in the game, on either side, has a number, also somebody who does not play any more. A row whose numbers were all cleared does not count.
+
+`removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game. Statistics belong to the place: when it goes, they go with it, however it goes, in every game, and somebody who is added again starts without any. Whoever keeps their place with the answer `OUT` ([Answers](#answers)) keeps what was saved for it.
 
 `moveAthlete` keeps the athlete's place and what is saved for it. An organizer may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
 
@@ -305,7 +310,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 **A block** with one of the game's organizers stops `IN` as it stops joining, but not for a member of the game's group, nor for somebody a league put on a side. Nobody is stopped from saying `OUT`.
 
-**Statistics** can be entered for somebody who is on a side, not for one who has none yet.
+**Statistics** can be entered for somebody who plays and is on a side, not for one who has no side yet, waits or can't come. Reads give the rows of those who play, to everybody alike: a row of somebody who said `OUT` would tell in a league game what only the organizers may know. What was saved for them stays with their place and is shown again once they are in. The `athlete` of a row tells their answer by the rule above, like the one on a side.
 
 ---
 
@@ -336,7 +341,7 @@ Who may create or update statistics, and when:
 
 A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are the two variables at the top of that policy. `Game.can` with `ENTER_STATS` or `ENTER_OWN_STATS` answers from the same policy. Nobody can enter statistics when the game's league or group is archived.
 
-Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same answer as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses the whole save.
+A row belongs to a place in the game (`GameAthlete`), and a save names the place, so statistics can be entered for a guest too. A participant's own row is the row of a place their account holds. Blocks change nothing about who may enter for whom. A place that is not in the game, or whose person waits, can't come or is on no side, refuses the whole save, and the answer does not say which place it was or why.
 
 The query and the save mutation of a category are named after it: `basketballStats(...)` and `saveBasketballStats`, `baseballPitchingStats(...)` and `saveBaseballPitchingStats`.
 
@@ -356,7 +361,7 @@ Attempting to finalize a game that is not `COMPLETE` (or unfinalize a game that 
 When results are finalized (`gameStatus == FINALIZED`), the game is closed to its athletes:
 
 - **Statistics**: Only the game owner, editors and admins can change them, under the rules above
-- **Sides and athletes**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and an athlete cannot leave
+- **Sides and athletes**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and an athlete cannot leave. An athlete of a league game cannot leave from the moment it begins ([Athletes](#athletes))
 - **Reads**: Participants and viewers can still read all data
 - **Reversible**: The game owner, an editor or an admin can unfinalize at any time with `unfinalizeGameResults` to make corrections
 
@@ -716,10 +721,10 @@ This section documents the **exact behavior** for every query and nested field w
 
 **The statistics query of every category**
 
-- **Behavior:** **Hidden** — the rows of anyone in a block with the viewer are left out by the database query, whether the filter is by game, by user or both, so neither the person nor the numbers reach the viewer and pages stay full
-- A save for such a person is refused, see [Sport-Specific Statistics](#sport-specific-statistics)
-- The row's `user` is a `GameUser`. No query or save returns a row across a block today; if one did, its `user` would be a `HiddenUser`, whose `id` is a handle for this game's statistics only and not a `GameAthlete.id`
-- Anonymous users see all rows (no blocking context)
+- **Behavior:** **Anonymized** — the row of every athlete who plays is there for everyone who may see the game, in the same order. The row's `athlete` is the place in the game, and the person of someone in a block with the viewer has no name and no account, see [Field-Level Anonymization](#field-level-anonymization)
+- The same holds for `Game.stats`, the answer of a save and the live event
+- A `userIds` filter that names someone in a block with the viewer finds nothing for them, the same as for an account without statistics, so it cannot be used to find out whose row it is
+- Cursors hold the row, its place and the value the list is sorted by, never an account
 
 #### Chat Queries
 
@@ -800,15 +805,14 @@ This section documents the **exact behavior** for every query and nested field w
 
 ### Structural vs Social Content
 
-Blocking distinguishes between three layers of content:
+Blocking distinguishes between two layers of content:
 
 | Layer          | Examples                                                                           | Blocking Behavior                                                   |
 | -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| **Structural** | Athletes on the sides of a game, scores                                            | **Anonymized** — present, but without a name and an account         |
-| **Statistics** | A player's statistics in a game (box scores)                                       | **Hidden** — rows left out; a save for a blocked person is refused  |
+| **Structural** | Athletes on the sides of a game, scores, statistics (box scores)                   | **Anonymized** — present, but without a name and an account         |
 | **Social**     | User profiles, game media, search results                                          | **Hidden** — filtered from results entirely                         |
 
-Structural data preserves game integrity — a side keeps all its athletes even if some have blocked each other. Statistics belong to a game but describe one person, so the whole row is left out, numbers included. Social data is personal content that blocked users should not see at all.
+Structural data preserves game integrity — a side keeps all its athletes and a box score all its rows, even if some have blocked each other. Social data is personal content that blocked users should not see at all.
 
 ### Field-Level Anonymization
 
@@ -842,7 +846,7 @@ The `id` belongs to this place in this one game and is not an account id. Whoeve
 | `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked, unless the viewer plays in them                                                                                 |
 | `GameSide.athletes`             | **Anonymized** — a blocked athlete stays in the list, last, without a name and an account                                                                                                                          |
 | `Game.media`                    | **Hidden** — blocked users' media excluded                                                                                                                                                                         |
-| Statistics queries (all sports) | **Hidden** — blocked players' rows left out; the numbers stay hidden too                                                                                                                                           |
+| Statistics queries (all sports) | **Anonymized** — every row stays, a blocked athlete's without a name and an account; a `userIds` filter finds nothing for them                                                                                     |
 | `chatRoom(id)`                  | **Unaffected** — returned if viewer is a member                                                                                                                                                                    |
 | `chatRooms`                     | **Unaffected** — all member rooms returned                                                                                                                                                                         |
 | `chatRoom.chatMessages`         | **Unaffected** — all messages returned                                                                                                                                                                             |
@@ -997,7 +1001,7 @@ The `gameEvents` subscription performs a Cerbos READ check on the game at subscr
 - **Planned PUBLIC/PROTECTED games:** Any user (including anonymous) can subscribe
 - **PRIVATE games and all LOGGED games:** Only managers, participants, invitees, members of the game's group and admins of its league can subscribe, and a share token does not help. Everybody else is refused with `FORBIDDEN`, as for a game that does not exist
 
-Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. No check of whether someone may see a game is asked with their blocks, whether it is one game, a list, the activity feed, the games of a season or a league, or a live event: the game policy has no rule that reads them. All of these checks get their principal from `GamePermissionPrincipals`, so blocks added there would reach all of them. `Group.games` and a group's calendar feed ask only whether the viewer may see the group; the answer is the same, because the game policy lets every member of a group read all of its games. `followingActivityFeed` asks the game policy inside its query, as a reader who has the link of every logged game. That it also leaves games out because of a block is a rule of its query, not of the policy; `games(...)` shares the part about the owner. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, and rows of someone they are in a block with are left out. Losing a role in a group, a league or an organization changes no game, but the game is read again at once for that person alone: their subscription ends if they may no longer see it, and otherwise they are sent the game as it is for them now.
+Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. No check of whether someone may see a game is asked with their blocks, whether it is one game, a list, the activity feed, the games of a season or a league, or a live event: the game policy has no rule that reads them. All of these checks get their principal from `GamePermissionPrincipals`, so blocks added there would reach all of them. `Group.games` and a group's calendar feed ask only whether the viewer may see the group; the answer is the same, because the game policy lets every member of a group read all of its games. `followingActivityFeed` asks the game policy inside its query, as a reader who has the link of every logged game. That it also leaves games out because of a block is a rule of its query, not of the policy; `games(...)` shares the part about the owner. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, every row of them, with the persons shown as on the sides of the game. Losing a role in a group, a league or an organization changes no game, but the game is read again at once for that person alone: their subscription ends if they may no longer see it, and otherwise they are sent the game as it is for them now.
 
 ### Chat Events
 
@@ -1118,7 +1122,7 @@ An admin of the game's league or group may do what an editor may do here, except
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
 | Add/remove others       | Yes             | No                 | No                        | No                         | No                      |
 
-Saving statistics also depends on the game's status, on whether a result is reported and on blocks between the two people: see [Sport-Specific Statistics](#sport-specific-statistics).
+Saving statistics also depends on the game's status and on whether a result is reported: see [Sport-Specific Statistics](#sport-specific-statistics).
 
 ### Chat Operations
 

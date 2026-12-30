@@ -24,7 +24,6 @@ import com.wilton.playground.core.repository.GameAddNoticeRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
-import com.wilton.playground.core.service.GameAthleteRemovalHook;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import java.util.List;
 import java.util.Set;
@@ -57,12 +56,6 @@ class RecordedGameAthletesTest {
     @Mock
     private GameMemberRepository gameMemberRepository;
 
-    @Mock
-    private GameAthleteRemovalHook firstHook;
-
-    @Mock
-    private GameAthleteRemovalHook secondHook;
-
     @Captor
     private ArgumentCaptor<List<GameTag>> tags;
 
@@ -79,22 +72,19 @@ class RecordedGameAthletesTest {
                 gameSelfRemovalRepository,
                 gameAddNoticeRepository,
                 applicationEventPublisher,
-                gameMemberRepository,
-                List.of(firstHook, secondHook));
+                gameMemberRepository);
     }
 
     @Nested
     class Left {
 
         @Test
-        void left_runsEveryHookWithTheSport_deletesTags_recordsTheActorOnly() {
+        void left_deletesTags_recordsTheActorOnly() {
             Set<Long> leaving = Set.of(5L, 9L);
 
             athletes.left(basketballGame(), leaving, 9L);
 
-            InOrder order = inOrder(firstHook, secondHook, gameTagRepository, gameSelfRemovalRepository);
-            order.verify(firstHook).onAccountsRemoved(GAME_ID, SportType.BASKETBALL, leaving);
-            order.verify(secondHook).onAccountsRemoved(GAME_ID, SportType.BASKETBALL, leaving);
+            InOrder order = inOrder(gameTagRepository, gameSelfRemovalRepository);
             order.verify(gameTagRepository).deleteForGameAndUsers(GAME_ID, leaving);
             order.verify(gameSelfRemovalRepository).existsById(new GameUserId(GAME_ID, 9L));
             ArgumentCaptor<GameSelfRemoval> saved = ArgumentCaptor.forClass(GameSelfRemoval.class);
@@ -109,7 +99,6 @@ class RecordedGameAthletesTest {
         void left_actorNotAmongThem_recordsNothing() {
             athletes.left(basketballGame(), Set.of(5L, 9L), 1L);
 
-            verify(firstHook).onAccountsRemoved(GAME_ID, SportType.BASKETBALL, Set.of(5L, 9L));
             verify(gameTagRepository).deleteForGameAndUsers(GAME_ID, Set.of(5L, 9L));
             verifyNoInteractions(gameSelfRemovalRepository);
         }
@@ -129,7 +118,7 @@ class RecordedGameAthletesTest {
         void left_empty_doesNothing() {
             athletes.left(basketballGame(), Set.of(), 9L);
 
-            verifyNoInteractions(firstHook, secondHook, gameTagRepository, gameSelfRemovalRepository);
+            verifyNoInteractions(gameTagRepository, gameSelfRemovalRepository);
         }
     }
 
@@ -141,7 +130,7 @@ class RecordedGameAthletesTest {
             athletes.rejoined(GAME_ID, 9L);
 
             verify(gameSelfRemovalRepository).deleteForGameAndUser(GAME_ID, 9L);
-            verifyNoInteractions(firstHook, secondHook, gameTagRepository);
+            verifyNoInteractions(gameTagRepository);
         }
     }
 

@@ -419,7 +419,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         Account logger = account("rec-own-stats");
         String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), true);
 
-        assertAssistsSaved(saveAssists(logger.tester(), logger.id(), gameId, 4), 4);
+        assertAssistsSaved(saveAssists(logger.tester(), rosters.placeOf(gameId, logger.id()), gameId, 4), 4);
     }
 
     @Test

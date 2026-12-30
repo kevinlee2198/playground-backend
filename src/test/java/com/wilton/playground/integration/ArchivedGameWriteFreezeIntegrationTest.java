@@ -664,7 +664,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 competition.gameId(),
                 "id",
                 Arrays.stream(userIds)
-                        .map(userId -> StatsTestClient.row(userId, "assists: 5"))
+                        .map(userId -> StatsTestClient.row(rosters.placeOf(competition.gameId(), userId), "assists: 5"))
                         .toArray(String[]::new)));
     }
 
@@ -736,8 +736,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private int statsRows(Long gameId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from basketball_stats where game_id = ?", Integer.class, gameId);
+        return rosters.statsIn("basketball_stats", gameId).size();
     }
 
     private List<String> invitationStatuses(Long gameId) {

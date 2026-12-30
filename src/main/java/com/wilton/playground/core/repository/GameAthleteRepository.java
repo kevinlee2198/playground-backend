@@ -31,6 +31,9 @@ public interface GameAthleteRepository extends JpaRepository<GameAthlete, Long> 
     Set<Long> findUserIdsOnASide(@Param("gameId") Long gameId, @Param("userIds") Set<Long> userIds);
 
     @EntityGraph(attributePaths = "person")
+    List<GameAthlete> findByGame_IdAndPlaysTrueAndSideIsNotNullOrderByIdAsc(Long gameId);
+
+    @EntityGraph(attributePaths = "person")
     List<GameAthlete> findBySide_IdInAndPlaysTrueOrderByIdAsc(Collection<Long> sideIds);
 
     @EntityGraph(attributePaths = "person")

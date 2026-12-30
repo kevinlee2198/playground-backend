@@ -80,7 +80,7 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                             passingTouchdowns
                             rushingYards
                             receivingYards
-                            """, row(userId, """
+                            """, row(rosters.placeOf(gameId, userId), """
                                     completions: 22,
                                     passAttempts: 35,
                                     passingYards: 280,

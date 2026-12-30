@@ -54,11 +54,12 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
     @Test
     void leagueAdmin_createsAndUpdatesPlayerStat_onFinalizedLeagueGame() {
         String gameId = startedLeagueGame();
-        assertAssistsSaved(saveAssists(owner, playerId, gameId, 3), 3);
+        Long player = rosters.placeOf(gameId, playerId);
+        assertAssistsSaved(saveAssists(owner, player, gameId, 3), 3);
         endAndFinalize(owner, gameId);
 
-        assertAssistsSaved(saveAssists(orgAdmin, playerId, gameId, 9), 9);
-        assertAssistsSaved(saveAssists(orgAdmin, otherPlayerId, gameId, 4), 4);
+        assertAssistsSaved(saveAssists(orgAdmin, player, gameId, 9), 9);
+        assertAssistsSaved(saveAssists(orgAdmin, rosters.placeOf(gameId, otherPlayerId), gameId, 4), 4);
     }
 
     @Test
@@ -72,15 +73,16 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("UpdateGameResponse");
 
-        assertRefusedError(saveAssists(player, otherPlayerId, gameId, 5));
-        assertAssistsSaved(saveAssists(orgAdmin, otherPlayerId, gameId, 5), 5);
+        Long other = rosters.placeOf(gameId, otherPlayerId);
+        assertRefusedError(saveAssists(player, other, gameId, 5));
+        assertAssistsSaved(saveAssists(orgAdmin, other, gameId, 5), 5);
     }
 
     @Test
     void plainLeagueMember_denied() {
         String gameId = startedLeagueGame();
 
-        assertRefusedError(saveAssists(plainMember, playerId, gameId, 2));
+        assertRefusedError(saveAssists(plainMember, rosters.placeOf(gameId, playerId), gameId, 2));
     }
 
     @Test
@@ -88,8 +90,9 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         GroupGame group = startedGroupGame();
         endAndFinalize(group.owner(), group.gameId());
 
-        assertAssistsSaved(saveAssists(group.groupAdmin(), group.ownerId(), group.gameId(), 6), 6);
-        assertAssistsSaved(saveAssists(group.groupAdmin(), group.ownerId(), group.gameId(), 8), 8);
+        Long place = rosters.placeOf(group.gameId(), group.ownerId());
+        assertAssistsSaved(saveAssists(group.groupAdmin(), place, group.gameId(), 6), 6);
+        assertAssistsSaved(saveAssists(group.groupAdmin(), place, group.gameId(), 8), 8);
     }
 
     private record GroupGame(HttpGraphQlTester owner, Long ownerId, HttpGraphQlTester groupAdmin, String gameId) {}

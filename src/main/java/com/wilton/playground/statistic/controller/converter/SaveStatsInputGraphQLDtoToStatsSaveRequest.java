@@ -27,7 +27,7 @@ public class SaveStatsInputGraphQLDtoToStatsSaveRequest
     }
 
     private static StatsChange change(StatsChangeGraphQLDto source) {
-        return new StatsChange(source.userId(), source.set(), increments(source.increments()));
+        return new StatsChange(source.athleteId(), source.set(), increments(source.increments()));
     }
 
     private static List<StatIncrement> increments(List<StatIncrementGraphQLDto> source) {

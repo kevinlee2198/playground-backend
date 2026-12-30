@@ -94,7 +94,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     private static final Set<String> GATED_TYPE_NAMES = Set.of("League", "Group", "Community");
 
     enum BlockTreatment {
-        GAME_USER,
         PERSON,
         NULL_WHEN_HIDDEN,
         LEFT_OUT_WHEN_HIDDEN,
@@ -268,16 +267,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             interfaceField("HasUser.user"),
             interfaceField("GameMedia.addedBy"),
             shown("AddedToGameNotification.addedBy"),
-            statsUser("BaseballBattingStats.user"),
-            statsUser("BaseballFieldingStats.user"),
-            statsUser("BaseballPitchingStats.user"),
-            statsUser("BasketballStats.user"),
             shown("ChatRoomMember.user"),
             shown("FollowRequestApprovedNotification.approver"),
             shown("FollowRequestReceivedNotification.requester"),
-            statsUser("FootballDefensiveStats.user"),
-            statsUser("FootballOffensiveStats.user"),
-            statsUser("FootballSpecialTeamsStats.user"),
             shown("GameInvitation.invitee"),
             shown("GameInvitation.inviter"),
             shown("GameInvitationReceivedNotification.inviter"),
@@ -300,15 +292,11 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("MemberRemovedNotification.removedBy"),
             shown("NewFollowerNotification.follower"),
             shown("Organization.createdBy"),
-            statsUser("PickleballStats.user"),
-            statsUser("SoccerStats.user"),
-            statsUser("TennisStats.user"),
             shown("TextChatMessage.user"),
-            shown("UserChatMessage.user"),
-            statsUser("VolleyballStats.user"));
+            shown("UserChatMessage.user"));
 
     private static final Set<BlockTreatment> HIDING_TREATMENTS =
-            Set.of(BlockTreatment.GAME_USER, BlockTreatment.NULL_WHEN_HIDDEN, BlockTreatment.LEFT_OUT_WHEN_HIDDEN);
+            Set.of(BlockTreatment.NULL_WHEN_HIDDEN, BlockTreatment.LEFT_OUT_WHEN_HIDDEN);
 
     private static Map.Entry<String, UserFieldRule> pinned(
             String field, BlockTreatment treatment, String... pinningTests) {
@@ -322,13 +310,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                 "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia",
                 "GameMediaIntegrationTest.Authorization"
                         + "#aLinkSomeoneElseAdded_isReturnedWithThem_andWithoutAnItemOnceInABlock");
-    }
-
-    private static Map.Entry<String, UserFieldRule> statsUser(String field) {
-        return pinned(
-                field,
-                BlockTreatment.GAME_USER,
-                "StatsHiddenPlayersGraphQlTest#rowOfSomeoneInABlock_showsTheHandleOfItsGame");
     }
 
     private static Map.Entry<String, UserFieldRule> shown(String field) {
@@ -350,8 +331,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "Notification",
             "GameMedia");
 
-    static final Set<String> DEFAULT_RESOLVED_INTERFACES =
-            Set.of("Error", "AuthorizationError", "Community", "ChatEvent", "ChatRoomEvent", "ChatMessageEvent");
+    static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of(
+            "Error",
+            "AuthorizationError",
+            "Community",
+            "ChatEvent",
+            "ChatRoomEvent",
+            "ChatMessageEvent",
+            "AthleteStats");
 
     static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult");
 
@@ -432,20 +419,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void gameUserFieldsAreUnionsWithHiddenUser() {
-            List<String> offenders = fieldsTreatedAs(BlockTreatment.GAME_USER).stream()
-                    .filter(name ->
-                            !(GraphQLTypeUtil.unwrapAll(fieldNamed(name).getType()) instanceof GraphQLUnionType union
-                                    && hasMember(union, "User")
-                                    && hasMember(union, "HiddenUser")))
-                    .toList();
-
-            assertThat(offenders)
-                    .as("GAME_USER fields must return a union of User and HiddenUser")
-                    .isEmpty();
-        }
-
-        @Test
         void fieldsReturningAPersonAreNeverNull_andNamedAsSuch() {
             assertThat(fieldsTreatedAs(BlockTreatment.PERSON))
                     .as("A field that returns a Person must be classified PERSON, and no other field")
@@ -490,35 +463,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void hiddenUserIsOnlyInGameUserUnions() {
-            List<String> unionsWithHiddenUser = graphQlSource.schema().getAllTypesAsList().stream()
-                    .filter(type -> type instanceof GraphQLUnionType union && hasMember(union, "HiddenUser"))
-                    .map(GraphQLNamedType::getName)
-                    .toList();
-
-            assertThat(unionsWithHiddenUser).containsExactly("GameUser");
-            assertThat(fieldsWhoseTypeMatches(fieldType -> fieldType.getName().equals("HiddenUser")))
-                    .as("HiddenUser is only reached through a union with User; these fields return it directly")
-                    .isEmpty();
-        }
-
-        @Test
-        void fieldsReturningAUnionWithHiddenUserAreGameUser() {
-            List<String> offenders =
-                    fieldsWhoseTypeMatches(fieldType ->
-                                    fieldType instanceof GraphQLUnionType union && hasMember(union, "HiddenUser"))
-                            .stream()
-                            .filter(name -> !USER_FIELDS.containsKey(name)
-                                    || USER_FIELDS.get(name).treatment() != BlockTreatment.GAME_USER)
-                            .sorted()
-                            .toList();
-
-            assertThat(offenders)
-                    .as("A field that returns a union with HiddenUser must be classified GAME_USER")
-                    .isEmpty();
-        }
-
-        @Test
         void fieldsDocumentingABlockHaveAHidingTreatment() {
             List<String> offenders = USER_FIELDS.entrySet().stream()
                     .filter(entry ->
@@ -530,20 +474,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
             assertThat(offenders)
                     .as("A field whose description says \"in a block\" or \"not shown to you\" must be classified"
-                            + " GAME_USER, NULL_WHEN_HIDDEN or LEFT_OUT_WHEN_HIDDEN")
+                            + " NULL_WHEN_HIDDEN or LEFT_OUT_WHEN_HIDDEN")
                     .isEmpty();
-        }
-
-        @Test
-        void hiddenUser_hasExactlyTheIdField() {
-            GraphQLSchema schema = graphQlSource.schema();
-
-            assertThat(schema.getObjectType("HiddenUser").getFieldDefinitions())
-                    .extracting(GraphQLFieldDefinition::getName)
-                    .containsExactly("id");
-            assertThat(((GraphQLUnionType) schema.getType("GameUser")).getTypes())
-                    .extracting(GraphQLNamedType::getName)
-                    .containsExactlyInAnyOrder("User", "HiddenUser");
         }
 
         @Test

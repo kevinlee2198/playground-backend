@@ -311,10 +311,10 @@ type Query {
     before: String
   ): ChatRoomConnection!
   """
-  Query and filter basketball stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter basketball stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   basketballStats(
-    input: BasketballStatsFilterInput!
+    input: StatsFilterInput!
     sort: [BasketballStatsSortInput!]
     first: Int
     after: String
@@ -322,10 +322,10 @@ type Query {
     before: String
   ): BasketballStatsConnection!
   """
-  Query and filter football offensive stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter football offensive stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   footballOffensiveStats(
-    input: FootballOffensiveStatsFilterInput!
+    input: StatsFilterInput!
     sort: [FootballOffensiveStatsSortInput!]
     first: Int
     after: String
@@ -333,10 +333,10 @@ type Query {
     before: String
   ): FootballOffensiveStatsConnection!
   """
-  Query and filter football defensive stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter football defensive stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   footballDefensiveStats(
-    input: FootballDefensiveStatsFilterInput!
+    input: StatsFilterInput!
     sort: [FootballDefensiveStatsSortInput!]
     first: Int
     after: String
@@ -344,10 +344,10 @@ type Query {
     before: String
   ): FootballDefensiveStatsConnection!
   """
-  Query and filter football special teams stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter football special teams stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   footballSpecialTeamsStats(
-    input: FootballSpecialTeamsStatsFilterInput!
+    input: StatsFilterInput!
     sort: [FootballSpecialTeamsStatsSortInput!]
     first: Int
     after: String
@@ -355,10 +355,10 @@ type Query {
     before: String
   ): FootballSpecialTeamsStatsConnection!
   """
-  Query and filter pickleball stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter pickleball stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   pickleballStats(
-    input: PickleballStatsFilterInput!
+    input: StatsFilterInput!
     sort: [PickleballStatsSortInput!]
     first: Int
     after: String
@@ -366,10 +366,10 @@ type Query {
     before: String
   ): PickleballStatsConnection!
   """
-  Query and filter tennis match stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter tennis match stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   tennisStats(
-    input: TennisStatsFilterInput!
+    input: StatsFilterInput!
     sort: [TennisStatsSortInput!]
     first: Int
     after: String
@@ -377,10 +377,10 @@ type Query {
     before: String
   ): TennisStatsConnection!
   """
-  Query and filter baseball batting stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter baseball batting stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   baseballBattingStats(
-    input: BaseballBattingStatsFilterInput!
+    input: StatsFilterInput!
     sort: [BaseballBattingStatsSortInput!]
     first: Int
     after: String
@@ -388,10 +388,10 @@ type Query {
     before: String
   ): BaseballBattingStatsConnection!
   """
-  Query and filter baseball pitching stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter baseball pitching stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   baseballPitchingStats(
-    input: BaseballPitchingStatsFilterInput!
+    input: StatsFilterInput!
     sort: [BaseballPitchingStatsSortInput!]
     first: Int
     after: String
@@ -399,10 +399,10 @@ type Query {
     before: String
   ): BaseballPitchingStatsConnection!
   """
-  Query and filter baseball fielding stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter baseball fielding stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   baseballFieldingStats(
-    input: BaseballFieldingStatsFilterInput!
+    input: StatsFilterInput!
     sort: [BaseballFieldingStatsSortInput!]
     first: Int
     after: String
@@ -410,10 +410,10 @@ type Query {
     before: String
   ): BaseballFieldingStatsConnection!
   """
-  Query and filter volleyball stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter volleyball stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   volleyballStats(
-    input: VolleyballStatsFilterInput!
+    input: StatsFilterInput!
     sort: [VolleyballStatsSortInput!]
     first: Int
     after: String
@@ -421,10 +421,10 @@ type Query {
     before: String
   ): VolleyballStatsConnection!
   """
-  Query and filter soccer stats. Leaves out the rows of anyone you are in a block with.
+  Query and filter soccer stats. Everybody who may see a game gets the same rows of it, in the same order.
   """
   soccerStats(
-    input: SoccerStatsFilterInput!
+    input: StatsFilterInput!
     sort: [SoccerStatsSortInput!]
     first: Int
     after: String
@@ -548,19 +548,20 @@ type Mutation {
   can be added again.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may take off only themselves
   (GameAction.LEAVE; for everybody else GameAction.ADD_PARTICIPANTS).
-  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
-  takes itself off cannot be added back by others, and in singles its side and score stay.
-  Refused when the Game is gone, the caller may not take off one of the athletes, or the Game's League or Group is
-  archived.
+  The stats of a place go with it: an athlete who is added again starts without any. Who keeps their place keeps them.
+  On a game whose result was entered after it was played, an account that takes itself off cannot be added back by
+  others, and in singles its side and score stay.
+  Refused when the Game is gone, the caller may not take off one of the athletes, a League's Game has begun and the
+  caller may take off only themselves, or the Game's League or Group is archived.
   An athlete who is not in the Game already counts as taken off for a caller who may take off others.
   """
   removeAthletes(input: RemoveAthletesInput!): RemoveAthletesResult!
   """
-  Remove a side of any game with its athletes and its score: a team, a singles side, or one that nobody is on.
+  Remove a side of any game with its athletes, their stats and its score: a team, a singles side, or one that nobody is
+  on.
   Before the start of a game that is not a League's, the athletes of a team stay in and are on no team, and the athlete
   of a singles side is taken off the game as with removeAthletes.
   Only the Game's owner, an editor, or an admin of its League or Group may (GameAction.ADD_PARTICIPANTS).
-  On a game whose result was entered after it was played, the accounts on the side lose their stats for that game.
   Refused when the side is gone, the caller may not remove it, the Game is forfeited, or its League or Group is archived.
   """
   removeSide(input: RemoveSideInput!): RemoveSideResult!
@@ -902,9 +903,12 @@ type Subscription {
   changes. An event says what is true now, not what happened. Replace what you hold, and never combine old and new
   parts.
   Do not replace a game with one of a lower Game.revision. Of two versions of the same statistics row, keep the higher.
-  No change after the first event is left out. A subscriber that falls too far behind is ended with an error; subscribe
-  again. Someone who may no longer see the game is ended with FORBIDDEN. Someone who loses a role in a league, a group
-  or an organization is sent the game again, alone and with the same revision, if they may still see it.
+  The statistics of an athlete go when they are taken off the game or say that they can't come, and no
+  GameStatsChangedEvent says so: show only the rows of athletes whom the last GameChangedEvent lists on a side. No event
+  after the first is left out.
+  A subscriber that falls too far behind is ended with an error; subscribe again. Someone who may no longer see the game
+  is ended with FORBIDDEN. Someone who loses a role in a league, a group or an organization is sent the game again, alone
+  and with the same revision, if they may still see it.
   Nothing is sent when the game is deleted, when its league or group is archived without cancelling the game, when you
   are given a role in a league, a group or an organization, or when a block, a person's name or picture, or the name of
   a league or season changes.

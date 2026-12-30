@@ -593,11 +593,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     private long basketballStatsCount(String gameId, Account player) {
-        return jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM basketball_stats WHERE game_id = ? AND user_id = ?",
-                Long.class,
-                Long.parseLong(gameId),
-                player.id());
+        return rosters.countStats("basketball_stats", gameId, player.id());
     }
 
     private long countFor(String table, String gameId) {

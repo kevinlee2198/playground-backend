@@ -21,6 +21,7 @@ import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.AddSideRequest;
+import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import jakarta.validation.Valid;
 import java.util.HashMap;
@@ -71,19 +72,24 @@ class GameSideController {
 
     @BatchMapping(typeName = "GameSide", field = "athletes")
     public Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> athletes(
-            List<GameSideGraphQLDto> sides,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+            List<GameSideGraphQLDto> sides, @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> sideIds = sides.stream().map(GameSideGraphQLDto::id).collect(Collectors.toSet());
         Map<Long, List<GameAthlete>> athletesBySideId = gameSideService.getAthletesBySideId(sideIds);
-        Map<Long, List<GameAthleteGraphQLDto>> shown =
-                athletesAsShown.toViewer(athletesBySideId, principal, blockedUserContext);
 
         Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> result = new HashMap<>();
         for (GameSideGraphQLDto side : sides) {
-            result.put(side, shown.getOrDefault(side.id(), List.of()));
+            List<GameAthlete> athletes = athletesBySideId.getOrDefault(side.id(), List.of());
+            result.put(side, athletesAsShown.inOrder(athletes, blockedUserContext));
         }
         return result;
+    }
+
+    @BatchMapping(typeName = "GameAthlete", field = "person")
+    public Map<GameAthleteGraphQLDto, PersonGraphQLDto> person(
+            List<GameAthleteGraphQLDto> athletes,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return athletesAsShown.persons(athletes, principal, blockedUserContext);
     }
 
     @PreAuthorize("isAuthenticated()")

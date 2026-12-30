@@ -35,6 +35,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
     static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
     static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
+    static final String ATHLETE = "athlete { id person { name user { id } } }";
 
     record Account(HttpGraphQlTester tester, Long id) {}
 
@@ -144,11 +145,32 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return token;
     }
 
-    static void saveOwnStats(Account player, StatsMutation mutation, String gameId, String values) {
-        StatsTestClient.save(player.tester(), mutation, gameId, "id", StatsTestClient.row(player.id(), values))
+    void saveOwnStats(Account player, StatsMutation mutation, String gameId, String values) {
+        StatsTestClient.save(
+                        player.tester(),
+                        mutation,
+                        gameId,
+                        "id",
+                        StatsTestClient.row(rosters.placeOf(gameId, player.id()), values))
                 .path(mutation.field() + ".__typename")
                 .entity(String.class)
                 .isEqualTo(mutation.responseType());
+    }
+
+    static Long accountOf(Map<String, Object> statsRow) {
+        Object user = map(map(statsRow.get("athlete")).get("person")).get("user");
+        return user == null ? null : Long.valueOf((String) map(user).get("id"));
+    }
+
+    static String playerOf(Map<String, Object> statsRow, Account viewer, Account member) {
+        if (isNameless(map(map(statsRow.get("athlete")).get("person")))) {
+            return "nobody";
+        }
+        Long id = accountOf(statsRow);
+        if (viewer.id().equals(id)) {
+            return "viewer";
+        }
+        return member.id().equals(id) ? "member" : "someone else";
     }
 
     static List<String> statGameIds(

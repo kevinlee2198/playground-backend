@@ -87,8 +87,6 @@ public abstract class AbstractIntegrationTest {
         registry.add("playground.cors.allowed-origins", () -> WEB_ORIGIN);
         registry.add("playground.security.client-id", () -> CLIENT_ID);
         registry.add("playground.ical.feed-hmac-keys.v1", () -> "integration-test-ical-feed-hmac-key-0123456789");
-        registry.add(
-                "playground.hidden-user.handle-hmac-key", () -> "integration-test-hidden-user-handle-key-0123456789");
         registry.add("playground.map-search.api-key", () -> "");
     }
 

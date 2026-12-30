@@ -12,8 +12,9 @@ import java.util.stream.Stream;
 record GameState(
         GameStatus status,
         boolean recorded,
+        boolean inLeague,
+        boolean begun,
         boolean placeOpen,
-        boolean ofLeague,
         ParticipationRule rule,
         Attendance attendance,
         Set<Long> sideIds,
@@ -41,7 +42,7 @@ record GameState(
     }
 
     boolean viewerIsOnASideInALeague() {
-        return ofLeague && viewerIs(athlete -> athlete.sideId() != null);
+        return inLeague && viewerIs(athlete -> athlete.sideId() != null);
     }
 
     private boolean viewerIs(Predicate<AthletePlaceRow> athlete) {

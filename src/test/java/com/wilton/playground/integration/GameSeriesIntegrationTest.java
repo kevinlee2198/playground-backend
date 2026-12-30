@@ -328,7 +328,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .path("startGame.__typename")
                 .entity(String.class)
                 .isEqualTo("StartGameResponse");
-        assertAssistsSaved(saveAssists(member, otherMemberId, gameId, 7), 7);
+        assertAssistsSaved(saveAssists(member, rosters.placeOf(gameId, otherMemberId), gameId, 7), 7);
 
         String statsQuery = """
                 query { basketballStats(input: { gameIds: [%s] }, first: 10) { edges { node { assists } } } }

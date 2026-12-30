@@ -1,6 +1,5 @@
 package com.wilton.playground.user.service.impl;
 
-import static com.wilton.playground.user.service.impl.TestPersonDisplayConfiguration.personDisplayWithKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
@@ -11,7 +10,6 @@ import com.wilton.playground.user.service.PersonDisplay;
 import com.wilton.playground.user.service.PersonToShow;
 import com.wilton.playground.user.service.ShownPerson;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +32,7 @@ class PersonDisplayImplTest {
     @Mock
     private UserBlockRepository userBlockRepository;
 
-    private final PersonDisplay personDisplay = personDisplayWithKey("unit-test-only-person-display-key-0123456789");
+    private final PersonDisplay personDisplay = new PersonDisplayImpl();
 
     @BeforeEach
     void setUp() {
@@ -46,26 +44,23 @@ class PersonDisplayImplTest {
 
         @Test
         void anAccount_isShownWithItsNameAndItsAccount() {
-            assertThat(shownTo(blocksOf(), MEMBER)).containsEntry(MEMBER, new ShownPerson("Ann Lee", 10L));
+            assertThat(personDisplay.inGame(MEMBER, blocksOf())).isEqualTo(new ShownPerson("Ann Lee", 10L));
         }
 
         @Test
         void aGuest_isShownWithTheTypedNameAndNoAccount() {
-            assertThat(shownTo(blocksOf(), GUEST)).containsEntry(GUEST, new ShownPerson("Dave", null));
+            assertThat(personDisplay.inGame(GUEST, blocksOf())).isEqualTo(new ShownPerson("Dave", null));
         }
 
         @Test
         void aClaimedGuest_isShownAsTheMember() {
-            assertThat(shownTo(blocksOf(), CLAIMED_GUEST))
-                    .containsEntry(CLAIMED_GUEST, new ShownPerson("Robert Hill", 11L));
+            assertThat(personDisplay.inGame(CLAIMED_GUEST, blocksOf())).isEqualTo(new ShownPerson("Robert Hill", 11L));
         }
 
         @Test
         void aVisitor_whoHasNoBlocks_isShownEverybody() {
-            assertThat(shownTo(null, MEMBER, GUEST))
-                    .containsExactly(
-                            Map.entry(MEMBER, new ShownPerson("Ann Lee", 10L)),
-                            Map.entry(GUEST, new ShownPerson("Dave", null)));
+            assertThat(personDisplay.inGame(MEMBER, null)).isEqualTo(new ShownPerson("Ann Lee", 10L));
+            assertThat(personDisplay.inGame(GUEST, null)).isEqualTo(new ShownPerson("Dave", null));
         }
     }
 
@@ -74,17 +69,17 @@ class PersonDisplayImplTest {
 
         @Test
         void anAccount_isShownWithoutANameAndWithoutAnAccount() {
-            assertThat(shownTo(blocksOf(10L), MEMBER)).containsEntry(MEMBER, NOTHING);
+            assertThat(personDisplay.inGame(MEMBER, blocksOf(10L))).isEqualTo(NOTHING);
         }
 
         @Test
         void aClaimedGuest_doesNotShowTheTypedNameEither() {
-            assertThat(shownTo(blocksOf(11L), CLAIMED_GUEST)).containsEntry(CLAIMED_GUEST, NOTHING);
+            assertThat(personDisplay.inGame(CLAIMED_GUEST, blocksOf(11L))).isEqualTo(NOTHING);
         }
 
         @Test
         void aGuest_isStillShown() {
-            assertThat(shownTo(blocksOf(10L, 11L), GUEST)).containsEntry(GUEST, new ShownPerson("Dave", null));
+            assertThat(personDisplay.inGame(GUEST, blocksOf(10L, 11L))).isEqualTo(new ShownPerson("Dave", null));
         }
     }
 
@@ -123,16 +118,10 @@ class PersonDisplayImplTest {
 
     @Test
     void athletesOfWhomNothingIsShown_comeLast_andTheOthersKeepTheirOrder() {
-        assertThat(shownTo(blocksOf(10L, 11L), MEMBER, MEMBER_WITHOUT_A_NAME, CLAIMED_GUEST, GUEST))
-                .containsExactly(
-                        Map.entry(MEMBER_WITHOUT_A_NAME, new ShownPerson(null, 12L)),
-                        Map.entry(GUEST, new ShownPerson("Dave", null)),
-                        Map.entry(MEMBER, NOTHING),
-                        Map.entry(CLAIMED_GUEST, NOTHING));
-    }
+        List<PersonToShow> athletes = List.of(MEMBER, MEMBER_WITHOUT_A_NAME, CLAIMED_GUEST, GUEST);
 
-    private Map<PersonToShow, ShownPerson> shownTo(BlockedUserContext viewersBlocks, PersonToShow... athletes) {
-        return personDisplay.inGame(List.of(athletes), Function.identity(), viewersBlocks);
+        assertThat(personDisplay.inOrder(athletes, Function.identity(), blocksOf(10L, 11L)))
+                .containsExactly(MEMBER_WITHOUT_A_NAME, GUEST, MEMBER, CLAIMED_GUEST);
     }
 
     private BlockedUserContext blocksOf(Long... blockedIds) {

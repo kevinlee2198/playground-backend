@@ -50,6 +50,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
     private PlaygroundPrincipal ownerPrincipal;
     private List<Long> playerIds;
     private String gameId;
+    private Long ownersPlace;
 
     @BeforeEach
     void setUpGameWithAFullTeam() {
@@ -65,12 +66,13 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
         }
         gameId = loggedPublic(
                 owner, BASKETBALL, named("Reds", players.toArray(LogSide[]::new)), named("Blues", guest("Ann")));
+        ownersPlace = rosters.placeOf(gameId, owner.id());
     }
 
     @Test
     void twoFirstSavesOfOneRow_bothSucceed_oneRowRemains() throws Exception {
         String second =
-                saveBehind(assists(owner.id(), 4), () -> outcome(saveAssists(owner.tester(), owner.id(), gameId, 7)));
+                saveBehind(assists(ownersPlace, 4), () -> outcome(saveAssists(owner.tester(), ownersPlace, gameId, 7)));
 
         assertThat(second).isEqualTo(SAVED);
         assertThat(rows("assists")).containsExactly(Map.of("assists", 7, "version", 1L));
@@ -78,10 +80,10 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
     @Test
     void twoSavesOfTheSameField_theLaterOneWins_eachRaisesTheVersionByOne() throws Exception {
-        saveAssists(owner.tester(), owner.id(), gameId, 1);
+        saveAssists(owner.tester(), ownersPlace, gameId, 1);
 
         String second =
-                saveBehind(assists(owner.id(), 4), () -> outcome(saveAssists(owner.tester(), owner.id(), gameId, 7)));
+                saveBehind(assists(ownersPlace, 4), () -> outcome(saveAssists(owner.tester(), ownersPlace, gameId, 7)));
 
         assertThat(second).isEqualTo(SAVED);
         assertThat(rows("assists")).containsExactly(Map.of("assists", 7, "version", 2L));
@@ -89,12 +91,12 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
     @Test
     void twoSavesOfDifferentFields_bothAreKept() throws Exception {
-        saveAssists(owner.tester(), owner.id(), gameId, 1);
+        saveAssists(owner.tester(), ownersPlace, gameId, 1);
 
         String second = saveBehind(
-                assists(owner.id(), 4),
+                assists(ownersPlace, 4),
                 () -> outcome(
-                        save(owner.tester(), StatsMutation.BASKETBALL, gameId, "id", row(owner.id(), "steals: 3"))));
+                        save(owner.tester(), StatsMutation.BASKETBALL, gameId, "id", row(ownersPlace, "steals: 3"))));
 
         assertThat(second).isEqualTo(SAVED);
         assertThat(rows("assists, steals")).containsExactly(Map.of("assists", 4, "steals", 3, "version", 2L));
@@ -102,16 +104,16 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
     @Test
     void twoIncrementsOfOneField_bothCount() throws Exception {
-        saveAssists(owner.tester(), owner.id(), gameId, 1);
+        saveAssists(owner.tester(), ownersPlace, gameId, 1);
 
         String second = saveBehind(
-                new StatsChange(owner.id(), Map.of(), List.of(new StatIncrement("assists", 2))),
+                new StatsChange(ownersPlace, Map.of(), List.of(new StatIncrement("assists", 2))),
                 () -> outcome(save(
                         owner.tester(),
                         StatsMutation.BASKETBALL,
                         gameId,
                         "id",
-                        incremented(owner.id(), "ASSISTS", 3))));
+                        incremented(ownersPlace, "ASSISTS", 3))));
 
         assertThat(second).isEqualTo(SAVED);
         assertThat(rows("assists")).containsExactly(Map.of("assists", 6, "version", 2L));
@@ -119,7 +121,9 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
     @Test
     void firstSavesOfAWholeTeamInOppositeOrders_neitherFails() throws Exception {
-        List<StatsChange> forward = playerIds.stream().map(id -> assists(id, 4)).toList();
+        List<StatsChange> forward = playerIds.stream()
+                .map(id -> assists(rosters.placeOf(gameId, id), 4))
+                .toList();
         List<StatsChange> backward = forward.reversed();
 
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
@@ -141,16 +145,16 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
     void savesOfTwoCategoriesForOnePlayer_doNotWaitOnEachOther_andBothAreKept() throws Exception {
         String baseball =
                 loggedPublic(owner, "{ baseball: { innings: 9 } }", named("Reds", me()), named("Blues", guest("Ann")));
+        Long place = rosters.placeOf(baseball, owner.id());
         StatsSaveRequest batting =
-                new StatsSaveRequest(Long.valueOf(baseball), UUID.randomUUID(), List.of(change(owner.id(), "hits", 2)));
+                new StatsSaveRequest(Long.valueOf(baseball), UUID.randomUUID(), List.of(change(place, "hits", 2)));
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(
                         transactionManager,
                         jdbcTemplate,
                         "batting save",
-                        () -> statisticService.saveStats(
-                                StatCategory.BASEBALL_BATTING, batting, ownerPrincipal, null))) {
+                        () -> statisticService.saveStats(StatCategory.BASEBALL_BATTING, batting, ownerPrincipal))) {
             gate.hold();
 
             String pitching = withoutWaiting(
@@ -159,7 +163,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
                                     StatsMutation.BASEBALL_PITCHING,
                                     baseball,
                                     "id",
-                                    row(owner.id(), "strikeouts: 3"))
+                                    row(place, "strikeouts: 3"))
                             .path("saveBaseballPitchingStats.__typename")
                             .entity(String.class)
                             .get()),
@@ -176,7 +180,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
     private Void saveTogether(CyclicBarrier together, List<StatsChange> changes) throws Exception {
         together.await(30, TimeUnit.SECONDS);
-        statisticService.saveStats(StatCategory.BASKETBALL, requestFor(changes), ownerPrincipal, null);
+        statisticService.saveStats(StatCategory.BASKETBALL, requestFor(changes), ownerPrincipal);
         return null;
     }
 
@@ -185,8 +189,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> statisticService.saveStats(
-                        StatCategory.BASKETBALL, requestFor(List.of(first)), ownerPrincipal, null),
+                () -> statisticService.saveStats(StatCategory.BASKETBALL, requestFor(List.of(first)), ownerPrincipal),
                 STATS_ROW_LOCKS,
                 second);
     }
@@ -195,8 +198,8 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
         return new StatsSaveRequest(Long.valueOf(gameId), UUID.randomUUID(), changes);
     }
 
-    private static StatsChange assists(Long userId, int assists) {
-        return change(userId, "assists", assists);
+    private static StatsChange assists(Long athleteId, int assists) {
+        return change(athleteId, "assists", assists);
     }
 
     private List<Map<String, Object>> rows(String columns) {

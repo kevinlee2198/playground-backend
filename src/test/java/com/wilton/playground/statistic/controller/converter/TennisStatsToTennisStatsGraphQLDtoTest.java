@@ -3,10 +3,8 @@ package com.wilton.playground.statistic.controller.converter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.statistic.controller.dto.TennisStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.tennis.TennisStats;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class TennisStatsToTennisStatsGraphQLDtoTest {
@@ -18,13 +16,7 @@ class TennisStatsToTennisStatsGraphQLDtoTest {
         TennisStats entity = new TennisStats();
         entity.setId(42L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(10L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(5L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(10L, 5L));
 
         entity.setAces(12);
         entity.setDoubleFaults(3);
@@ -48,7 +40,7 @@ class TennisStatsToTennisStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(42L, result.getId());
-        assertEquals(10L, result.getUserId());
+        assertEquals(10L, result.getAthlete().accountId());
         assertEquals(5L, result.getGameId());
         assertEquals(12, result.getAces());
         assertEquals(3, result.getDoubleFaults());
@@ -74,13 +66,7 @@ class TennisStatsToTennisStatsGraphQLDtoTest {
         TennisStats entity = new TennisStats();
         entity.setId(1L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(1L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(1L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(1L, 1L));
 
         TennisStatsGraphQLDto result = converter.convert(entity);
 

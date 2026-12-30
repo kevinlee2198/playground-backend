@@ -31,6 +31,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.HALF_FULL_SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LEAGUE;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LEAGUE_TOMORROW;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LOGGED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MANAGER_ONLY;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MEMBER_AND_GUEST;
@@ -69,6 +70,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
@@ -113,13 +115,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String SAY_IN_ON_THE_TEAM = "answerGame(input: { gameId: %1$s, answer: IN, sideId: %4$d })";
 
     private static final String SAVE_OWN_STATS =
-            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }] })";
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ athleteId: %6$d, set: { assists: 2 } }] })";
     private static final String SAVE_ANOTHERS_STATS =
-            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %3$d, set: { assists: 2 } }] })";
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ athleteId: %12$d, set: { assists: 2 } }] })";
     private static final String SAVE_OWN_AND_ANOTHERS_STATS =
-            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }, { userId: %3$d, set: { assists: 2 } }] })";
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ athleteId: %6$d, set: { assists: 2 } }, { athleteId: %12$d, set: { assists: 2 } }] })";
     private static final String SAVE_OWN_DEFENSIVE_STATS =
-            "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { soloTackles: 2 } }] })";
+            "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ athleteId: %6$d, set: { soloTackles: 2 } }] })";
 
     private static final String SAVE_POINTS = "saveGameScore(input: { gameId: %1$s, sides: ["
             + "{ sideId: %10$d, score: { points: 21 } }, { sideId: %11$d, score: { points: 15 } }] })";
@@ -194,6 +196,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         STARTED_YESTERDAY,
         LOGGED,
         LEAGUE,
+        LEAGUE_TOMORROW,
         ARCHIVED_LEAGUE,
         GROUP,
         PUBLIC_GROUP,
@@ -493,7 +496,16 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         return Stream.of(
                 row(LEAVE, LEAVING, PLAYER, PICKUP, SCHEDULED, ALLOWED),
                 row(LEAVE, LEAVING, PLAYER, PICKUP, CANCELLED, ALLOWED),
-                row(LEAVE, LEAVING, PLAYER, LEAGUE, SCHEDULED, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, PICKUP, COMPLETE, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, GROUP, COMPLETE, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE_TOMORROW, SCHEDULED, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE_TOMORROW, IN_PROGRESS, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, SCHEDULED, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, IN_PROGRESS, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, COMPLETE, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, FORFEITED, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, CANCELLED, ALLOWED),
                 row(LEAVE, LEAVING, PLAYER, PICKUP, FINALIZED, REFUSED),
                 row(LEAVE, LEAVING, PLAYER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
                 row(LEAVE, LEAVING, PLAYER, SINGLES, SCHEDULED, ALLOWED),
@@ -621,13 +633,14 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         "SELECT * FROM game WHERE id = ?",
                         "SELECT * FROM game_member WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM game_invitation WHERE game_id = ? ORDER BY id",
-                        "SELECT * FROM basketball_stats WHERE game_id = ? ORDER BY id",
-                        "SELECT * FROM football_defensive_stats WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM stats_save_request WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM game_media WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM resource_metadata WHERE purpose = 'GAME_MEDIA' AND owner_entity_id = ? ORDER BY id")
                 .flatMap(query -> jdbcTemplate.queryForList(query, Long.parseLong(gameId)).stream());
-        return Stream.concat(ofTheGame, rosters.savedSidesAthletesAndScores().stream())
+        Stream<Map<String, Object>> stats = Stream.of("basketball_stats", "football_defensive_stats")
+                .flatMap(table -> rosters.statsIn(table, gameId).stream());
+        return Stream.of(ofTheGame, stats, rosters.savedSidesAthletesAndScores().stream())
+                .flatMap(Function.identity())
                 .toList();
     }
 
@@ -693,7 +706,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 yield finished(gameId, row, people);
             }
             case LOGGED -> finished(logTennisSingles(owner, me(), guest("Dave"), false), row, people);
-            case LEAGUE, ARCHIVED_LEAGUE -> {
+            case LEAGUE, LEAGUE_TOMORROW, ARCHIVED_LEAGUE -> {
                 LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
                 String leagueId = leagues.createLeague(leagues.createOrganization("Match Org"), "Match", "PUBLIC");
                 Account admin = account("match-league-admin");
@@ -709,7 +722,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         leagues.createTeam(seasonId, "Home"),
                         leagues.createTeam(seasonId, "Away"),
                         "PUBLIC",
-                        lessThanADayAgo());
+                        place == LEAGUE_TOMORROW ? lessThanADayAgo().plus(2, ChronoUnit.DAYS) : lessThanADayAgo());
                 Scene scene = finished(gameId, row, people);
                 if (place == ARCHIVED_LEAGUE) {
                     change(owner, "archiveLeague(leagueId: %s)".formatted(leagueId));

@@ -63,7 +63,12 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
 
             startGame(tester, gameId);
 
-            save(tester, StatsMutation.BASKETBALL, gameId, "id assists steals blocks", row(userId, """
+            save(
+                            tester,
+                            StatsMutation.BASKETBALL,
+                            gameId,
+                            "id assists steals blocks",
+                            row(rosters.placeOf(gameId, userId), """
                                     assists: 10,
                                     steals: 3,
                                     blocks: 2,

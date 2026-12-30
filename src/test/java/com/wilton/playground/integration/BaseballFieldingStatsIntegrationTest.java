@@ -77,7 +77,7 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
                             BASEBALL_FIELDING,
                             gameId,
                             "id putouts assists errors fieldingPercentage",
-                            row(userId, "putouts: 8, assists: 3, errors: 1"))
+                            row(rosters.placeOf(gameId, userId), "putouts: 8, assists: 3, errors: 1"))
                     .path("saveBaseballFieldingStats.__typename")
                     .entity(String.class)
                     .isEqualTo("SaveBaseballFieldingStatsResponse")

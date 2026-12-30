@@ -42,6 +42,24 @@ class RosterTestFixtures {
         return jdbc.queryForList("SELECT id FROM game_athlete WHERE side_id = ? ORDER BY id", Long.class, sideId);
     }
 
+    List<Map<String, Object>> statsIn(String table, Object gameId) {
+        return jdbc.queryForList("""
+                SELECT p.user_id, s.* FROM %s s
+                JOIN game_athlete gp ON gp.id = s.athlete_id JOIN person p ON p.id = gp.person_id
+                WHERE gp.game_id = ? ORDER BY p.user_id
+                """.formatted(table), idOf(gameId));
+    }
+
+    long countStats(String table, Object gameId, Long userId) {
+        return statsIn(table, gameId).stream()
+                .filter(row -> userId.equals(row.get("user_id")))
+                .count();
+    }
+
+    void enterAssists(Long athleteId, int assists) {
+        jdbc.update("INSERT INTO basketball_stats (athlete_id, assists) VALUES (?, ?)", athleteId, assists);
+    }
+
     void addSide(Long gameId, int sideNumber, String name) {
         jdbc.update("INSERT INTO game_side (game_id, side_number, name) VALUES (?, ?, ?)", gameId, sideNumber, name);
     }
@@ -92,6 +110,19 @@ class RosterTestFixtures {
                         Long.class,
                         sideId,
                         userId)
+                .stream()
+                .findFirst()
+                .orElse(NO_PLACE);
+    }
+
+    Long placeOf(Object gameId, Object userId) {
+        return jdbc
+                .queryForList(
+                        "SELECT gp.id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
+                                + " WHERE gp.game_id = ? AND p.user_id = ? ORDER BY gp.id",
+                        Long.class,
+                        idOf(gameId),
+                        idOf(userId))
                 .stream()
                 .findFirst()
                 .orElse(NO_PLACE);

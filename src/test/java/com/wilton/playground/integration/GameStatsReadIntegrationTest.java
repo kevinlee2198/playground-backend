@@ -50,8 +50,10 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     private static final String VIEWER_SUB = "gsr-viewer";
     private static final String OUTSIDER_SUB = "gsr-outsider";
-    private static final String ROWS = "... on GameStatsChangedEvent { stats { basketball { id version assists"
-            + " user { __typename ... on User { id } } } } }";
+    private static final String ROWS =
+            "... on GameStatsChangedEvent { stats { basketball { id version assists athlete { id } } } }";
+    private static final String ROWS_WITH_THEIR_PERSONS =
+            "... on GameStatsChangedEvent { stats { basketball { id version assists " + ATHLETE + " } } }";
     private static final String USER =
             "... on User { id username displayName profilePicture { __typename ... on ImageResource { thumbnailUrl } } }";
     private static final String GAME_FIELDS = """
@@ -118,6 +120,8 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private Account viewer;
     private Account member;
     private String gameId;
+    private Long viewersPlace;
+    private Long membersPlace;
 
     @BeforeEach
     void startAGame() {
@@ -126,12 +130,23 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
         member = account("gsr-member");
         account(OUTSIDER_SUB);
         gameId = startedGame(owner, "basketball", "format: FIVE_ON_FIVE", viewer, member);
+        viewersPlace = rosters.placeOf(gameId, viewer.id());
+        membersPlace = rosters.placeOf(gameId, member.id());
         saveAssists();
     }
 
     @Test
-    void twelveViewers_costOneReadOfTheRows_andTwoStatementsEach_andNoPolicyCall() {
-        Cost cost = costOfListening(signedInViewers(VIEWERS));
+    void twelveViewers_whoKnowTheAthletes_costOneReadOfTheRows_andNothingElse() {
+        Cost cost = costOfListening(signedInViewers(VIEWERS), ROWS);
+
+        assertThat(cost.rowReads()).as("%s", cost).isEqualTo(1);
+        assertThat(cost.statements()).as("%s", cost).isEqualTo(1);
+        assertThat(cost.policyCalls()).isZero();
+    }
+
+    @Test
+    void twelveViewers_whoAskForThePersons_costTwoStatementsMoreEach_andNoPolicyCall() {
+        Cost cost = costOfListening(signedInViewers(VIEWERS), ROWS_WITH_THEIR_PERSONS);
 
         assertThat(cost.rowReads()).as("%s", cost).isEqualTo(1);
         assertThat(cost.statements()).as("%s", cost).isEqualTo(1 + 2 * VIEWERS);
@@ -140,7 +155,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     @Test
     void aVisitor_costsNoBlockQuery() {
-        Cost cost = costOfListening(List.of(unauthenticatedWsTester()));
+        Cost cost = costOfListening(List.of(unauthenticatedWsTester()), ROWS_WITH_THEIR_PERSONS);
 
         assertThat(cost.rowReads()).as("%s", cost).isEqualTo(1);
         assertThat(cost.statements()).as("%s", cost).isEqualTo(2);
@@ -416,8 +431,8 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
     }
 
-    private Cost costOfListening(List<WebSocketGraphQlTester> viewers) {
-        return costOfListening(viewers, ROWS, this::saveAssists, STATS_CHANGED);
+    private Cost costOfListening(List<WebSocketGraphQlTester> viewers, String selection) {
+        return costOfListening(viewers, selection, this::saveAssists, STATS_CHANGED);
     }
 
     private Cost costOfListening(
@@ -502,7 +517,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     private GameEventFeed listen(String sub) {
-        return GameEventFeed.listening(authenticatedWsTester(sub), gameId, ROWS);
+        return GameEventFeed.listening(authenticatedWsTester(sub), gameId, ROWS_WITH_THEIR_PERSONS);
     }
 
     private void sendMarker() {
@@ -516,8 +531,8 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         StatsMutation.BASKETBALL,
                         gameId,
                         "id",
-                        row(viewer.id(), "assists: 2"),
-                        row(member.id(), "assists: 3"))
+                        row(viewersPlace, "assists: 2"),
+                        row(membersPlace, "assists: 3"))
                 .path("saveBasketballStats.stats")
                 .entityList(Object.class)
                 .hasSize(2);

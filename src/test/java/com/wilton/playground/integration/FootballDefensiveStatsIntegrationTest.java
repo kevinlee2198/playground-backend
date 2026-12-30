@@ -80,7 +80,7 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                             tacklesForLoss
                             interceptions
                             interceptionReturnYards
-                            """, row(userId, """
+                            """, row(rosters.placeOf(gameId, userId), """
                                     soloTackles: 6,
                                     assistedTackles: 3,
                                     sacks: 2,

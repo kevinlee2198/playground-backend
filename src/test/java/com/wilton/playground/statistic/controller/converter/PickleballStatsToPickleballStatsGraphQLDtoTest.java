@@ -3,10 +3,8 @@ package com.wilton.playground.statistic.controller.converter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.statistic.controller.dto.PickleballStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class PickleballStatsToPickleballStatsGraphQLDtoTest {
@@ -19,13 +17,7 @@ class PickleballStatsToPickleballStatsGraphQLDtoTest {
         PickleballStats entity = new PickleballStats();
         entity.setId(42L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(10L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(5L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(10L, 5L));
 
         entity.setAces(8);
         entity.setFaults(3);
@@ -45,7 +37,7 @@ class PickleballStatsToPickleballStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(42L, result.getId());
-        assertEquals(10L, result.getUserId());
+        assertEquals(10L, result.getAthlete().accountId());
         assertEquals(5L, result.getGameId());
         assertEquals(8, result.getAces());
         assertEquals(3, result.getFaults());
@@ -67,13 +59,7 @@ class PickleballStatsToPickleballStatsGraphQLDtoTest {
         PickleballStats entity = new PickleballStats();
         entity.setId(1L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(1L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(1L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(1L, 1L));
 
         PickleballStatsGraphQLDto result = converter.convert(entity);
 

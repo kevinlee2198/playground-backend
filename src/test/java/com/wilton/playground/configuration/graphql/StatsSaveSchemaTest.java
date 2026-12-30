@@ -55,7 +55,7 @@ class StatsSaveSchemaTest extends AbstractIntegrationTest {
                         Map.of("gameId", "ID!", "requestId", "ID!", "stats", "[" + category + "StatsChange!]!"));
         assertThat(inputFields(category + "StatsChange"))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        "userId", "ID!",
+                        "athleteId", "ID!",
                         "set", category + "StatsValues",
                         "increments", "[" + category + "StatIncrement!]"));
         assertThat(inputFields(category + "StatIncrement"))
@@ -110,9 +110,9 @@ class StatsSaveSchemaTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void savedStats_sayThatAPlayerWithoutAStoredRowIsAbsent() {
+    void savedStats_sayThatAnAthleteWithoutAStoredRowIsAbsent() {
         assertThat(descriptions("Basketball").get("response.stats"))
-                .contains("The rows this save stored", "A player for whom nothing was stored is absent");
+                .contains("The rows this save stored", "An athlete for whom nothing was stored is absent");
     }
 
     private static String type(StatField<?> field) {

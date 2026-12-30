@@ -36,9 +36,10 @@ class StatsSaveStatementsIntegrationTest extends AbstractGameRecordingIntegratio
                 .isEqualTo(reads(twoRows));
     }
 
-    private static Statements statementsOfSaving(Account owner, String gameId, List<Account> players) {
-        String[] rows =
-                players.stream().map(player -> row(player.id(), "assists: 2")).toArray(String[]::new);
+    private Statements statementsOfSaving(Account owner, String gameId, List<Account> players) {
+        String[] rows = players.stream()
+                .map(player -> row(rosters.placeOf(gameId, player.id()), "assists: 2"))
+                .toArray(String[]::new);
         return StatementCounter.preparedStatements(
                 () -> save(owner.tester(), StatsMutation.BASKETBALL, gameId, "id", rows)
                         .path("saveBasketballStats.stats")

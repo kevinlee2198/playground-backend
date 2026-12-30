@@ -8,10 +8,7 @@ public class SoccerStatsToSoccerStatsGraphQLDto implements Converter<SoccerStats
     @Override
     public SoccerStatsGraphQLDto convert(SoccerStats source) {
         SoccerStatsGraphQLDto destination = new SoccerStatsGraphQLDto();
-        destination.setId(source.getId());
-        destination.setUserId(source.getUser().getId());
-        destination.setGameId(source.getGame().getId());
-        destination.setVersion(source.getVersion());
+        CommonStatFields.copy(source, destination);
         destination.setGoals(source.getGoals());
         destination.setAssists(source.getAssists());
         destination.setShots(source.getShots());

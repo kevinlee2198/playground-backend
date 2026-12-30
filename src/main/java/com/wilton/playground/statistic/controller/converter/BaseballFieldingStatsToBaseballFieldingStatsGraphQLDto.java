@@ -9,10 +9,7 @@ public class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDto
     @Override
     public BaseballFieldingStatsGraphQLDto convert(BaseballFieldingStats source) {
         BaseballFieldingStatsGraphQLDto dto = new BaseballFieldingStatsGraphQLDto();
-        dto.setId(source.getId());
-        dto.setUserId(source.getUser().getId());
-        dto.setGameId(source.getGame().getId());
-        dto.setVersion(source.getVersion());
+        CommonStatFields.copy(source, dto);
         dto.setPutouts(source.getPutouts());
         dto.setAssists(source.getAssists());
         dto.setErrors(source.getErrors());

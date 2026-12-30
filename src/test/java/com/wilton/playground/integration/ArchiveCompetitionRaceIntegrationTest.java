@@ -356,6 +356,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     void archiveInFlight_saveStats_waitsOnTheLeague_thenIsRefused_noStatsRow() throws Exception {
         Competition competition = competition();
         assertThat(typename(admin, startGame(competition.gameId()))).isEqualTo("StartGameResponse");
+        Long place = rosters.placeOf(competition.gameId(), homeCaptain.id());
 
         String answer = waiterBehind(
                 transactionManager,
@@ -368,12 +369,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                         StatsTestClient.call(
                                 StatsMutation.BASKETBALL,
                                 competition.gameId(),
-                                StatsTestClient.row(homeCaptain.id(), "assists: 5"))));
+                                StatsTestClient.row(place, "assists: 5"))));
 
         assertThat(answer).isEqualTo(StatsTestClient.REFUSED);
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from basketball_stats where game_id = ?", Integer.class, competition.gameId()))
-                .isZero();
+        assertThat(rosters.statsIn("basketball_stats", competition.gameId())).isEmpty();
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 

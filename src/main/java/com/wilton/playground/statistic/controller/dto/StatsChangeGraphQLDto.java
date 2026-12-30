@@ -5,4 +5,4 @@ import java.util.List;
 import java.util.Map;
 
 public record StatsChangeGraphQLDto(
-        @NotNull Long userId, Map<String, Object> set, List<StatIncrementGraphQLDto> increments) {}
+        @NotNull Long athleteId, Map<String, Object> set, List<StatIncrementGraphQLDto> increments) {}

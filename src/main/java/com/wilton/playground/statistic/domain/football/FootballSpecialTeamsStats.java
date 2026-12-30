@@ -10,13 +10,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.util.List;
 
 @Entity
-@Table(
-        name = "football_special_teams_stats",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
+@Table(name = "football_special_teams_stats")
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "football_special_teams_stats_seq", allocationSize = 50)
 public class FootballSpecialTeamsStats extends AbstractStatistic {
 

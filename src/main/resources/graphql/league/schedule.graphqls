@@ -35,7 +35,9 @@ extend type Mutation {
   side. An athlete who already plays for the other side of that Game
   stays there. Use when a team renames mid-season so freshly-rendered Games
   reflect the change without rewriting historical Games. League admins only.
-  Refused when the side is gone or was not made from a LeagueTeam.
+  Refused when the side is gone or was not made from a LeagueTeam, or when
+  anybody in the Game, on either side, has a number in their stats. Stats
+  whose numbers were all cleared do not count.
   Returns LeagueArchivedError once the League is archived.
   """
   refreshSideFromTeam(input: RefreshSideInput!): RefreshSideResult!

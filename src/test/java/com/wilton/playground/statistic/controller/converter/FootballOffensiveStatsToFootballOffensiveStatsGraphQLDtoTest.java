@@ -3,10 +3,8 @@ package com.wilton.playground.statistic.controller.converter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.statistic.controller.dto.FootballOffensiveStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDtoTest {
@@ -19,13 +17,7 @@ class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDtoTest {
         FootballOffensiveStats entity = new FootballOffensiveStats();
         entity.setId(42L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(10L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(5L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(10L, 5L));
 
         entity.setCompletions(22);
         entity.setPassAttempts(35);
@@ -48,7 +40,7 @@ class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(42L, result.getId());
-        assertEquals(10L, result.getUserId());
+        assertEquals(10L, result.getAthlete().accountId());
         assertEquals(5L, result.getGameId());
         assertEquals(22, result.getCompletions());
         assertEquals(35, result.getPassAttempts());
@@ -73,13 +65,7 @@ class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDtoTest {
         FootballOffensiveStats entity = new FootballOffensiveStats();
         entity.setId(1L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(1L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(1L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(1L, 1L));
 
         FootballOffensiveStatsGraphQLDto result = converter.convert(entity);
 

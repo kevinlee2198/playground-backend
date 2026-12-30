@@ -4,10 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.statistic.controller.dto.BaseballPitchingStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
@@ -20,13 +18,7 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         BaseballPitchingStats entity = new BaseballPitchingStats();
         entity.setId(55L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(20L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(7L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(20L, 7L));
 
         entity.setInningsPitchedThirds(19);
         entity.setHitsAllowed(5);
@@ -47,7 +39,7 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(55L, result.getId());
-        assertEquals(20L, result.getUserId());
+        assertEquals(20L, result.getAthlete().accountId());
         assertEquals(7L, result.getGameId());
         assertEquals(6.1f, result.getInningsPitched());
         assertEquals(5, result.getHitsAllowed());
@@ -70,13 +62,7 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         BaseballPitchingStats entity = new BaseballPitchingStats();
         entity.setId(1L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(1L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(1L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(1L, 1L));
 
         entity.setInningsPitchedThirds(20);
 
@@ -91,13 +77,7 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         BaseballPitchingStats entity = new BaseballPitchingStats();
         entity.setId(1L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(1L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(1L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(1L, 1L));
 
         BaseballPitchingStatsGraphQLDto result = converter.convert(entity);
 

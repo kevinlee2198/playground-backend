@@ -90,6 +90,18 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
         assertThat(games).allSatisfy(game -> assertThat(gameRows(game)).isEqualTo(deletable ? 0 : 1));
     }
 
+    @Test
+    void theNumbersOfItsGames_goWithTheSeason() {
+        Long home = Long.valueOf(leagues.sideId(scheduledGame(), "Home"));
+        rosters.putOnTeam(admin.id(), home);
+        rosters.enterAssists(rosters.placeOn(home, admin.id()), 2);
+
+        assertThat(deleteSeason(admin)).isEqualTo("DeleteSeasonResponse");
+
+        assertThat(jdbcTemplate.queryForObject("select count(*) from basketball_stats", Long.class))
+                .isZero();
+    }
+
     @ParameterizedTest
     @CsvSource({
         "'volleyball: { format: INDOOR, bestOf: 3 }', '{ sets: [{ points: 25 }] }',      '{ sets: [{ points: 20 }] }'",

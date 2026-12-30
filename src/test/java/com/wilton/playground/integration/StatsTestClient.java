@@ -48,20 +48,20 @@ final class StatsTestClient {
                 .formatted(mutation.field(), gameId, requestId, String.join(", ", rows));
     }
 
-    static String row(Object userId, String values) {
-        return "{ userId: %s, set: { %s } }".formatted(userId, values);
+    static String row(Object athleteId, String values) {
+        return "{ athleteId: %s, set: { %s } }".formatted(athleteId, values);
     }
 
-    static String incremented(Object userId, String field, int by) {
-        return "{ userId: %s, increments: [{ field: %s, by: %d }] }".formatted(userId, field, by);
+    static String incremented(Object athleteId, String field, int by) {
+        return "{ athleteId: %s, increments: [{ field: %s, by: %d }] }".formatted(athleteId, field, by);
     }
 
-    static StatsChange change(Long userId, String field, Object value) {
-        return new StatsChange(userId, Map.of(field, value), List.of());
+    static StatsChange change(Long athleteId, String field, Object value) {
+        return new StatsChange(athleteId, Map.of(field, value), List.of());
     }
 
-    static GraphQlTester.Response saveAssists(HttpGraphQlTester tester, Long userId, Object gameId, int assists) {
-        return save(tester, StatsMutation.BASKETBALL, gameId, "id assists", row(userId, "assists: " + assists));
+    static GraphQlTester.Response saveAssists(HttpGraphQlTester tester, Long athleteId, Object gameId, int assists) {
+        return save(tester, StatsMutation.BASKETBALL, gameId, "id assists", row(athleteId, "assists: " + assists));
     }
 
     static void assertAssistsSaved(GraphQlTester.Response response, int assists) {

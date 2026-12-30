@@ -80,7 +80,11 @@ final class GameRules {
                             .and(when(state ->
                                     !state.viewerPlays() && state.hasRoomForSingles() && state.letsTheViewerIn()))),
             rule(GameAction.ANSWER, GameRules::answer, ROSTER, coming().and(when(state -> !state.viewerSaidIn()))),
-            rule(GameAction.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
+            rule(
+                    GameAction.LEAVE,
+                    GameRules::leave,
+                    ROSTER,
+                    when(state -> state.viewerPlays() && !(state.inLeague() && state.begun()))));
 
     static final Map<GameSideAction, GameRule> SIDE_RULES = Map.ofEntries(
             rule(GameSideAction.JOIN, GameRules::join, ROSTER, openForJoining().and(roomForTheViewer())),
@@ -88,7 +92,7 @@ final class GameRules {
                     GameSideAction.ANSWER,
                     GameRules::answer,
                     ROSTER,
-                    coming().and(when(state -> !state.ofLeague())).and(roomForTheViewer())));
+                    coming().and(when(state -> !state.inLeague())).and(roomForTheViewer())));
 
     private static final GameRule DECLINING = new GameRule(GameRules::answer, ROSTER, coming());
 

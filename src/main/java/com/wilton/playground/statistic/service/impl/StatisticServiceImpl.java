@@ -15,7 +15,10 @@ import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.repository.StatisticRepository;
 import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
+import com.wilton.playground.user.service.PersonDisplay;
 import dev.cerbos.sdk.PlanResourcesResult;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Root;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -60,15 +63,18 @@ class StatisticServiceImpl implements StatisticService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds) {
-        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(userIds)) {
+        boolean ofCertainUsers = !CollectionUtils.isEmpty(userIds);
+        Set<Long> shownUserIds = ofCertainUsers ? PersonDisplay.shown(userIds, blockedUserContext) : Set.of();
+        boolean noneOfThemIsShown = ofCertainUsers && shownUserIds.isEmpty();
+        boolean nothingIsAsked = !ofCertainUsers && CollectionUtils.isEmpty(gameIds);
+        if (noneOfThemIsShown || nothingIsAsked) {
             return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset());
         }
         return visibleStats(
                 categories.of(category).repository(),
-                ofGamesAndUsers(gameIds, userIds),
+                ofGamesAndUsers(gameIds, shownUserIds),
                 scrollable,
                 principal,
-                blockedUserContext,
                 linkGrantedGameIds);
     }
 
@@ -77,10 +83,7 @@ class StatisticServiceImpl implements StatisticService {
             Specification<T> requested,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds) {
-        Set<Long> blockedUserIds =
-                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
         PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, PLAYER_STATS, "read");
         QueryPlanResult<T> statResult = JpaQueryPlanAdapter.toSpecification(statPlan, Map.of());
@@ -89,8 +92,7 @@ class StatisticServiceImpl implements StatisticService {
             case QueryPlanResult.AlwaysDenied<?> _ ->
                 Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset(), false);
             case QueryPlanResult.AlwaysAllowed<?> _ ->
-                executeWithGameVisibility(
-                        repository, requested, scrollable, permPrincipal, blockedUserIds, linkGrantedGameIds);
+                executeWithGameVisibility(repository, requested, scrollable, permPrincipal, linkGrantedGameIds);
             case QueryPlanResult.Conditional<?> _ ->
                 throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + PLAYER_STATS
                         + " READ. The policy should produce ALWAYS_ALLOWED for read.");
@@ -102,18 +104,14 @@ class StatisticServiceImpl implements StatisticService {
             Specification<T> requested,
             Scrollable scrollable,
             PermissionPrincipal permPrincipal,
-            Set<Long> blockedUserIds,
             Set<Long> linkGrantedGameIds) {
         PlanResourcesResult gamePlan =
                 permissionService.planResources(permPrincipal, GameVisibilityAttributeMaps.GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<T>> gameAttrMap =
-                GameVisibilityAttributeMaps.forJpa(root -> root.get("game"), linkGrantedGameIds);
+                GameVisibilityAttributeMaps.forJpa(StatisticServiceImpl::gameOf, linkGrantedGameIds);
         QueryPlanResult<T> gameResult = JpaQueryPlanAdapter.toSpecification(gamePlan, gameAttrMap);
 
-        Specification<T> spec = requested;
-        if (!blockedUserIds.isEmpty()) {
-            spec = spec.and((root, _, cb) -> cb.not(root.get("user").get("id").in(blockedUserIds)));
-        }
+        Specification<T> spec = requested.and(ofWhoPlays()).and(withAthletes());
 
         switch (gameResult) {
             case QueryPlanResult.AlwaysDenied<?> _ -> {
@@ -136,22 +134,37 @@ class StatisticServiceImpl implements StatisticService {
         boolean hasUserIds = !CollectionUtils.isEmpty(userIds);
 
         if (hasGameIds && hasUserIds) {
-            return (root, _, cb) -> cb.and(
-                    root.get("game").get("id").in(gameIds),
-                    root.get("user").get("id").in(userIds));
+            return (root, _, cb) ->
+                    cb.and(gameOf(root).get("id").in(gameIds), accountOf(root).in(userIds));
         } else if (hasUserIds) {
-            return (root, _, _) -> root.get("user").get("id").in(userIds);
+            return (root, _, _) -> accountOf(root).in(userIds);
         } else {
-            return (root, _, _) -> root.get("game").get("id").in(gameIds);
+            return (root, _, _) -> gameOf(root).get("id").in(gameIds);
         }
+    }
+
+    private static <T extends AbstractStatistic> Specification<T> ofWhoPlays() {
+        return (root, _, cb) -> cb.isTrue(root.get("athlete").get("plays"));
+    }
+
+    private static <T extends AbstractStatistic> Specification<T> withAthletes() {
+        return (root, _, _) -> {
+            root.fetch("athlete").fetch("person");
+            return null;
+        };
+    }
+
+    private static Path<?> gameOf(Root<? extends AbstractStatistic> root) {
+        return root.get("athlete").get("game");
+    }
+
+    private static Path<?> accountOf(Root<? extends AbstractStatistic> root) {
+        return root.get("athlete").get("person").get("userId");
     }
 
     @Override
     public List<? extends AbstractStatistic> saveStats(
-            StatCategory category,
-            StatsSaveRequest request,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        return statisticSaver.save(categories.of(category), request, principal, blockedUserContext);
+            StatCategory category, StatsSaveRequest request, PlaygroundPrincipal principal) {
+        return statisticSaver.save(categories.of(category), request, principal);
     }
 }

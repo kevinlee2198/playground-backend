@@ -120,7 +120,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
 
             setStatEntryMode("SELF_REPORT");
             assertMayEnterForAnyone(softly, "participant, SELF_REPORT, other row", participant, false);
-            softly.assertThat(outcome(saveAssists(participant, participantId, gameId, 4)))
+            softly.assertThat(outcome(saveAssists(participant, rosters.placeOf(gameId, participantId), gameId, 4)))
                     .as("participant, SELF_REPORT, own row: save")
                     .isEqualTo(column.playerMayEnter ? SAVED : REFUSED);
             softly.assertThat(can(participant, GameAction.ENTER_OWN_STATS))
@@ -139,7 +139,8 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
     @Test
     void dispute_closesEntryOnAScheduledGame_andKeepsTheStats() {
         driveTo(Column.SCHEDULED_RESULT_REPORTED);
-        assertThat(outcome(saveAssists(participant, participantId, gameId, 4))).isEqualTo(SAVED);
+        assertThat(outcome(saveAssists(participant, rosters.placeOf(gameId, participantId), gameId, 4)))
+                .isEqualTo(SAVED);
 
         mutate("disputeGameResult(input: { gameId: %s })".formatted(gameId), "DisputeGameResultResponse");
 
@@ -148,14 +149,14 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
             assertMayEnterForAnyone(softly, "participant", participant, false);
             softly.assertThat(can(participant, GameAction.ENTER_OWN_STATS)).isFalse();
         });
-        assertThat(jdbcTemplate.queryForList(
-                        "select assists from basketball_stats where game_id = ?", Integer.class, Long.valueOf(gameId)))
+        assertThat(rosters.statsIn("basketball_stats", gameId))
+                .extracting(row -> row.get("assists"))
                 .containsExactly(4);
     }
 
     private void assertMayEnterForAnyone(
             SoftAssertions softly, String role, HttpGraphQlTester tester, boolean expected) {
-        softly.assertThat(outcome(saveAssists(tester, otherParticipantId, gameId, 3)))
+        softly.assertThat(outcome(saveAssists(tester, rosters.placeOf(gameId, otherParticipantId), gameId, 3)))
                 .as("%s: save", role)
                 .isEqualTo(expected ? SAVED : REFUSED);
         softly.assertThat(can(tester, GameAction.ENTER_STATS))

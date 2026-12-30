@@ -17,4 +17,8 @@ public final class ComingGames {
         return game.getGameStatus() == GameStatus.SCHEDULED
                 && game.getStartDate().isAfter(now);
     }
+
+    public static boolean hasBegun(Game game, Instant now) {
+        return game.getGameStatus() != GameStatus.CANCELLED && !isComing(game, now);
+    }
 }

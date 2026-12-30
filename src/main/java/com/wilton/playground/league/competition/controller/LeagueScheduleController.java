@@ -7,6 +7,7 @@ import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -183,7 +184,7 @@ class LeagueScheduleController {
         try {
             GameSide side = scheduleService.refreshSideFromTeam(input.sideId(), principal);
             return new RefreshSideResponseGraphQLDto(GameSideGraphQLDto.of(side));
-        } catch (GameNotFoundException | ResourceNotFoundException e) {
+        } catch (GameNotFoundException | ResourceNotFoundException | WrongStateException e) {
             return refused("a side's refresh", e);
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());

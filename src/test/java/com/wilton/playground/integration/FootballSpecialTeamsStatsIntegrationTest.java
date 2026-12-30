@@ -81,7 +81,7 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
                             extraPointsAttempted
                             punts
                             puntYards
-                            """, row(userId, """
+                            """, row(rosters.placeOf(gameId, userId), """
                                     fieldGoalsMade: 3,
                                     fieldGoalsAttempted: 4,
                                     longestFieldGoal: 52,

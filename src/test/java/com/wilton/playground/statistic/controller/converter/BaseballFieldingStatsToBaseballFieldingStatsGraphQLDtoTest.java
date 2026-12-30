@@ -4,10 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.statistic.controller.dto.BaseballFieldingStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.baseball.BaseballFieldingStats;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDtoTest {
@@ -20,13 +18,7 @@ class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDtoTest {
         BaseballFieldingStats entity = new BaseballFieldingStats();
         entity.setId(77L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(15L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(3L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(15L, 3L));
 
         entity.setPutouts(8);
         entity.setAssists(3);
@@ -37,7 +29,7 @@ class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(77L, result.getId());
-        assertEquals(15L, result.getUserId());
+        assertEquals(15L, result.getAthlete().accountId());
         assertEquals(3L, result.getGameId());
         assertEquals(8, result.getPutouts());
         assertEquals(3, result.getAssists());
@@ -50,13 +42,7 @@ class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDtoTest {
         BaseballFieldingStats entity = new BaseballFieldingStats();
         entity.setId(1L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(1L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(1L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(1L, 1L));
 
         BaseballFieldingStatsGraphQLDto result = converter.convert(entity);
 

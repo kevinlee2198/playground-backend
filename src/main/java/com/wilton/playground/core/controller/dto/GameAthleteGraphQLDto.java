@@ -1,10 +1,20 @@
 package com.wilton.playground.core.controller.dto;
 
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.service.dto.GivenAnswer;
-import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 
 /**
- * The person is as the viewer is shown them. {@code givenAnswer} is as it is stored: the schema does not have it, and
- * {@code GameAnswerService.findKnownAnswers} says whether the viewer may know it.
+ * {@code givenAnswer} is as it is stored: the schema does not have it, and {@code GameAnswerService.findKnownAnswers}
+ * says whether the viewer may know it.
  */
-public record GameAthleteGraphQLDto(Long id, PersonGraphQLDto person, GivenAnswer givenAnswer) {}
+public record GameAthleteGraphQLDto(Long id, String typedName, Long accountId, GivenAnswer givenAnswer) {
+
+    public static GameAthleteGraphQLDto of(GameAthlete athlete) {
+        Long accountId = athlete.getPerson().getUserId();
+        return new GameAthleteGraphQLDto(
+                athlete.getId(),
+                athlete.getPerson().getName(),
+                accountId,
+                new GivenAnswer(athlete.getId(), athlete.getGame().getId(), accountId, athlete.getAnswer()));
+    }
+}

@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
@@ -25,6 +27,7 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParentLocks;
+import com.wilton.playground.core.service.GameStatsPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.PlaceTimeZones;
@@ -89,6 +92,9 @@ class GameCommandsImplTest {
     private GameWriteGate gameWriteGate;
 
     @Mock
+    private GameStatsPresence gameStatsPresence;
+
+    @Mock
     private PlaceTimeZones placeTimeZones;
 
     @Mock
@@ -109,6 +115,7 @@ class GameCommandsImplTest {
                 gameEventPublisher,
                 gameWriteGate,
                 new GameMover(placeTimeZones, applicationEventPublisher),
+                gameStatsPresence,
                 gameAnswers,
                 fileRemoval,
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -216,6 +223,17 @@ class GameCommandsImplTest {
             gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L));
 
             assertNobodyIsTakenOff();
+        }
+
+        @Test
+        void aGameWithNumbers_keepsEverybodyAndTheOldName() {
+            when(gameStatsPresence.hasNumbers(GAME_ID)).thenReturn(true);
+
+            assertThatThrownBy(() -> gameCommands.refreshSide(locked, SIDE_ID, "Renamed", "red", Set.of(20L)))
+                    .isInstanceOf(WrongStateException.class);
+
+            assertThat(side.getName()).isEqualTo("Home");
+            verifyNoInteractions(gameAthleteRepository, gameAthleteAdder, gameEventPublisher);
         }
 
         private void assertNobodyIsTakenOff() {

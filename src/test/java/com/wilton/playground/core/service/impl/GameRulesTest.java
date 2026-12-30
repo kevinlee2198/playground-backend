@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -133,6 +134,24 @@ class GameRulesTest {
         void aSinglesAthlete_leavesAndEntersTheirOwnStatistics(GameAction action) {
             assertThat(possible(action, scheduledSinglesGame(OTHER_ATHLETE_ID, VIEWER_ID)))
                     .isTrue();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"false, false, true", "false, true, true", "true, false, true", "true, true, false"})
+        void anAthlete_leavesAnyGame_butALeagueGameThatHasBegun(boolean inLeague, boolean begun, boolean expected) {
+            GameState state = new GameState(
+                    GameStatus.SCHEDULED,
+                    false,
+                    inLeague,
+                    begun,
+                    true,
+                    new ParticipationRule(ParticipationType.TEAM, null),
+                    new Attendance(!begun, false, null, 1, 0),
+                    Set.of(TEAM_ID),
+                    List.of(athlete(TEAM_ID, VIEWER_ID)),
+                    VIEWER_ID);
+
+            assertThat(possible(GameAction.LEAVE, state)).isEqualTo(expected);
         }
 
         @Test
@@ -520,8 +539,9 @@ class GameRulesTest {
         return new GameState(
                 state.status(),
                 state.recorded(),
+                state.inLeague(),
+                state.begun(),
                 false,
-                state.ofLeague(),
                 state.rule(),
                 state.attendance(),
                 state.sideIds(),
@@ -533,8 +553,9 @@ class GameRulesTest {
         return new GameState(
                 state.status(),
                 state.recorded(),
+                state.inLeague(),
+                state.begun(),
                 state.placeOpen(),
-                state.ofLeague(),
                 state.rule(),
                 attendance,
                 state.sideIds(),
@@ -546,8 +567,9 @@ class GameRulesTest {
         return new GameState(
                 state.status(),
                 state.recorded(),
-                state.placeOpen(),
                 true,
+                state.begun(),
+                state.placeOpen(),
                 state.rule(),
                 state.attendance(),
                 state.sideIds(),
@@ -563,7 +585,7 @@ class GameRulesTest {
             List<AthletePlaceRow> athletes) {
         long playing = athletes.stream().filter(AthletePlaceRow::plays).count();
         Attendance attendance = new Attendance(status == GameStatus.SCHEDULED, false, null, playing, 0);
-        return new GameState(status, recorded, true, false, rule, attendance, sideIds, athletes, VIEWER_ID);
+        return new GameState(status, recorded, false, false, true, rule, attendance, sideIds, athletes, VIEWER_ID);
     }
 
     private static List<AthletePlaceRow> playing(Map<Long, Set<Long>> athletesBySide) {

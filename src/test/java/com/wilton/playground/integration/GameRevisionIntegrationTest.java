@@ -190,7 +190,7 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
         transition("startGame", gameId);
         long before = revisionOf(gameId);
 
-        assertAssistsSaved(saveAssists(owner, ownerId, gameId, 3), 3);
+        assertAssistsSaved(saveAssists(owner, rosters.placeOf(gameId, ownerId), gameId, 3), 3);
 
         assertThat(before).isPositive();
         assertThat(revisionOf(gameId)).isEqualTo(before);

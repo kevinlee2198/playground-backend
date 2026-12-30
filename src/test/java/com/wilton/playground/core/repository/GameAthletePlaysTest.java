@@ -147,6 +147,15 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
         }
 
         @Test
+        void isNotAmongThoseWhoseStatisticsAreEntered_andNeitherIsWhoHasNoSide() {
+            insertAthleteWithoutASide(ownGuest());
+
+            assertThat(gameAthleteRepository.findByGame_IdAndPlaysTrueAndSideIsNotNullOrderByIdAsc(gameId))
+                    .extracting(GameAthlete::getId)
+                    .containsExactly(bobAthleteId);
+        }
+
+        @Test
         void isNotOnTheTeam_andTakesNoRoomThere() {
             assertThat(gameAthleteRepository.findBySide_IdInAndPlaysTrueOrderByIdAsc(List.of(sideId)))
                     .extracting(GameAthlete::getId)

@@ -787,7 +787,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         private static final String OWNER_ID = "integ-game-manageronly-owner";
         private static final String PARTICIPANT_ID = "integ-game-manageronly-participant";
 
-        private record ManagerOnlyGameSetup(String gameId, Long participantUserId) {}
+        private record ManagerOnlyGameSetup(String gameId, Long participantPlace) {}
 
         private String createBasketballGameWithManagerOnlyStatEntry(HttpGraphQlTester tester) {
             return tester.document("""
@@ -822,7 +822,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
             startGame(ownerTester, gameId);
 
-            return new ManagerOnlyGameSetup(gameId, participantUserId);
+            return new ManagerOnlyGameSetup(gameId, rosters.placeOf(gameId, participantUserId));
         }
 
         @Test
@@ -835,7 +835,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     StatsMutation.BASKETBALL,
                     setup.gameId(),
                     "id",
-                    row(setup.participantUserId(), "assists: 5, twoPointersMade: 3, twoPointersAttempted: 6")));
+                    row(setup.participantPlace(), "assists: 5, twoPointersMade: 3, twoPointersAttempted: 6")));
         }
 
         @Test
@@ -849,7 +849,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             StatsMutation.BASKETBALL,
                             setup.gameId(),
                             "id assists",
-                            row(setup.participantUserId(), "assists: 7, twoPointersMade: 4, twoPointersAttempted: 8")),
+                            row(setup.participantPlace(), "assists: 7, twoPointersMade: 4, twoPointersAttempted: 8")),
                     7);
         }
     }

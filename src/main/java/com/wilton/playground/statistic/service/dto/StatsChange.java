@@ -5,7 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-public record StatsChange(Long userId, Map<String, Object> set, List<StatIncrement> increments) {
+public record StatsChange(Long athleteId, Map<String, Object> set, List<StatIncrement> increments) {
 
     public StatsChange {
         set = set == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(set));

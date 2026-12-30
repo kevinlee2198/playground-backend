@@ -3,10 +3,8 @@ package com.wilton.playground.statistic.controller.converter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.statistic.controller.dto.FootballDefensiveStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.football.FootballDefensiveStats;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import org.junit.jupiter.api.Test;
 
 class FootballDefensiveStatsToFootballDefensiveStatsGraphQLDtoTest {
@@ -19,13 +17,7 @@ class FootballDefensiveStatsToFootballDefensiveStatsGraphQLDtoTest {
         FootballDefensiveStats entity = new FootballDefensiveStats();
         entity.setId(55L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(20L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(7L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(20L, 7L));
 
         entity.setSoloTackles(6);
         entity.setAssistedTackles(3);
@@ -45,7 +37,7 @@ class FootballDefensiveStatsToFootballDefensiveStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(55L, result.getId());
-        assertEquals(20L, result.getUserId());
+        assertEquals(20L, result.getAthlete().accountId());
         assertEquals(7L, result.getGameId());
         assertEquals(6, result.getSoloTackles());
         assertEquals(3, result.getAssistedTackles());
@@ -67,13 +59,7 @@ class FootballDefensiveStatsToFootballDefensiveStatsGraphQLDtoTest {
         FootballDefensiveStats entity = new FootballDefensiveStats();
         entity.setId(1L);
 
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(1L);
-        entity.setUser(user);
-
-        Game game = new Game();
-        game.setId(1L);
-        entity.setGame(game);
+        entity.setAthlete(TestAthletes.athlete(1L, 1L));
 
         FootballDefensiveStatsGraphQLDto result = converter.convert(entity);
 

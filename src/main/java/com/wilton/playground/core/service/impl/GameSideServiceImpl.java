@@ -32,7 +32,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -82,9 +81,8 @@ class GameSideServiceImpl implements GameSideService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal) {
-        Set<Long> presentUserIds = gameAthleteRepository.findUserIdsOnASide(gameId, userIds);
-        return userIds.stream().collect(Collectors.toMap(Function.identity(), presentUserIds::contains));
+    public List<GameAthlete> getAthletesOfGame(Long gameId) {
+        return gameAthleteRepository.findByGame_IdAndPlaysTrueAndSideIsNotNullOrderByIdAsc(gameId);
     }
 
     @Override

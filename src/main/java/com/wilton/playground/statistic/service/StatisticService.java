@@ -22,8 +22,5 @@ public interface StatisticService {
             Set<Long> linkGrantedGameIds);
 
     List<? extends AbstractStatistic> saveStats(
-            StatCategory category,
-            StatsSaveRequest request,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext);
+            StatCategory category, StatsSaveRequest request, PlaygroundPrincipal principal);
 }

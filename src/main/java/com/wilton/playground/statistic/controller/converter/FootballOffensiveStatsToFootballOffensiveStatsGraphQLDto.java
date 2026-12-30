@@ -9,10 +9,7 @@ public class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDto
     @Override
     public FootballOffensiveStatsGraphQLDto convert(FootballOffensiveStats source) {
         FootballOffensiveStatsGraphQLDto dto = new FootballOffensiveStatsGraphQLDto();
-        dto.setId(source.getId());
-        dto.setUserId(source.getUser().getId());
-        dto.setGameId(source.getGame().getId());
-        dto.setVersion(source.getVersion());
+        CommonStatFields.copy(source, dto);
         dto.setCompletions(source.getCompletions());
         dto.setPassAttempts(source.getPassAttempts());
         dto.setPassingYards(source.getPassingYards());

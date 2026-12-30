@@ -5,15 +5,13 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameAthleteGraphQLDto;
 import com.wilton.playground.core.domain.GameAthlete;
-import com.wilton.playground.core.service.dto.GivenAnswer;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
-import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PersonDisplay;
 import com.wilton.playground.user.service.PersonToShow;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import java.util.ArrayList;
+import com.wilton.playground.user.service.ShownPerson;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -41,20 +39,26 @@ class AthletesAsShown {
         this.conversionService = conversionService;
     }
 
-    <K> Map<K, List<GameAthleteGraphQLDto>> toViewer(
-            Map<K, List<GameAthlete>> athletesOfOneGame,
-            PlaygroundPrincipal viewer,
-            BlockedUserContext blockedUserContext) {
-        List<Long> accountIds = athletesOfOneGame.values().stream()
-                .flatMap(List::stream)
-                .map(athlete -> athlete.getPerson().getUserId())
+    List<GameAthleteGraphQLDto> inOrder(List<GameAthlete> athletes, BlockedUserContext blockedUserContext) {
+        List<GameAthleteGraphQLDto> asGiven =
+                athletes.stream().map(GameAthleteGraphQLDto::of).toList();
+        return personDisplay.inOrder(asGiven, athlete -> toShow(athlete, null), blockedUserContext);
+    }
+
+    Map<GameAthleteGraphQLDto, PersonGraphQLDto> persons(
+            List<GameAthleteGraphQLDto> athletes, PlaygroundPrincipal viewer, BlockedUserContext blockedUserContext) {
+        List<Long> accountIds = athletes.stream()
+                .map(GameAthleteGraphQLDto::accountId)
                 .filter(Objects::nonNull)
                 .toList();
         Map<Long, UserGraphQLDto> accountsById = accounts(accountIds, viewer, blockedUserContext);
-        Map<K, List<GameAthleteGraphQLDto>> result = new HashMap<>();
-        athletesOfOneGame.forEach(
-                (key, athletes) -> result.put(key, asShown(athletes, accountsById, blockedUserContext)));
-        return result;
+        Map<GameAthleteGraphQLDto, PersonGraphQLDto> persons = new HashMap<>();
+        for (GameAthleteGraphQLDto athlete : athletes) {
+            UserGraphQLDto account = accountsById.get(athlete.accountId());
+            ShownPerson shown = personDisplay.inGame(toShow(athlete, account), blockedUserContext);
+            persons.put(athlete, PersonGraphQLDto.of(shown, account));
+        }
+        return persons;
     }
 
     Map<Long, UserGraphQLDto> accounts(
@@ -70,25 +74,8 @@ class AthletesAsShown {
         return usersById;
     }
 
-    private List<GameAthleteGraphQLDto> asShown(
-            List<GameAthlete> athletes, Map<Long, UserGraphQLDto> accountsById, BlockedUserContext blockedUserContext) {
-        List<GameAthleteGraphQLDto> asShown = new ArrayList<>(athletes.size());
-        personDisplay
-                .inGame(athletes, athlete -> toShow(athlete.getPerson(), accountsById), blockedUserContext)
-                .forEach((athlete, shown) -> asShown.add(new GameAthleteGraphQLDto(
-                        athlete.getId(),
-                        new PersonGraphQLDto(shown.name(), accountsById.get(shown.accountId())),
-                        new GivenAnswer(
-                                athlete.getId(),
-                                athlete.getGame().getId(),
-                                athlete.getPerson().getUserId(),
-                                athlete.getAnswer()))));
-        return asShown;
-    }
-
-    private static PersonToShow toShow(Person person, Map<Long, UserGraphQLDto> accountsById) {
-        UserGraphQLDto account = accountsById.get(person.getUserId());
+    private static PersonToShow toShow(GameAthleteGraphQLDto athlete, UserGraphQLDto account) {
         return new PersonToShow(
-                person.getName(), person.getUserId(), account == null ? null : account.getDisplayName());
+                athlete.typedName(), athlete.accountId(), account == null ? null : account.getDisplayName());
     }
 }
