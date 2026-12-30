@@ -9,13 +9,13 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.report.domain.Report;
 import com.wilton.playground.report.domain.ReportAction;
 import com.wilton.playground.report.domain.ReportCase;
+import com.wilton.playground.report.domain.ReportDecision;
 import com.wilton.playground.report.domain.ReportReason;
 import com.wilton.playground.report.repository.ReportActionRepository;
 import com.wilton.playground.report.repository.ReportCaseRepository;
 import com.wilton.playground.report.repository.ReportRepository;
 import com.wilton.playground.report.repository.WaitingReportsRow;
 import com.wilton.playground.report.service.ReportCaseService;
-import com.wilton.playground.report.service.dto.DecideReportRequest;
 import com.wilton.playground.report.service.dto.WaitingReports;
 import com.wilton.playground.report.service.dto.event.ReportDecidedEvent;
 import java.util.Collection;
@@ -89,20 +89,17 @@ class ReportCaseServiceImpl implements ReportCaseService {
 
     @Override
     @Transactional
-    public ReportCase decide(DecideReportRequest request, PlaygroundPrincipal caller) {
-        requireStaff(caller, request.caseId());
-        ReportCase reportCase =
-                reportCaseRepository.findWithLockById(request.caseId()).orElseThrow(() -> notFound(request.caseId()));
+    public ReportCase decide(Long caseId, int lastReportNumber, ReportDecision decision, PlaygroundPrincipal caller) {
+        requireStaff(caller, caseId);
+        ReportCase reportCase = reportCaseRepository.findWithLockById(caseId).orElseThrow(() -> notFound(caseId));
 
-        ReportAction action =
-                reportActionRepository.save(new ReportAction(reportCase.getId(), request.decision(), caller.id()));
-        List<Report> covered = reportRepository.findByCaseIdAndActionIdIsNullAndNumberLessThanEqual(
-                reportCase.getId(), request.lastReportNumber());
+        ReportAction action = reportActionRepository.save(new ReportAction(caseId, decision, caller.id()));
+        List<Report> covered =
+                reportRepository.findByCaseIdAndActionIdIsNullAndNumberLessThanEqual(caseId, lastReportNumber);
         covered.forEach(report -> report.decidedBy(action));
         if (!covered.isEmpty()) {
             applicationEventPublisher.publishEvent(new ReportDecidedEvent(
-                    covered.stream().map(Report::getReporterId).distinct().toList(),
-                    request.decision().takesAction()));
+                    covered.stream().map(Report::getReporterId).distinct().toList(), decision.takesAction()));
         }
         return reportCase;
     }

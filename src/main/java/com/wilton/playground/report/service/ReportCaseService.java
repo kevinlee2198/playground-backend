@@ -6,7 +6,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.report.domain.Report;
 import com.wilton.playground.report.domain.ReportAction;
 import com.wilton.playground.report.domain.ReportCase;
-import com.wilton.playground.report.service.dto.DecideReportRequest;
+import com.wilton.playground.report.domain.ReportDecision;
 import com.wilton.playground.report.service.dto.WaitingReports;
 import java.util.Collection;
 import java.util.List;
@@ -27,7 +27,7 @@ public interface ReportCaseService {
 
     ReportCase getCase(Long id, PlaygroundPrincipal caller);
 
-    ReportCase decide(DecideReportRequest request, PlaygroundPrincipal caller);
+    ReportCase decide(Long caseId, int lastReportNumber, ReportDecision decision, PlaygroundPrincipal caller);
 
     Map<Long, ReportCase> casesById(Collection<Long> ids);
 

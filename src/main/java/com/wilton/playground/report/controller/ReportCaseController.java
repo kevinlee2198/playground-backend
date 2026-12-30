@@ -15,7 +15,6 @@ import com.wilton.playground.report.domain.ReportAction;
 import com.wilton.playground.report.domain.ReportCase;
 import com.wilton.playground.report.domain.ReportLine;
 import com.wilton.playground.report.service.ReportCaseService;
-import com.wilton.playground.report.service.dto.DecideReportRequest;
 import com.wilton.playground.report.service.dto.WaitingReports;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.user.service.AccountNames;
@@ -92,8 +91,9 @@ class ReportCaseController {
     @MutationMapping
     public Object decideReport(
             @Argument DecideReportInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return new DecideReportResponseGraphQLDto(ReportCaseGraphQLDto.of(reportCaseService.decide(
-                new DecideReportRequest(input.caseId(), input.lastReportNumber(), input.decision()), principal)));
+        ReportCase decided =
+                reportCaseService.decide(input.caseId(), input.lastReportNumber(), input.decision(), principal);
+        return new DecideReportResponseGraphQLDto(ReportCaseGraphQLDto.of(decided));
     }
 
     @BatchMapping(typeName = "ReportCase", field = "waiting")
