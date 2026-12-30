@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -30,9 +31,8 @@ class ReportedFilesIntegrationTest extends AbstractReportIntegrationTest {
         Upload other = addPicture(author, game);
         assertReported(reporter, report("gameMediaId: " + reported.id(), withToken(token)));
 
-        for (Upload picture : new Upload[] {reported, other}) {
-            assertThat(mutationTypename(author, "deleteGameMedia(input: { id: %s })".formatted(picture.id())))
-                    .isEqualTo("DeleteGameMediaResponse");
+        for (Upload picture : List.of(reported, other)) {
+            deleteAsAuthor("deleteGameMedia", picture.id());
             assertHasNoRow(picture);
         }
 
@@ -47,9 +47,8 @@ class ReportedFilesIntegrationTest extends AbstractReportIntegrationTest {
         Upload reported = sendPicture(author, chat, "Two");
         assertReported(reporter, report("chatMessageId: " + reported.id()));
 
-        for (Upload picture : new Upload[] {reported, other}) {
-            assertThat(mutationTypename(author, "deleteChatMessage(input: { id: %s })".formatted(picture.id())))
-                    .isEqualTo("DeleteChatMessageResponse");
+        for (Upload picture : List.of(reported, other)) {
+            deleteAsAuthor("deleteChatMessage", picture.id());
             assertHasNoRow(picture);
         }
 
@@ -88,8 +87,7 @@ class ReportedFilesIntegrationTest extends AbstractReportIntegrationTest {
         Upload other = addPicture(author, game);
         assertReported(reporter, report("gameMediaId: " + reported.id(), withToken(token)));
 
-        assertThat(mutationTypename(author, "deleteGame(input: { id: %s })".formatted(game)))
-                .isEqualTo("DeleteGameResponse");
+        deleteAsAuthor("deleteGame", game);
 
         assertHasNoRow(reported);
         assertHasNoRow(other);

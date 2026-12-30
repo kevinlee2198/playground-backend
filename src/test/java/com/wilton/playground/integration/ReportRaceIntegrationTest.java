@@ -18,7 +18,6 @@ import com.wilton.playground.report.service.ReportService;
 import com.wilton.playground.report.service.dto.ReportRequest;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
@@ -190,7 +189,7 @@ class ReportRaceIntegrationTest extends AbstractReportIntegrationTest {
             assertThat(gate.runInQueueOrder(
                             reporting(UUID.randomUUID(), ReportKind.GAME, game, token, reporterPrincipal),
                             reporting(UUID.randomUUID(), ReportKind.GAME, game, token, second)))
-                    .isEqualTo(List.of(DONE, DONE));
+                    .containsExactly(DONE, DONE);
         }
 
         assertThat(cases()).isEqualTo(1);

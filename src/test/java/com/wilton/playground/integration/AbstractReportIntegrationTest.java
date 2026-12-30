@@ -10,13 +10,11 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.StringUtils;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 abstract class AbstractReportIntegrationTest extends AbstractGameRecordingIntegrationTest {
-
-    static final String PROFILE_PICTURE = "userProfilePicture: { placeholder: false }";
-    static final String REPORTED = "ReportResponse";
 
     record Upload(String id, String resourceId, String key) {}
 
@@ -57,7 +55,12 @@ abstract class AbstractReportIntegrationTest extends AbstractGameRecordingIntegr
     }
 
     void assertReported(Account account, String call) {
-        assertThat(mutationTypename(account, call)).isEqualTo(REPORTED);
+        assertThat(mutationTypename(account, call)).isEqualTo("ReportResponse");
+    }
+
+    void deleteAsAuthor(String mutation, String id) {
+        assertThat(mutationTypename(author, "%s(input: { id: %s })".formatted(mutation, id)))
+                .isEqualTo(StringUtils.capitalize(mutation) + "Response");
     }
 
     int reports() {
@@ -136,7 +139,8 @@ abstract class AbstractReportIntegrationTest extends AbstractGameRecordingIntegr
     }
 
     Upload setProfilePicture(Account account) {
-        String resourceId = fixtures.requestUpload(account.tester(), PROFILE_PICTURE, "image/png");
+        String resourceId =
+                fixtures.requestUpload(account.tester(), "userProfilePicture: { placeholder: false }", "image/png");
         assertThat(fixtures.confirmedPicture(account.tester(), resourceId))
                 .containsEntry("__typename", "ConfirmUploadResponse");
         return new Upload(account.id().toString(), resourceId, fixtures.key(resourceId));

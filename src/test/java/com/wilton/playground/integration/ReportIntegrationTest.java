@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.shared.GameVisibility;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -72,8 +70,7 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
         @Test
         void aDeletedMessage_isRefusedLikeGone() {
             String message = sendText(author, createChat("Friday", reporter), "Hi");
-            assertThat(mutationTypename(author, "deleteChatMessage(input: { id: %s })".formatted(message)))
-                    .isEqualTo("DeleteChatMessageResponse");
+            deleteAsAuthor("deleteChatMessage", message);
 
             assertRefusedLikeGone(reporter, "chatMessageId", message, "");
         }
@@ -169,8 +166,7 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
                     "updateChatMessage(input: { textMessage: { id: %s, content: \"Other words\" } })"
                             .formatted(message),
                     "");
-            assertThat(mutationTypename(author, "deleteChatMessage(input: { id: %s })".formatted(message)))
-                    .isEqualTo("DeleteChatMessageResponse");
+            deleteAsAuthor("deleteChatMessage", message);
 
             assertThat(lines())
                     .extracting(line -> line.get("part"), line -> line.get("text"), line -> line.get("author_id"))
@@ -406,8 +402,7 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
             String game = loggedGame();
             assertReported(reporter, report("gameId: " + game, withToken(tokenOf(author, game))));
 
-            assertThat(mutationTypename(author, "deleteGame(input: { id: %s })".formatted(game)))
-                    .isEqualTo("DeleteGameResponse");
+            deleteAsAuthor("deleteGame", game);
 
             assertCaseStaysWithoutItsThing("game_id");
         }
@@ -418,8 +413,7 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
             Upload picture = addPicture(author, game);
             assertReported(reporter, report("gameMediaId: " + picture.id(), withToken(tokenOf(author, game))));
 
-            assertThat(mutationTypename(author, "deleteGameMedia(input: { id: %s })".formatted(picture.id())))
-                    .isEqualTo("DeleteGameMediaResponse");
+            deleteAsAuthor("deleteGameMedia", picture.id());
 
             assertCaseStaysWithoutItsThing("game_media_id");
         }
@@ -429,11 +423,9 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
             String message = sendText(author, createChat("Friday", reporter), "Hi");
             assertReported(reporter, report("chatMessageId: " + message));
 
-            assertThat(mutationTypename(author, "deleteChatMessage(input: { id: %s })".formatted(message)))
-                    .isEqualTo("DeleteChatMessageResponse");
+            deleteAsAuthor("deleteChatMessage", message);
 
-            List<Map<String, Object>> kept = jdbcTemplate.queryForList("select chat_message_id from report_case");
-            assertThat(kept).hasSize(1);
+            assertThat(cases()).isEqualTo(1);
             assertThat(reports()).isEqualTo(1);
         }
     }
