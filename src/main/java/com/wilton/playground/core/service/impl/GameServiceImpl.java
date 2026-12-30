@@ -448,6 +448,9 @@ class GameServiceImpl implements GameService {
 
         gameRepository.flush();
         entityManager.refresh(savedGame);
+        if (savedGame.getSeasonId() == null && savedGame.getGroupId() == null) {
+            gameAnswers.putMakerIn(savedGame, principal.id());
+        }
         log.info("Game {} created", savedGame.getId());
         return savedGame;
     }

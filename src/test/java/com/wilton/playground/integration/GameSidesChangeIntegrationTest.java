@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.RosterMutations.ANSWERED;
 import static com.wilton.playground.integration.RosterMutations.ATHLETES_REMOVED;
 import static com.wilton.playground.integration.RosterMutations.ATHLETE_ADDED;
 import static com.wilton.playground.integration.RosterMutations.SIDE_ADDED;
@@ -14,6 +15,7 @@ import static com.wilton.playground.integration.RosterMutations.addToTeam;
 import static com.wilton.playground.integration.RosterMutations.guestName;
 import static com.wilton.playground.integration.RosterMutations.removeAthletes;
 import static com.wilton.playground.integration.RosterMutations.removeSide;
+import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
@@ -57,7 +59,7 @@ class GameSidesChangeIntegrationTest extends AbstractGameRecordingIntegrationTes
             teams = plannedTeams(organizer, "tennis", "{ format: DOUBLES }", "PUBLIC");
             jdbcTemplate.update(
                     "UPDATE game SET start_date = now() + interval '1 day' WHERE id = ?", Long.valueOf(teams.gameId()));
-            done(athlete, addToTeam(teams.gameId(), teams.first(), athlete.id()), ATHLETE_ADDED);
+            done(athlete, sayIn(teams.gameId(), teams.first()), ANSWERED);
         }
 
         @Test
@@ -446,7 +448,8 @@ class GameSidesChangeIntegrationTest extends AbstractGameRecordingIntegrationTes
 
     private static boolean offersAPlace(Account viewer, Long sideId) {
         return viewer.tester()
-                .document("query { games(input: {}, first: 1) { edges { node { sides { id can(action: JOIN) } } } } }")
+                .document(
+                        "query { games(input: {}, first: 1) { edges { node { sides { id can(action: ANSWER) } } } } }")
                 .execute()
                 .path("games.edges[0].node.sides[?(@.id == '%s')].can".formatted(sideId))
                 .entityList(Boolean.class)

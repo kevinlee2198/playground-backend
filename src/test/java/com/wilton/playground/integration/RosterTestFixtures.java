@@ -212,6 +212,15 @@ class RosterTestFixtures {
         assertThat(changed).isEqualTo(1);
     }
 
+    void letTheStartPass(String gameId) {
+        jdbc.update("UPDATE game SET start_date = now() - INTERVAL '1 hour' WHERE id = ?", Long.valueOf(gameId));
+    }
+
+    void takeEverybodyOut(String gameId) {
+        jdbc.update("DELETE FROM game_athlete WHERE game_id = ?", Long.valueOf(gameId));
+        jdbc.update("DELETE FROM game_side WHERE game_id = ?", Long.valueOf(gameId));
+    }
+
     void takeOffTeam(Long userId, Long teamId) {
         jdbc.update(
                 "DELETE FROM game_athlete gp USING person p WHERE p.id = gp.person_id AND gp.side_id = ? AND p.user_id = ?",

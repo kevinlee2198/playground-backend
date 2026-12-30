@@ -268,13 +268,13 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: {
                             requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
-                            localStart: "2036-04-01T18:00", timeZone: "UTC",
+                            localStart: "%s", timeZone: "UTC",
                             visibility: %s
                           }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(UUID.randomUUID(), visibility))
+                        """.formatted(UUID.randomUUID(), anHourAgo(), visibility))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -287,13 +287,13 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                         mutation {
                           createGame(input: {
                             requestId: "%s", sport: { tennis: { format: SINGLES } },
-                            localStart: "2036-04-01T18:00", timeZone: "UTC",
+                            localStart: "%s", timeZone: "UTC",
                             visibility: %s
                           }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(UUID.randomUUID(), visibility))
+                        """.formatted(UUID.randomUUID(), anHourAgo(), visibility))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

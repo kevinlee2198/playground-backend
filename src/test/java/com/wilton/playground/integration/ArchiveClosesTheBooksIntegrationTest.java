@@ -337,6 +337,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     @Test
     void archiveGroup_noOneIsNotified() {
         GroupGame groupGame = groupGame();
+        MemberTestFixtures.does(member, RosterMutations.sayIn(groupGame.gameId()));
         RosterMutations.sideFrom(member, RosterMutations.addSide(groupGame.gameId(), "Home", memberId));
         awaitNoIncompletePublications();
         List<String> adminBefore = notificationTypenames(admin);

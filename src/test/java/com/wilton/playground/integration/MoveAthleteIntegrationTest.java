@@ -51,7 +51,7 @@ class MoveAthleteIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         @BeforeEach
         void theAthleteIsOnTheHomeTeam() {
-            teams = upcomingTeams("tennis", "{ format: DOUBLES }");
+            teams = startedTeams("tennis", "{ format: DOUBLES }");
             place = placeOf(athlete, teams.first());
         }
 
@@ -112,7 +112,7 @@ class MoveAthleteIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         @Test
         void aStranger_getsOneAnswer_forEveryPlaceAndTeam() {
-            Sides another = upcomingTeams("tennis", "{ format: DOUBLES }");
+            Sides another = startedTeams("tennis", "{ format: DOUBLES }");
             Long elsewhere = placeOf(athlete, another.first());
             List<Map<String, Object>> before = saved();
 
@@ -135,7 +135,7 @@ class MoveAthleteIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         @Test
         void aPlaceOrATeam_ofAnotherGame_orNone_isRefused() {
-            Sides another = upcomingTeams("tennis", "{ format: DOUBLES }");
+            Sides another = startedTeams("tennis", "{ format: DOUBLES }");
 
             for (Account caller : List.of(organizer, athlete)) {
                 assertNothingChanges(caller, moveAthlete(place, another.second()), "RefusedError");
@@ -250,7 +250,7 @@ class MoveAthleteIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     @Test
     void aMove_changesOnlyTheTeam_soThePlaceAndTheStatisticsStay() {
-        Sides teams = upcomingTeams("basketball", "{ format: FIVE_ON_FIVE }");
+        Sides teams = startedTeams("basketball", "{ format: FIVE_ON_FIVE }");
         Long place = placeOf(athlete, teams.first());
         assertThat(mutationTypename(organizer, "startGame(input: { id: %s })".formatted(teams.gameId())))
                 .isEqualTo("StartGameResponse");
@@ -296,10 +296,9 @@ class MoveAthleteIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertNothingChanges(organizer, moveAthlete(place, sides.first()), "RefusedError");
     }
 
-    private Sides upcomingTeams(String sport, String metadata) {
+    private Sides startedTeams(String sport, String metadata) {
         Sides teams = plannedTeams(organizer, sport, metadata, "PUBLIC");
-        jdbcTemplate.update(
-                "UPDATE game SET start_date = now() + interval '1 day' WHERE id = ?", Long.valueOf(teams.gameId()));
+        rosters.letTheStartPass(teams.gameId());
         return teams;
     }
 

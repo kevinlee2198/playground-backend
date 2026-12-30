@@ -45,8 +45,7 @@ class GameRulesTest {
     private static final Set<GameStatus> EVERY_STATUS = EnumSet.allOf(GameStatus.class);
     private static final Set<GameStatus> NOT_CALLED_OFF =
             EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED);
-    private static final Set<GameStatus> OPEN_TO_JOIN =
-            EnumSet.of(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
+    private static final Set<GameStatus> OPEN_TO_JOIN = EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE);
 
     private static final Map<GameAction, Set<GameStatus>> POSSIBLE_WHEN = Map.ofEntries(
             entry(GameAction.UPDATE, NOT_CALLED_OFF),
@@ -66,7 +65,7 @@ class GameRulesTest {
             entry(GameAction.JOIN, OPEN_TO_JOIN),
             entry(GameAction.ANSWER, EnumSet.of(GameStatus.SCHEDULED)),
             entry(GameAction.BRING_GUEST, EnumSet.of(GameStatus.SCHEDULED)),
-            entry(GameAction.LEAVE, EVERY_STATUS));
+            entry(GameAction.LEAVE, EnumSet.complementOf(EnumSet.of(GameStatus.SCHEDULED))));
 
     private static final Set<GameAction> ONLY_FOR_AN_ATHLETE =
             EnumSet.of(GameAction.ENTER_OWN_STATS, GameAction.BRING_GUEST, GameAction.LEAVE);
@@ -134,13 +133,24 @@ class GameRulesTest {
                 value = GameAction.class,
                 names = {"ENTER_OWN_STATS", "LEAVE"})
         void aSinglesAthlete_leavesAndEntersTheirOwnStatistics(GameAction action) {
-            assertThat(possible(action, scheduledSinglesGame(OTHER_ATHLETE_ID, VIEWER_ID)))
+            assertThat(possible(action, hasStarted(scheduledSinglesGame(OTHER_ATHLETE_ID, VIEWER_ID))))
                     .isTrue();
         }
 
+        @Test
+        void joiningBeginsWithTheStart() {
+            GameState team = scheduledTeamGame(null, Map.of(TEAM_ID, Set.of()));
+            GameState singles = scheduledSinglesGame();
+
+            assertThat(teamCanBeJoined(team)).isFalse();
+            assertThat(teamCanBeJoined(hasStarted(team))).isTrue();
+            assertThat(possible(GameAction.JOIN, singles)).isFalse();
+            assertThat(possible(GameAction.JOIN, hasStarted(singles))).isTrue();
+        }
+
         @ParameterizedTest
-        @CsvSource({"false, false, true", "false, true, true", "true, false, true", "true, true, false"})
-        void anAthlete_leavesAnyGame_butALeagueGameThatHasBegun(boolean inLeague, boolean begun, boolean expected) {
+        @CsvSource({"false, false, false", "false, true, true", "true, false, false", "true, true, false"})
+        void anAthlete_leavesAGameThatHasBegun_butNoneOfALeague(boolean inLeague, boolean begun, boolean expected) {
             GameState state = new GameState(
                     GameStatus.SCHEDULED,
                     false,
@@ -158,12 +168,20 @@ class GameRulesTest {
         }
 
         @Test
+        void anAthlete_leavesACancelledGame_alsoOneOfALeague() {
+            GameState cancelled = teamGame(GameStatus.CANCELLED, false, null, Map.of(TEAM_ID, Set.of(VIEWER_ID)));
+
+            assertThat(possible(GameAction.LEAVE, cancelled)).isTrue();
+            assertThat(possible(GameAction.LEAVE, ofALeague(cancelled))).isTrue();
+        }
+
+        @Test
         void joiningAGame_isForSinglesGames_andForPeopleWhoDoNotPlayYet() {
-            assertThat(possible(GameAction.JOIN, scheduledSinglesGame(OTHER_ATHLETE_ID)))
+            assertThat(possible(GameAction.JOIN, hasStarted(scheduledSinglesGame(OTHER_ATHLETE_ID))))
                     .isTrue();
-            assertThat(possible(GameAction.JOIN, scheduledSinglesGame(VIEWER_ID)))
+            assertThat(possible(GameAction.JOIN, hasStarted(scheduledSinglesGame(VIEWER_ID))))
                     .isFalse();
-            assertThat(possible(GameAction.JOIN, scheduledTeamGame(null, Map.of(TEAM_ID, Set.of()))))
+            assertThat(possible(GameAction.JOIN, hasStarted(scheduledTeamGame(null, Map.of(TEAM_ID, Set.of())))))
                     .isFalse();
         }
 
@@ -173,13 +191,13 @@ class GameRulesTest {
             GameState alone = singlesGame(GameStatus.SCHEDULED, false, Map.of(20L, oneAthlete));
             GameState withAGuest = singlesGame(GameStatus.SCHEDULED, false, Map.of(20L, oneAthlete, 21L, Set.of()));
 
-            assertThat(possible(GameAction.JOIN, alone)).isTrue();
-            assertThat(possible(GameAction.JOIN, withAGuest)).isFalse();
+            assertThat(possible(GameAction.JOIN, hasStarted(alone))).isTrue();
+            assertThat(possible(GameAction.JOIN, hasStarted(withAGuest))).isFalse();
         }
 
         @Test
         void aSinglesSide_isNoTeamToJoin_evenWithNobodyOnIt() {
-            assertThat(teamCanBeJoined(singlesGame(GameStatus.SCHEDULED, false, Map.of(TEAM_ID, Set.of()))))
+            assertThat(teamCanBeJoined(singlesGame(GameStatus.IN_PROGRESS, false, Map.of(TEAM_ID, Set.of()))))
                     .isFalse();
         }
 
@@ -199,9 +217,11 @@ class GameRulesTest {
             Map<Long, Set<Long>> thisTeamFull = Map.of(TEAM_ID, Set.of(8L, 9L), OTHER_TEAM_ID, Set.of(12L));
             Map<Long, Set<Long>> otherTeamFull = Map.of(TEAM_ID, Set.of(8L), OTHER_TEAM_ID, Set.of(9L, 12L));
 
-            assertThat(teamCanBeJoined(scheduledTeamGame(2, thisTeamFull))).isFalse();
-            assertThat(teamCanBeJoined(scheduledTeamGame(2, otherTeamFull))).isTrue();
-            assertThat(teamCanBeJoined(scheduledTeamGame(null, thisTeamFull)))
+            assertThat(teamCanBeJoined(hasStarted(scheduledTeamGame(2, thisTeamFull))))
+                    .isFalse();
+            assertThat(teamCanBeJoined(hasStarted(scheduledTeamGame(2, otherTeamFull))))
+                    .isTrue();
+            assertThat(teamCanBeJoined(hasStarted(scheduledTeamGame(null, thisTeamFull))))
                     .as("without a maximum")
                     .isTrue();
         }
@@ -220,7 +240,7 @@ class GameRulesTest {
         }
 
         private static GameState doublesGame(ParticipationRule rule, AthletePlaceRow... team) {
-            return state(GameStatus.SCHEDULED, false, rule, Set.of(TEAM_ID), List.of(team));
+            return state(GameStatus.IN_PROGRESS, false, rule, Set.of(TEAM_ID), List.of(team));
         }
 
         @Test
@@ -245,24 +265,24 @@ class GameRulesTest {
         }
 
         @Test
-        void joiningATeam_whenNoPlaceIsFree_isForPeopleWhoPlayAlready() {
+        void answeringWithATeam_whenNoPlaceIsFree_isForPeopleWhoPlayAlready() {
             Attendance full = new Attendance(true, false, 1, 1, 0);
             Map<Long, Set<Long>> onTheOtherTeam = Map.of(TEAM_ID, Set.of(), OTHER_TEAM_ID, Set.of(VIEWER_ID));
             Map<Long, Set<Long>> othersPlay = Map.of(TEAM_ID, Set.of(), OTHER_TEAM_ID, Set.of(OTHER_ATHLETE_ID));
 
-            assertThat(teamCanBeJoined(withAttendance(scheduledTeamGame(null, othersPlay), full)))
+            assertThat(teamCanBeAnswered(withAttendance(scheduledTeamGame(null, othersPlay), full)))
                     .isFalse();
-            assertThat(teamCanBeJoined(withAttendance(scheduledTeamGame(null, onTheOtherTeam), full)))
+            assertThat(teamCanBeAnswered(withAttendance(scheduledTeamGame(null, onTheOtherTeam), full)))
                     .isTrue();
         }
 
         @Test
-        void joiningATeam_passesNobodyWhoWaits_untilTheLastDay() {
+        void answeringWithATeam_passesNobodyWhoWaits_untilTheLastDay() {
             GameState team = scheduledTeamGame(null, Map.of(TEAM_ID, Set.of()));
 
-            assertThat(teamCanBeJoined(withAttendance(team, new Attendance(true, false, 2, 1, 1))))
+            assertThat(teamCanBeAnswered(withAttendance(team, new Attendance(true, false, 2, 1, 1))))
                     .isFalse();
-            assertThat(teamCanBeJoined(withAttendance(team, new Attendance(true, true, 2, 1, 1))))
+            assertThat(teamCanBeAnswered(withAttendance(team, new Attendance(true, true, 2, 1, 1))))
                     .isTrue();
         }
 
@@ -352,13 +372,15 @@ class GameRulesTest {
             Map<Long, Set<Long>> onThisTeam = Map.of(TEAM_ID, Set.of(VIEWER_ID), OTHER_TEAM_ID, Set.of());
             Map<Long, Set<Long>> onTheOtherTeam = Map.of(TEAM_ID, Set.of(), OTHER_TEAM_ID, Set.of(VIEWER_ID));
 
-            assertThat(teamCanBeJoined(scheduledTeamGame(null, onThisTeam))).isFalse();
-            assertThat(teamCanBeJoined(scheduledTeamGame(null, onTheOtherTeam))).isTrue();
+            assertThat(teamCanBeJoined(hasStarted(scheduledTeamGame(null, onThisTeam))))
+                    .isFalse();
+            assertThat(teamCanBeJoined(hasStarted(scheduledTeamGame(null, onTheOtherTeam))))
+                    .isTrue();
         }
 
         @Test
         void joiningATeam_thatIsNotInTheGame_isNotPossible() {
-            assertThat(teamCanBeJoined(scheduledTeamGame(null, Map.of(OTHER_TEAM_ID, Set.of()))))
+            assertThat(teamCanBeJoined(hasStarted(scheduledTeamGame(null, Map.of(OTHER_TEAM_ID, Set.of())))))
                     .isFalse();
         }
 
@@ -673,9 +695,26 @@ class GameRulesTest {
             Set<Long> sideIds,
             List<AthletePlaceRow> athletes) {
         long playing = athletes.stream().filter(AthletePlaceRow::plays).count();
-        Attendance attendance = new Attendance(status == GameStatus.SCHEDULED, false, null, playing, 0);
+        boolean coming = status == GameStatus.SCHEDULED;
+        boolean begun = !coming && status != GameStatus.CANCELLED;
+        Attendance attendance = new Attendance(coming, false, null, playing, 0);
         return new GameState(
-                status, recorded, false, false, true, rule, attendance, sideIds, Map.of(), athletes, VIEWER_ID);
+                status, recorded, false, begun, true, rule, attendance, sideIds, Map.of(), athletes, VIEWER_ID);
+    }
+
+    private static GameState hasStarted(GameState scheduled) {
+        return new GameState(
+                scheduled.status(),
+                scheduled.recorded(),
+                scheduled.inLeague(),
+                true,
+                scheduled.placeOpen(),
+                scheduled.rule(),
+                new Attendance(false, false, null, scheduled.attendance().playing(), 0),
+                scheduled.sideIds(),
+                scheduled.leagueTeamIdBySideId(),
+                scheduled.athletes(),
+                scheduled.viewerId());
     }
 
     private static List<AthletePlaceRow> playing(Map<Long, Set<Long>> athletesBySide) {

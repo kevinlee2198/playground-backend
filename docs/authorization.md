@@ -168,13 +168,13 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `ENTER_OWN_STATS` | The viewer plays on a side and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
 | `ADD_MEDIA` | Owner, editor or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
 | `MODERATE_MEDIA` | Owner or editor, for media that other people added | `deleteGameMedia`, which checks each item |
-| `JOIN` on `Game` | A singles game: whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
-| `JOIN` on `GameSide` | Whoever may add themselves to this team, by the same section; the team has room and the viewer is not on it. `false` on a singles game | `addAthlete` with the `sideId`, for oneself; `moveAthlete` when the viewer is on another team of the game |
+| `JOIN` on `Game` | A singles game that has begun; before that, `ANSWER`. Whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
+| `JOIN` on `GameSide` | The game has begun; before that, `ANSWER`. Whoever may add themselves to this team, by the same section; the team has room and the viewer is not on it. `false` on a singles game | `addAthlete` with the `sideId`, for oneself; `moveAthlete` when the viewer is on another team of the game |
 | `ANSWER` on `Game` | Whoever may answer, see [Answers](#answers); the game is still ahead and the viewer has not said that they are in. Stays `true` when no place is free | `answerGame` |
 | `ANSWER` on `GameSide` | Whoever may answer, by the same section; also the team has room, a place is free and the viewer is not on it. `false` on a singles game and in a league | `answerGame` with the `sideId` |
 | `BRING_GUEST` | The viewer plays and has brought fewer than two guests; the game is still ahead, a place is free and nobody waits. `false` in a league. Whoever has `ADD_PARTICIPANTS` adds guests without it | `addAthlete` with a guest |
 | `ADD_PARTICIPANTS` on `GameSide` | Owner, editor or admin, and in a league game the captain of this side's team; the game is still ahead. Stays `true` when the side is full | `addAthlete` for somebody of the side who has not answered; `removeAthletes` for the people of the side |
-| `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. In a league game, for everybody, only until the game begins. Allowed on a cancelled game | `removeAthletes`, for oneself |
+| `LEAVE` | The viewer plays, and the game has begun or was cancelled; before the start the viewer answers `OUT`. The game is not finalized, unless the viewer is owner, editor or admin. In a league game, for everybody, only once it is cancelled | `removeAthletes`, for oneself |
 
 Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
 
@@ -198,7 +198,7 @@ Nothing connects an action to its mutation: when step 3 is forgotten, only the a
 
 Only a planned game that belongs to no league and no group can be `PROTECTED`. A league's game, a group's game and a game logged after it was played are `PUBLIC` or `PRIVATE`.
 
-In a league game only the owner, editors and admins can put themselves on a side, in every tier, see [Joining a game yourself](#athletes).
+The column "Self-Join" holds from the start of the game on; before that a person answers the game, see [Answers](#answers). In a league game only the owner, editors and admins can put themselves on a side, in every tier, see [Joining a game yourself](#athletes).
 
 "Involved" means the user is the owner, an editor, somebody with a place in the game (also one who waits or can't come), an invitee (PENDING or ACCEPTED), a member of the game's group, or an admin of its group or league. A game that was logged after it was played is read by other people only through its link, and only when it is not `PRIVATE`.
 
@@ -279,8 +279,8 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 | Operation                       | Who Can Do It               | Condition                                                              | GraphQL          |
 | ------------------------------- | --------------------------- | ---------------------------------------------------------------------- | ---------------- |
 | Add somebody else, or a guest   | Game owner, editor or admin | Game is not cancelled or forfeited; there is room                      | `addAthlete`     |
-| Add oneself                     | Any authenticated user      | Game visibility is `PUBLIC`; not a league game; there is room          | `addAthlete`     |
-| Add oneself                     | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE`; not a league game; there is room | `addAthlete` |
+| Add oneself                     | Any authenticated user      | The game has begun; its visibility is `PUBLIC`; not a league game; there is room | `addAthlete` |
+| Add oneself                     | Accepted invitee            | The game has begun; its visibility is `PROTECTED` or `PRIVATE`; not a league game; there is room | `addAthlete` |
 | Bring a guest                   | Whoever plays in the game   | Not a league game; it is still ahead; at most two each; a place is free and nobody waits | `addAthlete` |
 | Put in somebody of a side who has not answered | The captain of the side's league team, or an organizer | The game is still ahead | `addAthlete` |
 | Move anybody, guests included   | Game owner, editor or admin | A team game, not cancelled or forfeited; also into a full team         | `moveAthlete`    |
@@ -299,7 +299,7 @@ A league game has begun when its start time has passed, or when it was started, 
 
 `moveAthlete` keeps the athlete's place and what is saved for it. An organizer may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
 
-**Joining a game yourself** follows the rule of `GameAction.JOIN` in singles and of `GameSideAction.JOIN` for a team: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers, unless you are a member of the game's group. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
+**Joining a game yourself** is possible from its start on. Until then a person who is not in the game answers it ([Answers](#answers)), also an owner, editor or admin; `addAthlete` and `addSide` refuse them for themselves. Only in a league game may the owner, editors and admins add themselves before the start too, because without a place they cannot answer it. From the start on it follows the rule of `GameAction.JOIN` in singles and of `GameSideAction.JOIN` for a team: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers, unless you are a member of the game's group. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
 
 ### Guests
 
@@ -324,7 +324,9 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 **Places.** `Game.places` limits how many can be in; a league game has no such number. Whoever says `IN` while no place is free, or while others wait, waits. When a place comes free or there are more places, the first in line is in. On the last day before the start nobody moves up: a free place goes to whoever says `IN` first. Fewer places put nobody out. The game's row lock decides who gets the last place.
 
-**Organizers** put somebody in with `addAthlete`, past those who wait, while a place is free. They cannot put in somebody who said `OUT`; only that person can. Whoever takes themselves off a game that is still ahead keeps a place with `OUT`. When an organizer takes an account off, it keeps one only if the game expects it: a member of the game's group, or anybody in a league game. Everybody else loses the place, also one with `OUT`, and with it the right to read a `PRIVATE` game, unless an invitation or a role gives it to them; the organizers can add them again. Once the game has started, `answerGame` is refused, places no longer count and the organizers correct who played.
+**The maker** of a game without a league or a group is `IN` from the moment it is made and takes one of its places, as if they had answered. In a game whose start has already passed they get no place. In a game of a group or a league the maker is asked like everybody else.
+
+**Organizers** put somebody else in with `addAthlete`, past those who wait, while a place is free. They cannot put in somebody who said `OUT`; only that person can. Whoever takes themselves off a game that is still ahead keeps a place with `OUT`. When an organizer takes an account off, it keeps one only if the game expects it: a member of the game's group, or anybody in a league game. Everybody else loses the place, also one with `OUT`, and with it the right to read a `PRIVATE` game, unless an invitation or a role gives it to them; the organizers can add them again. Once the game has started, `answerGame` is refused, places no longer count and the organizers correct who played.
 
 **Captains** do the same for the side made from their league team until the game starts: they put in a player who has not answered and take one off, who then has the answer `OUT`. They add nobody who is not on the side.
 
@@ -975,7 +977,7 @@ There is no `DECLINED` status — declining deletes the invitation row entirely 
 
 **An answer to the game answers the invitation.** `answerGame` with `IN` accepts the open invitation, with `OUT` it deletes the invitation. After `OUT` a PRIVATE game stays readable only for who keeps a place in it or has a role, see [Answers](#answers).
 
-**Accept does not auto-join.** Accepting grants permission to join (and view access for PRIVATE games). The invitee then uses the normal self-join flow. In a league game accepting gives no way onto a side: the owner, an editor or an admin puts the invitee on one.
+**Accept does not auto-join.** Accepting grants permission to join (and view access for PRIVATE games). The invitee then answers the game, or joins it once it has begun. In a league game accepting gives no way onto a side: the owner, an editor or an admin puts the invitee on one.
 
 ### Invitation Operations
 
@@ -1135,7 +1137,7 @@ Common error scenarios:
 
 ### Game Operations
 
-An admin of the game's league or group may do what an editor may do here, except sending, cancelling and viewing invitations. In a league game the two self-join rows hold only for the owner, editors and admins, and the two answer rows only for participants and invitees.
+An admin of the game's league or group may do what an editor may do here, except sending, cancelling and viewing invitations. The two self-join rows hold from the start of the game on, the two answer rows before it. In a league game the two self-join rows hold only for the owner, editors and admins, and the two answer rows only for participants and invitees.
 
 | Action                                  | Anonymous | Authenticated | Owner | Editor | Participant | Accepted Invitee | Pending Invitee |
 | --------------------------------------- | --------- | ------------- | ----- | ------ | ----------- | ---------------- | --------------- |

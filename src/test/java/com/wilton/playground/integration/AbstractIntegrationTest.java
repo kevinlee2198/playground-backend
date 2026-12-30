@@ -15,6 +15,9 @@ import java.net.http.HttpResponse;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -214,19 +217,23 @@ public abstract class AbstractIntegrationTest {
                 .get();
     }
 
+    static LocalDateTime anHourAgo() {
+        return LocalDateTime.now(ZoneOffset.UTC).minusHours(1).truncatedTo(ChronoUnit.SECONDS);
+    }
+
     protected String createTennisSinglesGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
                           createGame(input: {
                             requestId: "%s", sport: { tennis: { format: SINGLES } },
-                            localStart: "2036-04-01T18:00", timeZone: "UTC"
+                            localStart: "%s", timeZone: "UTC"
                           }) {
                             ... on CreateGameResponse {
                               game { id }
                             }
                           }
                         }
-                        """.formatted(UUID.randomUUID()))
+                        """.formatted(UUID.randomUUID(), anHourAgo()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -238,12 +245,12 @@ public abstract class AbstractIntegrationTest {
                         mutation {
                           createGame(input: {
                             requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
-                            localStart: "2036-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
+                            localStart: "%s", timeZone: "UTC", visibility: PUBLIC
                           }) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(UUID.randomUUID()))
+                        """.formatted(UUID.randomUUID(), anHourAgo()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

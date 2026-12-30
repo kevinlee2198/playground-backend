@@ -473,6 +473,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                 Long.class,
                 seriesId,
                 occurrence);
+        rosters.letTheStartPass(groupGameId.toString());
         addOwnerAsAthlete(groupGameId);
         return groupGameId;
     }

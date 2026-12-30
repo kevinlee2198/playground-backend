@@ -214,6 +214,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     private SinglesGame groupSinglesGame() {
         GroupTestFixtures groups = new GroupTestFixtures(adminTester);
         Long gameId = gameOnTheFirstDate(groups.createSinglesSeries(groups.createGroup("Delete Group")));
+        rosters.letTheStartPass(gameId.toString());
         Long sideId =
                 Long.valueOf(RosterMutations.sideFrom(adminTester, RosterMutations.addToSingles(gameId, admin.id())));
         return new SinglesGame(gameId, sideId, rosters.placesOn(sideId).getFirst());

@@ -503,6 +503,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         @Test
         void anOrganizerWhoTakesThemselvesOffWithOthers_keepsTheirOwnAnswer() {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
+            answers(owner, sayIn(gameId));
             teamIn(gameId, "Home", owner.id(), ann.id());
 
             assertThat(mutationTypename(owner, removeAthletes(gameId, placeOf(owner, gameId), placeOf(ann, gameId))))
