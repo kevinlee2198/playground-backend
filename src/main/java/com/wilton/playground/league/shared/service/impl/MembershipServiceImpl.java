@@ -5,8 +5,6 @@ import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.Season;
@@ -35,10 +33,7 @@ import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.service.PersonService;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -214,44 +209,18 @@ class MembershipServiceImpl implements MembershipService {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<Long> departedVisibleLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
-        if (principal == null || leagueIds.isEmpty()) {
-            return Set.of();
+    public boolean seesDeparted(Long leagueId, PlaygroundPrincipal principal) {
+        if (principal == null) {
+            return false;
         }
         ConcurrentMap<Long, Boolean> memo =
                 principal.getAttribute(LeaguePrincipalAttributes.ATTR_DEPARTED_VISIBLE_LEAGUES, ConcurrentHashMap::new);
-        Set<Long> misses = new HashSet<>();
-        for (Long leagueId : leagueIds) {
-            if (!memo.containsKey(leagueId)) {
-                misses.add(leagueId);
-            }
-        }
-        if (!misses.isEmpty()) {
-            List<PermissionActionsOnResource> requests = new ArrayList<>();
-            Map<PermissionResource, Long> idByResource = new IdentityHashMap<>();
-            for (Long leagueId : misses) {
-                PermissionResource resource = LeaguePermissionContext.membershipResource(leagueId, null, null);
-                requests.add(new PermissionActionsOnResource(resource, PlaygroundResourceAction.LIST_DEPARTED));
-                idByResource.put(resource, leagueId);
-            }
-            Set<Long> allowed = new HashSet<>();
-            permissionContext.isAllowedMany(principal, requests).forEach((resource, byAction) -> {
-                Long leagueId = idByResource.get(resource);
-                if (leagueId != null && Boolean.TRUE.equals(byAction.get(PlaygroundResourceAction.LIST_DEPARTED))) {
-                    allowed.add(leagueId);
-                }
-            });
-            for (Long leagueId : misses) {
-                memo.put(leagueId, allowed.contains(leagueId));
-            }
-        }
-        Set<Long> visible = new HashSet<>();
-        for (Long leagueId : leagueIds) {
-            if (Boolean.TRUE.equals(memo.get(leagueId))) {
-                visible.add(leagueId);
-            }
-        }
-        return visible;
+        return memo.computeIfAbsent(
+                leagueId,
+                id -> permissionContext.isAllowed(
+                        principal,
+                        LeaguePermissionContext.membershipResource(id, null, null),
+                        PlaygroundResourceAction.LIST_DEPARTED));
     }
 
     @Override

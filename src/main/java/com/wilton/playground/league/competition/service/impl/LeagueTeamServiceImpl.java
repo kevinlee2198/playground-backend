@@ -292,10 +292,7 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     public Window<LeagueTeamRoster> findRoster(
             Long teamId, Long seasonId, Scrollable scrollable, PlaygroundPrincipal principal) {
         Long leagueId = requireSeason(seasonId).getLeagueId();
-        boolean includeRemoved = membershipService
-                .departedVisibleLeagueIds(Set.of(leagueId), principal)
-                .contains(leagueId);
-        return includeRemoved
+        return membershipService.seesDeparted(leagueId, principal)
                 ? rosterRepository.findByTeamId(teamId, scrollable.position(), scrollable.limit(), scrollable.sort())
                 : rosterRepository.findByTeamIdAndRemovedAtIsNull(
                         teamId, scrollable.position(), scrollable.limit(), scrollable.sort());

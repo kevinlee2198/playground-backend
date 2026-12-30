@@ -9,7 +9,6 @@ import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import java.util.Collection;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.data.domain.Window;
 
 /**
@@ -53,7 +52,7 @@ public interface MembershipService {
             PlaygroundPrincipal principal,
             BlockedUserContext viewersBlocks);
 
-    Set<Long> departedVisibleLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal);
+    boolean seesDeparted(Long leagueId, PlaygroundPrincipal principal);
 
     /** The account's active memberships among these communities, by the community's id. */
     Map<Long, Membership> findActive(Collection<Long> communityIds, Long userId);
