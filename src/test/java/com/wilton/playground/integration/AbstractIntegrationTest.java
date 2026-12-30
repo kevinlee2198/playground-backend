@@ -285,12 +285,7 @@ public abstract class AbstractIntegrationTest {
     }
 
     protected HttpGraphQlTester authenticatedTester(String userId, String username) {
-        return authenticatedTester(userId, username, username + "@test.example.com", false);
-    }
-
-    protected HttpGraphQlTester authenticatedTester(
-            String userId, String username, String email, boolean emailVerified) {
-        return authenticatedTester(userId, username, email, emailVerified, "Test", "User");
+        return authenticatedTester(userId, username, username + "@test.example.com", false, "Test", "User");
     }
 
     protected HttpGraphQlTester authenticatedTester(
