@@ -270,7 +270,7 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     /**
      * The league of the game's season, read by a formula in the game's own select: after {@link #setSeasonId} it is
-     * right once the game was flushed and refreshed. {@link #getRevision} names the queries that fail with a formula.
+     * right once the game was flushed and refreshed.
      */
     public Long getLeagueId() {
         return leagueId;
