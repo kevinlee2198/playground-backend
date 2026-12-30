@@ -16,29 +16,25 @@ resourcePolicy:
         - read
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_admin
-        - group_admin
+        - community_admin
 
     - actions:
         - list
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_admin
-        - group_admin
+        - community_admin
 
     - actions:
         - create
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_admin
-        - group_admin
+        - community_admin
 
     - actions:
         - revoke
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_admin
-        - group_admin
+        - community_admin
 
     - actions:
         - redeem

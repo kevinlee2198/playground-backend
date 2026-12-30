@@ -1,0 +1,172 @@
+---
+name: MembershipSuite
+description: >-
+  Whoever is in a league, a group or an organization sees who else is. Only an admin of that one takes people out or
+  changes their role, and everybody leaves for themselves only.
+
+principals:
+  admin:
+    id: "1"
+    roles: [user]
+    attr:
+      communityRoles: { "30": ADMIN, "40": ADMIN, "50": ADMIN }
+  scorekeeper:
+    id: "2"
+    roles: [user]
+    attr:
+      communityRoles: { "40": SCOREKEEPER }
+  member:
+    id: "3"
+    roles: [user]
+    attr:
+      communityRoles: { "40": MEMBER, "50": MEMBER }
+  stranger:
+    id: "4"
+    roles: [user]
+    attr:
+      communityRoles: { "60": ADMIN }
+  visitor:
+    id: anonymous
+    roles: [anonymous]
+
+resources:
+  inTheOrganization:
+    kind: membership
+    id: inTheOrganization
+    attr:
+      communityId: "30"
+      userId: "9"
+  inTheLeague:
+    kind: membership
+    id: inTheLeague
+    attr:
+      communityId: "40"
+      userId: "9"
+  inTheGroup:
+    kind: membership
+    id: inTheGroup
+    attr:
+      communityId: "50"
+      userId: "9"
+  typedNameInTheLeague:
+    kind: membership
+    id: typedNameInTheLeague
+    attr:
+      communityId: "40"
+  theScorekeepersOwn:
+    kind: membership
+    id: theScorekeepersOwn
+    attr:
+      communityId: "40"
+      userId: "2"
+
+tests:
+  - name: in an organization
+    input:
+      principals: [admin, member, stranger, visitor]
+      resources: [inTheOrganization]
+      actions: [read, list, list_departed, add, remove, change_role, leave]
+    expected:
+      - principal: admin
+        resource: inTheOrganization
+        actions: &runsIt
+          read: EFFECT_ALLOW
+          list: EFFECT_ALLOW
+          list_departed: EFFECT_ALLOW
+          add: EFFECT_ALLOW
+          remove: EFFECT_ALLOW
+          change_role: EFFECT_ALLOW
+          leave: EFFECT_DENY
+      - principal: member
+        resource: inTheOrganization
+        actions: &isNotIn
+          read: EFFECT_DENY
+          list: EFFECT_DENY
+          list_departed: EFFECT_DENY
+          add: EFFECT_DENY
+          remove: EFFECT_DENY
+          change_role: EFFECT_DENY
+          leave: EFFECT_DENY
+      - principal: stranger
+        resource: inTheOrganization
+        actions: *isNotIn
+      - principal: visitor
+        resource: inTheOrganization
+        actions: *isNotIn
+
+  - name: in a league
+    input:
+      principals: [admin, scorekeeper, member, stranger, visitor]
+      resources: [inTheLeague]
+      actions: [read, list, list_departed, add, remove, change_role, leave]
+    expected:
+      - principal: admin
+        resource: inTheLeague
+        actions: *runsIt
+      - principal: scorekeeper
+        resource: inTheLeague
+        actions: &isIn
+          read: EFFECT_ALLOW
+          list: EFFECT_ALLOW
+          list_departed: EFFECT_DENY
+          add: EFFECT_DENY
+          remove: EFFECT_DENY
+          change_role: EFFECT_DENY
+          leave: EFFECT_DENY
+      - principal: member
+        resource: inTheLeague
+        actions: *isIn
+      - principal: stranger
+        resource: inTheLeague
+        actions: *isNotIn
+      - principal: visitor
+        resource: inTheLeague
+        actions: *isNotIn
+
+  - name: in a group
+    input:
+      principals: [admin, member, stranger, visitor]
+      resources: [inTheGroup]
+      actions: [read, list, list_departed, add, remove, change_role, leave]
+    expected:
+      - principal: admin
+        resource: inTheGroup
+        actions: *runsIt
+      - principal: member
+        resource: inTheGroup
+        actions: *isIn
+      - principal: stranger
+        resource: inTheGroup
+        actions: *isNotIn
+      - principal: visitor
+        resource: inTheGroup
+        actions: *isNotIn
+
+  - name: a name without an account leaves by an admin only
+    input:
+      principals: [admin, member, visitor]
+      resources: [typedNameInTheLeague]
+      actions: [remove, leave]
+    expected:
+      - principal: admin
+        resource: typedNameInTheLeague
+        actions: { remove: EFFECT_ALLOW, leave: EFFECT_DENY }
+      - principal: member
+        resource: typedNameInTheLeague
+        actions: { remove: EFFECT_DENY, leave: EFFECT_DENY }
+      - principal: visitor
+        resource: typedNameInTheLeague
+        actions: { remove: EFFECT_DENY, leave: EFFECT_DENY }
+
+  - name: one's own
+    input:
+      principals: [scorekeeper, member]
+      resources: [theScorekeepersOwn]
+      actions: [leave, remove, change_role]
+    expected:
+      - principal: scorekeeper
+        resource: theScorekeepersOwn
+        actions: { leave: EFFECT_ALLOW, remove: EFFECT_DENY, change_role: EFFECT_DENY }
+      - principal: member
+        resource: theScorekeepersOwn
+        actions: { leave: EFFECT_DENY, remove: EFFECT_DENY, change_role: EFFECT_DENY }

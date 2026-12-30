@@ -3,67 +3,24 @@ apiVersion: api.cerbos.dev/v1
 derivedRoles:
   name: league_roles
   definitions:
-    - name: org_admin
+    # communityRoles says what somebody is in each league, group and organization, by its id. Who runs an organization
+    # is ADMIN there and in each of its leagues.
+    - name: community_admin
       parentRoles: ["user"]
       condition:
         match:
           expr: |
-            has(request.resource.attr.organizationId)
-            && request.resource.attr.organizationId != null
-            && request.resource.attr.organizationId in request.principal.attr.orgAdminIds
+            has(request.resource.attr.communityId)
+            && request.resource.attr.communityId in request.principal.attr.communityRoles
+            && request.principal.attr.communityRoles[request.resource.attr.communityId] == "ADMIN"
 
-    # leagueRoles is a Map<String, String> (Long league IDs are stringified by
-    # LeaguePermissionContext because Cerbos / JSON / proto maps only allow
-    # string keys). The resource leagueId is likewise coerced via string(...).
-    - name: league_admin
-      parentRoles: ["user"]
-      condition:
-        match:
-          any:
-            of:
-              - expr: |
-                  has(request.resource.attr.leagueId)
-                  && request.resource.attr.leagueId != null
-                  && string(request.resource.attr.leagueId) in request.principal.attr.leagueRoles
-                  && request.principal.attr.leagueRoles[string(request.resource.attr.leagueId)] == "ADMIN"
-              - expr: |
-                  has(request.resource.attr.organizationId)
-                  && request.resource.attr.organizationId != null
-                  && request.resource.attr.organizationId in request.principal.attr.orgAdminIds
-
-    - name: league_member
-      parentRoles: ["user"]
-      condition:
-        match:
-          any:
-            of:
-              - expr: |
-                  has(request.resource.attr.leagueId)
-                  && request.resource.attr.leagueId != null
-                  && string(request.resource.attr.leagueId) in request.principal.attr.leagueRoles
-              - expr: |
-                  has(request.resource.attr.organizationId)
-                  && request.resource.attr.organizationId != null
-                  && request.resource.attr.organizationId in request.principal.attr.orgAdminIds
-
-    - name: group_admin
+    - name: community_member
       parentRoles: ["user"]
       condition:
         match:
           expr: |
-            has(request.resource.attr.groupId)
-            && request.resource.attr.groupId != null
-            && string(request.resource.attr.groupId) in request.principal.attr.groupRoles
-            && request.principal.attr.groupRoles[string(request.resource.attr.groupId)] == "ADMIN"
-
-    - name: group_member
-      parentRoles: ["user"]
-      condition:
-        match:
-          expr: |
-            has(request.resource.attr.groupId)
-            && request.resource.attr.groupId != null
-            && string(request.resource.attr.groupId) in request.principal.attr.groupRoles
+            has(request.resource.attr.communityId)
+            && request.resource.attr.communityId in request.principal.attr.communityRoles
 
     - name: team_captain_for_game
       parentRoles: ["user"]

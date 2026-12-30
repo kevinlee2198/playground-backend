@@ -17,8 +17,7 @@ resourcePolicy:
         - list
       effect: EFFECT_ALLOW
       derivedRoles:
-        - group_member
-        - group_admin
+        - community_member
 
     - actions:
         - create
@@ -28,11 +27,10 @@ resourcePolicy:
         - remove_skip_date
       effect: EFFECT_ALLOW
       derivedRoles:
-        - group_admin
+        - community_admin
 
     - actions:
         - materialize
       effect: EFFECT_ALLOW
       derivedRoles:
-        - group_member
-        - group_admin
+        - community_member

@@ -30,22 +30,20 @@ resourcePolicy:
         - list
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_member
-        - league_admin
+        - community_member
 
     - actions:
         - report
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_member
-        - league_admin
+        - community_member
         - team_captain_for_game
 
     - actions:
         - confirm
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_admin
+        - community_admin
 
     - actions:
         - confirm
@@ -69,10 +67,10 @@ resourcePolicy:
       effect: EFFECT_ALLOW
       derivedRoles:
         - team_captain_for_game
-        - league_admin
+        - community_admin
 
     - actions:
         - void
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_admin
+        - community_admin

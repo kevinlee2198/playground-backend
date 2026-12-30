@@ -30,14 +30,14 @@ resourcePolicy:
         - list
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_member
-        - league_admin
+        - community_member
 
+    # A new league is asked about with the id of the organization it will be in, or with none.
     - actions:
         - create
       effect: EFFECT_ALLOW
       derivedRoles:
-        - org_admin
+        - community_admin
 
     - actions:
         - create
@@ -47,11 +47,11 @@ resourcePolicy:
       condition:
         match:
           expr: |
-            !has(request.resource.attr.organizationId)
+            !has(request.resource.attr.communityId)
 
     - actions:
         - update
         - archive
       effect: EFFECT_ALLOW
       derivedRoles:
-        - league_admin
+        - community_admin
