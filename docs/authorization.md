@@ -255,7 +255,7 @@ A game has sides, `Game.sides`, and each side has athletes, `GameSide.athletes`.
 | Add       | Game owner, editor or admin | A team game, not cancelled or forfeited, with room for another team    | `addSide`    |
 | Remove    | Game owner, editor or admin | Game is not forfeited                                                  | `removeSide` |
 
-Nobody can add or remove a side or an athlete when the game's league or group is archived. Who may save the score is described under [Scores](#scores).
+Nobody can add or remove a side, or add, move or remove an athlete, when the game's league or group is archived. Who may save the score is described under [Scores](#scores).
 
 ### Athletes
 
