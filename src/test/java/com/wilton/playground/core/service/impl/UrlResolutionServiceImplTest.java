@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.ExpectedCount.never;
 import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.anything;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
@@ -32,6 +33,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
@@ -350,6 +352,56 @@ class UrlResolutionServiceImplTest {
             expectRedirectTo("http://8.8.8.8");
 
             assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"https://8.8.8.8:80", "https://8.8.8.8:8443/a", "https://www.youtube.com:8443/a"})
+        void addressOnAnotherPort_isRefusedBeforeAnyRequest(String url) {
+            assertRefusedBeforeAnyRequest(url, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"https://1.1.1.1:8443/a", "https://host_name.test:8443/a"})
+        void redirectToAnotherPort_isRefusedBeforeItIsRequested(String url) {
+            server.expect(requestTo(PASTED_URL)).andRespond(redirectTo(url));
+
+            assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
+
+            server.verify();
+        }
+
+        @Test
+        void addressThatNamesTheStandardPort_isFollowed() {
+            server.expect(method(HttpMethod.HEAD))
+                    .andExpect(requestTo(PASTED_URL))
+                    .andRespond(withSuccess());
+            server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
+
+            assertThat(service.resolve("https://8.8.8.8:443/" + MARKER).resolvedUrl())
+                    .isEqualTo(PASTED_URL);
+
+            server.verify();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"https://1.1.1.1/a", "https://1.1.1.1:443/a"})
+        void redirectOnTheStandardPort_isFollowed(String url) {
+            server.expect(requestTo(PASTED_URL)).andRespond(redirectTo(url));
+            server.expect(method(HttpMethod.HEAD)).andExpect(requestTo(url)).andRespond(withSuccess());
+            server.expect(method(HttpMethod.GET)).andExpect(requestTo(url)).andRespond(withResourceNotFound());
+
+            assertThat(service.resolve(PASTED_URL).resolvedUrl()).isEqualTo(url);
+
+            server.verify();
+        }
+
+        @Test
+        void linkToAKnownVideoSite_getsItsTitle() {
+            expectRedirectTo(YOUTUBE_URL);
+            server.expect(method(HttpMethod.GET))
+                    .andRespond(withSuccess("{\"title\": \"Final\"}", MediaType.APPLICATION_JSON));
+
+            assertThat(service.resolve(PASTED_URL).title()).isEqualTo("Final");
         }
 
         @Test
