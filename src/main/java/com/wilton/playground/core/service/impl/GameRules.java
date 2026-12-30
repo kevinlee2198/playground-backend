@@ -109,22 +109,22 @@ final class GameRules {
         };
     }
 
-    private static boolean isJoin(GameQuestion question) {
-        return switch (question) {
-            case OfGame ofGame -> ofGame.action() == GameAction.JOIN;
-            case OfSide ofSide -> ofSide.action() == GameSideAction.JOIN;
-            case Declining _ -> false;
-        };
-    }
-
     static boolean isStoppedByABlock(GameQuestion question, GameState state) {
         return isJoin(question) || isAnswer(question) && !state.viewerIsOnASideInALeague();
     }
 
+    private static boolean isJoin(GameQuestion question) {
+        return asks(question, GameAction.JOIN, GameSideAction.JOIN);
+    }
+
     private static boolean isAnswer(GameQuestion question) {
+        return asks(question, GameAction.ANSWER, GameSideAction.ANSWER);
+    }
+
+    private static boolean asks(GameQuestion question, GameAction gameAction, GameSideAction sideAction) {
         return switch (question) {
-            case OfGame ofGame -> ofGame.action() == GameAction.ANSWER;
-            case OfSide ofSide -> ofSide.action() == GameSideAction.ANSWER;
+            case OfGame ofGame -> ofGame.action() == gameAction;
+            case OfSide ofSide -> ofSide.action() == sideAction;
             case Declining _ -> false;
         };
     }

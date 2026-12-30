@@ -117,19 +117,14 @@ class GameAnswerController {
             Function<AnswersOfGame, List<GameAthlete>> list,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        Map<Long, List<GameAthlete>> known = new HashMap<>();
+        Map<GameAnswersGraphQLDto, List<GameAthlete>> known = new HashMap<>();
         for (GameAnswersGraphQLDto each : answers) {
             List<GameAthlete> athletes = list.apply(each.answers());
             if (athletes != null) {
-                known.put(each.answers().gameId(), athletes);
+                known.put(each, athletes);
             }
         }
-        Map<Long, List<GameAthleteGraphQLDto>> shown = athletesAsShown.toViewer(known, principal, blockedUserContext);
-        Map<GameAnswersGraphQLDto, List<GameAthleteGraphQLDto>> result = new HashMap<>();
-        for (GameAnswersGraphQLDto each : answers) {
-            result.put(each, shown.get(each.answers().gameId()));
-        }
-        return result;
+        return athletesAsShown.toViewer(known, principal, blockedUserContext);
     }
 
     @BatchMapping(typeName = "GameSide", field = "answers")

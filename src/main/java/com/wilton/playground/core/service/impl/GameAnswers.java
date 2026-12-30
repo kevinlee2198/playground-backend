@@ -112,9 +112,6 @@ class GameAnswers {
     }
 
     void putIn(LockedGame locked, GameSide side, Collection<Person> persons, UUID requestId, Long actorId) {
-        if (persons.isEmpty()) {
-            return;
-        }
         Game game = locked.game();
         Roster roster = rosterOf(game, clock.instant());
         List<GameAthlete> athletes = persons.stream()
@@ -177,11 +174,7 @@ class GameAnswers {
             takeOff(locked, onSide);
             return;
         }
-        for (GameAthlete athlete : onSide) {
-            athlete.sayIn();
-            athlete.leaveSide();
-        }
-        deleteSides(Set.of(side.getId()));
+        deleteSidesButKeepIn(onSide, Set.of(side.getId()));
     }
 
     void settleAfterAChange(LockedGame locked) {
@@ -207,13 +200,18 @@ class GameAnswers {
         sideIds.removeAll(gameScoreService
                 .scoresOf(game.getSportType().scoreKind(), sideIds)
                 .keySet());
-        gameAthleteRepository.findByGame_IdOrderByIdAsc(game.getId()).stream()
+        List<GameAthlete> onThem = gameAthleteRepository.findByGame_IdOrderByIdAsc(game.getId()).stream()
                 .filter(athlete -> athlete.getSide() != null
                         && sideIds.contains(athlete.getSide().getId()))
-                .forEach(athlete -> {
-                    athlete.sayIn();
-                    athlete.leaveSide();
-                });
+                .toList();
+        deleteSidesButKeepIn(onThem, sideIds);
+    }
+
+    private void deleteSidesButKeepIn(List<GameAthlete> onThem, Set<Long> sideIds) {
+        for (GameAthlete athlete : onThem) {
+            athlete.sayIn();
+            athlete.leaveSide();
+        }
         deleteSides(sideIds);
     }
 
