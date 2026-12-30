@@ -47,7 +47,6 @@ class MapPlacesImpl implements MapPlaces {
                         .ifPresent(place -> venueIds.put(mapPlaceId, venueMaker.findOrMake(mapPlaceId, place)));
             }
         } catch (MapSearchFailedException _) {
-            // Asking for the others would only make the person wait for the same failure.
         } catch (RuntimeException e) {
             log.warn("A place on the map did not become a venue{}", FailureLog.traceOf(e));
         }

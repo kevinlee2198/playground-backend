@@ -40,7 +40,6 @@ final class GameQueryBuilder {
                 + unlessTheViewerPlays + ")";
     }
 
-    /** Leaves out games whose owner is in a block with the viewer, except those the viewer plays in. */
     static SqlFragment outsideBlocks(Long viewerUserId, Set<Long> blockedUserIds) {
         if (CollectionUtils.isEmpty(blockedUserIds)) {
             return new SqlFragment("TRUE", Map.of());

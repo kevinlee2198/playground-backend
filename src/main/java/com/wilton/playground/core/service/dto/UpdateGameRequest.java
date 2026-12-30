@@ -41,7 +41,6 @@ public class UpdateGameRequest {
         this.localStart = localStart;
     }
 
-    /** Takes the court away with the old place, unless {@link #getCourt} is there too. */
     public ArgumentValue<Place> getPlace() {
         return place;
     }

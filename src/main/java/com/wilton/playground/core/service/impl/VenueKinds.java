@@ -4,10 +4,6 @@ import com.wilton.playground.core.service.dto.MapPlace;
 import java.util.Set;
 import org.springframework.util.StringUtils;
 
-/**
- * Which places of the map everybody may find as a venue. A person's home, a street or a bar must never become one, so a
- * kind that is not named here is refused.
- */
 final class VenueKinds {
 
     private static final Set<String> WHERE_PEOPLE_PLAY = Set.of(
@@ -26,7 +22,6 @@ final class VenueKinds {
         return place.openMapObject() != null && mayBeVenue(place);
     }
 
-    /** For a place that a search found, which names no object: whether it is worth asking for the place by its id. */
     static boolean mayBeVenue(MapPlace place) {
         return StringUtils.hasText(place.name())
                 && place.address() != null

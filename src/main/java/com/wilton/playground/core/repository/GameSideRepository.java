@@ -45,11 +45,9 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameSide> findWithLockById(Long id);
 
-    /** Like {@link #findWithLockById}, for a side of this game only. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameSide> findWithLockByIdAndGame_Id(Long id, Long gameId);
 
-    /** Locks all sides of a game like {@link #findWithLockById}, in ascending id order. Read their athletes afterwards. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameSide> findWithLockByGame_IdOrderByIdAsc(Long gameId);
 

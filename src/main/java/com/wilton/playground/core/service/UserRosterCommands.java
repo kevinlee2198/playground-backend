@@ -6,12 +6,7 @@ import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.AddSideRequest;
 
 public interface UserRosterCommands {
-    /**
-     * Gives the side the athlete is on. An account that is there already, and a request that was made before, change
-     * nothing.
-     */
     GameSide addAthlete(AddAthleteRequest request, PlaygroundPrincipal principal);
 
-    /** Gives the new side, or the one that the same request made before. */
     GameSide addSide(AddSideRequest request, PlaygroundPrincipal principal);
 }
