@@ -321,6 +321,26 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
                 .containsOnly(false);
     }
 
+    @ParameterizedTest
+    @EnumSource(names = "ORGANIZATION", mode = EnumSource.Mode.EXCLUDE)
+    void aStranger_changesNobody(Kind kind) {
+        String id = created(kind, leagues.createOrganization("Metro"));
+        String typed = MemberTestFixtures.addTypedName(founder.tester(), kind.query + "Id", id, "Sam");
+
+        assertThat(succeeds(stranger, adding(kind, id))).isFalse();
+        assertThat(succeeds(stranger, MemberTestFixtures.rename(typed, "Samuel")))
+                .isFalse();
+        assertThat(succeeds(stranger, MemberTestFixtures.remove(typed))).isFalse();
+
+        founder.tester()
+                .document("{ community: %s { members { edges { node { person { name user { id } } } } } } }"
+                        .formatted(kind.byId(id)))
+                .execute()
+                .path("community.members.edges[?(@.node.person.user == null)].node.person.name")
+                .entityList(String.class)
+                .containsExactly("Sam");
+    }
+
     private static List<Boolean> toldAboutTheTypedName(Account viewer, Kind kind, String id, String action) {
         return membersPage(viewer, kind, id, action)
                 .path("community.members.edges[?(@.node.person.user == null)].node.can")
