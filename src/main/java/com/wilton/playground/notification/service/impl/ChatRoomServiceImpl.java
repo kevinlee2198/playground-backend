@@ -16,7 +16,6 @@ import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
@@ -29,9 +28,11 @@ import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.repository.DirectMessageChatRoomRepository;
+import com.wilton.playground.notification.service.ChatAction;
 import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatActions.LockedMembers;
 import com.wilton.playground.notification.service.ChatEventPublisher;
+import com.wilton.playground.notification.service.ChatMemberAction;
 import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
@@ -412,7 +413,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional
     public List<ChatRoomMember> addChatRoomMembers(Long chatRoomId, Set<Long> userIds, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = getChatRoomStrict(chatRoomId, principal);
-        chatActions.lockAndRequire(ChatQuestion.ofChat(chatRoomId, Action.ADD_MEMBER), principal);
+        chatActions.lockAndRequire(ChatQuestion.ofChat(chatRoomId, ChatAction.ADD_MEMBER), principal);
 
         List<ChatRoomMember> members =
                 new ArrayList<>(chatRoomMemberRepository.findByChatRoom_IdAndUser_IdIn(chatRoomId, userIds));
@@ -433,8 +434,8 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional
     public void removeChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal) {
         getChatRoomStrict(chatRoomId, principal);
-        LockedMembers locked =
-                chatActions.lockAndRequire(ChatQuestion.ofMember(chatRoomId, userId, Action.REMOVE), principal);
+        LockedMembers locked = chatActions.lockAndRequire(
+                ChatQuestion.ofMember(chatRoomId, userId, ChatMemberAction.REMOVE), principal);
 
         chatRoomMemberRepository.deleteById(locked.member().getId());
         publishMemberRemoved(chatRoomId, userId);
@@ -462,8 +463,8 @@ class ChatRoomServiceImpl implements ChatRoomService {
     public UpdateChatRoomMemberRoleResult updateChatRoomMemberRole(
             Long chatRoomId, Long userId, ChatRoomRole newRole, PlaygroundPrincipal principal) {
         getChatRoomStrict(chatRoomId, principal);
-        LockedMembers locked =
-                chatActions.lockAndRequire(ChatQuestion.ofMember(chatRoomId, userId, Action.CHANGE_ROLE), principal);
+        LockedMembers locked = chatActions.lockAndRequire(
+                ChatQuestion.ofMember(chatRoomId, userId, ChatMemberAction.CHANGE_ROLE), principal);
         ChatRoomMember target = locked.member();
 
         if (target.getRole() == newRole) {
@@ -487,7 +488,7 @@ class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional
     public void leaveChatRoom(Long chatRoomId, PlaygroundPrincipal principal) {
         getChatRoomStrict(chatRoomId, principal);
-        LockedMembers locked = chatActions.lockAndRequire(ChatQuestion.ofChat(chatRoomId, Action.LEAVE), principal);
+        LockedMembers locked = chatActions.lockAndRequire(ChatQuestion.ofChat(chatRoomId, ChatAction.LEAVE), principal);
 
         chatRoomMemberRepository.deleteById(locked.caller().getId());
         publishMemberRemoved(chatRoomId, principal.id());

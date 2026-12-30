@@ -1,11 +1,5 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.common.shared.Action.ADD_MEMBER;
-import static com.wilton.playground.common.shared.Action.CHANGE_ROLE;
-import static com.wilton.playground.common.shared.Action.LEAVE;
-import static com.wilton.playground.common.shared.Action.MODERATE_MESSAGES;
-import static com.wilton.playground.common.shared.Action.REMOVE;
-import static com.wilton.playground.common.shared.Action.SEND_MESSAGE;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Person.ADMIN;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Person.MEMBER;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Person.OTHER_ADMIN;
@@ -16,6 +10,12 @@ import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Place.DIRECT_UNFOLLOWED;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Place.GROUP;
 import static com.wilton.playground.integration.ChatActionsMatchTheChecksIntegrationTest.Place.LEAGUE;
+import static com.wilton.playground.notification.service.ChatAction.ADD_MEMBER;
+import static com.wilton.playground.notification.service.ChatAction.LEAVE;
+import static com.wilton.playground.notification.service.ChatAction.MODERATE_MESSAGES;
+import static com.wilton.playground.notification.service.ChatAction.SEND_MESSAGE;
+import static com.wilton.playground.notification.service.ChatMemberAction.CHANGE_ROLE;
+import static com.wilton.playground.notification.service.ChatMemberAction.REMOVE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Mockito.clearInvocations;
@@ -23,12 +23,14 @@ import static org.mockito.Mockito.mockingDetails;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
+import com.wilton.playground.notification.service.ChatAction;
 import com.wilton.playground.notification.service.ChatActions;
+import com.wilton.playground.notification.service.ChatMemberAction;
 import com.wilton.playground.notification.service.ChatQuestion;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,8 +47,8 @@ import org.springframework.util.StringUtils;
 
 class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegrationTest {
 
-    private static final Set<Action> ABOUT_A_CHAT = Set.of(SEND_MESSAGE, ADD_MEMBER, MODERATE_MESSAGES, LEAVE);
-    private static final Set<Action> ABOUT_A_MEMBER = Set.of(REMOVE, CHANGE_ROLE);
+    private static final Set<ChatAction> ABOUT_A_CHAT = EnumSet.allOf(ChatAction.class);
+    private static final Set<ChatMemberAction> ABOUT_A_MEMBER = EnumSet.allOf(ChatMemberAction.class);
 
     @MockitoSpyBean
     private PermissionService permissionService;
@@ -89,10 +91,10 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
         MAKE_ADMIN(CHANGE_ROLE, "updateChatRoomMemberRole(input: { chatRoomId: %1$s, userId: %2$s, role: ADMIN })"),
         MAKE_OWNER(CHANGE_ROLE, "updateChatRoomMemberRole(input: { chatRoomId: %1$s, userId: %2$s, role: OWNER })");
 
-        private final Action action;
+        private final Enum<?> action;
         private final String mutation;
 
-        Press(Action action, String mutation) {
+        Press(Enum<?> action, String mutation) {
             this.action = action;
             this.mutation = mutation;
         }
@@ -259,25 +261,9 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
         }
     }
 
-    @Test
-    void aChatAskedToRemove_andAMemberAskedToSend_areErrors() {
-        Scene group = scene(GROUP);
-
-        assertSoftly(softly -> {
-            for (String nonsense : List.of(
-                    "can(action: REMOVE)", "members(first: 1) { edges { node { can(action: SEND_MESSAGE) } } }")) {
-                executed(group, OWNER, nonsense)
-                        .errors()
-                        .satisfy(errors -> softly.assertThat(errors)
-                                .singleElement()
-                                .satisfies(error -> assertThat(error.getPath()).endsWith("can")));
-            }
-        });
-    }
-
-    private static boolean offered(Account viewer, String room, Action action, Account other) {
+    private static boolean offered(Account viewer, String room, Enum<?> action, Account other) {
         String can = "can(action: %s)".formatted(action);
-        if (ABOUT_A_CHAT.contains(action)) {
+        if (action instanceof ChatAction) {
             return viewer.tester()
                     .document("query { chatRoom(id: %s) { %s } }".formatted(room, can))
                     .execute()
@@ -296,12 +282,12 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
                 .getFirst();
     }
 
-    private static Set<Action> offers(Scene scene, Person viewer) {
+    private static Set<Enum<?>> offers(Scene scene, Person viewer) {
         GraphQlTester.Response response = executed(
                 scene,
                 viewer,
                 asked(ABOUT_A_CHAT) + " members(first: 50) { edges { node { " + asked(ABOUT_A_MEMBER) + " } } }");
-        return Stream.concat(
+        return Stream.<Enum<?>>concat(
                         ABOUT_A_CHAT.stream()
                                 .filter(action -> response.path("chatRoom." + action)
                                         .entity(Boolean.class)
@@ -314,7 +300,7 @@ class ChatActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegration
                 .collect(Collectors.toSet());
     }
 
-    private static String asked(Set<Action> actions) {
+    private static String asked(Set<? extends Enum<?>> actions) {
         return actions.stream()
                 .map(action -> "%1$s: can(action: %1$s)".formatted(action))
                 .collect(Collectors.joining(" "));

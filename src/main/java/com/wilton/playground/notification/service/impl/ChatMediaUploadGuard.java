@@ -7,11 +7,11 @@ import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatAction;
 import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -69,7 +69,7 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
                     log, principal, CHAT_ROOM_RESOURCE_NAME, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
             return new UploadTargetDecision.NotFound();
         }
-        ChatQuestion send = ChatQuestion.ofChat(targetId, Action.SEND_MESSAGE);
+        ChatQuestion send = ChatQuestion.ofChat(targetId, ChatAction.SEND_MESSAGE);
         if (!chatActions.can(Set.of(send), principal).get(send)) {
             return new UploadTargetDecision.Unavailable();
         }

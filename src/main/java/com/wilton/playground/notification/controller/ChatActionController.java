@@ -1,10 +1,11 @@
 package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
+import com.wilton.playground.notification.service.ChatAction;
 import com.wilton.playground.notification.service.ChatActions;
+import com.wilton.playground.notification.service.ChatMemberAction;
 import com.wilton.playground.notification.service.ChatQuestion;
 import graphql.schema.DataFetchingEnvironment;
 import java.util.List;
@@ -37,13 +38,13 @@ class ChatActionController {
 
     @SchemaMapping(typeName = "ChatRoom", field = "can")
     public CompletableFuture<Boolean> chatRoomCan(
-            ChatRoomGraphQLDto chatRoom, @Argument Action action, DataFetchingEnvironment environment) {
+            ChatRoomGraphQLDto chatRoom, @Argument ChatAction action, DataFetchingEnvironment environment) {
         return answer(CHAT_ACTIONS_LOADER, ChatQuestion.ofChat(chatRoom.getId(), action), environment);
     }
 
     @SchemaMapping(typeName = "ChatRoomMember", field = "can")
     public CompletableFuture<Boolean> chatRoomMemberCan(
-            ChatRoomMemberGraphQLDto member, @Argument Action action, DataFetchingEnvironment environment) {
+            ChatRoomMemberGraphQLDto member, @Argument ChatMemberAction action, DataFetchingEnvironment environment) {
         return answer(
                 MEMBER_ACTIONS_LOADER,
                 ChatQuestion.ofMember(member.chatRoomId(), member.userId(), action),

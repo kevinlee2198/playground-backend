@@ -16,13 +16,13 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatAction;
 import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -157,7 +157,7 @@ class ChatMediaUploadGuardTest {
     }
 
     private void maySend(boolean allowed) {
-        ChatQuestion send = ChatQuestion.ofChat(ROOM_ID, Action.SEND_MESSAGE);
+        ChatQuestion send = ChatQuestion.ofChat(ROOM_ID, ChatAction.SEND_MESSAGE);
         when(chatActions.can(Set.of(send), principal)).thenReturn(Map.of(send, allowed));
     }
 

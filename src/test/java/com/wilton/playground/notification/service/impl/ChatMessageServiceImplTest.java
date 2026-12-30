@@ -21,7 +21,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.domain.ChatMessage;
@@ -34,6 +33,7 @@ import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.repository.LastMessageDateRow;
+import com.wilton.playground.notification.service.ChatAction;
 import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
@@ -189,7 +189,7 @@ class ChatMessageServiceImplTest {
             void whenSendingIsRefused_neitherTheFileNorAMessageIsTouched() {
                 doThrow(new WrongStateException())
                         .when(chatActions)
-                        .require(ChatQuestion.ofChat(ROOM_ID, Action.SEND_MESSAGE), principal);
+                        .require(ChatQuestion.ofChat(ROOM_ID, ChatAction.SEND_MESSAGE), principal);
 
                 assertThatThrownBy(() -> chatMessageService.sendChatMessage(mediaRequest(), principal))
                         .isInstanceOf(WrongStateException.class);
@@ -395,7 +395,7 @@ class ChatMessageServiceImplTest {
             when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
             doThrow(new AccessDeniedException("denied"))
                     .when(chatActions)
-                    .require(ChatQuestion.ofChat(1L, Action.MODERATE_MESSAGES), otherMember);
+                    .require(ChatQuestion.ofChat(1L, ChatAction.MODERATE_MESSAGES), otherMember);
 
             assertThrows(AccessDeniedException.class, () -> chatMessageService.deleteMessage(100L, otherMember));
 
