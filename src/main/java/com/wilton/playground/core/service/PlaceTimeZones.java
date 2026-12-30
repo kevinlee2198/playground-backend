@@ -47,12 +47,6 @@ public class PlaceTimeZones {
                 .getGeo();
     }
 
-    /**
-     * The zone of the place's point, or the given one without a point.
-     *
-     * @throws InvalidRequestException if the given one is needed and is not a zone
-     * @throws ResourceNotFoundException if there is no such venue
-     */
     public String zoneOf(Place place, String otherwise) {
         return zoneOf(place).orElseGet(() -> {
             if (!TimeZones.isKnown(otherwise)) {

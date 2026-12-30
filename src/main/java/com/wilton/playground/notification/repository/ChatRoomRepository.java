@@ -46,7 +46,6 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long>, JpaSp
     @Query(value = "SELECT id FROM chat_room WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Long lock(@Param("id") Long id);
 
-    /** Empty when the room is read-only. Call {@link #lock} first. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(
             value = "UPDATE chat_room SET last_message_date = " + NEXT_MESSAGE_DATE
@@ -55,7 +54,6 @@ public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long>, JpaSp
             nativeQuery = true)
     Optional<LastMessageDateRow> raiseLastMessageDate(@Param("id") Long id, @Param("messageId") Long messageId);
 
-    /** The date for a line that nobody wrote, which leaves {@code last_message_date} alone. Call {@link #lock} first. */
     @Query(value = "SELECT " + NEXT_MESSAGE_DATE + " FROM chat_room WHERE id = :id", nativeQuery = true)
     Instant nextMessageDate(@Param("id") Long id, @Param("messageId") Long messageId);
 

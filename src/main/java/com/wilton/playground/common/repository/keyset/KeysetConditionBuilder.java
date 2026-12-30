@@ -17,15 +17,6 @@ public final class KeysetConditionBuilder {
 
     private KeysetConditionBuilder() {}
 
-    /**
-     * Result of building a keyset condition, containing the SQL fragment and parameter values.
-     *
-     * <p>The SQL fragment is suitable for injection into a WHERE clause. Parameters use
-     * named parameters with the prefix "keyset_" to avoid conflicts with application parameters.
-     *
-     * @param sql the SQL WHERE clause fragment (without "WHERE" keyword)
-     * @param parameters map of parameter names to values for parameterized queries
-     */
     public record KeysetCondition(String sql, Map<String, Object> parameters) {
         public static KeysetCondition empty() {
             return new KeysetCondition("", Map.of());

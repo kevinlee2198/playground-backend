@@ -20,7 +20,6 @@ public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, Jpa
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameMedia> findWithLockById(Long id);
 
-    /** Locks all media rows of a game in ascending id order. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameMedia> findWithLockByGame_IdOrderByIdAsc(Long gameId);
 

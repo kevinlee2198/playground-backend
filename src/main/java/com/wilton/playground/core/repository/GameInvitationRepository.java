@@ -25,7 +25,6 @@ public interface GameInvitationRepository extends JpaRepository<GameInvitation, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameInvitation> findWithLockById(Long id);
 
-    /** Locks all invitations of a game in ascending id order. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameInvitation> findWithLockByGame_IdOrderByIdAsc(Long gameId);
 

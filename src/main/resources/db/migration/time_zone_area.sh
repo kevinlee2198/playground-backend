@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Writes R__time_zone_area.sql, the map that says which time zone a place is in. Needs curl and Docker.
-# For a newer map, set RELEASE and SHA256 from
-# https://github.com/evansiroky/timezone-boundary-builder/releases (asset timezones-1970.geojson.zip) and run it.
 set -euo pipefail
 
 RELEASE=2026f

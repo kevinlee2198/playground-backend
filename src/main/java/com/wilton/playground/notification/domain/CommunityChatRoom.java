@@ -5,7 +5,6 @@ import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import org.hibernate.annotations.DynamicUpdate;
 
-/** The room of a league or a group: its members are those of the community, and it closes with it. */
 @Entity
 @DynamicUpdate
 @DiscriminatorValue("COMMUNITY")

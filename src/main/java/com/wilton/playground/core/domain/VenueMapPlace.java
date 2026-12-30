@@ -4,7 +4,6 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
-/** An id on a map that leads to a venue. Several can lead to the same one. */
 @Entity
 @Table(name = "venue_map_place")
 public class VenueMapPlace {

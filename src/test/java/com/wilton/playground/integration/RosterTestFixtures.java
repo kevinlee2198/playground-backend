@@ -66,7 +66,6 @@ class RosterTestFixtures {
                 """, Long.class, gameId, userId));
     }
 
-    /** The call that adds this account to this team, for a test that holds only the team. */
     String addToTeam(Object teamId, Object userId) {
         return RosterMutations.addToTeam(gameOfTeam(idOf(teamId)), teamId, userId);
     }
@@ -75,7 +74,6 @@ class RosterTestFixtures {
         return RosterMutations.addGuestToTeam(gameOfTeam(idOf(teamId)), teamId, name);
     }
 
-    /** The call that takes these accounts off this side; one who is not on it is asked for with an id nobody has. */
     String takeOff(Object sideId, Object... userIds) {
         return RosterMutations.removeAthletes(
                 gameOfTeam(idOf(sideId)),

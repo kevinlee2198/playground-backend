@@ -108,7 +108,6 @@ public class S3StorageClient {
         return new PresignedUpload(presigned.url().toString(), headers);
     }
 
-    /** Opens an upload that storage puts together from parts. Returns the id storage knows it by. */
     public String startUploadInParts(String key, String mimeType) {
         return s3Client.createMultipartUpload(CreateMultipartUploadRequest.builder()
                         .bucket(s3Properties.getBucketName())

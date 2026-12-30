@@ -170,12 +170,6 @@ public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> col
             return new ColumnBuilder<>(this, name, type);
         }
 
-        /**
-         * Builds the KeysetConfig instance.
-         *
-         * @return a new KeysetConfig
-         * @throws IllegalArgumentException if no columns have been added
-         */
         public KeysetConfig<T> build() {
             return new KeysetConfig<>(entityClass, columns);
         }
@@ -194,12 +188,6 @@ public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> col
             this.columnBuilder = KeysetColumn.builder(name, type);
         }
 
-        /**
-         * Sets the SQL column name (for use in WHERE and ORDER BY clauses).
-         *
-         * @param sqlColumnName the SQL column name
-         * @return this builder
-         */
         public ColumnBuilder<T, V> sqlColumn(String sqlColumnName) {
             columnBuilder.sqlColumn(sqlColumnName);
             return this;

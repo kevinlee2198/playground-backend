@@ -4,12 +4,6 @@ import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import java.util.UUID;
 
-/**
- * One account's place in a league, group or organization changed.
- *
- * @param roleBefore null for somebody who has just come in
- * @param roleNow null for somebody who is out
- */
 public record MembershipChanged(
         UUID eventId,
         CommunityKind kind,

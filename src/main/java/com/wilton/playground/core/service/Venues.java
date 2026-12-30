@@ -15,10 +15,6 @@ public interface Venues {
 
     Optional<PlaceDetails> getVenue(Long id);
 
-    /**
-     * The sports of each venue's games that the public list of games shows the viewer. A venue without such a game is
-     * left out. Reads all the venues at once.
-     */
     Map<Long, List<SportType>> sportsOf(
             Set<Long> venueIds, PlaygroundPrincipal viewer, BlockedUserContext blockedUserContext);
 

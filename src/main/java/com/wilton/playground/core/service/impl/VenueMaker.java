@@ -34,7 +34,6 @@ class VenueMaker {
         this.venueMapPlaceRepository = venueMapPlaceRepository;
     }
 
-    /** One venue for everything the map calls this place: the id that was asked, the id it answers and its object. */
     @Transactional
     public Long findOrMake(String askedMapPlaceId, MapPlace place) {
         Set<MapPlaceId> ids = Stream.of(

@@ -321,7 +321,6 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 try {
                     validateNotPrivateIp(InetAddress.getByAddress(ipv4Bytes));
                 } catch (UnknownHostException e) {
-                    // Cannot happen with a 4-byte array
                     log.warn("Unexpected error extracting IPv4-mapped address from IPv6", e);
                 }
             }

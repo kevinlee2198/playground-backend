@@ -41,7 +41,6 @@ public class CreateGameRequest {
         this.localStart = localStart;
     }
 
-    /** The zone of the game where its place has no point. */
     public String getTimeZone() {
         return timeZone;
     }

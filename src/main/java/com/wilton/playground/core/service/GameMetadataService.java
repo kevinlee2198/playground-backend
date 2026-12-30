@@ -15,11 +15,6 @@ public interface GameMetadataService {
 
     GameMetadataEntity createGameMetadata(Game game, GameMetadataRequest request);
 
-    /**
-     * An omitted setting keeps its value and null clears it.
-     *
-     * @return whether a setting changed
-     */
     boolean updateGameMetadata(Game game, GameMetadataUpdate update);
 
     Window<GameMetadataEntity> getGameMetadata(Collection<Long> gameIds, SportType sportType, Scrollable scrollable);

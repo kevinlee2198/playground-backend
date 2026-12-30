@@ -280,7 +280,6 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             return RosterMutations.sideFrom(owner, RosterMutations.addSide(gameId, name, userIds));
         }
 
-        /** The account id of each athlete but the guests, or null for one without a name for the reader. */
         private static List<Object> accountsOnTheTeam(GraphQlTester.Response response) {
             return response.path("gameEvents.game.sides[0].athletes[*].person").entityList(MAP).get().stream()
                     .filter(person -> person.get("user") != null || person.get("name") == null)

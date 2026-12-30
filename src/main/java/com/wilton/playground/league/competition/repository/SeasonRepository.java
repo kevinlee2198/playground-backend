@@ -27,10 +27,6 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
     @Query(value = "SELECT id FROM season WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<Long> lockAgainstNewGames(@Param("id") Long id);
 
-    /**
-     * The season's league id, read without a lock and without loading the entity, so a caller can take the league lock
-     * and then the season's. Empty when there is no such season.
-     */
     @Query("select s.leagueId from Season s where s.id = :id")
     Optional<Long> findLeagueIdById(@Param("id") Long id);
 

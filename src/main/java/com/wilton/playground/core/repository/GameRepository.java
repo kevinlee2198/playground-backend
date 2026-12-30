@@ -119,10 +119,6 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<Game> findWithLockBySeasonOrLeagueTeams(
             @Param("seasonId") Long seasonId, @Param("leagueTeamIds") Collection<Long> leagueTeamIds);
 
-    /**
-     * Locks several games {@code FOR SHARE} in ascending id order, for writers that must not run while a roster write
-     * holds the game lock but may run together. Pass a non-empty collection.
-     */
     @Lock(LockModeType.PESSIMISTIC_READ)
     List<Game> findWithShareLockByIdInOrderByIdAsc(Collection<Long> ids);
 

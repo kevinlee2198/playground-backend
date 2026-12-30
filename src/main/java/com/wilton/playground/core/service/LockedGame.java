@@ -32,7 +32,6 @@ public final class LockedGame {
         return parentLock.readOnlyGameIds().contains(game.getId());
     }
 
-    /** Call after the permission check (not found → permission → read-only → state). */
     public void requireWritable(GameWriteKind kind) {
         if (isParentArchived() && GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED.contains(kind)) {
             throw new GameReadOnlyException();

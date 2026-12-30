@@ -19,7 +19,6 @@ abstract class AbstractVenueIntegrationTest extends AbstractGameRecordingIntegra
             "name address { street city state postalCode country } coordinates { latitude longitude }";
     static final String PLACE = "court place { " + POINT_AND_ADDRESS + " venue { id " + POINT_AND_ADDRESS + " } }";
 
-    /** The six mutations that take a place. */
     enum Way {
         CREATE,
         LOG,
@@ -38,7 +37,6 @@ abstract class AbstractVenueIntegrationTest extends AbstractGameRecordingIntegra
         stranger = account("venue-stranger");
     }
 
-    /** The call with {@code %s} where the place and the court go. */
     String call(Way way) {
         return switch (way) {
             case CREATE -> createCall(GameVisibility.PUBLIC);

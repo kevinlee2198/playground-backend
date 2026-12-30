@@ -29,11 +29,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * Token-map → DTO mapping for the league notification templates (PR 11). The token-map keys asserted
- * here are the persisted contract written by {@code LeagueNotificationFanoutListener}. Values arrive
- * from JSONB as {@link Integer} or {@link Long}, so ids are built as Integer to mirror the read path.
- */
 class NotificationToNotificationGraphQLDtoTest {
 
     private final NotificationToNotificationGraphQLDto converter = new NotificationToNotificationGraphQLDto();

@@ -64,10 +64,6 @@ public class GameWriteGate {
         return gameRepository.findWithLockById(gameId).map(game -> new LockedGame(game, parentLock));
     }
 
-    /**
-     * Locks like {@link #lockForWrite(Long)}: all the leagues and groups first, then the games in ascending id order,
-     * which is also the order of the answer. A game that is gone is left out.
-     */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<LockedGame> lockForWrite(Collection<Long> gameIds) {
         if (gameIds.isEmpty()) {

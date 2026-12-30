@@ -19,7 +19,6 @@ public interface GameParentArchiveLookup {
     /** The same answer read without locks, so it can be old at once: never for a write that an archive refuses. */
     ArchivedParents archived(Set<Long> leagueIds, Set<Long> groupIds);
 
-    /** The archived ones among the leagues and groups asked about. */
     record ArchivedParents(Set<Long> leagueIds, Set<Long> groupIds) {
 
         public ArchivedParents {
