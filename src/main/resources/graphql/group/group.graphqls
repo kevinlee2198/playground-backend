@@ -57,7 +57,7 @@ enum GroupAction {
   UPDATE
   """Add somebody without an account, for its administrators. False once it is archived."""
   ADD_MEMBER
-  """False for the only administrator."""
+  """False for who is not a member, and for the only administrator."""
   LEAVE
 }
 

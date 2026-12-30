@@ -37,13 +37,13 @@ type Member implements Node {
 
 """What a person may do about a Member. All are for administrators."""
 enum MemberAction {
-  """Change the name of a member without an account. False once it is archived."""
+  """Change the name of a member without an account. False once the League or Group is archived."""
   UPDATE
-  """Take this member out. False for the only administrator."""
+  """Take this member out. False for the only administrator, except in a League of an Organization."""
   REMOVE
   """
-  Give them another role. False for the only administrator, for a member without an account, and in an Organization,
-  where everybody is an administrator.
+  Give them another role. False for the only administrator, except in a League of an Organization. Also false for a
+  member without an account, and in an Organization, where everybody is an administrator.
   """
   CHANGE_ROLE
 }

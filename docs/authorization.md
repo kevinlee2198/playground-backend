@@ -51,7 +51,7 @@ This document describes every authorization rule enforced by the backend. Use it
 
 ### What the Viewer May Do
 
-A type that the viewer can act on has a field `can(action)`. It says whether the viewer may do that right now: a hint for showing a button. It protects nothing; the check when the action runs does. Each type has an enum of its own that lists what can be asked about it, such as `GameAction` for a `Game`, and the schema refuses any other question. The same word means the same action everywhere.
+Some types have a field `can(action)`. It says whether the viewer may do that right now: a hint for showing a button. It protects nothing; the check when the action runs does. Each of them has an enum of its own that lists what can be asked about it, such as `GameAction` for a `Game`, and the schema refuses any other question. The same word means the same action everywhere.
 
 ### Principal Roles
 
@@ -174,7 +174,7 @@ Every rule is also refused when the game's league or group is archived, except `
 1. Add the value to the enum `GameAction`, or `GameSideAction` for an action on a side, in Java and in `game.graphqls`. If another kind of thing already has a word for it, use that word.
 2. Add its row to `GameRules.GAME_RULES`, or to `SIDE_RULES`: the policy it asks, the kind of write, and when it is possible. If an archive does not refuse the action, use a kind of write outside `GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED`.
 3. In the mutation, take the locks, load the game, then call `gameActions.require` before anything is decided or written.
-4. Add the action to `POSSIBLE_WHEN` and `thePolicyOfEveryAction` in `GameRulesTest`, and to `ALSO_WHEN_ARCHIVED` if an archive does not refuse it. Add its rows to `GameActionsMatchTheChecksIntegrationTest`: one allowed, one refused by the policy, one by the game's state if a state refuses it, and one in an archived league or group.
+4. In `GameRulesTest`, add an action on a game to `POSSIBLE_WHEN` and `thePolicyOfEveryAction`, and to `ALSO_WHEN_ARCHIVED` if an archive does not refuse it; an action on a side gets tests of its own there. Add its rows to `GameActionsMatchTheChecksIntegrationTest`: one allowed, one refused by the policy, one by the game's state if a state refuses it, and one in an archived league or group.
 5. Add its row to the table above.
 
 Nothing connects an action to its mutation: when step 3 is forgotten, only the action's rows in `GameActionsMatchTheChecksIntegrationTest` fail.
