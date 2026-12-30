@@ -13,8 +13,7 @@ public interface ReportableGames {
 
     /**
      * The game with the texts that people typed in and its place as this reader sees it. The owner answers for it. Asks
-     * who may read the game, and no block, which hides no game from who opens it. Guests' names are given also where
-     * the reader is shown none.
+     * who may read the game, and no block, which hides no game from who opens it.
      */
     Optional<ReportedThing> lockGameForReport(Long gameId, String shareToken, PlaygroundPrincipal reader);
 
