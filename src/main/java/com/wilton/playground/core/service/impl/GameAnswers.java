@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -160,11 +161,25 @@ class GameAnswers {
         gameAthleteRepository.saveAll(athletes);
     }
 
+    GameAthlete bring(LockedGame locked, GameSide side, Person guest, UUID requestId, Long hostUserId) {
+        Game game = locked.game();
+        Instant now = clock.instant();
+        GameAthlete athlete = GameAthlete.guestOf(rosterOf(game, now).placeOf(hostUserId), guest, requestId);
+        athlete.sayIn();
+        if (side != null) {
+            athlete.moveTo(side);
+        }
+        gameAthleteRepository.save(athlete);
+        settle(game, now);
+        return athlete;
+    }
+
     boolean takeOff(LockedGame locked, Collection<GameAthlete> athletes, Long actorId) {
         Game game = locked.game();
         boolean ofLeague = game.getLeagueId() != null;
         Predicate<Long> isExpected = accountsExpectedIn(game);
-        List<GameAthlete> losingTheirPlace = new ArrayList<>();
+        Set<GameAthlete> losingTheirPlace = new LinkedHashSet<>(gameAthleteRepository.findByBroughtBy_IdIn(
+                athletes.stream().map(GameAthlete::getId).toList()));
         List<GameAthlete> sayingOut = new ArrayList<>();
         for (GameAthlete athlete : athletes) {
             Long userId = athlete.getPerson().getUserId();

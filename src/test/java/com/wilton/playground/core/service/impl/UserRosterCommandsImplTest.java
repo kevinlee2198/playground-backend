@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -132,9 +133,11 @@ class UserRosterCommandsImplTest {
                 gameAthleteRepository,
                 new SidePermissions(
                         gameRepository,
+                        gameAthleteRepository,
                         gameOwnershipResolver,
                         gameInviteeResolver,
-                        new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of())),
+                        new GamePermissionPrincipals(
+                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
                         permissionService),
                 followService,
                 recordedGameAthletes,
@@ -289,7 +292,7 @@ class UserRosterCommandsImplTest {
 
         @Test
         void aGuest_joinsWithoutAnAccount() {
-            AddAthleteRequest guest = new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, null, "Dave");
+            AddAthleteRequest guest = new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, null, "Dave", null);
 
             commands.addAthlete(guest, principal);
 
@@ -315,7 +318,7 @@ class UserRosterCommandsImplTest {
     }
 
     private static AddAthleteRequest athlete(Long userId) {
-        return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, null);
+        return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, null, null);
     }
 
     private static AddSideRequest side(Long... userIds) {

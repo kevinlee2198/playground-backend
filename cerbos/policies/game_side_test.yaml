@@ -31,6 +31,24 @@ principals:
   stranger:
     id: "9"
     roles: [user]
+  captain:
+    id: "11"
+    roles: [user]
+    attr:
+      captainOfLeagueTeamIds: ["60"]
+      playsForLeagueTeamIds: []
+  teammate:
+    id: "12"
+    roles: [user]
+    attr:
+      captainOfLeagueTeamIds: []
+      playsForLeagueTeamIds: ["60"]
+  otherCaptain:
+    id: "13"
+    roles: [user]
+    attr:
+      captainOfLeagueTeamIds: ["61"]
+      playsForLeagueTeamIds: ["61"]
   system:
     id: "0"
     roles: [system]
@@ -515,8 +533,101 @@ resources:
       game_status: COMPLETE
       game_recorded: true
       side_member_ids: []
+  sideOfTeam60:
+    kind: game_side
+    id: sideOfTeam60
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_league_id: "40"
+      game_status: SCHEDULED
+      game_recorded: false
+      side_member_ids: []
+      side_league_team_id: "60"
+  leagueSideWithoutATeam:
+    kind: game_side
+    id: leagueSideWithoutATeam
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_league_id: "40"
+      game_status: SCHEDULED
+      game_recorded: false
+      side_member_ids: []
 
 tests:
+  - name: the people of a league team on their own side and on another
+    input:
+      principals: [captain, teammate, otherCaptain, stranger, visitor]
+      resources: [sideOfTeam60]
+      actions: [add_user, remove_user, read_answers, create, delete]
+    expected:
+      - principal: captain
+        resource: sideOfTeam60
+        actions:
+          add_user: EFFECT_ALLOW
+          remove_user: EFFECT_ALLOW
+          read_answers: EFFECT_ALLOW
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: teammate
+        resource: sideOfTeam60
+        actions:
+          add_user: EFFECT_DENY
+          remove_user: EFFECT_DENY
+          read_answers: EFFECT_ALLOW
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: otherCaptain
+        resource: sideOfTeam60
+        actions:
+          add_user: EFFECT_DENY
+          remove_user: EFFECT_DENY
+          read_answers: EFFECT_DENY
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: stranger
+        resource: sideOfTeam60
+        actions:
+          add_user: EFFECT_DENY
+          remove_user: EFFECT_DENY
+          read_answers: EFFECT_DENY
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+      - principal: visitor
+        resource: sideOfTeam60
+        actions:
+          add_user: EFFECT_DENY
+          remove_user: EFFECT_DENY
+          read_answers: EFFECT_DENY
+          create: EFFECT_DENY
+          delete: EFFECT_DENY
+
+  - name: a side without a league team has no captain
+    input:
+      principals: [captain, teammate]
+      resources: [leagueSideWithoutATeam]
+      actions: [add_user, remove_user, read_answers]
+    expected:
+      - principal: captain
+        resource: leagueSideWithoutATeam
+        actions:
+          add_user: EFFECT_DENY
+          remove_user: EFFECT_DENY
+          read_answers: EFFECT_DENY
+      - principal: teammate
+        resource: leagueSideWithoutATeam
+        actions:
+          add_user: EFFECT_DENY
+          remove_user: EFFECT_DENY
+          read_answers: EFFECT_DENY
+
   - name: pubNoTarget create and delete
     input:
       principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]

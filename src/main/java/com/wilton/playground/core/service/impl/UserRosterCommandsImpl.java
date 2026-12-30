@@ -96,7 +96,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     @Transactional
     public GameSide addAthlete(AddAthleteRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.gameId();
-        sidePermissions.requireAdding(request.userId(), gameAccess(gameId), principal);
+        requireMayAsk(request, gameAccess(gameId), principal);
         LockedGame locked = lockedGame(gameId);
         Optional<GameAthlete> added = gameAthleteRepository.findByGame_IdAndRequestId(gameId, request.requestId());
         if (added.isPresent()) {
@@ -111,7 +111,9 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                     .orElse(null);
             if (current != null && !getsASideNow(current, locked.game(), principal)) {
                 if (request.sideId() == null || current.isOn(request.sideId())) {
-                    return current.getSide();
+                    return current.getAnswer() == null && gameAnswers.isComing(locked.game())
+                            ? gameSideService.putIn(locked, current, principal)
+                            : current.getSide();
                 }
                 if (current.getSide() != null) {
                     sidePermissions.requireOrganizer(
@@ -121,7 +123,34 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             }
             refuseSelfRemoved(locked.game(), Set.of(request.userId()), principal);
         }
+        if (request.guestId() != null) {
+            GameAthlete current = gameAthleteRepository
+                    .findByGame_IdAndPerson_IdAndPerson_AddedByUserId(gameId, request.guestId(), principal.id())
+                    .orElse(null);
+            if (current != null) {
+                if (request.sideId() == null || current.isOn(request.sideId())) {
+                    return current.getSide();
+                }
+                throw new DuplicateException();
+            }
+        }
         return joining(locked.game(), () -> gameSideService.addAthlete(locked, request, principal), principal);
+    }
+
+    private void requireMayAsk(AddAthleteRequest request, GameAccess game, PlaygroundPrincipal principal) {
+        Long userId = request.userId();
+        if (userId == null) {
+            if (!sidePermissions.isOrganizer(PlaygroundResourceAction.ADD_USER, game, principal)) {
+                sidePermissions.requireBringingAGuest(game, principal);
+            }
+        } else if (game.scope().leagueId() == null) {
+            sidePermissions.requireAdding(userId, game, principal);
+        } else {
+            Long leagueTeamId = gameSideRepository.findLeagueTeamIdsByGameIdAndUserId(request.gameId(), userId).stream()
+                    .findFirst()
+                    .orElse(null);
+            sidePermissions.requireOrganizerOrCaptain(PlaygroundResourceAction.ADD_USER, game, leagueTeamId, principal);
+        }
     }
 
     private boolean getsASideNow(GameAthlete athlete, Game game, PlaygroundPrincipal principal) {

@@ -4,6 +4,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -18,8 +19,11 @@ record GameState(
         ParticipationRule rule,
         Attendance attendance,
         Set<Long> sideIds,
+        Map<Long, Long> leagueTeamIdBySideId,
         List<AthletePlaceRow> athletes,
         Long viewerId) {
+
+    private static final int GUESTS_OF_ONE_PERSON = 2;
 
     boolean isSingles() {
         return rule.isSingles();
@@ -50,6 +54,14 @@ record GameState(
                 && athletes.stream()
                         .filter(each -> viewerId.equals(each.userId()))
                         .anyMatch(athlete);
+    }
+
+    boolean viewerMayHaveAnotherGuest() {
+        return viewerId != null
+                && athletes.stream()
+                                .filter(athlete -> viewerId.equals(athlete.broughtByUserId()))
+                                .count()
+                        < GUESTS_OF_ONE_PERSON;
     }
 
     boolean hasRoomForSingles() {

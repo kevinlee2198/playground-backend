@@ -7,4 +7,8 @@ public interface SideRosterRow {
     Long getAthleteId();
 
     Long getUserId();
+
+    Long getLeagueTeamId();
+
+    Long getBroughtByUserId();
 }

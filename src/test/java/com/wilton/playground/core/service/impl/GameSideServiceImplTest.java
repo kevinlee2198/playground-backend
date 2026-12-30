@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -140,9 +141,11 @@ class GameSideServiceImplTest {
                 gameAthleteAdder,
                 new SidePermissions(
                         gameRepository,
+                        gameAthleteRepository,
                         gameOwnershipResolver,
                         gameInviteeResolver,
-                        new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of())),
+                        new GamePermissionPrincipals(
+                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
                         permissionService),
                 new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
                 gameAnswers,
@@ -181,7 +184,7 @@ class GameSideServiceImplTest {
                 .toList();
 
         assertThat(takingALock)
-                .hasSize(2)
+                .hasSize(3)
                 .allSatisfy(method -> assertThat(
                                 method.getAnnotation(Transactional.class).propagation())
                         .isEqualTo(Propagation.MANDATORY));
@@ -235,7 +238,7 @@ class GameSideServiceImplTest {
         }
 
         private AddAthleteRequest athlete(Long userId, String guestName) {
-            return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, guestName);
+            return new AddAthleteRequest(REQUEST_ID, GAME_ID, SIDE_ID, userId, guestName, null);
         }
     }
 
@@ -315,6 +318,7 @@ class GameSideServiceImplTest {
             when(permissionService.hasPermission(
                             any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                     .thenReturn(answer(true), answer(false), answer(true), answer(false));
+            doThrow(new AccessDeniedException("no")).when(gameActions).require(anySet(), any(), any());
 
             assertDenied(() -> service.removeAthletes(GAME_ID, Set.of(ATHLETE_ID), OWNER));
             assertDenied(() -> service.removeSide(SIDE_ID, OWNER));
@@ -455,10 +459,12 @@ class GameSideServiceImplTest {
     }
 
     private static SideRosterRow place(Long id, Long userId) {
-        return new RosterRow(SIDE_ID, id, userId);
+        return new RosterRow(SIDE_ID, id, userId, null, null);
     }
 
-    private record RosterRow(Long getSideId, Long getAthleteId, Long getUserId) implements SideRosterRow {}
+    private record RosterRow(
+            Long getSideId, Long getAthleteId, Long getUserId, Long getLeagueTeamId, Long getBroughtByUserId)
+            implements SideRosterRow {}
 
     private record AuthRow(
             Long getId,

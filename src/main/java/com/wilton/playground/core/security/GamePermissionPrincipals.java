@@ -6,6 +6,7 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.core.service.GameCommunityAccessLookup;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
+import com.wilton.playground.core.service.GameLeagueTeams;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -33,11 +34,27 @@ public class GamePermissionPrincipals {
     public static final String LEAGUE_ADMIN_IDS = "leagueAdminIds";
     public static final String LEAGUE_SCOREKEEPER_IDS = "leagueScorekeeperIds";
 
+    public static final String CAPTAIN_OF_LEAGUE_TEAM_IDS = "captainOfLeagueTeamIds";
+    public static final String PLAYS_FOR_LEAGUE_TEAM_IDS = "playsForLeagueTeamIds";
+
     private final GameCommunityAccessLookup communityAccessLookup;
+    private final GameLeagueTeams gameLeagueTeams;
 
     @Autowired
-    public GamePermissionPrincipals(GameCommunityAccessLookup communityAccessLookup) {
+    public GamePermissionPrincipals(GameCommunityAccessLookup communityAccessLookup, GameLeagueTeams gameLeagueTeams) {
         this.communityAccessLookup = communityAccessLookup;
+        this.gameLeagueTeams = gameLeagueTeams;
+    }
+
+    public PermissionPrincipal buildWithLeagueTeams(PlaygroundPrincipal principal) {
+        PermissionPrincipal base = build(principal);
+        if (principal == null) {
+            return base;
+        }
+        Map<String, PermissionAttribute> attributes = new HashMap<>(base.getAttributes());
+        attributes.put(CAPTAIN_OF_LEAGUE_TEAM_IDS, toIdList(gameLeagueTeams.captainOfLeagueTeamIds(principal)));
+        attributes.put(PLAYS_FOR_LEAGUE_TEAM_IDS, toIdList(gameLeagueTeams.playsForLeagueTeamIds(principal)));
+        return with(attributes, base);
     }
 
     public PermissionPrincipal build(PlaygroundPrincipal principal) {
@@ -52,6 +69,10 @@ public class GamePermissionPrincipals {
         attributes.put(GROUP_ADMIN_IDS, toIdList(access.adminGroupIds()));
         attributes.put(LEAGUE_ADMIN_IDS, toIdList(access.adminLeagueIds()));
         attributes.put(LEAGUE_SCOREKEEPER_IDS, toIdList(access.scorekeeperLeagueIds()));
+        return with(attributes, base);
+    }
+
+    private static PermissionPrincipal with(Map<String, PermissionAttribute> attributes, PermissionPrincipal base) {
         return PermissionPrincipal.builder()
                 .id(base.getId())
                 .roles(base.getRoles())

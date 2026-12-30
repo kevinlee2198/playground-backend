@@ -622,7 +622,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void inALeague_onlyThoseWhoRunItAndThePersonThemselves_readAnAnswer() {
+        void inALeague_whoRunsItAndThePersonThemselves_readAnAnswer_andAStrangerDoesNot() {
             LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
             String leagueId = leagues.createLeague(leagues.createOrganization("Answer Org"), "Answer League", "PUBLIC");
             String seasonId = leagues.createSeason(leagueId);
@@ -692,7 +692,9 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
             assertThat(answersShown(ben, gameId)).isEmpty();
             assertThat(answersShown(account("answer-stranger"), gameId)).isEmpty();
-            assertThat(answersShown(cat, gameId)).containsExactly("WAITING 1");
+            assertThat(answersShown(cat, gameId))
+                    .as("their own, and that of somebody on their own team")
+                    .containsExactly("WAITING 1", "IN null");
             assertThat(answersShown(owner, gameId)).containsExactly("IN null", "WAITING 1");
         }
 

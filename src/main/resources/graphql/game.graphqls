@@ -279,9 +279,9 @@ type OwnedGuestConnection implements Connection {
 
 extend type CurrentUser {
   """
-  Your guests, to reuse in logGame with LogGameAthleteInput.guestId, sorted by name ignoring case. Only guests on at least
-  one game; +1s brought to group games are not included. search matches the start of the name, ignoring case and spaces
-  around the search; at most 100 characters. first: 1 to 50, default 10.
+  Your guests, to reuse in logGame (LogGameAthleteInput.guestId) and addAthlete (NewAthleteInput.guestId), sorted by name
+  ignoring case. Only guests on at least one game. search matches the start of the name, ignoring case and spaces around
+  the search; at most 100 characters. first: 1 to 50, default 10.
   """
   guests(search: String, first: Int, after: String): OwnedGuestConnection!
 }
@@ -309,6 +309,11 @@ type GameSide {
   score: SideScore
   """What the people on this side answered. Somebody who can't come is counted here only in a League's game."""
   answers: AnswerCount!
+  """
+  Who on this side can't come, in a League's game; somebody who can't come to another game is on no side. Null when it is
+  not for the viewer.
+  """
+  cannot: [GameAthlete!]
   """Whether the viewer may do this to the side right now. False for a visitor."""
   can(action: GameSideAction!): Boolean!
 }
@@ -337,7 +342,8 @@ type AnswerCount {
 
 """
 The answers to a game. Who waits, who can't come and who has not answered is only for the game's owner and editors, the
-members of its Group and the admins of its League.
+members of its Group and the admins of its League. The players and the captain of a League's team also get it for their
+own team, on the GameSide and its athletes, never for the other team or the whole game.
 """
 type GameAnswers {
   count: AnswerCount!
@@ -364,6 +370,12 @@ enum GameSideAction {
   and a League's game.
   """
   ANSWER
+  """
+  Before the game starts: put in somebody of this side who has not answered, with addAthlete, and take somebody off it,
+  with removeAthletes. True for whoever may ADD_PARTICIPANTS to the game and, in a League's game, for this team's captain.
+  Stays true when the side is full.
+  """
+  ADD_PARTICIPANTS
 }
 
 """One person's place in one game."""
@@ -378,6 +390,11 @@ type GameAthlete {
   answer: GameAnswer
   """Where they are on the waiting list, from 1. Null for who does not wait, and when the answer is null."""
   waitingPosition: Int
+  """
+  Whether this is a guest the viewer brought and may take off again. A guest an organizer added belongs to the game and
+  was brought by nobody.
+  """
+  broughtByViewer: Boolean!
 }
 
 """
@@ -564,6 +581,12 @@ enum GameAction {
   """
   ANSWER
   """
+  Bring a guest, with addAthlete, for a viewer who plays, before the game starts. False when the viewer has brought two
+  already, when no place is free or others wait for one, and always in a League's game. Whoever may ADD_PARTICIPANTS adds
+  any number of guests, whatever this says.
+  """
+  BRING_GUEST
+  """
   Take oneself off the game. False in a league game that has begun: its start time has passed, or it was started,
   finalized or forfeited before that. A cancelled game has not begun. Whoever may ADD_PARTICIPANTS can take themselves
   off a game that has begun, too.
@@ -717,6 +740,8 @@ input NewAthleteInput @oneOf {
   userId: ID
   """A guest, someone without an account, by name: 1 to 50 characters, stored trimmed and not only spaces."""
   guestName: String
+  """One of your guests (CurrentUser.guests), by id; any other id is refused."""
+  guestId: ID
 }
 
 type AddAthleteResponse {

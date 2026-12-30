@@ -89,6 +89,25 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class FindIdsWherePlayer {
+
+        @Test
+        void returnsTheTeamsTheyPlayForNow() {
+            Long playedForId = insertLeagueTeam(seasonId, "Played for", CREATOR_ID, null);
+            insertPlace(playedForId, CAPTAIN_ID, null);
+            Long leftId = insertLeagueTeam(seasonId, "Left", CREATOR_ID, null);
+            insertPlace(leftId, CAPTAIN_ID, Instant.parse("2026-04-01T00:00:00Z"));
+            Long archivedId = insertLeagueTeam(seasonId, "Archived", CREATOR_ID, Instant.parse("2026-04-01T00:00:00Z"));
+            insertPlace(archivedId, CAPTAIN_ID, null);
+            insertLeagueTeam(seasonId, "Only led", CAPTAIN_ID, null);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(leagueTeamRepository.findIdsWherePlayer(CAPTAIN_ID)).containsExactly(playedForId);
+        }
+    }
+
+    @Nested
     class FindIdsWhereCaptainOrPlayer {
 
         @Test

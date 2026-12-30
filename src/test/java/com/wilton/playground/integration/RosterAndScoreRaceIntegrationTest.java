@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -106,17 +107,52 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     @EnumSource
     void aCallerWhoStopsBeingAnEditorWhileWaiting_isRefused(ManagerWrite write) throws Exception {
         GroupGame game = groupGame(Sport.BASKETBALL);
-        Long target = teamWithTheMember(game);
-        String editor = "GameEditor(input: { gameId: %d, userId: %d })".formatted(game.id(), member.id());
-        assertThat(typename(admin, "add" + editor)).isEqualTo("AddGameEditorResponse");
+        Long target = teamWith(playerWhere(write, Parent.GROUP), game);
+        String removeEditor = makeTheMemberAnEditor(game);
         long before = gameRevision(admin.tester(), game.id().toString());
 
         List<String> answers = inOrder(
-                game.id(), () -> answer(admin, "remove" + editor), () -> answer(member, write.on(game.id(), target)));
+                game.id(), () -> answer(admin, removeEditor), () -> answer(member, write.on(game.id(), target)));
 
         assertThat(answers).containsExactly("RemoveGameEditorResponse", REFUSED);
         assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before + 1);
         assertThat(rosters.guestNames()).isEmpty();
+    }
+
+    @Test
+    void aPlayerWhoStopsBeingAnEditorWhileTheirGuestWaits_bringsTheGuestAsTheirOwn() throws Exception {
+        GroupGame game = groupGame(Sport.BASKETBALL);
+        Long target = teamWithTheMember(game);
+        String removeEditor = makeTheMemberAnEditor(game);
+
+        List<String> answers = inOrder(
+                game.id(),
+                () -> answer(admin, removeEditor),
+                () -> answer(member, ManagerWrite.GUEST.on(game.id(), target)));
+
+        assertThat(answers).containsExactly("RemoveGameEditorResponse", RosterMutations.ATHLETE_ADDED);
+        assertThat(rosters.guestNamesOnTeam(target)).containsExactly("Guest");
+        assertThat(answer(member, RosterMutations.sayCannot(game.id()))).isEqualTo(RosterMutations.ANSWERED);
+        assertThat(rosters.guestIdsIn(game.id())).isEmpty();
+    }
+
+    @Test
+    void aPlayerWhoStopsBeingAnEditorWhileTheirThirdGuestWaits_isRefused() throws Exception {
+        GroupGame game = groupGame(Sport.BASKETBALL);
+        Long target = teamWithTheMember(game);
+        for (String name : List.of("Dave", "Eve")) {
+            assertThat(answer(member, RosterMutations.addGuestToTeam(game.id(), target, name)))
+                    .isEqualTo(RosterMutations.ATHLETE_ADDED);
+        }
+        String removeEditor = makeTheMemberAnEditor(game);
+
+        List<String> answers = inOrder(
+                game.id(),
+                () -> answer(admin, removeEditor),
+                () -> answer(member, ManagerWrite.GUEST.on(game.id(), target)));
+
+        assertThat(answers).containsExactly("RemoveGameEditorResponse", REFUSED);
+        assertThat(rosters.guestNames()).containsExactly("Dave", "Eve");
     }
 
     @ParameterizedTest
@@ -129,7 +165,8 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         "TEAM_REMOVAL,ORGANIZATION"
     })
     void aCallerWhoStopsBeingAnAdminWhileWaiting_isRefused(ManagerWrite write, AdminRole role) throws Exception {
-        Team team = teamWithTheMember(role.parent);
+        Caller player = playerWhere(write, role.parent);
+        Team team = teamWith(player, role.parent);
         Long ownerId = role == AdminRole.ORGANIZATION
                 ? jdbc.queryForObject("SELECT organization_id FROM league WHERE id = ?", Long.class, team.parentId())
                 : team.parentId();
@@ -162,7 +199,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answers).containsExactly(role.revoked, REFUSED);
         assertThat(gameRevision(admin.tester(), team.gameId().toString())).isEqualTo(before);
-        assertThat(roster(team.id())).containsExactly(member.id());
+        assertThat(roster(team.id())).containsExactly(player.id());
         assertThat(rosters.guestNames()).isEmpty();
     }
 
@@ -202,6 +239,12 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
             assertThat(add.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(RosterMutations.ATHLETE_ADDED);
         }
         assertThat(roster(team.id())).containsExactlyInAnyOrder(member.id(), admin.id());
+    }
+
+    private String makeTheMemberAnEditor(GroupGame game) {
+        String editor = "GameEditor(input: { gameId: %d, userId: %d })".formatted(game.id(), member.id());
+        assertThat(typename(admin, "add" + editor)).isEqualTo("AddGameEditorResponse");
+        return "remove" + editor;
     }
 
     private GameRowLockGate holdingTheGame(Long gameId) {
@@ -298,28 +341,41 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         return new GroupGame(gameId, groupId);
     }
 
+    private Caller playerWhere(ManagerWrite write, Parent parent) {
+        boolean playersMayDoIt = write == ManagerWrite.GUEST && parent == Parent.GROUP;
+        return playersMayDoIt ? admin : member;
+    }
+
     private Team teamWithTheMember(Parent parent) {
+        return teamWith(member, parent);
+    }
+
+    private Team teamWith(Caller player, Parent parent) {
         return switch (parent) {
-            case LEAGUE -> leagueTeamWithTheMember();
+            case LEAGUE -> leagueTeamWith(player);
             case GROUP -> {
                 GroupGame game = groupGame(Sport.BASKETBALL);
-                yield new Team(game.id(), teamWithTheMember(game), Long.valueOf(game.groupId()));
+                yield new Team(game.id(), teamWith(player, game), Long.valueOf(game.groupId()));
             }
         };
     }
 
     private Long teamWithTheMember(GroupGame game) {
-        return Long.valueOf(
-                RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(game.id(), "Home", member.id())));
+        return teamWith(member, game);
     }
 
-    private Team leagueTeamWithTheMember() {
+    private Long teamWith(Caller player, GroupGame game) {
+        return Long.valueOf(
+                RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(game.id(), "Home", player.id())));
+    }
+
+    private Team leagueTeamWith(Caller player) {
         LeagueTestFixtures leagues = new LeagueTestFixtures(admin.tester());
         String leagueId = leagues.createLeague(leagues.createOrganization("Race Org"), "Race League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
         String homeTeamId = leagues.createTeam(seasonId, "Home");
         leagues.addMember(leagueId, member.tester(), member.id());
-        leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, member.id()));
+        leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, player.id()));
         String gameId = leagues.scheduleGame(seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
         return new Team(Long.valueOf(gameId), Long.valueOf(leagues.sideId(gameId, "Home")), Long.valueOf(leagueId));
     }

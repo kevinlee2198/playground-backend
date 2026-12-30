@@ -17,5 +17,6 @@ public enum GameAction {
     MODERATE_MEDIA,
     JOIN,
     ANSWER,
+    BRING_GUEST,
     LEAVE
 }

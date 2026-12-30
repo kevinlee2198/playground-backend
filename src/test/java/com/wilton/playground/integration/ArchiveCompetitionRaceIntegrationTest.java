@@ -797,7 +797,12 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 "addAthlete " + competition.homeSideId(),
                 () -> userRosterCommands.addAthlete(
                         new AddAthleteRequest(
-                                UUID.randomUUID(), competition.gameId(), competition.homeSideId(), added.id(), null),
+                                UUID.randomUUID(),
+                                competition.gameId(),
+                                competition.homeSideId(),
+                                added.id(),
+                                null,
+                                null),
                         principal(admin)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
