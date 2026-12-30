@@ -72,7 +72,12 @@ class BaseballBattingStatsIntegrationTest extends AbstractGameRecordingIntegrati
             RosterMutations.sideFrom(tester, RosterMutations.addSide(gameId, "Home Team", userId));
             startGame(tester, gameId);
 
-            save(tester, BASEBALL_BATTING, gameId, "id atBats runs hits homeRuns rbi battingAverage", row(userId, """
+            save(
+                            tester,
+                            BASEBALL_BATTING,
+                            gameId,
+                            "id atBats runs hits homeRuns rbi battingAverage",
+                            row(rosters.placeOf(gameId, userId), """
                                     atBats: 4,
                                     runs: 1,
                                     hits: 2,

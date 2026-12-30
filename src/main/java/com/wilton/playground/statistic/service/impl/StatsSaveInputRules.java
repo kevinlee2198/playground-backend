@@ -22,7 +22,7 @@ final class StatsSaveInputRules {
     }
 
     private static boolean namesSomeoneTwice(List<StatsChange> changes) {
-        return changes.stream().map(StatsChange::userId).distinct().count() < changes.size();
+        return changes.stream().map(StatsChange::athleteId).distinct().count() < changes.size();
     }
 
     private static boolean contradictsItself(StatsChange change) {

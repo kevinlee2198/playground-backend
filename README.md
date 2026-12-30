@@ -37,7 +37,6 @@ A Java 21 Spring Boot application serving a GraphQL API, secured by Keycloak.
 6. **Re-Run the App**:
     ```bash
     export PLAYGROUND_ICAL_FEEDHMACKEYS_V1="$(openssl rand -base64 48)"  # iCal feed HMAC key (≥ 32 bytes); the dev profile has no committed key
-    export PLAYGROUND_HIDDENUSER_HANDLEHMACKEY="$(openssl rand -base64 48)"  # hidden-user handle HMAC key (≥ 32 bytes); the dev profile has no committed key
     export PLAYGROUND_SECURITY_CLIENT_ID="playground-web-client"  # the Client ID from step 3; the dev and prod profiles do not start without it
     export PLAYGROUND_MAPSEARCH_APIKEY="..."  # optional: a Geoapify API key; without it nobody can search the map, and a place picked on it does not become a venue
     export PLAYGROUND_SIGNINSERVER_CLIENTSECRET="..."  # optional: the secret of the Keycloak client `playground-server`, see "Let the server remove accounts"; without it a deleted account stays at Keycloak

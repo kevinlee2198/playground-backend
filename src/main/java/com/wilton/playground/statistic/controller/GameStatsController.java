@@ -1,6 +1,5 @@
 package com.wilton.playground.statistic.controller;
 
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.shared.PlayerStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -19,7 +18,6 @@ import com.wilton.playground.statistic.controller.dto.TennisStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.VolleyballStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.service.GameStatsService;
-import com.wilton.playground.user.service.PersonDisplay;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +26,6 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
-import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,8 +42,7 @@ class GameStatsController {
     }
 
     @BatchMapping(typeName = "Game", field = "stats")
-    public Map<GameGraphQLDto, Map<String, List<AbstractStatisticGraphQLDto>>> stats(
-            List<GameGraphQLDto> games, @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+    public Map<GameGraphQLDto, Map<String, List<AbstractStatisticGraphQLDto>>> stats(List<GameGraphQLDto> games) {
         Map<GameGraphQLDto, Map<String, List<AbstractStatisticGraphQLDto>>> stats = new HashMap<>();
         games.forEach(game -> stats.put(game, new HashMap<>()));
         games.stream()
@@ -59,8 +55,8 @@ class GameStatsController {
                                 gameStatsService.rowsOf(category, gameIds).stream()
                                         .collect(Collectors.groupingBy(AbstractStatistic::getGameId));
                         for (GameGraphQLDto game : gamesOfSport) {
-                            List<AbstractStatisticGraphQLDto> rows = visibleRows(
-                                    category, rowsByGameId.getOrDefault(game.getId(), List.of()), blockedUserContext);
+                            List<AbstractStatisticGraphQLDto> rows =
+                                    toDtos(category, rowsByGameId.getOrDefault(game.getId(), List.of()));
                             rows.forEach(row -> row.setLinkGranted(game.isLinkAuthorized()));
                             stats.get(game).put(category.fieldName(), rows);
                         }
@@ -70,16 +66,12 @@ class GameStatsController {
     }
 
     @SchemaMapping(typeName = "GameStatsChangedEvent", field = "stats")
-    public Map<String, List<AbstractStatisticGraphQLDto>> changedStats(
-            GameStatsChangedEventGraphQLDto event,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return Map.of(event.category().fieldName(), visibleRows(event.category(), event.rows(), blockedUserContext));
+    public Map<String, List<AbstractStatisticGraphQLDto>> changedStats(GameStatsChangedEventGraphQLDto event) {
+        return Map.of(event.category().fieldName(), toDtos(event.category(), event.rows()));
     }
 
-    private List<AbstractStatisticGraphQLDto> visibleRows(
-            StatCategory category, List<? extends PlayerStats> rows, BlockedUserContext blockedUserContext) {
+    private List<AbstractStatisticGraphQLDto> toDtos(StatCategory category, List<? extends PlayerStats> rows) {
         return rows.stream()
-                .filter(row -> !PersonDisplay.hides(row.getUserId(), blockedUserContext))
                 .<AbstractStatisticGraphQLDto>map(row -> conversionService.convert(row, rowType(category)))
                 .toList();
     }

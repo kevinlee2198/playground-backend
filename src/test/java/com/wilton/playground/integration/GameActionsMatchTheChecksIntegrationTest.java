@@ -112,13 +112,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String TAKE_ANOTHER_OFF = "removeAthletes(input: { gameId: %1$s, athleteIds: [%12$d] })";
 
     private static final String SAVE_OWN_STATS =
-            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }] })";
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ athleteId: %6$d, set: { assists: 2 } }] })";
     private static final String SAVE_ANOTHERS_STATS =
-            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %3$d, set: { assists: 2 } }] })";
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ athleteId: %12$d, set: { assists: 2 } }] })";
     private static final String SAVE_OWN_AND_ANOTHERS_STATS =
-            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }, { userId: %3$d, set: { assists: 2 } }] })";
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ athleteId: %6$d, set: { assists: 2 } }, { athleteId: %12$d, set: { assists: 2 } }] })";
     private static final String SAVE_OWN_DEFENSIVE_STATS =
-            "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { soloTackles: 2 } }] })";
+            "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ athleteId: %6$d, set: { soloTackles: 2 } }] })";
 
     private static final String SAVE_POINTS = "saveGameScore(input: { gameId: %1$s, sides: ["
             + "{ sideId: %10$d, score: { points: 21 } }, { sideId: %11$d, score: { points: 15 } }] })";

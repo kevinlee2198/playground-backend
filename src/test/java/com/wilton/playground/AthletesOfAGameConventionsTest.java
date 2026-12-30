@@ -8,7 +8,6 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.user.controller.dto.HiddenUserGraphQLDto;
 import com.wilton.playground.user.service.PersonDisplay;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLInterfaceType;
@@ -47,11 +46,9 @@ class AthletesOfAGameConventionsTest {
 
     private static final Path SCHEMA_FILES = Path.of("src/main/resources/graphql");
 
-    private static final Set<String> A_PERSON = Set.of("User", "HiddenUser", "Person");
+    private static final Set<String> A_PERSON = Set.of("User", "Person");
 
-    private static final Map<String, String> FILLED_BY = Map.of(
-            "GameAthlete.person", "GameSide.athletes",
-            "Person.user", "GameSide.athletes");
+    private static final Map<String, String> FILLED_BY = Map.of("Person.user", "GameAthlete.person");
 
     private static final Set<String> NOT_INSIDE_A_GAME =
             Set.of("User", "League", "Season", "Group", "GameSeries", "GameSeriesOccurrence");
@@ -73,8 +70,7 @@ class AthletesOfAGameConventionsTest {
     private static final Map<String, String> ASK_ABOUT_A_BLOCK_THEMSELVES = Map.of(
             "PersonDisplay", "decides how a person is shown",
             "UserController", "a profile across a block is answered like a missing one",
-            "LeagueNotificationController", "leaves out what somebody wrote, not who it is",
-            "StatisticSaver", "refuses a save, shows nobody");
+            "LeagueNotificationController", "leaves out what somebody wrote, not who it is");
 
     private static final GraphQLSchema SCHEMA = schema();
 
@@ -113,10 +109,6 @@ class AthletesOfAGameConventionsTest {
                 .as("Ask com.wilton.playground.user.service.PersonDisplay how a person is shown. Add a class here only"
                         + " if it asks about a block for another reason")
                 .containsExactlyInAnyOrderElementsOf(ASK_ABOUT_A_BLOCK_THEMSELVES.keySet());
-        assertThat(usersOf(access -> access.getTargetOwner().isEquivalentTo(HiddenUserGraphQLDto.class)
-                        && access.getName().equals("<init>")))
-                .as("HiddenUsers makes a HiddenUser from the answer of PersonDisplay")
-                .containsExactly("HiddenUsers");
     }
 
     private static boolean isInAController(JavaCodeUnitAccess<?> access) {

@@ -39,7 +39,7 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(55L, result.getId());
-        assertEquals(20L, result.getUserId());
+        assertEquals(20L, result.getAthlete().accountId());
         assertEquals(7L, result.getGameId());
         assertEquals(6.1f, result.getInningsPitched());
         assertEquals(5, result.getHitsAllowed());

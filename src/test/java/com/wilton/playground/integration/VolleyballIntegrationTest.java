@@ -237,7 +237,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             digs
                             assists
                             points
-                            """, row(userId, """
+                            """, row(rosters.placeOf(gameId, userId), """
                                     kills: 12,
                                     attackErrors: 3,
                                     attackAttempts: 20,
@@ -290,8 +290,8 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             StatsMutation.VOLLEYBALL,
                             gameId,
                             "id kills aces blocks points",
-                            row(user1Id, "kills: 10, aces: 2, blocks: 3"),
-                            row(user2Id, "kills: 8, aces: 4, blocks: 1"))
+                            row(rosters.placeOf(gameId, user1Id), "kills: 10, aces: 2, blocks: 3"),
+                            row(rosters.placeOf(gameId, user2Id), "kills: 8, aces: 4, blocks: 1"))
                     .path("saveVolleyballStats.__typename")
                     .entity(String.class)
                     .isEqualTo("SaveVolleyballStatsResponse")
@@ -315,7 +315,12 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
             RosterMutations.sideFrom(tester, RosterMutations.addSide(gameId, "Team A", userId));
             startGame(tester, gameId);
 
-            save(tester, StatsMutation.VOLLEYBALL, gameId, "id", row(userId, "kills: 7, aces: 2, blocks: 1"))
+            save(
+                            tester,
+                            StatsMutation.VOLLEYBALL,
+                            gameId,
+                            "id",
+                            row(rosters.placeOf(gameId, userId), "kills: 7, aces: 2, blocks: 1"))
                     .path("saveVolleyballStats.stats[0].id")
                     .hasValue();
 

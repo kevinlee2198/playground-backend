@@ -664,7 +664,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 competition.gameId(),
                 "id",
                 Arrays.stream(userIds)
-                        .map(userId -> StatsTestClient.row(userId, "assists: 5"))
+                        .map(userId -> StatsTestClient.row(rosters.placeOf(competition.gameId(), userId), "assists: 5"))
                         .toArray(String[]::new)));
     }
 

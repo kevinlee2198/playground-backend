@@ -188,10 +188,11 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     void leaver_cannotSaveStatsAnymore() {
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
+        Long place = rosters.placeOf(gameId, owner.id());
         assertThat(mutationTypename(owner, removeUserCall(teams.get("A"), owner)))
                 .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
-        assertRefusedError(saveAssists(owner.tester(), owner.id(), gameId, 2));
+        assertRefusedError(saveAssists(owner.tester(), place, gameId, 2));
         assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
     }
 

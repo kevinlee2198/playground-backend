@@ -181,7 +181,7 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
                     StatsMutation.BASKETBALL,
                     sides.gameId(),
                     "id",
-                    StatsTestClient.row(leftTheLeagueTeam.id(), "assists: " + assists)));
+                    StatsTestClient.row(placeOfWhoLeftTheTeam(), "assists: " + assists)));
         }
 
         private List<Map<String, Object>> numbers() {

@@ -37,7 +37,7 @@ class FootballDefensiveStatsToFootballDefensiveStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(55L, result.getId());
-        assertEquals(20L, result.getUserId());
+        assertEquals(20L, result.getAthlete().accountId());
         assertEquals(7L, result.getGameId());
         assertEquals(6, result.getSoloTackles());
         assertEquals(3, result.getAssistedTackles());

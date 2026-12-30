@@ -38,7 +38,7 @@ class FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(77L, result.getId());
-        assertEquals(30L, result.getUserId());
+        assertEquals(30L, result.getAthlete().accountId());
         assertEquals(9L, result.getGameId());
         assertEquals(3, result.getFieldGoalsMade());
         assertEquals(4, result.getFieldGoalsAttempted());

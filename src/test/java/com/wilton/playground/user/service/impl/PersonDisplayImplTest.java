@@ -1,6 +1,5 @@
 package com.wilton.playground.user.service.impl;
 
-import static com.wilton.playground.user.service.impl.TestPersonDisplayConfiguration.personDisplayWithKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
@@ -34,7 +33,7 @@ class PersonDisplayImplTest {
     @Mock
     private UserBlockRepository userBlockRepository;
 
-    private final PersonDisplay personDisplay = personDisplayWithKey("unit-test-only-person-display-key-0123456789");
+    private final PersonDisplay personDisplay = new PersonDisplayImpl();
 
     @BeforeEach
     void setUp() {

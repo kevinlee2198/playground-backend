@@ -40,7 +40,7 @@ class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(42L, result.getId());
-        assertEquals(10L, result.getUserId());
+        assertEquals(10L, result.getAthlete().accountId());
         assertEquals(5L, result.getGameId());
         assertEquals(22, result.getCompletions());
         assertEquals(35, result.getPassAttempts());

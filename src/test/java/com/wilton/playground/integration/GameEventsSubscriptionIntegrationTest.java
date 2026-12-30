@@ -59,7 +59,8 @@ class GameEventsSubscriptionIntegrationTest extends AbstractGameRecordingIntegra
     void startedEvent_hasTheGameAndItsStats() {
         Account player = account("game-events-player");
         String startedGameId = startedGame(account(OWNER_SUB), "basketball", "format: FIVE_ON_FIVE", player);
-        assertAssistsSaved(saveAssists(owner, player.id(), startedGameId, 3), 3);
+        Long place = rosters.placeOf(startedGameId, player.id());
+        assertAssistsSaved(saveAssists(owner, place, startedGameId, 3), 3);
 
         try (GameEventFeed feed = new GameEventFeed(authenticatedWsTester(OWNER_SUB), startedGameId, """
                 ... on GameSubscriptionStartedEvent {

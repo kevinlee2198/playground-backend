@@ -81,7 +81,7 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
                             loss
                             creditedSave
                             era
-                            """, row(userId, """
+                            """, row(rosters.placeOf(gameId, userId), """
                                     inningsPitched: 6.1,
                                     hitsAllowed: 5,
                                     runsAllowed: 2,

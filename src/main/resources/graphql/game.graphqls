@@ -1057,7 +1057,10 @@ type GameChangedEvent {
   game: Game!
 }
 
-"""All current rows of the category that changed. Rows may also have been deleted."""
+"""
+All current rows of the category that changed; replace the ones you hold. Not sent when rows go because their athlete
+left the game: see gameEvents.
+"""
 type GameStatsChangedEvent {
   stats: GameStats!
 }

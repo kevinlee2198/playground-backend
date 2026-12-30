@@ -24,13 +24,12 @@ import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.AddSideRequest;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
-import com.wilton.playground.user.domain.Person;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PersonDisplay;
 import com.wilton.playground.user.service.PersonToShow;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.ShownPerson;
 import jakarta.validation.Valid;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -88,43 +87,45 @@ class GameSideController {
 
     @BatchMapping(typeName = "GameSide", field = "athletes")
     public Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> athletes(
-            List<GameSideGraphQLDto> sides,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+            List<GameSideGraphQLDto> sides, @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> sideIds = sides.stream().map(GameSideGraphQLDto::id).collect(Collectors.toSet());
         Map<Long, List<GameAthlete>> athletesBySideId = gameSideService.getAthletesBySideId(sideIds);
-        List<Long> accountIds = athletesBySideId.values().stream()
-                .flatMap(List::stream)
-                .map(athlete -> athlete.getPerson().getUserId())
+
+        Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> result = new HashMap<>();
+        for (GameSideGraphQLDto side : sides) {
+            List<GameAthleteGraphQLDto> athletes = athletesBySideId.getOrDefault(side.id(), List.of()).stream()
+                    .map(GameAthleteGraphQLDto::of)
+                    .toList();
+            Map<GameAthleteGraphQLDto, ShownPerson> inOrder =
+                    personDisplay.inGame(athletes, athlete -> toShow(athlete, null), blockedUserContext);
+            result.put(side, List.copyOf(inOrder.keySet()));
+        }
+        return result;
+    }
+
+    @BatchMapping(typeName = "GameAthlete", field = "person")
+    public Map<GameAthleteGraphQLDto, PersonGraphQLDto> person(
+            List<GameAthleteGraphQLDto> athletes,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        List<Long> accountIds = athletes.stream()
+                .map(GameAthleteGraphQLDto::accountId)
                 .filter(Objects::nonNull)
                 .toList();
         Map<Long, UserGraphQLDto> accountsById =
                 loadUsersById(PersonDisplay.shown(accountIds, blockedUserContext), principal);
 
-        Map<GameSideGraphQLDto, List<GameAthleteGraphQLDto>> result = new HashMap<>();
-        for (GameSideGraphQLDto side : sides) {
-            result.put(
-                    side,
-                    athletesAsShown(
-                            athletesBySideId.getOrDefault(side.id(), List.of()), accountsById, blockedUserContext));
-        }
-        return result;
-    }
-
-    private List<GameAthleteGraphQLDto> athletesAsShown(
-            List<GameAthlete> athletes, Map<Long, UserGraphQLDto> accountsById, BlockedUserContext blockedUserContext) {
-        List<GameAthleteGraphQLDto> asShown = new ArrayList<>(athletes.size());
+        Map<GameAthleteGraphQLDto, PersonGraphQLDto> persons = new HashMap<>();
         personDisplay
-                .inGame(athletes, athlete -> toShow(athlete.getPerson(), accountsById), blockedUserContext)
-                .forEach((athlete, shown) -> asShown.add(new GameAthleteGraphQLDto(
-                        athlete.getId(), new PersonGraphQLDto(shown.name(), accountsById.get(shown.accountId())))));
-        return asShown;
+                .inGame(athletes, athlete -> toShow(athlete, accountsById.get(athlete.accountId())), blockedUserContext)
+                .forEach((athlete, shown) ->
+                        persons.put(athlete, PersonGraphQLDto.of(shown, accountsById.get(shown.accountId()))));
+        return persons;
     }
 
-    private static PersonToShow toShow(Person person, Map<Long, UserGraphQLDto> accountsById) {
-        UserGraphQLDto account = accountsById.get(person.getUserId());
+    private static PersonToShow toShow(GameAthleteGraphQLDto athlete, UserGraphQLDto account) {
         return new PersonToShow(
-                person.getName(), person.getUserId(), account == null ? null : account.getDisplayName());
+                athlete.typedName(), athlete.accountId(), account == null ? null : account.getDisplayName());
     }
 
     @PreAuthorize("isAuthenticated()")

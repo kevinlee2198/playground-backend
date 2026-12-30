@@ -35,7 +35,7 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     private static final String FIVE_ON_FIVE = "format: FIVE_ON_FIVE";
     private static final String NINE_INNINGS = "innings: 9";
-    private static final String ROW = "id version user { __typename ... on User { id } }";
+    private static final String ROW = "id version " + ATHLETE;
     private static final String EVERY_CATEGORY = Arrays.stream(StatCategory.values())
             .map(category -> "%s { %s }".formatted(category.fieldName(), ROW))
             .collect(Collectors.joining(" ", "stats { ", " }"));
@@ -62,6 +62,7 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
         String gameId = startedGame(owner, sport, metadata, viewer, member);
         saveOwnStats(member, statistic, gameId, values);
         saveOwnStats(viewer, statistic, gameId, values);
+        block(owner, member);
         assertThat(mutationTypename(owner, "updateGame(input: { id: %s, visibility: PRIVATE })".formatted(gameId)))
                 .isEqualTo("UpdateGameResponse");
         String selection = ROW + " game { id } " + values.substring(0, values.indexOf(':'));
@@ -70,7 +71,7 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
         List<Map<String, Object>> rows =
                 rowsIn(game(owner.tester(), gameId, "stats { %s { %s } }".formatted(category, selection)), category);
 
-        assertThat(rows).extracting(this::playerOf).containsExactly("viewer", "member");
+        assertThat(rows).extracting(this::playerOf).containsExactly("viewer", "nobody");
         assertThat(rows)
                 .isEqualTo(owner.tester()
                         .document("query { %s(input: { gameIds: [%s] }, first: 10) { edges { node { %s } } } }"
@@ -94,20 +95,13 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     @Test
-    void rowOfTheOtherPersonOfABlock_isLeftOut() {
+    void rowOfTheOtherPersonOfABlock_isThere_withoutTheirNameAndAccount() {
         String gameId = basketballGameWithRows();
         block(viewer, member);
 
-        assertThat(playersOf(viewer.tester(), gameId)).containsExactly("viewer");
-        assertThat(playersOf(member.tester(), gameId)).containsExactly("member");
+        assertThat(playersOf(viewer.tester(), gameId)).containsExactly("viewer", "nobody");
+        assertThat(playersOf(member.tester(), gameId)).containsExactly("nobody", "member");
         assertThat(playersOf(owner.tester(), gameId)).containsExactly("viewer", "member");
-    }
-
-    @Test
-    void visitor_seesEveryRow() {
-        String gameId = basketballGameWithRows();
-        block(viewer, member);
-
         assertThat(playersOf(graphQlTester, gameId)).containsExactly("viewer", "member");
     }
 
@@ -277,10 +271,13 @@ class GameStatsFieldIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     private String playerOf(Map<String, Object> row) {
-        Object id = map(row.get("user")).get("id");
-        if (viewer.id().toString().equals(id)) {
+        if (isNameless(map(map(row.get("athlete")).get("person")))) {
+            return "nobody";
+        }
+        Long id = accountOf(row);
+        if (viewer.id().equals(id)) {
             return "viewer";
         }
-        return member.id().toString().equals(id) ? "member" : "someone else";
+        return member.id().equals(id) ? "member" : "someone else";
     }
 }

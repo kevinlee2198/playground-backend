@@ -191,7 +191,7 @@ class GameEventPublisherImplTest {
         @Test
         void pushStatsChanged_readsTheRowsOnceForEverySubscriber_andNotBeforeTheFirstAsks() {
             AtomicInteger reads = new AtomicInteger();
-            PlayerStats row = () -> 7L;
+            PlayerStats row = new PlayerStats() {};
             List<GameStatsChangedEvent> received = new ArrayList<>();
             publisher
                     .subscribe(1L, SUBSCRIBER_ID)

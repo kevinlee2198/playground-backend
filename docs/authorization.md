@@ -315,7 +315,7 @@ Who may create or update statistics, and when:
 
 A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are the two variables at the top of that policy. `Game.can` with `ENTER_STATS` or `ENTER_OWN_STATS` answers from the same policy. Nobody can enter statistics when the game's league or group is archived.
 
-Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same answer as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses the whole save.
+A row belongs to a place in the game (`GameAthlete`), and a save names the place, so statistics can be entered for a guest too. A participant's own row is the row of a place their account holds. Blocks change nothing about who may enter for whom. A place that is not in the game, or whose person no longer plays, refuses the whole save, and the answer does not say which place it was or why.
 
 The query and the save mutation of a category are named after it: `basketballStats(...)` and `saveBasketballStats`, `baseballPitchingStats(...)` and `saveBaseballPitchingStats`.
 
@@ -695,10 +695,10 @@ This section documents the **exact behavior** for every query and nested field w
 
 **The statistics query of every category**
 
-- **Behavior:** **Hidden** — the rows of anyone in a block with the viewer are left out by the database query, whether the filter is by game, by user or both, so neither the person nor the numbers reach the viewer and pages stay full
-- A save for such a person is refused, see [Sport-Specific Statistics](#sport-specific-statistics)
-- The row's `user` is a `GameUser`. No query or save returns a row across a block today; if one did, its `user` would be a `HiddenUser`, whose `id` is a handle for this game's statistics only and not a `GameAthlete.id`
-- Anonymous users see all rows (no blocking context)
+- **Behavior:** **Anonymized** — every row is there for everyone who may see the game, in the same order. The row's `athlete` is the place in the game, and the person of someone in a block with the viewer has no name and no account, see [Field-Level Anonymization](#field-level-anonymization)
+- The same holds for `Game.stats`, the answer of a save and the live event
+- A `userIds` filter that names someone in a block with the viewer finds nothing for them, the same as for an account without statistics, so it cannot be used to find out whose row it is
+- Cursors hold the row, its place and the value the list is sorted by, never an account
 
 #### Chat Queries
 
@@ -779,15 +779,14 @@ This section documents the **exact behavior** for every query and nested field w
 
 ### Structural vs Social Content
 
-Blocking distinguishes between three layers of content:
+Blocking distinguishes between two layers of content:
 
 | Layer          | Examples                                                                           | Blocking Behavior                                                   |
 | -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| **Structural** | Athletes on the sides of a game, scores                                            | **Anonymized** — present, but without a name and an account         |
-| **Statistics** | A player's statistics in a game (box scores)                                       | **Hidden** — rows left out; a save for a blocked person is refused  |
+| **Structural** | Athletes on the sides of a game, scores, statistics (box scores)                   | **Anonymized** — present, but without a name and an account         |
 | **Social**     | User profiles, game media, search results                                          | **Hidden** — filtered from results entirely                         |
 
-Structural data preserves game integrity — a side keeps all its athletes even if some have blocked each other. Statistics belong to one person's place in a game, so the whole row is left out, numbers included. Social data is personal content that blocked users should not see at all.
+Structural data preserves game integrity — a side keeps all its athletes and a box score all its rows, even if some have blocked each other. Social data is personal content that blocked users should not see at all.
 
 ### Field-Level Anonymization
 
@@ -821,7 +820,7 @@ The `id` belongs to this place in this one game and is not an account id. Whoeve
 | `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked, unless the viewer plays in them                                                                                 |
 | `GameSide.athletes`             | **Anonymized** — a blocked athlete stays in the list, last, without a name and an account                                                                                                                          |
 | `Game.media`                    | **Hidden** — blocked users' media excluded                                                                                                                                                                         |
-| Statistics queries (all sports) | **Hidden** — blocked players' rows left out; the numbers stay hidden too                                                                                                                                           |
+| Statistics queries (all sports) | **Anonymized** — every row stays, a blocked athlete's without a name and an account; a `userIds` filter finds nothing for them                                                                                     |
 | `chatRoom(id)`                  | **Unaffected** — returned if viewer is a member                                                                                                                                                                    |
 | `chatRooms`                     | **Unaffected** — all member rooms returned                                                                                                                                                                         |
 | `chatRoom.chatMessages`         | **Unaffected** — all messages returned                                                                                                                                                                             |
@@ -951,7 +950,7 @@ The `gameEvents` subscription performs a Cerbos READ check on the game at subscr
 - **Planned PUBLIC/PROTECTED games:** Any user (including anonymous) can subscribe
 - **PRIVATE games and all LOGGED games:** Only managers, participants, invitees, members of the game's group and admins of its league can subscribe, and a share token does not help. Everybody else is refused with `FORBIDDEN`, as for a game that does not exist
 
-Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. No check of whether someone may see a game is asked with their blocks, whether it is one game, a list, the activity feed, the games of a season or a league, or a live event: the game policy has no rule that reads them. All of these checks get their principal from `GamePermissionPrincipals`, so blocks added there would reach all of them. `Group.games` and a group's calendar feed ask only whether the viewer may see the group; the answer is the same, because the game policy lets every member of a group read all of its games. `followingActivityFeed` asks the game policy inside its query, as a reader who has the link of every logged game. That it also leaves games out because of a block is a rule of its query, not of the policy; `games(...)` shares the part about the owner. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, and rows of someone they are in a block with are left out. Losing a role in a group, a league or an organization changes no game, but the game is read again at once for that person alone: their subscription ends if they may no longer see it, and otherwise they are sent the game as it is for them now.
+Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. Blocks do not decide today who may see a game, but the people in an event are shown by the subscriber's blocks of that moment. No check of whether someone may see a game is asked with their blocks, whether it is one game, a list, the activity feed, the games of a season or a league, or a live event: the game policy has no rule that reads them. All of these checks get their principal from `GamePermissionPrincipals`, so blocks added there would reach all of them. `Group.games` and a group's calendar feed ask only whether the viewer may see the group; the answer is the same, because the game policy lets every member of a group read all of its games. `followingActivityFeed` asks the game policy inside its query, as a reader who has the link of every logged game. That it also leaves games out because of a block is a rule of its query, not of the policy; `games(...)` shares the part about the owner. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, every row of them, with the persons shown as on the sides of the game. Losing a role in a group, a league or an organization changes no game, but the game is read again at once for that person alone: their subscription ends if they may no longer see it, and otherwise they are sent the game as it is for them now.
 
 ### Chat Events
 
@@ -1070,7 +1069,7 @@ An admin of the game's league or group may do what an editor may do here, except
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
 | Add/remove others       | Yes             | No                 | No                        | No                         | No                      |
 
-Saving statistics also depends on the game's status, on whether a result is reported and on blocks between the two people: see [Sport-Specific Statistics](#sport-specific-statistics).
+Saving statistics also depends on the game's status and on whether a result is reported: see [Sport-Specific Statistics](#sport-specific-statistics).
 
 ### Chat Operations
 

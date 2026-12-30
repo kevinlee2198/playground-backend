@@ -160,10 +160,11 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                         stranger,
                         "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL)))
                 .isEqualTo("RefusedError");
+        Long placeOfTheOwner = rosters.placeOf(gameId, owner.id());
         assertThat(mutationTypename(
                         stranger,
                         StatsTestClient.call(
-                                StatsMutation.TENNIS, gameId, StatsTestClient.row(stranger.id(), "aces: 3"))))
+                                StatsMutation.TENNIS, gameId, StatsTestClient.row(placeOfTheOwner, "aces: 3"))))
                 .isEqualTo(StatsTestClient.REFUSED);
         assertThat(individualRowCount(gameId)).isEqualTo(2);
         assertThat(countFor("game_media", gameId)).isZero();

@@ -20,7 +20,6 @@ import com.wilton.playground.statistic.controller.dto.StatsChangeGraphQLDto;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,14 +34,11 @@ import org.springframework.data.domain.Window;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest(BasketballStatsController.class)
+@GraphQlTest({BasketballStatsController.class, PlayerStatsController.class})
 class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private StatisticService statisticService;
-
-    @MockitoBean
-    private PlaygroundUserRepository playgroundUserRepository;
 
     @MockitoBean
     private GameService gameService;
@@ -199,7 +195,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(request);
         doReturn(List.of(stats1, stats2))
                 .when(statisticService)
-                .saveStats(eq(StatCategory.BASKETBALL), eq(request), eq(principal), any());
+                .saveStats(eq(StatCategory.BASKETBALL), eq(request), eq(principal));
         when(conversionService.convert(stats1, BasketballStatsGraphQLDto.class)).thenReturn(dto1);
         when(conversionService.convert(stats2, BasketballStatsGraphQLDto.class)).thenReturn(dto2);
 
@@ -210,9 +206,9 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                             gameId: 1
                             requestId: "%s"
                             stats: [
-                              { userId: 1, set: { twoPointersMade: 5, assists: null } }
+                              { athleteId: 1, set: { twoPointersMade: 5, assists: null } }
                               {
-                                userId: 2
+                                athleteId: 2
                                 set: { personalFouls: 4 }
                                 increments: [{ field: TWO_POINTERS_MADE, by: -1 }]
                               }

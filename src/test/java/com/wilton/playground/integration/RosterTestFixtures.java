@@ -115,6 +115,19 @@ class RosterTestFixtures {
                 .orElse(NO_PLACE);
     }
 
+    Long placeOf(Object gameId, Object userId) {
+        return jdbc
+                .queryForList(
+                        "SELECT gp.id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
+                                + " WHERE gp.game_id = ? AND p.user_id = ? ORDER BY gp.id",
+                        Long.class,
+                        idOf(gameId),
+                        idOf(userId))
+                .stream()
+                .findFirst()
+                .orElse(NO_PLACE);
+    }
+
     private static Long idOf(Object id) {
         return Long.valueOf(id.toString());
     }

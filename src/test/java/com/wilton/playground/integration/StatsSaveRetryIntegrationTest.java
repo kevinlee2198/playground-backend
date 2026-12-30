@@ -43,6 +43,8 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     private Account owner;
     private Account friend;
     private String gameId;
+    private Long ownersPlace;
+    private Long friendsPlace;
 
     @BeforeEach
     void setUpGameOfTwoAccounts() {
@@ -50,12 +52,14 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         friend = account("ssr-friend");
         makeMutualFollows(owner.tester(), owner.id(), friend.tester(), friend.id());
         gameId = gameOfBoth();
+        ownersPlace = rosters.placeOf(gameId, owner.id());
+        friendsPlace = rosters.placeOf(gameId, friend.id());
     }
 
     @Test
     void repeatedRequest_countsOnce() {
-        assertThat(assistsAfter(owner, incremented(owner.id(), "ASSISTS", 2))).containsExactly(2);
-        assertThat(assistsAfter(owner, incremented(owner.id(), "ASSISTS", 2))).containsExactly(2);
+        assertThat(assistsAfter(owner, incremented(ownersPlace, "ASSISTS", 2))).containsExactly(2);
+        assertThat(assistsAfter(owner, incremented(ownersPlace, "ASSISTS", 2))).containsExactly(2);
 
         assertThat(storedRows()).containsExactly(Map.of("user_id", owner.id(), "assists", 2, "version", 0L));
         assertThat(records()).isEqualTo(1);
@@ -63,10 +67,10 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     @Test
     void repeatedRequest_returnsTheRowsAsTheyAreNow() {
-        String[] changes = {row(owner.id(), "assists: 3"), row(friend.id(), "assists: 1")};
+        String[] changes = {row(ownersPlace, "assists: 3"), row(friendsPlace, "assists: 1")};
         assertThat(assistsAfter(owner, changes)).containsExactly(3, 1);
 
-        save(owner, UUID.randomUUID(), row(owner.id(), "assists: 2"));
+        save(owner, UUID.randomUUID(), row(ownersPlace, "assists: 2"));
 
         assertThat(assistsAfter(owner, changes)).containsExactly(2, 1);
     }
@@ -74,7 +78,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     @ParameterizedTest
     @ValueSource(strings = {"assists: null", ""})
     void playerWithoutARow_forWhomNoValueIsLeft_getsNoRow_andARepeatAnswersTheSame(String values) {
-        String change = row(friend.id(), values);
+        String change = row(friendsPlace, values);
 
         Map<String, Object> first = answer(save(owner, requestId, change), StatsMutation.BASKETBALL);
         assertThat(first).containsEntry("stats", List.of());
@@ -88,47 +92,47 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     @Test
     void repeatedRequest_isAnsweredAfterTheGameWasFinalized() {
-        assertThat(assistsAfter(friend, row(friend.id(), "assists: 2"))).containsExactly(2);
+        assertThat(assistsAfter(friend, row(friendsPlace, "assists: 2"))).containsExactly(2);
         jdbcTemplate.update("update game set game_status = 'FINALIZED' where id = ?", Long.valueOf(gameId));
 
-        assertRefusedError(save(friend, UUID.randomUUID(), row(friend.id(), "assists: 5")));
-        assertThat(assistsAfter(friend, row(friend.id(), "assists: 2"))).containsExactly(2);
+        assertRefusedError(save(friend, UUID.randomUUID(), row(friendsPlace, "assists: 5")));
+        assertThat(assistsAfter(friend, row(friendsPlace, "assists: 2"))).containsExactly(2);
     }
 
     @Test
     void repeatedRequest_isAnsweredAfterTheLeagueWasArchived() {
-        assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
+        assertThat(assistsAfter(owner, row(ownersPlace, "assists: 2"))).containsExactly(2);
         moveToArchivedLeague();
 
-        assertRefusedError(save(owner, UUID.randomUUID(), row(owner.id(), "assists: 5")));
-        assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
+        assertRefusedError(save(owner, UUID.randomUUID(), row(ownersPlace, "assists: 5")));
+        assertThat(assistsAfter(owner, row(ownersPlace, "assists: 2"))).containsExactly(2);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void repeatedRequest_leavesOutTheRowOfAPlayerTheSaverIsNowInABlockWith(boolean blockedByTheSaver) {
-        String[] changes = {row(owner.id(), "assists: 2"), row(friend.id(), "assists: 3")};
+    void repeatedRequest_returnsTheSameRows_alsoOfSomebodyTheSaverIsNowInABlockWith(boolean blockedByTheSaver) {
+        String[] changes = {row(ownersPlace, "assists: 2"), row(friendsPlace, "assists: 3")};
         assertThat(assistsAfter(owner, changes)).containsExactly(2, 3);
 
         block(blockedByTheSaver ? owner : friend, blockedByTheSaver ? friend : owner);
 
-        assertThat(assistsAfter(owner, changes)).containsExactly(2);
+        assertThat(assistsAfter(owner, changes)).containsExactly(2, 3);
         assertThat(storedRows()).hasSize(2);
     }
 
     @Test
     void idOfAnotherSaverOrAnotherGame_isRefused() {
-        assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
+        assertThat(assistsAfter(owner, row(ownersPlace, "assists: 2"))).containsExactly(2);
         String otherGame = gameOfBoth();
 
-        assertRefusedError(save(friend, requestId, row(friend.id(), "assists: 1")));
+        assertRefusedError(save(friend, requestId, row(friendsPlace, "assists: 1")));
         assertRefusedError(saveAgain(
                 owner.tester(),
                 StatsMutation.BASKETBALL,
                 requestId,
                 otherGame,
                 "assists",
-                row(owner.id(), "assists: 1")));
+                row(rosters.placeOf(otherGame, owner.id()), "assists: 1")));
 
         assertThat(storedRows()).containsExactly(Map.of("user_id", owner.id(), "assists", 2, "version", 0L));
     }
@@ -137,8 +141,9 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     void idOfAnotherCategoryOfTheSameGame_isRefused_andTheSaveAppliesUnderANewId() {
         String baseball =
                 loggedPublic(owner, "{ baseball: { innings: 9 } }", named("Reds", me()), named("Blues", guest("Ann")));
-        String hits = row(owner.id(), "hits: 2");
-        String strikeouts = row(owner.id(), "strikeouts: 3");
+        Long place = rosters.placeOf(baseball, owner.id());
+        String hits = row(place, "hits: 2");
+        String strikeouts = row(place, "strikeouts: 3");
         Map<String, Object> batting = answer(saveBatting(baseball, hits), StatsMutation.BASEBALL_BATTING);
         assertThat(batting).containsEntry("stats", List.of(Map.of("hits", 2)));
 
@@ -154,28 +159,28 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
 
     @Test
     void idThatIsTaken_isRefusedForAGameTheSaverCannotSee() {
-        assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
+        assertThat(assistsAfter(owner, row(ownersPlace, "assists: 2"))).containsExactly(2);
         jdbcTemplate.update("update game set visibility = 'PRIVATE' where id = ?", Long.valueOf(gameId));
         Account stranger = account("ssr-hidden-stranger");
 
-        assertRefusedError(save(stranger, requestId, row(owner.id(), "assists: 1")));
+        assertRefusedError(save(stranger, requestId, row(ownersPlace, "assists: 1")));
     }
 
     @Test
     void refusedRequest_leavesNoRecord_soItsIdCanStillBeUsed() {
         Account stranger = account("ssr-refused-stranger");
-        assertRefusedError(save(owner, requestId, row(owner.id(), "assists: -1")));
-        assertRefusedError(save(stranger, requestId, row(owner.id(), "assists: 1")));
+        assertRefusedError(save(owner, requestId, row(ownersPlace, "assists: -1")));
+        assertRefusedError(save(stranger, requestId, row(ownersPlace, "assists: 1")));
         assertRefusedError(saveAgain(
                 owner.tester(),
                 StatsMutation.BASKETBALL,
                 requestId,
                 "999999999",
                 "assists",
-                row(owner.id(), "assists: 1")));
+                row(ownersPlace, "assists: 1")));
         assertThat(records()).isZero();
 
-        assertThat(assistsAfter(owner, row(owner.id(), "assists: 1"))).containsExactly(1);
+        assertThat(assistsAfter(owner, row(ownersPlace, "assists: 1"))).containsExactly(1);
         assertThat(records()).isEqualTo(1);
     }
 
@@ -183,7 +188,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     void repeatWhileTheFirstTryIsStillSaving_waits_andCountsOnce() throws Exception {
         String second = behindTheFirstTry(
                 STATS_ROW_LOCKS,
-                () -> assistsOf(save(owner, requestId, incremented(owner.id(), "ASSISTS", 2)))
+                () -> assistsOf(save(owner, requestId, incremented(ownersPlace, "ASSISTS", 2)))
                         .toString());
 
         assertThat(second).isEqualTo("[2]");
@@ -194,7 +199,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     void sameIdForAnotherPlayerAtTheSameTime_savesNothingAndAnswersAsARepeat() throws Exception {
         String second = behindTheFirstTry(
                 REQUEST_INSERT,
-                () -> assistsOf(save(owner, requestId, incremented(friend.id(), "ASSISTS", 2)))
+                () -> assistsOf(save(owner, requestId, incremented(friendsPlace, "ASSISTS", 2)))
                         .toString());
 
         assertThat(second).isEqualTo("[]");
@@ -204,7 +209,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     @Test
     void sameIdOfAnotherSaverAtTheSameTime_isRefused() throws Exception {
         behindTheFirstTry(REQUEST_INSERT, () -> {
-            assertRefusedError(save(friend, requestId, incremented(friend.id(), "ASSISTS", 2)));
+            assertRefusedError(save(friend, requestId, incremented(friendsPlace, "ASSISTS", 2)));
             return "refused";
         });
 
@@ -223,11 +228,11 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
                 values (gen_random_uuid(), ?, ?, 'BASKETBALL', now() - interval '6 days')
                 """, Long.valueOf(gameId), owner.id());
 
-        save(owner, UUID.randomUUID(), row(owner.id(), "assists: 1"));
+        save(owner, UUID.randomUUID(), row(ownersPlace, "assists: 1"));
         assertThat(recordsOlderThan("7 days")).isEqualTo(1);
         assertThat(recordsOlderThan("8 days 1 minute 30 seconds")).isZero();
 
-        save(owner, UUID.randomUUID(), row(owner.id(), "assists: 1"));
+        save(owner, UUID.randomUUID(), row(ownersPlace, "assists: 1"));
         assertThat(recordsOlderThan("7 days")).isZero();
         assertThat(records()).isEqualTo(3);
     }
@@ -237,12 +242,12 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         StatsSaveRequest firstTry = new StatsSaveRequest(
                 Long.valueOf(gameId),
                 requestId,
-                List.of(new StatsChange(owner.id(), Map.of(), List.of(new StatIncrement("assists", 2)))));
+                List.of(new StatsChange(ownersPlace, Map.of(), List.of(new StatIncrement("assists", 2)))));
         return waiterBehind(
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> statisticService.saveStats(StatCategory.BASKETBALL, firstTry, principal, null),
+                () -> statisticService.saveStats(StatCategory.BASKETBALL, firstTry, principal),
                 waitsAt,
                 second);
     }
@@ -264,7 +269,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
                 () -> jdbcTemplate.queryForList("select id from stats_save_request where id = ? for update", locked))) {
             gate.hold();
 
-            assertThat(assistsAfter(owner, row(owner.id(), "assists: 1"))).containsExactly(1);
+            assertThat(assistsAfter(owner, row(ownersPlace, "assists: 1"))).containsExactly(1);
 
             assertThat(jdbcTemplate.queryForList(
                             "select id from stats_save_request where created_at < now() - interval '7 days'",

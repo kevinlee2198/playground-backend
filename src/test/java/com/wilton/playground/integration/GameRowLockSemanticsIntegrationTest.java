@@ -384,8 +384,9 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         return Long.valueOf(logBasketball(logger, me(), guest("Ann"), false));
     }
 
-    private static String saveBasketballStats(Account player, Long savedGameId) {
-        return outcome(saveAssists(player.tester(), player.id(), savedGameId.toString(), 2));
+    private String saveBasketballStats(Account player, Long savedGameId) {
+        Long place = rosters.placeOf(savedGameId, player.id());
+        return outcome(saveAssists(player.tester(), place, savedGameId.toString(), 2));
     }
 
     private static String typename(HttpGraphQlTester tester, String call) {

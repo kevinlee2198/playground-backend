@@ -153,15 +153,16 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     void afterConfirm_participantPerPlayerStatCreateDenied_ownerAllowed() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         startGame(owner, seeded.gameId());
-        assertAssistsSaved(saveAssists(participant, seeded.participantUserId(), seeded.gameId(), 3), 3);
+        Long place = rosters.placeOf(seeded.gameId(), seeded.participantUserId());
+        assertAssistsSaved(saveAssists(participant, place, seeded.gameId(), 3), 3);
         fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
         confirm(owner, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        assertRefusedError(saveAssists(participant, seeded.participantUserId(), seeded.gameId(), 4));
-        assertAssistsSaved(saveAssists(owner, seeded.participantUserId(), seeded.gameId(), 5), 5);
+        assertRefusedError(saveAssists(participant, place, seeded.gameId(), 4));
+        assertAssistsSaved(saveAssists(owner, place, seeded.gameId(), 5), 5);
     }
 
     @Test

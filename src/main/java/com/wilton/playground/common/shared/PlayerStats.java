@@ -1,6 +1,3 @@
 package com.wilton.playground.common.shared;
 
-public interface PlayerStats {
-
-    Long getUserId();
-}
+public interface PlayerStats {}

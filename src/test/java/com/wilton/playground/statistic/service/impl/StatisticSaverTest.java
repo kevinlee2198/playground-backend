@@ -148,6 +148,17 @@ class StatisticSaverTest {
     }
 
     @Test
+    void aGuestsRow_isNobodysOwn() {
+        when(gameSideService.getAthletesOfGame(GAME_ID))
+                .thenReturn(List.of(athlete(athleteIdOf(10L), Person.guest("Guest", SAVER.id()))));
+
+        assertThat(save(assists(10L, 1))).hasSize(1);
+
+        verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
+        verifyNoMoreInteractions(gameActions);
+    }
+
+    @Test
     void theRule_isAskedOnce_aboutEveryRow_whenTheOwnRowIsNotAlone() {
         save(rowsForPlayers(200));
 
@@ -228,7 +239,7 @@ class StatisticSaverTest {
 
     static Stream<Arguments> changesThatEnterNoValue() {
         return Stream.of(
-                arguments("no field named", new StatsChange(10L, Map.of(), List.of())),
+                arguments("no field named", new StatsChange(athleteIdOf(10L), Map.of(), List.of())),
                 arguments("a field cleared", clearedAssists(10L)));
     }
 
@@ -236,8 +247,8 @@ class StatisticSaverTest {
     @MethodSource("changesThatEnterNoValue")
     void playerWithoutARow_forWhomNoValueIsEntered_getsNoRow(String shape, StatsChange change) {
         assertThat(save(change, assists(11L, 1)))
-                .extracting(BasketballStats::getUserId)
-                .containsExactly(11L);
+                .extracting(row -> row.getAthlete().getId())
+                .containsExactly(athleteIdOf(11L));
         verify(gameStatsService).pushChanged(GAME_ID, StatCategory.BASKETBALL);
     }
 
@@ -307,7 +318,7 @@ class StatisticSaverTest {
     @Test
     void aPlayerOutsideTheGame_isNotAccepted_andNoOtherRowIsSaved() {
         when(gameSideService.getAthletesOfGame(GAME_ID))
-                .thenReturn(List.of(athlete(988L, Person.ofAccount(12L)), athlete(989L, Person.guest("Guest", 1L))));
+                .thenReturn(List.of(athlete(athleteIdOf(12L), Person.ofAccount(12L))));
 
         assertNotAccepted(assists(12L, 1), assists(11L, 1));
         verify(repository, never()).saveAll(any());
@@ -351,7 +362,7 @@ class StatisticSaverTest {
     }
 
     private List<BasketballStats> save(StatsChange... changes) {
-        return saver.save(category, new StatsSaveRequest(GAME_ID, REQUEST_ID, List.of(changes)), SAVER, null);
+        return saver.save(category, new StatsSaveRequest(GAME_ID, REQUEST_ID, List.of(changes)), SAVER);
     }
 
     private void assertNotAccepted(StatsChange... changes) {
@@ -382,11 +393,11 @@ class StatisticSaverTest {
     }
 
     private static StatsChange assists(long userId, int assists) {
-        return new StatsChange(userId, Map.of("assists", assists), List.of());
+        return new StatsChange(athleteIdOf(userId), Map.of("assists", assists), List.of());
     }
 
     private static StatsChange clearedAssists(long userId) {
-        return new StatsChange(userId, Collections.singletonMap("assists", null), List.of());
+        return new StatsChange(athleteIdOf(userId), Collections.singletonMap("assists", null), List.of());
     }
 
     private static Game game() {

@@ -31,7 +31,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     private static final String MEMBER_SUB = "gsce-member";
     private static final String OUTSIDER_SUB = "gsce-outsider";
     private static final String FIVE_ON_FIVE = "format: FIVE_ON_FIVE";
-    private static final String ROW = "id version user { __typename ... on User { id } }";
+    private static final String ROW = "id version " + ATHLETE;
     private static final String BASKETBALL_ROWS =
             "... on GameStatsChangedEvent { stats { basketball { assists %s } } }".formatted(ROW);
     private static final int ROUNDS = 20;
@@ -58,11 +58,12 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                 .map(StatCategory::fieldName)
                 .map(name -> "%s { %s %s }".formatted(name, ROW, name.equals(category) ? field : ""))
                 .collect(Collectors.joining(" "));
-        saveRows(statistic, gameId, row(viewer.id(), values), row(member.id(), values));
+        Long place = rosters.placeOf(gameId, viewer.id());
+        saveRows(statistic, gameId, row(place, values), row(rosters.placeOf(gameId, member.id()), values));
 
         try (GameEventFeed feed = listen(
                 OUTSIDER_SUB, gameId, "... on GameStatsChangedEvent { stats { %s } }".formatted(everyCategory))) {
-            saveRows(statistic, gameId, row(viewer.id(), field + ": 3"));
+            saveRows(statistic, gameId, row(place, field + ": 3"));
 
             Map<String, Object> stats = statsIn(feed.next());
 
@@ -79,7 +80,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                             .path(statistic.queryField() + ".edges[*].node")
                             .entityList(MAP)
                             .get())
-                    .extracting(row -> playerOf(row), row -> row.get(field), row -> row.get("version"))
+                    .extracting(row -> accountOf(row), row -> row.get(field), row -> row.get("version"))
                     .containsExactlyInAnyOrder(tuple(viewer.id(), 3, 1), tuple(member.id(), 2, 0));
         }
     }
@@ -106,7 +107,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     @Test
-    void rowOfTheOtherPersonOfABlock_isLeftOut_forBothOfThem_andForNobodyElse() {
+    void rowOfTheOtherPersonOfABlock_isWithoutTheirAccount_forBothOfThem_andForNobodyElse() {
         String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
         block(viewer, member);
 
@@ -116,10 +117,10 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                 GameEventFeed ofAnyone = GameEventFeed.listening(unauthenticatedWsTester(), gameId, BASKETBALL_ROWS)) {
             saveAssists(gameId, 2, viewer, member);
 
-            assertThat(playersIn(ofTheViewer.next())).containsExactly(viewer.id());
-            assertThat(playersIn(ofTheMember.next())).containsExactly(member.id());
-            assertThat(playersIn(ofTheOutsider.next())).containsExactlyInAnyOrder(viewer.id(), member.id());
-            assertThat(playersIn(ofAnyone.next())).containsExactlyInAnyOrder(viewer.id(), member.id());
+            assertThat(playersIn(ofTheViewer.next())).containsExactly(viewer.id(), null);
+            assertThat(playersIn(ofTheMember.next())).containsExactly(null, member.id());
+            assertThat(playersIn(ofTheOutsider.next())).containsExactly(viewer.id(), member.id());
+            assertThat(playersIn(ofAnyone.next())).containsExactly(viewer.id(), member.id());
         }
     }
 
@@ -130,12 +131,12 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
 
         try (GameEventFeed feed = listen(VIEWER_SUB, gameId, BASKETBALL_ROWS)) {
             saveAssists(gameId, 1, viewer, member);
-            assertThat(playersIn(feed.next())).containsExactlyInAnyOrder(viewer.id(), member.id());
+            assertThat(playersIn(feed.next())).containsExactly(viewer.id(), member.id());
 
             block(blockedByTheViewer ? viewer : member, blockedByTheViewer ? member : viewer);
             saveAssists(gameId, 2, viewer, member);
 
-            assertThat(playersIn(feed.next())).containsExactly(viewer.id());
+            assertThat(playersIn(feed.next())).containsExactly(viewer.id(), null);
         }
     }
 
@@ -167,7 +168,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
             assertThat(statsChangedUntilTheGameIsUpdated(feed, gameId))
                     .singleElement()
                     .satisfies(event -> assertThat(basketballIn(event))
-                            .extracting(GameStatsChangedEventIntegrationTest::playerOf, row -> row.get("assists"))
+                            .extracting(row -> accountOf(row), row -> row.get("assists"))
                             .containsExactly(tuple(viewer.id(), 2)));
         }
     }
@@ -176,7 +177,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     void repeat_andSaveThatStoresNothing_sendNothing() {
         String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
         UUID requestId = UUID.randomUUID();
-        String change = incremented(viewer.id(), "ASSISTS", 2);
+        String change = incremented(rosters.placeOf(gameId, viewer.id()), "ASSISTS", 2);
 
         try (GameEventFeed feed = listen(OUTSIDER_SUB, gameId, BASKETBALL_ROWS)) {
             for (int attempt = 0; attempt < 2; attempt++) {
@@ -191,7 +192,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                             UUID.randomUUID(),
                             gameId,
                             "assists",
-                            row(member.id(), "assists: null"))
+                            row(rosters.placeOf(gameId, member.id()), "assists: null"))
                     .path("saveBasketballStats.stats")
                     .entityList(Object.class)
                     .hasSize(0);
@@ -452,7 +453,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                 StatsMutation.BASKETBALL,
                 gameId,
                 Arrays.stream(players)
-                        .map(player -> row(player.id(), "assists: " + assists))
+                        .map(player -> row(rosters.placeOf(gameId, player.id()), "assists: " + assists))
                         .toArray(String[]::new));
     }
 
@@ -479,11 +480,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
 
     private static List<Long> playersIn(Map<String, Object> event) {
         return basketballIn(event).stream()
-                .map(GameStatsChangedEventIntegrationTest::playerOf)
+                .map(AbstractGameRecordingIntegrationTest::accountOf)
                 .toList();
-    }
-
-    private static Long playerOf(Map<String, Object> row) {
-        return Long.valueOf((String) map(row.get("user")).get("id"));
     }
 }

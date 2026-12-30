@@ -40,7 +40,7 @@ class TennisStatsToTennisStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(42L, result.getId());
-        assertEquals(10L, result.getUserId());
+        assertEquals(10L, result.getAthlete().accountId());
         assertEquals(5L, result.getGameId());
         assertEquals(12, result.getAces());
         assertEquals(3, result.getDoubleFaults());

@@ -1,7 +1,6 @@
 package com.wilton.playground.user.service;
 
 import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.common.security.PlaygroundPrincipal;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -13,8 +12,8 @@ import java.util.stream.Collectors;
 public interface PersonDisplay {
 
     /**
-     * How these athletes of one game are shown to the viewer whose blocks these are, in the order to list them: as
-     * given, and those of whom nothing is shown last.
+     * How these athletes of games are shown to the viewer whose blocks these are, in the order to list them on a side:
+     * as given, and those of whom nothing is shown last.
      */
     <T> Map<T, ShownPerson> inGame(
             Collection<T> athletes, Function<T, PersonToShow> person, BlockedUserContext viewersBlocks);
@@ -30,8 +29,6 @@ public interface PersonDisplay {
      * a name that was typed in to everybody; anywhere else it is for the members only.
      */
     ShownPerson toOutsider(PersonToShow person, boolean inPublicLeague, BlockedUserContext viewersBlocks);
-
-    String hiddenUserId(Long accountId, Long gameId, PlaygroundPrincipal viewer);
 
     static boolean hides(Long userId, BlockedUserContext context) {
         return BlockedUserContext.orEmpty(context).isBlocked(userId);

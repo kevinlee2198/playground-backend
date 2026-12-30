@@ -120,13 +120,7 @@ class RefusalConventionsTest {
                     "the request id was taken twice, but no save with it is stored"),
             entry(
                     "UserIcalTokenServiceImpl.getOrCreateIcalToken creates IllegalStateException",
-                    "a token is stored right before it is read"),
-            entry(
-                    "PersonDisplayImpl.<init> creates IllegalStateException",
-                    "the server does not start: the key for the handles is too short"),
-            entry(
-                    "PersonDisplayImpl.hiddenUserId creates IllegalStateException",
-                    "every Java has the algorithm for the handles"));
+                    "a token is stored right before it is read"));
 
     private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(
             GameParentLockMismatchException.class,

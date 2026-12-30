@@ -103,14 +103,14 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     @ParameterizedTest
     @MethodSource("everyMutation")
-    void duplicateOrAbsentPlayer_isRefused_andNothingIsSaved(StatsMutation mutation, String sport, String values) {
+    void duplicateOrInventedAthlete_isRefused_andNothingIsSaved(StatsMutation mutation, String sport, String values) {
         Account owner = account("ssi-rows-owner");
-        Account stranger = account("ssi-rows-stranger");
         String gameId = loggedGame(owner, sport);
-        String ownRow = row(owner.id(), values);
+        String ownRow = row(rosters.placeOf(gameId, owner.id()), values);
 
         assertRefusedError(save(owner.tester(), mutation, gameId, "id", ownRow, ownRow));
-        assertRefusedError(save(owner.tester(), mutation, gameId, "id", ownRow, row(stranger.id(), values)));
+        assertRefusedError(
+                save(owner.tester(), mutation, gameId, "id", ownRow, row(RosterTestFixtures.NO_PLACE, values)));
 
         assertThat(saved(owner, mutation, gameId, "version", values)).containsEntry("version", 0);
     }
@@ -121,7 +121,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account owner = account("ssi-sport-owner");
         String gameId = loggedGame(owner, sport.equals(BASKETBALL) ? VOLLEYBALL : BASKETBALL);
 
-        assertRefusedError(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
+        assertRefusedError(
+                save(owner.tester(), mutation, gameId, "id", row(rosters.placeOf(gameId, owner.id()), values)));
     }
 
     @ParameterizedTest
@@ -131,7 +132,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account stranger = account("ssi-role-stranger");
         String gameId = startedPublicGame(owner, sport);
 
-        assertRefusedError(save(stranger.tester(), mutation, gameId, "id", row(owner.id(), values)));
+        assertRefusedError(
+                save(stranger.tester(), mutation, gameId, "id", row(rosters.placeOf(gameId, owner.id()), values)));
     }
 
     @ParameterizedTest
@@ -144,7 +146,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         moveToArchivedGroup(owner, ofGroup);
 
         for (String gameId : List.of(ofLeague, ofGroup)) {
-            assertRefusedError(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
+            assertRefusedError(
+                    save(owner.tester(), mutation, gameId, "id", row(rosters.placeOf(gameId, owner.id()), values)));
         }
     }
 
@@ -155,9 +158,22 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account stranger = account("ssi-hidden-stranger");
         String gameId = loggedGame(owner, sport);
 
-        assertThat(answer(save(stranger.tester(), mutation, gameId, "id", row(owner.id(), values)), mutation))
-                .isEqualTo(
-                        answer(save(stranger.tester(), mutation, "999999999", "id", row(owner.id(), values)), mutation))
+        assertThat(answer(
+                        save(
+                                stranger.tester(),
+                                mutation,
+                                gameId,
+                                "id",
+                                row(rosters.placeOf(gameId, owner.id()), values)),
+                        mutation))
+                .isEqualTo(answer(
+                        save(
+                                stranger.tester(),
+                                mutation,
+                                "999999999",
+                                "id",
+                                row(rosters.placeOf(gameId, owner.id()), values)),
+                        mutation))
                 .isEqualTo(REFUSAL);
     }
 
@@ -216,8 +232,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         void increments_addToTheCurrentValue_andAnEmptyOneCountsAsZero() {
             saved(owner, StatsMutation.BASKETBALL, gameId, "id", "assists: 4");
 
-            assertThat(changed("{ userId: %s, increments: [{ field: ASSISTS, by: 2 }, { field: STEALS, by: 1 }, "
-                                    .formatted(owner.id())
+            assertThat(changed("{ athleteId: %s, increments: [{ field: ASSISTS, by: 2 }, { field: STEALS, by: 1 }, "
+                                    .formatted(rosters.placeOf(gameId, owner.id()))
                             + "{ field: ASSISTS, by: -1 }], set: { blocks: 3 } }"))
                     .isEqualTo(Map.of("assists", 5, "steals", 1, "blocks", 3));
         }
@@ -232,7 +248,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     StatsMutation.BASEBALL_PITCHING,
                     baseballGameId,
                     "inningsPitched",
-                    incremented(owner.id(), "INNINGS_PITCHED", 1));
+                    incremented(rosters.placeOf(baseballGameId, owner.id()), "INNINGS_PITCHED", 1));
 
             assertThat(onlyRow(oneOutMore, StatsMutation.BASEBALL_PITCHING)).containsEntry("inningsPitched", 7.0);
             assertThat(saved(
@@ -286,7 +302,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String selection = "version, " + values.replaceAll(": [^,]+", "");
             Map<String, Object> stored = saved(owner, mutation, gameId, selection, validValueOf(mutation));
 
-            assertRefusedError(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
+            assertRefusedError(
+                    save(owner.tester(), mutation, gameId, "id", row(rosters.placeOf(gameId, owner.id()), values)));
 
             assertThat(read(owner, mutation, gameId, selection)).isEqualTo(stored);
         }
@@ -299,8 +316,12 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String field = values.substring(0, values.indexOf(':'));
 
             for (String outside : List.of("-1", "1000")) {
-                assertRefusedError(
-                        save(owner.tester(), mutation, gameId, "id", row(owner.id(), field + ": " + outside)));
+                assertRefusedError(save(
+                        owner.tester(),
+                        mutation,
+                        gameId,
+                        "id",
+                        row(rosters.placeOf(gameId, owner.id()), field + ": " + outside)));
             }
         }
 
@@ -317,8 +338,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     StatsMutation.BASKETBALL,
                     gameId,
                     "id",
-                    row(owner.id(), "assists: 1"),
-                    row(friend.id(), "assists: -1")));
+                    row(rosters.placeOf(gameId, owner.id()), "assists: 1"),
+                    row(rosters.placeOf(gameId, friend.id()), "assists: -1")));
 
             assertThat(rosters.statsIn("basketball_stats", gameId)).isEmpty();
         }
@@ -336,9 +357,13 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     StatsMutation.BASKETBALL,
                     gameId,
                     "id",
-                    incremented(owner.id(), "FREE_THROWS_MADE", 1)));
+                    incremented(rosters.placeOf(gameId, owner.id()), "FREE_THROWS_MADE", 1)));
             assertRefusedError(save(
-                    owner.tester(), StatsMutation.BASKETBALL, gameId, "id", row(owner.id(), "freeThrowsAttempted: 3")));
+                    owner.tester(),
+                    StatsMutation.BASKETBALL,
+                    gameId,
+                    "id",
+                    row(rosters.placeOf(gameId, owner.id()), "freeThrowsAttempted: 3")));
 
             assertThat(read(owner, StatsMutation.BASKETBALL, gameId, selection)).isEqualTo(stored);
         }
@@ -357,8 +382,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     mutation,
                     gameId,
                     "id",
-                    "{ userId: %s, set: { %s }, increments: [{ field: %s, by: 1 }] }"
-                            .formatted(owner.id(), values, enumField)));
+                    "{ athleteId: %s, set: { %s }, increments: [{ field: %s, by: 1 }] }"
+                            .formatted(rosters.placeOf(gameId, owner.id()), values, enumField)));
 
             assertThat(saved(owner, mutation, gameId, "version", values)).containsEntry("version", 0);
         }
@@ -523,9 +548,10 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .isEqualTo("ArchiveGroupResponse");
     }
 
-    private static Map<String, Object> saved(
+    private Map<String, Object> saved(
             Account player, StatsMutation mutation, String gameId, String selection, String values) {
-        return onlyRow(save(player.tester(), mutation, gameId, selection, row(player.id(), values)), mutation);
+        String change = row(rosters.placeOf(gameId, player.id()), values);
+        return onlyRow(save(player.tester(), mutation, gameId, selection, change), mutation);
     }
 
     private static Map<String, Object> read(Account viewer, StatsMutation mutation, String gameId, String selection) {

@@ -45,6 +45,7 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
     private Caller owner;
     private Caller player;
     private Long gameId;
+    private Long place;
 
     @BeforeEach
     void setUpScheduledGameWithAReportedResult() {
@@ -66,18 +67,19 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
                 fixtures.sideId(scheduledId, "Blues"),
                 1);
         gameId = Long.valueOf(scheduledId);
+        place = rosters.placeOf(gameId, player.id());
     }
 
     @Test
     void saveInFlight_disputeWaits_bothCommit() throws Exception {
         StatsSaveRequest request =
-                new StatsSaveRequest(gameId, UUID.randomUUID(), List.of(change(player.id(), "assists", 4)));
+                new StatsSaveRequest(gameId, UUID.randomUUID(), List.of(change(place, "assists", 4)));
 
         String dispute = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> statisticService.saveStats(StatCategory.BASKETBALL, request, principal(player), null),
+                () -> statisticService.saveStats(StatCategory.BASKETBALL, request, principal(player)),
                 GameLockSql.SINGLE_GAME,
                 () -> typename(owner, "disputeGameResult(input: { gameId: %d })".formatted(gameId)));
 
@@ -94,7 +96,7 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
                 "dispute",
                 () -> gameResultService.dispute(gameId, null, principal(owner)),
                 GameLockSql.GAMES_SHARE_IN_ID_ORDER,
-                () -> outcome(saveAssists(player.tester(), player.id(), gameId.toString(), 4)));
+                () -> outcome(saveAssists(player.tester(), place, gameId.toString(), 4)));
 
         assertThat(save).isEqualTo(REFUSED);
         assertThat(savedAssists()).isEmpty();
@@ -111,7 +113,7 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
                 "finalizing",
                 () -> gameLifecycleService.finalizeGameResults(gameId, principal(owner)),
                 GameLockSql.GAMES_SHARE_IN_ID_ORDER,
-                () -> outcome(saveAssists(player.tester(), player.id(), gameId.toString(), 4)));
+                () -> outcome(saveAssists(player.tester(), place, gameId.toString(), 4)));
 
         assertThat(save).isEqualTo(REFUSED);
         assertThat(savedAssists()).isEmpty();

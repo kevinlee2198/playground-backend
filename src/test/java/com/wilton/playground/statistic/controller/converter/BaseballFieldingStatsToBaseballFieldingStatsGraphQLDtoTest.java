@@ -29,7 +29,7 @@ class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDtoTest {
 
         assertNotNull(result);
         assertEquals(77L, result.getId());
-        assertEquals(15L, result.getUserId());
+        assertEquals(15L, result.getAthlete().accountId());
         assertEquals(3L, result.getGameId());
         assertEquals(8, result.getPutouts());
         assertEquals(3, result.getAssists());

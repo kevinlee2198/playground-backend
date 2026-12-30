@@ -48,11 +48,6 @@ public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> imp
         this.athlete = athlete;
     }
 
-    @Override
-    public Long getUserId() {
-        return athlete.getPerson().getUserId();
-    }
-
     public Long getGameId() {
         return athlete.getGame().getId();
     }

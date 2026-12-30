@@ -1,8 +1,10 @@
 package com.wilton.playground.statistic.controller.dto;
 
+import com.wilton.playground.core.controller.dto.GameAthleteGraphQLDto;
+
 public abstract class AbstractStatisticGraphQLDto {
     private Long id;
-    private Long userId;
+    private GameAthleteGraphQLDto athlete;
     private Long gameId;
     private Long version;
     private boolean linkGranted;
@@ -15,12 +17,12 @@ public abstract class AbstractStatisticGraphQLDto {
         this.id = id;
     }
 
-    public Long getUserId() {
-        return userId;
+    public GameAthleteGraphQLDto getAthlete() {
+        return athlete;
     }
 
-    public void setUserId(Long userId) {
-        this.userId = userId;
+    public void setAthlete(GameAthleteGraphQLDto athlete) {
+        this.athlete = athlete;
     }
 
     public Long getGameId() {

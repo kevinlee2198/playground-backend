@@ -3,25 +3,19 @@ package com.wilton.playground.statistic.controller;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.StatCategory;
-import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.SaveSoccerStatsResponseGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveStatsInputGraphQLDto;
-import com.wilton.playground.statistic.controller.dto.SoccerStatsFilterInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SoccerStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SoccerStatsSortInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.StatsFilterInputGraphQLDto;
 import com.wilton.playground.statistic.service.StatisticService;
-import com.wilton.playground.user.controller.dto.HiddenUsers;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
-import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
@@ -35,54 +29,24 @@ class SoccerStatsController extends AbstractStatisticController<SoccerStatsGraph
 
     @Autowired
     SoccerStatsController(
-            StatisticService statisticService,
-            PlaygroundUserRepository playgroundUserRepository,
-            GameService gameService,
-            GameGraphQLDtoFactory gameGraphQLDtoFactory,
-            ConversionService conversionService,
-            HiddenUsers hiddenUsers) {
-        super(
-                StatCategory.SOCCER,
-                SoccerStatsGraphQLDto.class,
-                statisticService,
-                playgroundUserRepository,
-                gameService,
-                gameGraphQLDtoFactory,
-                conversionService,
-                hiddenUsers);
+            StatisticService statisticService, GameService gameService, ConversionService conversionService) {
+        super(StatCategory.SOCCER, SoccerStatsGraphQLDto.class, statisticService, gameService, conversionService);
     }
 
     @QueryMapping
     public Window<SoccerStatsGraphQLDto> soccerStats(
-            @Argument @Valid SoccerStatsFilterInputGraphQLDto input,
+            @Argument @Valid StatsFilterInputGraphQLDto input,
             @Argument List<SoccerStatsSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return readStats(
-                input.gameIds(), input.userIds(), input.shareTokens(), sort, subrange, principal, blockedUserContext);
-    }
-
-    @BatchMapping(typeName = "SoccerStats", field = "user")
-    public Map<SoccerStatsGraphQLDto, Object> user(
-            List<SoccerStatsGraphQLDto> statDtos,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return batchMapUser(statDtos, principal, blockedUserContext);
-    }
-
-    @BatchMapping(typeName = "SoccerStats", field = "game")
-    public Map<SoccerStatsGraphQLDto, GameGraphQLDto> game(
-            List<SoccerStatsGraphQLDto> statDtos, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return batchMapGame(statDtos, principal);
+        return readStats(input, sort, subrange, principal, blockedUserContext);
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object saveSoccerStats(
-            @Argument @Valid SaveStatsInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return saveStats(input, principal, blockedUserContext, SaveSoccerStatsResponseGraphQLDto::new);
+            @Argument @Valid SaveStatsInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return saveStats(input, principal, SaveSoccerStatsResponseGraphQLDto::new);
     }
 }

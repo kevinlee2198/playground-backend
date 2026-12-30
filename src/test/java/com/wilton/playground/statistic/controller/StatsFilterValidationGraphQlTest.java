@@ -13,11 +13,9 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.domain.StatSheets;
 import com.wilton.playground.statistic.service.StatisticService;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import graphql.schema.GraphQLEnumType;
 import graphql.schema.GraphQLEnumValueDefinition;
 import java.util.Arrays;
@@ -66,13 +64,7 @@ class StatsFilterValidationGraphQlTest extends AbstractGraphQlTest {
     private StatisticService statisticService;
 
     @MockitoBean
-    private PlaygroundUserRepository playgroundUserRepository;
-
-    @MockitoBean
     private GameService gameService;
-
-    @MockitoBean
-    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
     private ConversionService conversionService;
