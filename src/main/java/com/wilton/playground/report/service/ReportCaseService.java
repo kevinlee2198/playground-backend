@@ -1,7 +1,6 @@
 package com.wilton.playground.report.service;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.report.domain.Report;
 import com.wilton.playground.report.domain.ReportAction;
@@ -13,10 +12,6 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Window;
 
-/**
- * What the staff see and decide. The methods that take the caller throw {@link ResourceNotFoundException} for
- * everybody else, as for a case that does not exist. The others are for what belongs to cases already read that way.
- */
 public interface ReportCaseService {
 
     boolean mayDecide(PlaygroundPrincipal caller);
