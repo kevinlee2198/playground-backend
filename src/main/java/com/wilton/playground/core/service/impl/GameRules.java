@@ -86,7 +86,7 @@ final class GameRules {
                     ROSTER,
                     coming().and(when(state -> state.viewerPlays()
                             && state.viewerMayHaveAnotherGuest()
-                            && state.attendance().letsTheNextOneIn()))),
+                            && state.attendance().letsAGuestIn()))),
             rule(
                     GameAction.LEAVE,
                     GameRules::leave,

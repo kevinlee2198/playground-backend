@@ -274,8 +274,12 @@ class GameRulesTest {
                     .isTrue();
             assertThat(possible(GameAction.BRING_GUEST, withAttendance(playing, new Attendance(true, false, 1, 1, 0))))
                     .isFalse();
-            assertThat(possible(GameAction.BRING_GUEST, withAttendance(playing, new Attendance(true, false, 2, 1, 1))))
-                    .isFalse();
+            for (boolean lastDay : List.of(false, true)) {
+                Attendance somebodyWaits = new Attendance(true, lastDay, 2, 1, 1);
+                assertThat(possible(GameAction.BRING_GUEST, withAttendance(playing, somebodyWaits)))
+                        .as("on the last day: %s", lastDay)
+                        .isFalse();
+            }
         }
 
         @Test
