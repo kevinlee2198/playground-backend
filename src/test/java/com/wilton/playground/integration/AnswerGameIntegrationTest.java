@@ -537,7 +537,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void aBlockWithAnAdmin_doesNotStopAMember_andStopsAStranger() {
+    void aBlockWithAnAdmin_stopsAStrangerFromSayingIn_butNotAMember_andNobodyFromSayingOut() {
         GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
         String groupId = groups.createGroup("Blocking Group");
         groups.addMember(groupId, ann.tester(), ann.id());
@@ -550,6 +550,7 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         answers(ann, sayIn(gameId));
         assertRefused(ben, sayIn(gameId));
+        answers(ben, sayCannot(gameId));
         answers(cat, sayIn(gameId));
     }
 
