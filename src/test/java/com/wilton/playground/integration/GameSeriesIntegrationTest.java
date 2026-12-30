@@ -194,19 +194,15 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         String search = """
                 query { games(input: { sportType: BASKETBALL }, first: 10) { edges { node { id } } } }
                 """;
-        assertThat(otherMember
-                        .document(search)
-                        .execute()
-                        .path("games.edges[*].node.id")
-                        .entityList(String.class)
-                        .get())
-                .contains(gameId);
-        assertThat(stranger.document(search)
-                        .execute()
-                        .path("games.edges[*].node.id")
-                        .entityList(String.class)
-                        .get())
-                .doesNotContain(gameId);
+        for (HttpGraphQlTester reader : List.of(otherMember, stranger)) {
+            assertThat(reader.document(search)
+                            .execute()
+                            .path("games.edges[*].node.id")
+                            .entityList(String.class)
+                            .get())
+                    .as("the list of what everybody may see")
+                    .doesNotContain(gameId);
+        }
 
         stranger.document("""
                         query { game(id: %s) { id } }

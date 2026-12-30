@@ -47,6 +47,11 @@ public interface GameResultRepository extends JpaRepository<GameResult, Long> {
     List<Long> findGameIdsOfSeason(@Param("seasonId") Long seasonId);
 
     @Query(
+            value = "select g.id from game g join season s on s.id = g.season_id where s.league_id = :leagueId",
+            nativeQuery = true)
+    List<Long> findGameIdsOfLeague(@Param("leagueId") Long leagueId);
+
+    @Query(
             value = "select distinct g.season_id from game g left join game_result r on r.id = g.id "
                     + "where g.season_id in (:seasonIds) "
                     + "  and (g.game_status not in ('SCHEDULED', 'CANCELLED') or r.id is not null "

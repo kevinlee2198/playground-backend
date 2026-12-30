@@ -142,7 +142,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Query("select g.id as id, g.leagueId as leagueId, g.groupId as groupId from Game g where g.id in :ids")
     List<GameParentRow> findParentsByIdIn(@Param("ids") Collection<Long> ids);
 
-    @Query("select g.id as id, g.gameStatus as gameStatus, g.visibility as visibility, g.leagueId as leagueId,"
+    @Query("select g.id as id, g.gameStatus as gameStatus, g.audience as audience, g.leagueId as leagueId,"
             + " g.groupId as groupId, g.resultRecordedAt as resultRecordedAt from Game g where g.id in :ids")
     List<GameAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
 

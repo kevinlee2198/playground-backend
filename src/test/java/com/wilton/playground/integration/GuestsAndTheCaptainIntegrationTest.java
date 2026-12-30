@@ -502,6 +502,17 @@ class GuestsAndTheCaptainIntegrationTest extends AbstractGameRecordingIntegratio
         }
 
         @Test
+        void aCaptainWhoIsOffTheRoster_opensThePrivateGameWhosePlayersTheyLookAfter() {
+            leagues.removePlayerFromTeam(homeTeam, leagues.memberId(leagueId, ann.id()));
+            gameId = leagues.scheduleGame(seasonId, homeTeam, awayTeam, "PRIVATE");
+            home = leagues.sideId(gameId, "Home");
+
+            assertThat(placeOf(ann)).isEqualTo(RosterTestFixtures.NO_PLACE);
+            assertThat(mayPutIn(ann, home)).isTrue();
+            assertAdded(ann, addToTeam(gameId, home, ben.id()));
+        }
+
+        @Test
         void changesNobody_onceTheGameHasStarted() {
             moveStart(gameId, Instant.now().minusSeconds(60));
 

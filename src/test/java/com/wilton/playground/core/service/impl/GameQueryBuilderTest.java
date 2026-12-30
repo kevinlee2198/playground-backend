@@ -6,6 +6,7 @@ import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.GameAudience;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest.NearLocation;
 import java.time.Duration;
@@ -20,6 +21,8 @@ import org.junit.jupiter.api.Test;
 class GameQueryBuilderTest {
 
     private static final Instant NOW = Instant.parse("2024-06-01T00:00:00Z");
+    private static final String FOR_EVERYBODY = "g.origin = 'PLANNED'\nAND g.visibility IN ('PUBLIC', 'PROTECTED') AND "
+            + GameAudience.SQL + " <> 'PRIVATE'";
 
     private QueryGameRequest emptyRequest() {
         return new QueryGameRequest();
@@ -345,7 +348,7 @@ class GameQueryBuilderTest {
                             + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
                             + " AND NOT EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                             + " WHERE gp.game_id = g.id AND p.user_id = :viewerUserId))"
-                            + "\nAND g.origin = 'PLANNED'");
+                            + "\nAND " + FOR_EVERYBODY);
             assertThat(result.parameters())
                     .containsOnlyKeys("viewerUserId", "blockedUserIds")
                     .containsEntry("viewerUserId", 5L)
@@ -405,10 +408,21 @@ class GameQueryBuilderTest {
     @Nested
     class DiscoverExclusion {
 
-        private static final String PLANNED_ONLY = "\nAND g.origin = 'PLANNED'";
+        @Test
+        void aVenuesPage_keepsThePrivateGamesOfThePeopleInThem() {
+            QueryGameRequest request = emptyRequest();
+            request.setViewerUserId(5L);
+            request.setVenueId(9L);
+
+            String sql = GameQueryBuilder.build(request, new SqlQueryPlanResult.AlwaysAllowed(), null, Set.of())
+                    .orElseThrow()
+                    .sql();
+
+            assertThat(sql).endsWith("\nAND g.origin = 'PLANNED'");
+        }
 
         @Test
-        void noPersonClause_appendsOriginPlanned() {
+        void noPersonClause_holdsPlannedGamesForEverybody() {
             QueryGameRequest request = emptyRequest();
             request.setViewerUserId(5L);
             request.setSportType(SportType.TENNIS);
@@ -421,7 +435,7 @@ class GameQueryBuilderTest {
                     .orElseThrow();
 
             assertThat(result.sql())
-                    .endsWith("\nWHERE g.sport_type = :sportType\nAND g.visibility != 'PRIVATE'" + PLANNED_ONLY);
+                    .endsWith("\nWHERE g.sport_type = :sportType\nAND g.visibility != 'PRIVATE'\nAND " + FOR_EVERYBODY);
             assertThat(result.parameters()).containsOnlyKeys("sportType");
         }
 
@@ -463,7 +477,7 @@ class GameQueryBuilderTest {
                         .orElseThrow()
                         .sql();
 
-                assertThat(sql).endsWith("\nWHERE g.origin = 'PLANNED'");
+                assertThat(sql).endsWith("\nWHERE " + FOR_EVERYBODY);
             }
         }
 
@@ -479,7 +493,7 @@ class GameQueryBuilderTest {
                     .orElseThrow()
                     .sql();
 
-            assertThat(sql).endsWith(PLANNED_ONLY);
+            assertThat(sql).endsWith("\nAND " + FOR_EVERYBODY);
         }
     }
 }

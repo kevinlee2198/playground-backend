@@ -40,13 +40,21 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void discoverAndAPersonsGames_leaveThePrivateGameOut() {
-        for (String filter : List.of("sportType: BASKETBALL", "userId: " + player.id())) {
-            for (HttpGraphQlTester reader : List.of(graphQlTester, member.tester())) {
-                assertThat(listedGames(reader, filter).equals(List.of(publicGame)))
-                        .isTrue();
-            }
-            assertThat(listedGames(player.tester(), filter).equals(List.of(publicGame, privateGame)))
+    void discover_leavesThePrivateGameOut_forThePeopleInItToo() {
+        for (HttpGraphQlTester reader : List.of(graphQlTester, member.tester(), player.tester(), admin.tester())) {
+            assertThat(listedGames(reader, "sportType: BASKETBALL").equals(List.of(publicGame)))
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void aPersonsGames_holdThePrivateGameOnlyForTheLeague() {
+        String filter = "userId: " + player.id();
+
+        assertThat(listedGames(graphQlTester, filter).equals(List.of(publicGame)))
+                .isTrue();
+        for (HttpGraphQlTester reader : List.of(member.tester(), player.tester())) {
+            assertThat(listedGames(reader, filter).equals(List.of(publicGame, privateGame)))
                     .isTrue();
         }
     }
@@ -59,13 +67,13 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
                         admin, "updateLeague(input: { leagueId: %s, visibility: UNLISTED })".formatted(leagueId)))
                 .isEqualTo("UpdateLeagueResponse");
 
-        assertCalendar(leagueFeedPath(member.tester(), leagueId), false);
+        assertCalendar(leagueFeedPath(member.tester(), leagueId), true);
         assertCalendar(leagueFeedPath(player.tester(), leagueId), true);
         assertCalendar(leagueFeedPath(admin.tester(), leagueId), true);
     }
 
     @Test
-    void aLeagueNotification_losesThePrivateGameOnceItsReaderIsOffTheTeam() {
+    void aLeagueNotification_losesThePrivateGameOnceItsReaderIsOutOfTheLeague() {
         awaitNotificationCount(player.tester(), 3);
         assertThat(scheduledGames().containsAll(List.of(publicGame, privateGame)))
                 .isTrue();
@@ -76,6 +84,8 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
         leagues.removePlayerFromTeam(homeId, leagues.memberId(leagueId, player.id()));
         assertThat(mutationTypename(admin, RosterMutations.refreshSide(leagues.sideId(privateGame, "Home"))))
                 .isEqualTo("RefreshSideResponse");
+        assertThat(scheduledGames().contains(privateGame)).isTrue();
+        leagues.removeMember(leagueId, player.id());
 
         List<String> shown = scheduledGames();
         assertThat(shown.contains(publicGame)).isTrue();

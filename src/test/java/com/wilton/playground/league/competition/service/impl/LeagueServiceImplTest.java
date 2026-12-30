@@ -28,6 +28,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.service.GameCommands;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
@@ -121,6 +122,9 @@ class LeagueServiceImplTest {
     private GameCommands gameCommands;
 
     @Mock
+    private GameEventPublisher gameEventPublisher;
+
+    @Mock
     private SeasonRepository seasonRepository;
 
     @Mock
@@ -148,6 +152,7 @@ class LeagueServiceImplTest {
                 eventPublisher,
                 gameResultRepository,
                 gameCommands,
+                gameEventPublisher,
                 seasonRepository,
                 communities,
                 ownerArchiveGate,
@@ -440,6 +445,20 @@ class LeagueServiceImplTest {
             assertThat(result.getTimezone()).isEqualTo("America/New_York");
             assertThat(result.getVisibility()).isEqualTo(LeagueVisibility.UNLISTED);
             verify(leagueRepository).save(result);
+        }
+
+        @Test
+        void aNewVisibility_hasTheOpenPagesOfItsGamesAskAgain_andTheSameOneDoesNot() {
+            stubLeague(LeagueStatus.ACTIVE);
+            when(gameResultRepository.findGameIdsOfLeague(LEAGUE_ID)).thenReturn(List.of(3L, 4L));
+
+            service.updateLeague(
+                    new UpdateLeagueRequest(LEAGUE_ID, null, null, LeagueVisibility.UNLISTED, null), principal());
+            verifyNoInteractions(gameEventPublisher);
+
+            service.updateLeague(
+                    new UpdateLeagueRequest(LEAGUE_ID, null, null, LeagueVisibility.PUBLIC, null), principal());
+            verify(gameEventPublisher).pushAudienceChanged(List.of(3L, 4L));
         }
     }
 

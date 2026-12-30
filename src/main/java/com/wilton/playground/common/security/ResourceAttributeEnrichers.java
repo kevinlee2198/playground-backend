@@ -101,7 +101,7 @@ public final class ResourceAttributeEnrichers {
      *
      * @param ownerUserId             user ID of the game owner
      * @param editorUserIds           user IDs of game editors
-     * @param visibility              the game's visibility setting
+     * @param visibility              who sees the game: its audience, not the stored visibility
      * @param placeUserIds            user IDs of everybody with a place in the game, whatever they answered
      * @param pendingInviteeUserIds   user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds  user IDs of users with ACCEPTED invitations
@@ -133,7 +133,7 @@ public final class ResourceAttributeEnrichers {
      *
      * @param ownerUserId            user ID of the game owner
      * @param editorUserIds          user IDs of game editors
-     * @param visibility             the game's visibility setting
+     * @param visibility             who sees the game: its audience, not the stored visibility
      * @param placeUserIds           user IDs of everybody with a place in the game, whatever they answered
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
@@ -185,7 +185,7 @@ public final class ResourceAttributeEnrichers {
      *
      * @param ownerUserId            user ID of the game owner
      * @param editorUserIds          user IDs of game editors
-     * @param visibility             the game's visibility setting
+     * @param visibility             who sees the game: its audience, not the stored visibility
      * @param memberUserIds          user IDs of everybody on the side, or null
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations

@@ -3,7 +3,6 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -22,7 +21,7 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
 
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
-    private HttpGraphQlTester stranger;
+    private HttpGraphQlTester standIn;
     private Long memberId;
     private LeagueTestFixtures fixtures;
     private String leagueId;
@@ -34,7 +33,7 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester homeCaptain = provisionedTester("result-gate-home");
         HttpGraphQlTester awayCaptain = provisionedTester("result-gate-away");
         member = provisionedTester(MEMBER_SUB);
-        stranger = provisionedTester("result-gate-stranger");
+        standIn = provisionedTester("result-gate-stand-in");
         Long homeId = getCurrentUserId(homeCaptain);
         Long awayId = getCurrentUserId(awayCaptain);
         memberId = getCurrentUserId(member);
@@ -58,15 +57,16 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void strangerOnPublicGameInUnlistedLeague_getsNullResultAndNonLeagueOutcome() {
-        for (GraphQlTester viewer : List.of(stranger, graphQlTester)) {
-            resultAndOutcome(viewer)
-                    .path("game.result")
-                    .valueIsNull()
-                    .path("game.outcome")
-                    .entity(String.class)
-                    .isEqualTo("SCORE_ENTERED");
-        }
+    void standInWhoIsNotInTheUnlistedLeague_getsNullResultAndNonLeagueOutcome() {
+        RosterMutations.sideFrom(
+                admin, RosterMutations.addToTeam(gameId, fixtures.sideId(gameId, "Blues"), getCurrentUserId(standIn)));
+
+        resultAndOutcome(standIn)
+                .path("game.result")
+                .valueIsNull()
+                .path("game.outcome")
+                .entity(String.class)
+                .isEqualTo("SCORE_ENTERED");
     }
 
     @Test

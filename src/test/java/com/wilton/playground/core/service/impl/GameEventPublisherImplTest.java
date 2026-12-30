@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import com.wilton.playground.common.shared.AthleteStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.dto.event.GameAudienceChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriberRoleLostEvent;
@@ -97,6 +98,29 @@ class GameEventPublisherImplTest {
                 .isInstanceOf(GameStatsChangedEvent.class);
         assertThat(secondGame).containsExactly(new GameSubscriberRoleLostEvent(2L, SUBSCRIBER_ID));
         assertThat(ofSomeoneElse).singleElement().isInstanceOf(GameStatsChangedEvent.class);
+        verifyNoInteractions(gameRepository);
+    }
+
+    @Test
+    void audienceChanged_reachesEverySubscriberOfTheseGames_beforeTheOtherEvents_andRaisesNothing() {
+        List<GameSubscriptionEvent> signedIn = receivedAfterTheStartedEventOf(1L);
+        List<GameSubscriptionEvent> visitor = receivedAfterTheStartedEventOf(1L, null);
+        List<GameSubscriptionEvent> anotherGame = receivedAfterTheStartedEventOf(2L);
+
+        commit(() -> {
+            pushTennisStats(1L);
+            publisher.pushAudienceChanged(List.of(1L, 3L));
+            publisher.pushAudienceChanged(List.of(1L));
+        });
+
+        for (List<GameSubscriptionEvent> received : List.of(signedIn, visitor)) {
+            assertThat(received)
+                    .hasSize(2)
+                    .startsWith(new GameAudienceChangedEvent(1L))
+                    .last()
+                    .isInstanceOf(GameStatsChangedEvent.class);
+        }
+        assertThat(anotherGame).isEmpty();
         verifyNoInteractions(gameRepository);
     }
 

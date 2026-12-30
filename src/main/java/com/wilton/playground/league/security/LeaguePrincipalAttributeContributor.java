@@ -78,6 +78,7 @@ public class LeaguePrincipalAttributeContributor
         return new CommunityAccess(
                 roles.groupRoles().keySet(),
                 roles.groupIds(MembershipRole.ADMIN),
+                roles.leagueRoles().keySet(),
                 roles.leagueIds(MembershipRole.ADMIN),
                 roles.leagueIds(MembershipRole.SCOREKEEPER));
     }

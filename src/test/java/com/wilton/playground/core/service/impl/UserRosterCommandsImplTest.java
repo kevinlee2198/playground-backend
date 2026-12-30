@@ -137,7 +137,7 @@ class UserRosterCommandsImplTest {
                         gameOwnershipResolver,
                         gameInviteeResolver,
                         new GamePermissionPrincipals(
-                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
+                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()), mock()),
                         permissionService),
                 followService,
                 recordedGameAthletes,
@@ -346,7 +346,7 @@ class UserRosterCommandsImplTest {
     private record AuthRow(
             Long getId,
             GameStatus getGameStatus,
-            GameVisibility getVisibility,
+            GameVisibility getAudience,
             Long getLeagueId,
             Long getGroupId,
             Instant getResultRecordedAt)

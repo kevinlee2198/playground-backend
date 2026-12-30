@@ -35,6 +35,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.LeagueOfGame;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -112,7 +113,8 @@ class GameLifecycleServiceImplTest {
                 gameOwnershipResolver,
                 applicationEventPublisher,
                 gameEventPublisher,
-                new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
+                new GamePermissionPrincipals(
+                        _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()), mock()),
                 gameService,
                 List.of(hookA, hookB),
                 gameWriteGate,
@@ -303,7 +305,7 @@ class GameLifecycleServiceImplTest {
                     applicationEventPublisher,
                     gameEventPublisher,
                     new GamePermissionPrincipals(
-                            _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
+                            _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()), mock()),
                     gameService,
                     List.of(),
                     gameWriteGate,
@@ -780,7 +782,7 @@ class GameLifecycleServiceImplTest {
         game.setId(id);
         game.setSportType(SportType.BASKETBALL);
         game.setGameStatus(status);
-        game.setVisibility(GameVisibility.PUBLIC);
+        AudienceOfGame.setAudience(game, GameVisibility.PUBLIC);
         game.setStatEntryMode(StatEntryMode.OPEN);
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
         game.setCreatedBy(createdBy);

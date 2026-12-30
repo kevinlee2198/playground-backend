@@ -78,6 +78,10 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Enumerated(value = EnumType.STRING)
     private GameVisibility visibility = GameVisibility.PUBLIC;
 
+    @Formula(GameAudience.FORMULA)
+    @Enumerated(value = EnumType.STRING)
+    private GameVisibility audience;
+
     @NotNull
     @Column(name = "stat_entry_mode")
     @Enumerated(value = EnumType.STRING)
@@ -240,12 +244,21 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.gameMediaItems = gameMediaItems;
     }
 
+    /** The visibility chosen for this game, which its league can narrow: who sees it is {@link #getAudience}. */
     public GameVisibility getVisibility() {
         return visibility;
     }
 
     public void setVisibility(GameVisibility visibility) {
         this.visibility = visibility;
+    }
+
+    /**
+     * Who sees this game, see {@link GameAudience}. Read by a formula in the game's own select: null on a game that was
+     * just made, and after {@link #setVisibility} or {@link #setSeasonId} right once the game was flushed and refreshed.
+     */
+    public GameVisibility getAudience() {
+        return audience;
     }
 
     public boolean isFinalized() {

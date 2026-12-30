@@ -195,7 +195,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
     private enum FeedViewer {
         FOLLOWER,
         FOLLOWER_IN_A_BLOCK_WITH_A_PARTICIPANT,
-        LEAGUE_MEMBER,
+        LEAGUE_MEMBER(FeedGame.PRIVATE_IN_A_LEAGUE),
         PARTICIPANT(FeedGame.PRIVATE),
         GAME_EDITOR(FeedGame.PRIVATE),
         PENDING_INVITEE(FeedGame.PRIVATE),

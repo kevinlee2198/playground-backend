@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.GameAudience;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,6 +20,12 @@ final class GameQueryBuilder {
     static final String PLAYED_AT = "COALESCE(g.started_at, g.start_date)";
 
     static final String PLANNED = "g.origin = 'PLANNED'";
+
+    // Asks the column too, which changes no answer: PostgreSQL has no statistics on the CASE, takes "it IN (...)" for
+    // one
+    // game in a hundred and then joins row by row.
+    private static final String FOR_EVERYBODY =
+            "g.visibility IN ('PUBLIC', 'PROTECTED') AND " + GameAudience.SQL + " <> 'PRIVATE'";
 
     private static final String LAST_PLAYED_AT = "COALESCE(g.ended_at, g.started_at, g.start_date)";
 
@@ -161,6 +168,9 @@ final class GameQueryBuilder {
                         || Boolean.TRUE.equals(request.getMyGames()));
         if (!personScoped) {
             whereClauses.add(PLANNED);
+            if (request.getVenueId() == null) {
+                whereClauses.add(FOR_EVERYBODY);
+            }
         }
 
         // No DISTINCT: PostgreSQL would then refuse to ORDER BY an expression that is not in the select list, which

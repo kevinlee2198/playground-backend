@@ -115,7 +115,8 @@ class GameAnswerServiceImplTest {
                         gameAccessSql,
                         gameSideRepository,
                         new GamePermissionPrincipals(
-                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), gameLeagueTeams),
+                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()),
+                                gameLeagueTeams),
                         permissionService),
                 gameGroupMembers,
                 gameEventPublisher);

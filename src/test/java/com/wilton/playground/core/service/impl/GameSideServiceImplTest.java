@@ -28,6 +28,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.domain.AudienceOfGame;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
@@ -145,7 +146,7 @@ class GameSideServiceImplTest {
                         gameOwnershipResolver,
                         gameInviteeResolver,
                         new GamePermissionPrincipals(
-                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of()), mock()),
+                                _ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of(), Set.of()), mock()),
                         permissionService),
                 new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
                 gameAnswers,
@@ -158,7 +159,7 @@ class GameSideServiceImplTest {
         game.setId(GAME_ID);
         game.setGameStatus(GameStatus.SCHEDULED);
         game.setStartDate(Instant.now().minusSeconds(60));
-        game.setVisibility(GameVisibility.PUBLIC);
+        AudienceOfGame.setAudience(game, GameVisibility.PUBLIC);
         side.setId(SIDE_ID);
         side.setGame(game);
         TennisGameMetadata doubles = new TennisGameMetadata();
@@ -469,7 +470,7 @@ class GameSideServiceImplTest {
     private record AuthRow(
             Long getId,
             GameStatus getGameStatus,
-            GameVisibility getVisibility,
+            GameVisibility getAudience,
             Long getLeagueId,
             Long getGroupId,
             Instant getResultRecordedAt)
