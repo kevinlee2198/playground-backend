@@ -438,7 +438,8 @@ CREATE TABLE game_athlete
     CONSTRAINT game_athlete_game_person_uq UNIQUE (game_id, person_id),
     CONSTRAINT game_athlete_id_game_uq UNIQUE (id, game_id),
     CONSTRAINT fk_game_athlete_brought_by
-        FOREIGN KEY (brought_by_athlete_id, game_id) REFERENCES game_athlete (id, game_id) ON DELETE CASCADE,
+        FOREIGN KEY (brought_by_athlete_id, game_id) REFERENCES game_athlete (id, game_id)
+        ON DELETE SET NULL (brought_by_athlete_id),
     CONSTRAINT fk_game_athlete_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_game_athlete_side
         FOREIGN KEY (side_id, game_id) REFERENCES game_side (id, game_id) ON DELETE CASCADE,

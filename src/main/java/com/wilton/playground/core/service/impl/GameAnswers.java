@@ -84,6 +84,10 @@ class GameAnswers {
         return ComingGames.isComing(game, clock.instant());
     }
 
+    boolean hasBegun(Game game) {
+        return ComingGames.hasBegun(game, clock.instant());
+    }
+
     void sayIn(LockedGame locked, Long userId, Long sideId) {
         Game game = locked.game();
         Instant now = clock.instant();
