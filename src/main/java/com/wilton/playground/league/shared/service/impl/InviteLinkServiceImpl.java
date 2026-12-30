@@ -1,260 +1,124 @@
 package com.wilton.playground.league.shared.service.impl;
 
-import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
-import com.wilton.playground.league.exception.InviteLinkExhaustedException;
-import com.wilton.playground.league.exception.InviteLinkExpiredException;
-import com.wilton.playground.league.exception.InviteLinkNotFoundException;
-import com.wilton.playground.league.exception.InviteLinkRevokedException;
+import com.wilton.playground.core.security.ShareTokens;
+import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InviteLink;
-import com.wilton.playground.league.shared.domain.OwnerType;
-import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
-import com.wilton.playground.league.shared.repository.InviteLinkRedemptionRepository;
+import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.repository.CommunityRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
-import com.wilton.playground.league.shared.repository.MembershipRepository;
-import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.security.LeagueRateLimiter;
-import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
+import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.MembershipService;
-import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
-import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
-import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
-import jakarta.persistence.EntityManager;
-import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.List;
-import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class InviteLinkServiceImpl implements InviteLinkService {
 
-    private static final Logger log = LoggerFactory.getLogger(InviteLinkServiceImpl.class);
+    private static final Duration GOOD_FOR = Duration.ofDays(30);
 
-    static final String INVITE_LINK_RESOURCE_KIND = ResourceKinds.INVITE_LINK;
-
-    private static final int TOKEN_BYTES = 32;
-
-    private final EntityManager entityManager;
     private final InviteLinkRepository inviteLinkRepository;
-    private final InviteLinkRedemptionRepository inviteLinkRedemptionRepository;
-    private final LeagueRateLimiter rateLimiter;
+    private final CommunityRepository communityRepository;
     private final MembershipService membershipService;
+    private final Communities communities;
     private final LeaguePermissionContext permissionContext;
-    private final InvitationOwnerReadGate ownerReadGate;
-    private final OwnerArchiveGate ownerArchiveGate;
-    private final MembershipRepository membershipRepository;
-    private final ApplicationEventPublisher eventPublisher;
-    private final SecureRandom secureRandom;
 
     @Autowired
     InviteLinkServiceImpl(
-            EntityManager entityManager,
             InviteLinkRepository inviteLinkRepository,
-            InviteLinkRedemptionRepository inviteLinkRedemptionRepository,
-            LeagueRateLimiter rateLimiter,
+            CommunityRepository communityRepository,
             MembershipService membershipService,
-            LeaguePermissionContext permissionContext,
-            InvitationOwnerReadGate ownerReadGate,
-            OwnerArchiveGate ownerArchiveGate,
-            MembershipRepository membershipRepository,
-            ApplicationEventPublisher eventPublisher) {
-        this.entityManager = entityManager;
+            Communities communities,
+            LeaguePermissionContext permissionContext) {
         this.inviteLinkRepository = inviteLinkRepository;
-        this.inviteLinkRedemptionRepository = inviteLinkRedemptionRepository;
-        this.rateLimiter = rateLimiter;
+        this.communityRepository = communityRepository;
         this.membershipService = membershipService;
+        this.communities = communities;
         this.permissionContext = permissionContext;
-        this.ownerReadGate = ownerReadGate;
-        this.ownerArchiveGate = ownerArchiveGate;
-        this.membershipRepository = membershipRepository;
-        this.eventPublisher = eventPublisher;
-        this.secureRandom = new SecureRandom();
     }
 
     @Override
     @Transactional
-    public CreateInviteLinkResult createInviteLink(CreateInviteLinkRequest request, PlaygroundPrincipal principal) {
-        ownerReadGate.requireReadable(
-                request.ownerType(),
-                request.ownerId(),
-                principal,
-                () -> new InvitationOwnerNotFoundException(request.ownerType(), request.ownerId()));
-        permissionContext.assertOwnerAdmin(
-                principal,
-                ownerResource(request.ownerId(), null, Map.of()),
-                request.ownerType(),
-                request.ownerId(),
-                PlaygroundResourceAction.CREATE);
-        ownerArchiveGate.requireNotArchived(request.ownerType(), request.ownerId());
-
-        if (request.maxUses() != null && request.maxUses() <= 0) {
-            throw new InvalidInputException("maxUses", "MUST_BE_POSITIVE");
+    public InviteLink share(CommunityKind kind, Long communityId, PlaygroundPrincipal principal) {
+        Community community = communities.lock(kind, communityId);
+        requireAllowed(communityId, PlaygroundResourceAction.SEND, principal);
+        if (kind == CommunityKind.ORGANIZATION) {
+            throw new InvalidRequestException();
         }
-        if (request.expiresAt() != null && request.expiresAt().isBefore(Instant.now())) {
-            throw new InvalidInputException("expiresAt", "MUST_BE_FUTURE");
-        }
-
-        rateLimiter.tryConsumeOrThrow("createInviteLink:" + principal.id() + ":" + request.ownerId(), 1);
-
-        String plaintextToken = generateToken();
-
-        InviteLink link = new InviteLink();
-        link.setOwnerType(request.ownerType());
-        link.setOwnerId(request.ownerId());
-        link.setCreatedById(principal.id());
-        link.setToken(plaintextToken);
-        link.setRole(InvitationRole.MEMBER);
-        link.setMaxUses(request.maxUses());
-        link.setUsesRemaining(request.maxUses());
-        link.setExpiresAt(request.expiresAt());
-
-        InviteLink saved = inviteLinkRepository.save(link);
-        log.debug("Created invite link {} for owner {}:{}", saved.getId(), request.ownerType(), request.ownerId());
-        return new CreateInviteLinkResult(saved, plaintextToken);
-    }
-
-    @Override
-    @Transactional
-    public InviteLink revokeInviteLink(Long linkId, PlaygroundPrincipal principal) {
-        InviteLink link =
-                inviteLinkRepository.findById(linkId).orElseThrow(() -> InviteLinkNotFoundException.byId(linkId));
-        permissionContext.requireReadable(
-                principal, linkResource(link, Map.of()), () -> InviteLinkNotFoundException.byId(linkId));
-        permissionContext.assertOwnerAdmin(
-                principal,
-                linkResource(link, Map.of()),
-                link.getOwnerType(),
-                link.getOwnerId(),
-                PlaygroundResourceAction.REVOKE);
-        if (link.getRevokedAt() != null) {
-            return link;
-        }
-        link.setRevokedAt(Instant.now());
-        link.setRevokedById(principal.id());
+        Communities.requireNotArchived(community);
+        InviteLink link = inviteLinkRepository
+                .findByCommunityIdAndRevokedAtIsNull(communityId)
+                .orElseGet(() -> new InviteLink(communityId, principal.id(), ShareTokens.newToken()));
+        link.setExpiresAt(Instant.now().plus(GOOD_FOR));
         return inviteLinkRepository.save(link);
     }
 
     @Override
     @Transactional
-    public RedeemInviteLinkResult redeemInviteLink(String token, PlaygroundPrincipal principal) {
-        InviteLink link = inviteLinkRepository.findByToken(token).orElseThrow(InviteLinkNotFoundException::byToken);
-
-        if (link.getRevokedById() != null) {
-            throw new InviteLinkRevokedException(link.getId());
+    public void revoke(Long linkId, PlaygroundPrincipal principal) {
+        Community community = inviteLinkRepository
+                .findCommunityIdById(linkId)
+                .map(communities::lock)
+                .orElseThrow(() -> notFound(linkId));
+        requireAllowed(community.getId(), PlaygroundResourceAction.REVOKE, principal);
+        InviteLink link = inviteLinkRepository.findById(linkId).orElseThrow(() -> notFound(linkId));
+        if (link.getRevokedAt() == null) {
+            link.setRevokedAt(Instant.now());
+            inviteLinkRepository.save(link);
         }
-        if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
-            throw new InviteLinkExpiredException(link.getId());
-        }
-
-        if (inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(link.getId(), principal.id())) {
-            if (!membershipRepository.existsByCommunityIdAndPerson_UserIdAndEndedAtIsNull(
-                    link.getOwnerId(), principal.id())) {
-                ownerArchiveGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
-            }
-            return new RedeemInviteLinkResult(link, true);
-        }
-
-        if (link.getUsesRemaining() != null && link.getUsesRemaining() <= 0) {
-            throw new InviteLinkExhaustedException(link.getId());
-        }
-
-        Map<String, PermissionAttribute> tokenValidAttr = Map.of("tokenValid", PermissionAttribute.boolValue(true));
-        permissionContext.assertAllowed(principal, linkResource(link, tokenValidAttr), PlaygroundResourceAction.REDEEM);
-
-        ownerArchiveGate.requireNotArchivedToJoin(link.getOwnerType(), link.getOwnerId());
-        if (link.getRevokedAt() != null) {
-            throw new InviteLinkRevokedException(link.getId());
-        }
-
-        if (inviteLinkRedemptionRepository.insertIfAbsent(link.getId(), principal.id(), Instant.now()) == 0) {
-            principal.attributes().clear();
-            entityManager.refresh(link);
-            return new RedeemInviteLinkResult(link, true);
-        }
-
-        if (link.getUsesRemaining() != null) {
-            int updated = inviteLinkRepository.decrementUsesRemaining(link.getId());
-            if (updated == 0) {
-                throw new InviteLinkExhaustedException(link.getId());
-            }
-            // Re-read the row this transaction has just locked and decremented, so callers see the real
-            // usesRemaining and the entity stays clean: flushing a stale count would undo a concurrent redeem.
-            entityManager.refresh(link);
-        }
-
-        membershipService.join(
-                CommunityKind.of(link.getOwnerType()),
-                link.getOwnerId(),
-                principal.id(),
-                link.getRole().membershipRole(),
-                link.getCreatedById());
-
-        eventPublisher.publishEvent(new InviteLinkRedeemedEvent(
-                link.getId(), link.getOwnerType(), link.getOwnerId(), link.getCreatedById(), principal.id()));
-        log.debug("Invite link {} redeemed by user {}", link.getId(), principal.id());
-        principal.attributes().clear();
-        return new RedeemInviteLinkResult(link, false);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Window<InviteLink> listForOwner(
-            OwnerType ownerType,
-            Long ownerId,
-            boolean includeInactive,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal) {
-        if (!permissionContext.isListAllowed(principal, INVITE_LINK_RESOURCE_KIND, ownerId)) {
-            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
+    public Optional<InviteLink> findGood(Long communityId, PlaygroundPrincipal principal) {
+        if (!permissionContext.isListAllowed(principal, ResourceKinds.INVITATION, communityId)) {
+            return Optional.empty();
         }
-        return inviteLinkRepository.scrollForOwner(
-                ownerType,
-                ownerId,
-                includeInactive,
-                Instant.now(),
-                scrollable.position(),
-                scrollable.limit(),
-                scrollable.sort());
+        return inviteLinkRepository.findByCommunityIdAndRevokedAtIsNullAndExpiresAtAfter(communityId, Instant.now());
     }
 
-    private String generateToken() {
-        byte[] bytes = new byte[TOKEN_BYTES];
-        secureRandom.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Community> findCommunity(String token, PlaygroundPrincipal principal) {
+        return inviteLinkRepository
+                .findWorking(token, Instant.now(), principal == null ? null : principal.id())
+                .flatMap(link -> communityRepository.findById(link.getCommunityId()));
     }
 
-    private static PermissionResource ownerResource(
-            Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
-        Map<String, PermissionAttribute> attrs = LeaguePermissionContext.communityAttributes(ownerId);
-        attrs.putAll(extra);
-        PermissionResource.Builder builder =
-                PermissionResource.builder().kind(INVITE_LINK_RESOURCE_KIND).attributes(attrs);
-        if (resourceId != null) {
-            builder.id(resourceId.toString());
-        }
-        return builder.build();
+    @Override
+    @Transactional
+    public Community join(String token, PlaygroundPrincipal principal) {
+        Community community = communities.lock(requireWorking(token, principal).getCommunityId());
+        InviteLink link = requireWorking(token, principal);
+        membershipService.join(
+                community.getKind(), community.getId(), principal.id(), MembershipRole.MEMBER, link.getCreatedById());
+        principal.attributes().clear();
+        return community;
     }
 
-    private PermissionResource linkResource(InviteLink link, Map<String, PermissionAttribute> extra) {
-        return ownerResource(link.getOwnerId(), link.getId(), extra);
+    private InviteLink requireWorking(String token, PlaygroundPrincipal principal) {
+        return inviteLinkRepository
+                .findWorking(token, Instant.now(), principal.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Invite link", "token", null));
+    }
+
+    private void requireAllowed(Long communityId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        permissionContext.assertAllowed(
+                principal, LeaguePermissionContext.resourceIn(communityId, ResourceKinds.INVITATION, null), action);
+    }
+
+    private static RuntimeException notFound(Long linkId) {
+        return new ResourceNotFoundException("Invite link", "id", linkId);
     }
 }

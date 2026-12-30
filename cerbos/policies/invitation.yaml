@@ -13,36 +13,8 @@ resourcePolicy:
         - system
 
     - actions:
-        - read
-      effect: EFFECT_ALLOW
-      roles:
-        - user
-      condition:
-        match:
-          expr: |
-            has(request.resource.attr.inviteeUserId)
-            && request.resource.attr.inviteeUserId != null
-            && request.resource.attr.inviteeUserId == request.principal.id
-
-    - actions:
-        - read
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - community_admin
-
-    - actions:
         - list
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - community_admin
-
-    - actions:
         - send
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - community_admin
-
-    - actions:
         - revoke
       effect: EFFECT_ALLOW
       derivedRoles:
@@ -57,18 +29,5 @@ resourcePolicy:
       condition:
         match:
           expr: |
-            has(R.attr.inviteeUserId)
-            && R.attr.inviteeUserId != null
-            && R.attr.inviteeUserId == P.id
-
-    - actions:
-        - accept
-        - decline
-      effect: EFFECT_ALLOW
-      roles:
-        - user
-      condition:
-        match:
-          expr: |
-            has(R.attr.tokenMatches) && R.attr.tokenMatches == true
-            && has(R.attr.recipientMatches) && R.attr.recipientMatches == true
+            has(request.resource.attr.inviteeUserId)
+            && request.resource.attr.inviteeUserId == request.principal.id

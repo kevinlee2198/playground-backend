@@ -10,6 +10,7 @@ import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.repository.CommunityRepository;
 import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.CommunityActions;
 import com.wilton.playground.league.shared.service.CommunityQuestion;
 import com.wilton.playground.league.shared.service.MemberQuestion;
@@ -90,6 +91,8 @@ class CommunityActionsImpl implements CommunityActions {
                             case UPDATE -> permissionContext.communityResource(community);
                             case ADD_MEMBER ->
                                 LeaguePermissionContext.membershipResource(community.getId(), null, null);
+                            case INVITE ->
+                                LeaguePermissionContext.resourceIn(community.getId(), ResourceKinds.INVITATION, null);
                             case LEAVE -> LeaguePermissionContext.membershipResource(membership);
                         };
                 requests.put(question, new PermissionActionsOnResource(resource, rule.policyActions()));

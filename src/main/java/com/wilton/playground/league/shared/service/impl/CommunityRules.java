@@ -33,6 +33,7 @@ final class CommunityRules {
                 Set.of(PlaygroundResourceAction.UPDATE, PlaygroundResourceAction.ARCHIVE),
                 community -> !community.archived()),
         ADD_MEMBER(Set.of(PlaygroundResourceAction.ADD), community -> !community.archived()),
+        INVITE(Set.of(PlaygroundResourceAction.SEND), community -> !community.archived()),
         LEAVE(
                 Set.of(PlaygroundResourceAction.LEAVE),
                 community -> community.viewerIsIn() && !community.viewerIsTheOnlyAdmin());
@@ -64,6 +65,7 @@ final class CommunityRules {
         return switch (action) {
             case LeagueAction.UPDATE, GroupAction.UPDATE, OrganizationAction.UPDATE -> CommunityRule.UPDATE;
             case LeagueAction.ADD_MEMBER, GroupAction.ADD_MEMBER -> CommunityRule.ADD_MEMBER;
+            case LeagueAction.INVITE, GroupAction.INVITE, OrganizationAction.INVITE -> CommunityRule.INVITE;
             case LeagueAction.LEAVE, GroupAction.LEAVE, OrganizationAction.LEAVE -> CommunityRule.LEAVE;
         };
     }

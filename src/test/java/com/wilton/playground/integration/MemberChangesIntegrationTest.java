@@ -95,7 +95,7 @@ class MemberChangesIntegrationTest extends AbstractFollowIntegrationTest {
                 .isEqualTo(CHANGED);
 
         String organization = leagues.createOrganization("Metro");
-        leagues.addOrgAdmin(organization, member.id());
+        leagues.addOrgAdmin(organization, member.tester(), member.id());
         String memberId = memberId(founder.tester(), MemberTestFixtures.ORGANIZATION, organization, member.id());
         for (String role : List.of("SCOREKEEPER", "MEMBER")) {
             assertThat(answer(founder.tester(), changeRole(memberId, role))).isEqualTo(REFUSED);
@@ -188,7 +188,7 @@ class MemberChangesIntegrationTest extends AbstractFollowIntegrationTest {
         String organization = leagues.createOrganization("Metro");
         String league = leagues.createLeague(organization, "Inside", "UNLISTED");
         leagues.addMember(league, member.tester(), member.id());
-        leagues.addOrgAdmin(organization, stranger.id());
+        leagues.addOrgAdmin(organization, stranger.tester(), stranger.id());
         String memberId = idOf(Kind.LEAGUE, league, member);
 
         assertThat(answer(stranger.tester(), changeRole(memberId, "SCOREKEEPER")))

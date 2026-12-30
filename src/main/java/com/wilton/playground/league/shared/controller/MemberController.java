@@ -6,7 +6,6 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.CommunityGameCounts;
 import com.wilton.playground.core.service.CommunityGameCounts.PersonInCommunity;
-import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
@@ -25,11 +24,6 @@ import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.league.shared.service.MembershipService.MemberFilter;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
-import com.wilton.playground.user.controller.dto.UserGraphQLDto;
-import com.wilton.playground.user.service.PersonDisplay;
-import com.wilton.playground.user.service.PersonToShow;
-import com.wilton.playground.user.service.PlaygroundUserService;
-import com.wilton.playground.user.service.ShownPerson;
 import graphql.schema.DataFetchingEnvironment;
 import java.util.HashMap;
 import java.util.List;
@@ -61,8 +55,7 @@ class MemberController {
     private static final Sort ADMINS_FIRST = Sort.by("placeInList", "joinedAt", "id");
 
     private final MembershipService membershipService;
-    private final PlaygroundUserService playgroundUserService;
-    private final PersonDisplay personDisplay;
+    private final PersonResolver personResolver;
     private final CommunityGameCounts communityGameCounts;
     private final ConversionService conversionService;
 
@@ -70,14 +63,12 @@ class MemberController {
     MemberController(
             MembershipService membershipService,
             LeagueTeamService leagueTeamService,
-            PlaygroundUserService playgroundUserService,
-            PersonDisplay personDisplay,
+            PersonResolver personResolver,
             CommunityGameCounts communityGameCounts,
             ConversionService conversionService,
             BatchLoaderRegistry batchLoaderRegistry) {
         this.membershipService = membershipService;
-        this.playgroundUserService = playgroundUserService;
-        this.personDisplay = personDisplay;
+        this.personResolver = personResolver;
         this.communityGameCounts = communityGameCounts;
         this.conversionService = conversionService;
         batchLoaderRegistry
@@ -126,18 +117,8 @@ class MemberController {
             List<MemberGraphQLDto> members,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        Map<MemberGraphQLDto, UserGraphQLDto> accounts = BatchUserResolver.resolveBatch(
-                members, MemberGraphQLDto::userId, principal, playgroundUserService, conversionService);
-        Map<MemberGraphQLDto, PersonGraphQLDto> result = new HashMap<>();
-        for (MemberGraphQLDto member : members) {
-            UserGraphQLDto account = accounts.get(member);
-            ShownPerson shown = personDisplay.toFellowMember(
-                    new PersonToShow(
-                            member.typedName(), member.userId(), account == null ? null : account.getDisplayName()),
-                    blockedUserContext);
-            result.put(member, PersonGraphQLDto.of(shown, account));
-        }
-        return result;
+        return personResolver.fellowMembers(
+                members, MemberGraphQLDto::userId, MemberGraphQLDto::typedName, principal, blockedUserContext);
     }
 
     @SchemaMapping(typeName = "Member", field = "teams")

@@ -135,7 +135,7 @@ class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
         groups.addMember(group, other.tester(), other.id());
         String ownGroup = new GroupTestFixtures(other.tester()).createGroup("Alone");
         String organization = leagues.createOrganization("Metro");
-        leagues.addOrgAdmin(organization, other.id());
+        leagues.addOrgAdmin(organization, other.tester(), other.id());
         assertThat(chatsOf(other)).isEqualTo(3);
 
         membershipService.endAllMemberships(jdbcTemplate.queryForObject(
@@ -176,7 +176,7 @@ class LeavingACommunityIntegrationTest extends AbstractFollowIntegrationTest {
                 groups.addMember(community, other.tester(), other.id());
                 groups.changeRole(community, other.id(), "ADMIN");
             }
-            case ORGANIZATION -> leagues.addOrgAdmin(community, other.id());
+            case ORGANIZATION -> leagues.addOrgAdmin(community, other.tester(), other.id());
         }
         return community;
     }

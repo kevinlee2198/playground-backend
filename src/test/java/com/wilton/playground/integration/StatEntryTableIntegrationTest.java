@@ -83,7 +83,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         String seasonId = fixtures.createSeason(leagueId);
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");
-        fixtures.addOrgAdmin(orgId, getCurrentUserId(leagueAdmin));
+        fixtures.addOrgAdmin(orgId, leagueAdmin, getCurrentUserId(leagueAdmin));
         fixtures.addMember(leagueId, participant, participantId);
         fixtures.addMember(leagueId, otherParticipant, otherParticipantId);
         fixtures.addPlayerToTeam(redsId, fixtures.memberId(leagueId, participantId));

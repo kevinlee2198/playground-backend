@@ -45,6 +45,8 @@ type Group implements Community & Node {
   chatRoom: ChatRoom
   """Who is in this Group now: administrators first, then everybody by when they joined. Empty for who is not in it."""
   members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
+  """The invitations nobody answered yet, newest first. For its administrators; empty for everyone else."""
+  openInvitations(first: Int, after: String): InvitationConnection!
   """Whether the viewer may do this right now."""
   can(action: GroupAction!): Boolean!
   """The viewer's own membership. Null when the viewer is not a member."""
@@ -57,6 +59,8 @@ enum GroupAction {
   UPDATE
   """Add somebody without an account, for its administrators. False once it is archived."""
   ADD_MEMBER
+  """Invite people and share the link, for its administrators. False once it is archived."""
+  INVITE
   """False for who is not a member, and for the only administrator."""
   LEAVE
 }

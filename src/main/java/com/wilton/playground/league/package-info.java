@@ -19,6 +19,7 @@
             "core :: dto",
             "core :: dto.sport",
             "core :: repository",
+            "core :: security",
             "core :: service",
             "core :: service.dto.event",
             "resource :: domain",

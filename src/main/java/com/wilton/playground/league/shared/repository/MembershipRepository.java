@@ -25,6 +25,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     List<Membership> findByCommunityIdInAndPerson_UserIdAndEndedAtIsNull(Collection<Long> communityIds, Long userId);
 
     @EntityGraph(attributePaths = "person")
+    List<Membership> findByCommunityIdAndPerson_UserIdInAndEndedAtIsNull(Long communityId, Collection<Long> userIds);
+
+    @EntityGraph(attributePaths = "person")
     List<Membership> findByCommunityIdInAndPerson_IdInAndEndedAtIsNull(
             Collection<Long> communityIds, Collection<Long> personIds);
 
@@ -38,12 +41,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     List<Membership> findByIdInAndEndedAtIsNull(Collection<Long> ids);
 
     boolean existsByCommunityIdAndPerson_UserIdAndEndedAtIsNull(Long communityId, Long userId);
-
-    long countByCommunityIdAndEndedAtIsNull(Long communityId);
-
-    @EntityGraph(attributePaths = "person")
-    List<Membership> findTop3ByCommunityIdAndRoleAndEndedAtIsNullOrderByJoinedAtAscIdAsc(
-            Long communityId, MembershipRole role);
 
     @Query("select m.communityId from Membership m where m.id = :id")
     Optional<Long> findCommunityIdById(@Param("id") Long id);

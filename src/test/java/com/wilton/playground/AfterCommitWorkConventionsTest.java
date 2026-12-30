@@ -56,10 +56,7 @@ class AfterCommitWorkConventionsTest {
                 "GameResultReportedEvent",
                 "GameResultVoidedEvent",
                 "GameScheduledEvent",
-                "InvitationAcceptedEvent",
-                "InvitationDeclinedEvent",
                 "InvitationSentEvent",
-                "InviteLinkRedeemedEvent",
                 "LeagueArchivedEvent",
                 "MembershipChanged",
                 "SeasonStatusChangedEvent")) {

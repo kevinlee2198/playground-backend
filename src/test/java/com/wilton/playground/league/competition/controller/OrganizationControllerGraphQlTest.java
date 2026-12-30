@@ -12,8 +12,6 @@ import com.wilton.playground.league.competition.controller.dto.OrganizationGraph
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
-import com.wilton.playground.league.exception.OrganizationArchivedException;
-import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,9 +25,6 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private OrganizationService organizationService;
-
-    @MockitoBean
-    private MembershipService membershipService;
 
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
@@ -117,32 +112,5 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createOrganization.organization.id")
                 .entity(String.class)
                 .isEqualTo("1");
-    }
-
-    @Test
-    void addOrganizationAdmin_archived_returnsOrganizationArchivedError_echoingInputId() {
-        PlaygroundPrincipal principal = TestConstants.principal1();
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        when(membershipService.addOrganizationAdmin(5L, 500L, principal))
-                .thenThrow(new OrganizationArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation { addOrganizationAdmin(input: { organizationId: "5", recipient: { userId: "500" } }) {
-                          __typename
-                          ... on OrganizationArchivedError { message organizationId }
-                        } }
-                        """)
-                .execute()
-                .path("addOrganizationAdmin.__typename")
-                .entity(String.class)
-                .isEqualTo("OrganizationArchivedError")
-                .path("addOrganizationAdmin.organizationId")
-                .entity(String.class)
-                .isEqualTo("5")
-                .path("addOrganizationAdmin.message")
-                .entity(String.class)
-                .isEqualTo("Organization 7 is archived");
     }
 }

@@ -61,7 +61,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         seasonId = fixtures.createSeason(leagueId);
         redsId = fixtures.createTeam(seasonId, "Reds");
         bluesId = fixtures.createTeam(seasonId, "Blues");
-        fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        fixtures.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
         fixtures.addMember(leagueId, coAdmin, getCurrentUserId(coAdmin));
         fixtures.changeRole(leagueId, getCurrentUserId(coAdmin), "ADMIN");
         fixtures.addMember(leagueId, member, getCurrentUserId(member));
@@ -263,7 +263,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                 fixtures.createTeam(bigSeasonId, "Reds"),
                 fixtures.createTeam(bigSeasonId, "Blues"),
                 "PRIVATE");
-        fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        fixtures.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
 
         assertThat(searchedGameIds(orgAdmin)).contains(gameId);
     }

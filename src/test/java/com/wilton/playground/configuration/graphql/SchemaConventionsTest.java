@@ -78,8 +78,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map.entry("Query.group", "GATED"),
             Map.entry("LeagueArchivedNotification.league", "GATED"),
             Map.entry("MemberRemovedNotification.community", "GATED"),
-            Map.entry("Invitation.owner", "GATED"),
-            Map.entry("InviteLink.owner", "GATED"),
             Map.entry("Season.league", "PARENT_GATED"),
             Map.entry("GameSeries.group", "PARENT_GATED"),
             Map.entry("CreateLeagueResponse.league", "MUTATION_RESPONSE"),
@@ -88,6 +86,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map.entry("CreateGroupResponse.group", "MUTATION_RESPONSE"),
             Map.entry("UpdateGroupResponse.group", "MUTATION_RESPONSE"),
             Map.entry("ArchiveGroupResponse.group", "MUTATION_RESPONSE"),
+            Map.entry("AcceptInvitationResponse.community", "MUTATION_RESPONSE"),
+            Map.entry("JoinByLinkResponse.community", "MUTATION_RESPONSE"),
             Map.entry("LeagueEdge.node", "CONNECTION"),
             Map.entry("GroupEdge.node", "CONNECTION"));
 
@@ -150,9 +150,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("Community.name", TextTreatment.INTERFACE),
             text("Game.shareToken", TextTreatment.SERVER_VALUE),
             text("GameSeries.rrule", TextTreatment.SERVER_VALUE),
-            text("InviteLink.tokenPreview", TextTreatment.SERVER_VALUE),
-            text("CreateInviteLinkResponse.token", TextTreatment.SERVER_VALUE),
-            text("SendInvitationsResponse.skippedDuplicates", TextTreatment.SERVER_VALUE),
             text("Game.timeZone", TextTreatment.SERVER_VALUE),
             text("League.timezone", TextTreatment.SERVER_VALUE),
             text("Group.timezone", TextTreatment.SERVER_VALUE),
@@ -186,8 +183,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shownText("LeagueTeam.color"),
             shownText("Organization.name"),
             shownText("Organization.description"),
-            shownText("Invitation.email"),
-            shownText("InvitePreview.ownerName"),
             shownText("LeagueArchivedNotification.leagueName"),
             shownText("MemberRemovedNotification.communityName"));
 
@@ -212,6 +207,18 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "LeagueTeamRoster.person",
                     BlockTreatment.PERSON,
                     "TypedMembersIntegrationTest" + "#somebodyInABlock_isOnTheTeamWithoutNameAndAccount"),
+            pinned(
+                    "Invitation.invitee",
+                    BlockTreatment.PERSON,
+                    "InvitationsIntegrationTest#somebodyInABlock_isListedWithoutNameAndAccount_onBothSides"),
+            pinned(
+                    "Invitation.invitedBy",
+                    BlockTreatment.PERSON,
+                    "InvitationsIntegrationTest#somebodyInABlock_isListedWithoutNameAndAccount_onBothSides"),
+            pinned(
+                    "MemberJoinedNotification.person",
+                    BlockTreatment.PERSON,
+                    "InviteLinksIntegrationTest#whoSharedTheLink_isTold_andSeesNoNameInABlock"),
             pinned("Person.user", BlockTreatment.NULL_WHEN_HIDDEN, ON_SIDES),
             pinned(
                     "GameRecording.recordedBy",
@@ -283,17 +290,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("GameResultReportedNotification.reporter"),
             shown("GameResultVoidedNotification.voidedBy"),
             shown("Group.createdBy"),
-            shown("Invitation.acceptedBy"),
-            shown("Invitation.invitedBy"),
-            shown("Invitation.invitee"),
-            shown("InvitationAcceptedNotification.acceptedBy"),
-            shown("InvitationDeclinedNotification.declinedBy"),
             shown("InvitationReceivedNotification.inviter"),
-            shown("InviteLink.createdBy"),
-            shown("InviteLink.revokedBy"),
-            shown("InviteLinkRedeemedNotification.redeemedBy"),
-            shown("InvitePreview.displayAdmins"),
-            shown("InvitePreview.invitedByUser"),
             shown("League.createdBy"),
             shown("LeagueArchivedNotification.archivedBy"),
             shown("LeagueTeam.captain"),
@@ -360,8 +357,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     static final Pattern TOKEN_OR_SECRET_FIELD = Pattern.compile("token|secret", Pattern.CASE_INSENSITIVE);
 
-    static final Set<String> TOKEN_OR_SECRET_FIELD_ALLOWLIST = Set.of(
-            "InviteLink.tokenPreview", "CreateInviteLinkResponse.token", "Mutation.rotateIcalToken", "Game.shareToken");
+    static final Set<String> TOKEN_OR_SECRET_FIELD_ALLOWLIST =
+            Set.of("ShareInviteLinkResponse.token", "Mutation.rotateIcalToken", "Game.shareToken");
 
     static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
             "PointsScore", () -> new SideScoreGraphQLDto.Points(0),
@@ -370,9 +367,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "ImageMedia", () -> gameMediaOfType(MediaType.IMAGE),
             "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
-
-    static final Map<String, String> SELF_SERVICE_MUTATIONS =
-            Map.of("redeemInviteLink", "redeem is granted to any authenticated user with a valid token");
 
     static final Map<String, String> DENIAL_HANDLED_MUTATIONS = Map.of(
             "createGameFromSeriesOccurrence",
@@ -975,31 +969,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                             .toList();
             assertThat(implementations).containsExactlyInAnyOrder("League", "Group", "Organization");
         }
-
-        @Test
-        void invitationOwnerArchivedIsNonNullBooleanWithDoc() {
-            var field = graphQlSource.schema().getObjectType("Invitation").getFieldDefinition("ownerArchived");
-
-            assertThat(GraphQLTypeUtil.simplePrint(field.getType())).isEqualTo("Boolean!");
-            assertThat(field.getDescription())
-                    .contains("InvitationOwnerArchivedError")
-                    .contains("owner` stays null");
-        }
-
-        @Test
-        void invitationAndInviteLinkExposeOwnerInsteadOfOwnerId() {
-            GraphQLSchema schema = graphQlSource.schema();
-            for (String typeName : List.of("Invitation", "InviteLink")) {
-                GraphQLObjectType type = schema.getObjectType(typeName);
-                assertThat(type.getFieldDefinition("ownerId"))
-                        .as(typeName + ".ownerId")
-                        .isNull();
-                assertThat(GraphQLTypeUtil.simplePrint(
-                                type.getFieldDefinition("owner").getType()))
-                        .as(typeName + ".owner")
-                        .isEqualTo("Community");
-            }
-        }
     }
 
     @Nested
@@ -1280,8 +1249,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
             List<String> mustImplement = schema.getAllTypesAsList().stream()
                     .map(GraphQLNamedType::getName)
-                    .filter(name -> INSUFFICIENT_ROLE_ERROR.matcher(name).matches()
-                            || name.equals("InvitationRecipientMismatchError"))
+                    .filter(name -> INSUFFICIENT_ROLE_ERROR.matcher(name).matches())
                     .toList();
 
             assertThat(mustImplement).isNotEmpty();
@@ -1298,7 +1266,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             for (GraphQLFieldDefinition mutation : leagueGroupInviteMutations(schema)) {
                 checked++;
                 String name = mutation.getName();
-                if (SELF_SERVICE_MUTATIONS.containsKey(name) || DENIAL_HANDLED_MUTATIONS.containsKey(name)) {
+                if (DENIAL_HANDLED_MUTATIONS.containsKey(name)) {
                     continue;
                 }
                 if (!(GraphQLTypeUtil.unwrapAll(mutation.getType()) instanceof GraphQLUnionType union)
@@ -1313,7 +1281,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             assertThat(checked).as("league/group/invite mutations were found").isPositive();
             assertThat(offenders)
                     .as("Every league/group/invite mutation's result union needs RefusedError or an AuthorizationError"
-                            + " member (e.g. InsufficientLeagueRoleError). Only the two permanent exemption maps may skip"
+                            + " member (e.g. InsufficientLeagueRoleError). Only DENIAL_HANDLED_MUTATIONS may skip"
                             + " it; B4-B8 add no entries")
                     .isEmpty();
         }
@@ -1324,9 +1292,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .map(GraphQLFieldDefinition::getName)
                     .collect(Collectors.toSet());
 
-            Map<String, String> exemptions = new HashMap<>(SELF_SERVICE_MUTATIONS);
-            exemptions.putAll(DENIAL_HANDLED_MUTATIONS);
-            List<String> stale = exemptions.entrySet().stream()
+            List<String> stale = DENIAL_HANDLED_MUTATIONS.entrySet().stream()
                     .filter(entry -> !existing.contains(entry.getKey()))
                     .map(entry -> entry.getKey() + " (" + entry.getValue() + ")")
                     .toList();
@@ -1432,43 +1398,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     class ArchivedFreeze {
 
         @Test
-        void joinUnions_carryTheArchivedAnswer() {
-            GraphQLSchema schema = graphQlSource.schema();
-            Map<String, List<String>> archivedErrorsByUnion = Map.of(
-                    "AddOrganizationAdminResult", List.of("OrganizationArchivedError"),
-                    "AcceptInvitationResult", List.of("InvitationOwnerArchivedError"),
-                    "RedeemInviteLinkResult", List.of("InvitationOwnerArchivedError"));
-
-            archivedErrorsByUnion.forEach((unionName, errorNames) -> {
-                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
-                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
-                        .as(unionName)
-                        .containsAll(errorNames);
-            });
-        }
-
-        @Test
-        void invitationOwnerArchivedError_hasNoIdField() {
-            GraphQLObjectType error = graphQlSource.schema().getObjectType("InvitationOwnerArchivedError");
-
-            assertThat(error).isNotNull();
-            assertThat(error.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName))
-                    .containsExactlyInAnyOrder("message", "ownerType");
-        }
-
-        @Test
-        void invitationAdminUnions_carryTheArchivedAnswers() {
-            GraphQLSchema schema = graphQlSource.schema();
-            List.of("SendInvitationsResult", "CreateInviteLinkResult", "ResendInvitationResult")
-                    .forEach(unionName -> {
-                        GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
-                        assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
-                                .as(unionName)
-                                .contains("LeagueArchivedError", "GroupArchivedError");
-                    });
-        }
-
-        @Test
         void competitionWriteUnions_carryLeagueArchivedError() {
             GraphQLSchema schema = graphQlSource.schema();
             List<String> unions = List.of(
@@ -1518,7 +1447,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         void archivedErrorDocs_areGeneric() {
             GraphQLSchema schema = graphQlSource.schema();
 
-            for (String errorName : List.of("LeagueArchivedError", "GroupArchivedError", "OrganizationArchivedError")) {
+            for (String errorName : List.of("LeagueArchivedError", "GroupArchivedError")) {
                 String description = schema.getObjectType(errorName).getDescription();
                 assertThat(description)
                         .as(errorName)

@@ -31,9 +31,7 @@ import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.CommunitySpecifications;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
@@ -228,9 +226,8 @@ class LeagueServiceImpl implements LeagueService {
         Instant now = Instant.now();
         league.setArchivedAt(now);
         League saved = leagueRepository.saveAndFlush(league);
-        invitationRepository.revokePendingForOwner(
-                OwnerType.LEAGUE, leagueId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
-        inviteLinkRepository.revokeActiveForOwner(OwnerType.LEAGUE, leagueId, now, principal.id());
+        invitationRepository.revokeOpen(leagueId, now, principal.id());
+        inviteLinkRepository.revokeAll(leagueId, now, principal.id());
         List<Long> cancelled =
                 gameCommands.cancelForOwnerArchive(gameResultRepository.findIdsToCancelAtArchive(leagueId, now), now);
         completeActiveSeasons(leagueId);

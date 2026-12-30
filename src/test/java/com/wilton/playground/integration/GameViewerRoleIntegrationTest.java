@@ -36,7 +36,7 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
         fixtures = new LeagueTestFixtures(admin);
 
         String orgId = fixtures.createOrganization("Metro");
-        fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        fixtures.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
         pubLeagueId = fixtures.createLeague(orgId, "Open", "PUBLIC");
         hidLeagueId = fixtures.createLeague(orgId, "Hidden", "UNLISTED");
 

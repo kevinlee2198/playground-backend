@@ -21,6 +21,7 @@ import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.MembershipService;
@@ -49,6 +50,9 @@ class OrganizationServiceImplTest {
     private MembershipService membershipService;
 
     @Mock
+    private InvitationRepository invitationRepository;
+
+    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -59,8 +63,8 @@ class OrganizationServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service =
-                new OrganizationServiceImpl(organizationRepository, membershipService, permissionContext, communities);
+        service = new OrganizationServiceImpl(
+                organizationRepository, membershipService, invitationRepository, permissionContext, communities);
         when(organizationRepository.save(any(Organization.class))).thenAnswer(inv -> inv.getArgument(0));
         when(organizationRepository.saveAndFlush(any(Organization.class))).thenAnswer(inv -> {
             Organization org = inv.getArgument(0);

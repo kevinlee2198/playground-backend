@@ -35,7 +35,7 @@ class LeagueTeamRosterAccessIntegrationTest extends AbstractIntegrationTest {
         seasonId = fixtures.createSeason(leagueId);
         teamId = fixtures.createTeam(seasonId, "Reds");
         fixtures.addMember(leagueId, member, getCurrentUserId(member));
-        fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        fixtures.addOrgAdmin(orgId, orgAdmin, getCurrentUserId(orgAdmin));
 
         putOnTeam("Alice");
         fixtures.removePlayerFromTeam(teamId, putOnTeam("Bob"));

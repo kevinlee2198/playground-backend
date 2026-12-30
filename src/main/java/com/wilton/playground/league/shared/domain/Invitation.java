@@ -24,52 +24,52 @@ public class Invitation extends AbstractAuditingEntity<Long> {
     private Long id;
 
     @NotNull
-    @Column(name = "owner_type")
-    @Enumerated(EnumType.STRING)
-    private OwnerType ownerType;
+    @Column(name = "community_id", updatable = false)
+    private Long communityId;
 
     @NotNull
-    @Column(name = "owner_id")
-    private Long ownerId;
-
-    @Column(name = "email")
-    private String email;
-
-    @Column(name = "invitee_user_id")
+    @Column(name = "invitee_user_id", updatable = false)
     private Long inviteeUserId;
 
     @NotNull
-    @Column(name = "invited_by_id")
+    @Column(name = "invited_by_id", updatable = false)
     private Long invitedById;
-
-    @NotNull
-    @Column(name = "role")
-    @Enumerated(EnumType.STRING)
-    private InvitationRole role;
 
     @NotNull
     @Column(name = "status")
     @Enumerated(EnumType.STRING)
-    private InvitationStatus status = InvitationStatus.SENT;
+    private InvitationStatus status;
 
     @NotNull
-    @Column(name = "token")
-    private String token;
-
-    @NotNull
-    @Column(name = "expires_at")
-    private Instant expiresAt;
-
-    @NotNull
-    @Column(name = "sent_at")
+    @Column(name = "sent_at", updatable = false)
     private Instant sentAt;
 
-    @NotNull
-    @Column(name = "last_event_at")
-    private Instant lastEventAt;
+    @Column(name = "answered_at")
+    private Instant answeredAt;
 
-    @Column(name = "accepted_by_user_id")
-    private Long acceptedByUserId;
+    protected Invitation() {}
+
+    public Invitation(Long communityId, Long inviteeUserId, Long invitedById, Instant sentAt) {
+        this.communityId = communityId;
+        this.inviteeUserId = inviteeUserId;
+        this.invitedById = invitedById;
+        this.sentAt = sentAt;
+        this.status = InvitationStatus.SENT;
+    }
+
+    public void accept(Instant answeredAt) {
+        this.status = InvitationStatus.ACCEPTED;
+        this.answeredAt = answeredAt;
+    }
+
+    public void decline(Instant answeredAt) {
+        this.status = InvitationStatus.DECLINED;
+        this.answeredAt = answeredAt;
+    }
+
+    public void revoke() {
+        this.status = InvitationStatus.REVOKED;
+    }
 
     public Long getId() {
         return id;
@@ -79,99 +79,23 @@ public class Invitation extends AbstractAuditingEntity<Long> {
         this.id = id;
     }
 
-    public OwnerType getOwnerType() {
-        return ownerType;
-    }
-
-    public void setOwnerType(OwnerType ownerType) {
-        this.ownerType = ownerType;
-    }
-
-    public Long getOwnerId() {
-        return ownerId;
-    }
-
-    public void setOwnerId(Long ownerId) {
-        this.ownerId = ownerId;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
+    public Long getCommunityId() {
+        return communityId;
     }
 
     public Long getInviteeUserId() {
         return inviteeUserId;
     }
 
-    public void setInviteeUserId(Long inviteeUserId) {
-        this.inviteeUserId = inviteeUserId;
-    }
-
     public Long getInvitedById() {
         return invitedById;
-    }
-
-    public void setInvitedById(Long invitedById) {
-        this.invitedById = invitedById;
-    }
-
-    public InvitationRole getRole() {
-        return role;
-    }
-
-    public void setRole(InvitationRole role) {
-        this.role = role;
     }
 
     public InvitationStatus getStatus() {
         return status;
     }
 
-    public void setStatus(InvitationStatus status) {
-        this.status = status;
-    }
-
-    public String getToken() {
-        return token;
-    }
-
-    public void setToken(String token) {
-        this.token = token;
-    }
-
-    public Instant getExpiresAt() {
-        return expiresAt;
-    }
-
-    public void setExpiresAt(Instant expiresAt) {
-        this.expiresAt = expiresAt;
-    }
-
     public Instant getSentAt() {
         return sentAt;
-    }
-
-    public void setSentAt(Instant sentAt) {
-        this.sentAt = sentAt;
-    }
-
-    public Instant getLastEventAt() {
-        return lastEventAt;
-    }
-
-    public void setLastEventAt(Instant lastEventAt) {
-        this.lastEventAt = lastEventAt;
-    }
-
-    public Long getAcceptedByUserId() {
-        return acceptedByUserId;
-    }
-
-    public void setAcceptedByUserId(Long acceptedByUserId) {
-        this.acceptedByUserId = acceptedByUserId;
     }
 }

@@ -546,8 +546,8 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Long league = createLeagueWithKim();
         Long room = roomOfLeague(league);
         readUpTo(kim, room, messages(kim, room).getLast());
-        String join = "acceptInvitation(input: { invitationId: %s })"
-                .formatted(MemberTestFixtures.invite(sam.tester(), "leagueId", league.toString(), lee.id()));
+        String join = MemberTestFixtures.accept(
+                MemberTestFixtures.invite(sam.tester(), "leagueId", league.toString(), lee.id()));
 
         String answer = answerBehind(
                 () -> chatMessageService.sendChatMessage(textRequest(room), ArchiveRaceSupport.principal(sam)),

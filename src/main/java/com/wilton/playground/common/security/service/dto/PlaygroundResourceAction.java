@@ -29,7 +29,6 @@ public enum PlaygroundResourceAction {
     REVOKE,
     ACCEPT,
     DECLINE,
-    REDEEM,
     LIST,
     LIST_DEPARTED,
     ARCHIVE,

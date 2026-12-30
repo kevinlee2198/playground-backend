@@ -3,8 +3,6 @@ package com.wilton.playground.league.shared.domain;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -24,104 +22,46 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
     private Long id;
 
     @NotNull
-    @Column(name = "owner_type")
-    @Enumerated(EnumType.STRING)
-    private OwnerType ownerType;
+    @Column(name = "community_id", updatable = false)
+    private Long communityId;
 
     @NotNull
-    @Column(name = "owner_id")
-    private Long ownerId;
-
-    @NotNull
-    @Column(name = "created_by_id")
+    @Column(name = "created_by_id", updatable = false)
     private Long createdById;
 
     @NotNull
-    @Column(name = "token")
+    @Column(name = "token", updatable = false)
     private String token;
 
     @NotNull
-    @Column(name = "role")
-    @Enumerated(EnumType.STRING)
-    private InvitationRole role = InvitationRole.MEMBER;
-
-    @Column(name = "max_uses")
-    private Integer maxUses;
-
-    @Column(name = "uses_remaining")
-    private Integer usesRemaining;
-
     @Column(name = "expires_at")
     private Instant expiresAt;
 
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
-    @Column(name = "revoked_by_id")
-    private Long revokedById;
+    protected InviteLink() {}
+
+    public InviteLink(Long communityId, Long createdById, String token) {
+        this.communityId = communityId;
+        this.createdById = createdById;
+        this.token = token;
+    }
 
     public Long getId() {
         return id;
     }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    public OwnerType getOwnerType() {
-        return ownerType;
-    }
-
-    public void setOwnerType(OwnerType ownerType) {
-        this.ownerType = ownerType;
-    }
-
-    public Long getOwnerId() {
-        return ownerId;
-    }
-
-    public void setOwnerId(Long ownerId) {
-        this.ownerId = ownerId;
+    public Long getCommunityId() {
+        return communityId;
     }
 
     public Long getCreatedById() {
         return createdById;
     }
 
-    public void setCreatedById(Long createdById) {
-        this.createdById = createdById;
-    }
-
     public String getToken() {
         return token;
-    }
-
-    public void setToken(String token) {
-        this.token = token;
-    }
-
-    public InvitationRole getRole() {
-        return role;
-    }
-
-    public void setRole(InvitationRole role) {
-        this.role = role;
-    }
-
-    public Integer getMaxUses() {
-        return maxUses;
-    }
-
-    public void setMaxUses(Integer maxUses) {
-        this.maxUses = maxUses;
-    }
-
-    public Integer getUsesRemaining() {
-        return usesRemaining;
-    }
-
-    public void setUsesRemaining(Integer usesRemaining) {
-        this.usesRemaining = usesRemaining;
     }
 
     public Instant getExpiresAt() {
@@ -138,13 +78,5 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
 
     public void setRevokedAt(Instant revokedAt) {
         this.revokedAt = revokedAt;
-    }
-
-    public Long getRevokedById() {
-        return revokedById;
-    }
-
-    public void setRevokedById(Long revokedById) {
-        this.revokedById = revokedById;
     }
 }

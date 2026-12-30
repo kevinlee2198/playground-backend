@@ -2,9 +2,11 @@ package com.wilton.playground.league.shared.repository;
 
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -16,63 +18,40 @@ import org.springframework.data.repository.query.Param;
 
 public interface InvitationRepository extends JpaRepository<Invitation, Long> {
 
-    Optional<Invitation> findByTokenAndStatus(String token, InvitationStatus status);
+    Optional<Invitation> findByCommunityIdAndInviteeUserIdAndStatus(
+            Long communityId, Long inviteeUserId, InvitationStatus status);
 
-    Optional<Invitation> findByToken(String token);
+    List<Invitation> findByCommunityIdAndInviteeUserIdInAndStatus(
+            Long communityId, Collection<Long> inviteeUserIds, InvitationStatus status);
 
-    Optional<Invitation> findByOwnerTypeAndOwnerIdAndEmailAndStatus(
-            OwnerType ownerType, Long ownerId, String email, InvitationStatus status);
+    List<Invitation> findByIdInAndStatus(Collection<Long> ids, InvitationStatus status);
 
-    Optional<Invitation> findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
-            OwnerType ownerType, Long ownerId, Long inviteeUserId, InvitationStatus status);
+    Window<Invitation> findByCommunityIdAndStatus(
+            Long communityId, InvitationStatus status, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<Invitation> findByOwnerTypeAndOwnerIdAndStatusAndExpiresAtAfter(
-            OwnerType ownerType,
-            Long ownerId,
-            InvitationStatus status,
-            Instant now,
-            ScrollPosition position,
-            Limit limit,
-            Sort sort);
+    Window<Invitation> findByInviteeUserIdAndStatus(
+            Long inviteeUserId, InvitationStatus status, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<Invitation> findByOwnerTypeAndOwnerIdAndStatus(
-            OwnerType ownerType,
-            Long ownerId,
-            InvitationStatus status,
-            ScrollPosition position,
-            Limit limit,
-            Sort sort);
+    @Query("select i.communityId from Invitation i where i.id = :id")
+    Optional<Long> findCommunityIdById(@Param("id") Long id);
 
-    Window<Invitation> findByOwnerTypeAndOwnerId(
-            OwnerType ownerType, Long ownerId, ScrollPosition position, Limit limit, Sort sort);
+    @Query("""
+            select i.inviteeUserId from Invitation i
+            where i.communityId = :communityId and i.inviteeUserId in :userIds
+              and i.status = com.wilton.playground.league.shared.domain.InvitationStatus.DECLINED
+              and not exists (
+                select 1 from Membership m
+                where m.communityId = i.communityId and m.person.userId = i.inviteeUserId
+                  and m.joinedAt > i.answeredAt)""")
+    Set<Long> findUserIdsWhoDeclinedAndNeverJoinedSince(
+            @Param("communityId") Long communityId, @Param("userIds") Collection<Long> userIds);
 
-    /**
-     * The expiry sweep: {@code from} rows past {@code expiresAt} move to {@code to}, with
-     * {@code lastEventAt} set to the moment they actually expired. Bulk updates bypass auditing, so
-     * {@code lastModifiedDate} is set here. Called with {@code SENT → EXPIRED}.
-     */
     @Modifying
-    @Query("update Invitation i set i.status = :to, i.lastEventAt = i.expiresAt, i.lastModifiedDate = :now "
-            + "where i.status = :from and i.expiresAt < :now")
-    int expireOverdue(
-            @Param("from") InvitationStatus from, @Param("to") InvitationStatus to, @Param("now") Instant now);
-
-    /**
-     * The archive revoke: the owner's {@code from} rows not yet past {@code expiresAt} move to {@code to}, with
-     * {@code lastEventAt = now}. Overdue rows are left for the expiry sweep. Bulk updates bypass auditing, so the
-     * audit columns are set here. Called with {@code SENT → REVOKED}, after the owner row is flushed.
-     *
-     * <p>Never clearAutomatically: archiveGroup's series cascade is still pending.
-     */
-    @Modifying
-    @Query("update Invitation i set i.status = :to, i.lastEventAt = :now, i.lastModifiedDate = :now, "
-            + "i.lastModifiedBy = :actorId "
-            + "where i.ownerType = :ownerType and i.ownerId = :ownerId and i.status = :from and i.expiresAt > :now")
-    int revokePendingForOwner(
-            @Param("ownerType") OwnerType ownerType,
-            @Param("ownerId") Long ownerId,
-            @Param("from") InvitationStatus from,
-            @Param("to") InvitationStatus to,
-            @Param("now") Instant now,
-            @Param("actorId") Long actorId);
+    @Query("""
+            update Invitation i
+            set i.status = com.wilton.playground.league.shared.domain.InvitationStatus.REVOKED,
+              i.lastModifiedDate = :now, i.lastModifiedBy = :actorId
+            where i.communityId = :communityId
+              and i.status = com.wilton.playground.league.shared.domain.InvitationStatus.SENT""")
+    void revokeOpen(@Param("communityId") Long communityId, @Param("now") Instant now, @Param("actorId") Long actorId);
 }

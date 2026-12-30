@@ -53,9 +53,7 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -476,16 +474,8 @@ class LeagueServiceImplTest {
             InOrder order = inOrder(
                     leagueRepository, invitationRepository, inviteLinkRepository, gameResultRepository, gameCommands);
             order.verify(leagueRepository).saveAndFlush(league);
-            order.verify(invitationRepository)
-                    .revokePendingForOwner(
-                            eq(OwnerType.LEAGUE),
-                            eq(LEAGUE_ID),
-                            eq(InvitationStatus.SENT),
-                            eq(InvitationStatus.REVOKED),
-                            now.capture(),
-                            eq(CREATOR_ID));
-            order.verify(inviteLinkRepository)
-                    .revokeActiveForOwner(eq(OwnerType.LEAGUE), eq(LEAGUE_ID), now.capture(), eq(CREATOR_ID));
+            order.verify(invitationRepository).revokeOpen(eq(LEAGUE_ID), now.capture(), eq(CREATOR_ID));
+            order.verify(inviteLinkRepository).revokeAll(eq(LEAGUE_ID), now.capture(), eq(CREATOR_ID));
             order.verify(gameResultRepository).findIdsToCancelAtArchive(eq(LEAGUE_ID), now.capture());
             order.verify(gameCommands).cancelForOwnerArchive(eq(UPCOMING_IDS), now.capture());
             assertThat(now.getAllValues()).hasSize(4).containsOnly(now.getValue());

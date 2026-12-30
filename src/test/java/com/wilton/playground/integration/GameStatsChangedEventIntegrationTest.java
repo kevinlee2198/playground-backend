@@ -370,7 +370,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         answered(owner, "startGame(input: { id: %s })".formatted(gameId));
         return switch (roleOfTheViewer) {
             case LEFT_THE_ORGANIZATION, REMOVED_FROM_THE_ORGANIZATION -> {
-                leagues.addOrgAdmin(organizationId, viewer.id());
+                leagues.addOrgAdmin(organizationId, viewer.tester(), viewer.id());
                 yield new PrivateGame(gameId, organizationId);
             }
             default -> {
@@ -391,10 +391,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                 new LeagueTestFixtures(owner.tester()).changeRole(parentId, viewer.id(), "MEMBER");
             case LEFT_THE_ORGANIZATION -> answered(viewer, MemberTestFixtures.leave("organizationId", parentId));
             case REMOVED_FROM_THE_ORGANIZATION ->
-                answered(
-                        owner,
-                        "removeOrganizationAdmin(input: { organizationId: %s, userId: %s })"
-                                .formatted(parentId, viewer.id()));
+                new LeagueTestFixtures(owner.tester()).removeOrgAdmin(parentId, viewer.id());
         }
     }
 

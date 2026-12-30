@@ -1,3 +1,3 @@
 package com.wilton.playground.league.shared.controller.dto;
 
-public record RevokeInviteLinkResponseGraphQLDto(InviteLinkGraphQLDto inviteLink) {}
+public record RevokeInviteLinkResponseGraphQLDto(Long linkId) {}

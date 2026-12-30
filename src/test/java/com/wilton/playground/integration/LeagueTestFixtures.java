@@ -184,39 +184,27 @@ final class LeagueTestFixtures {
                 })""".formatted(gameId, homeSideId, home, awaySideId, away);
     }
 
-    String createInviteLinkToken(String ownerField, String ownerId) {
+    String shareInviteLink(String refField, String communityId) {
         return admin.document("""
-                        mutation { createInviteLink(input: { owner: { %s: %s } }) {
-                          ... on CreateInviteLinkResponse { token }
+                        mutation { shareInviteLink(in: { %s: "%s" }) {
+                          ... on ShareInviteLinkResponse { token }
                         } }
-                        """.formatted(ownerField, ownerId))
+                        """.formatted(refField, communityId))
                 .execute()
-                .path("createInviteLink.token")
+                .path("shareInviteLink.token")
                 .entity(String.class)
                 .get();
     }
 
-    String createInviteLinkToken(String ownerField, String ownerId, int maxUses) {
-        return admin.document("""
-                        mutation { createInviteLink(input: { owner: { %s: %s }, maxUses: %d }) {
-                          ... on CreateInviteLinkResponse { token }
-                        } }
-                        """.formatted(ownerField, ownerId, maxUses))
-                .execute()
-                .path("createInviteLink.token")
-                .entity(String.class)
-                .get();
+    void addOrgAdmin(String orgId, HttpGraphQlTester person, Long userId) {
+        MemberTestFixtures.join(admin, "organizationId", orgId, person, userId);
     }
 
-    void addOrgAdmin(String orgId, Long userId) {
-        admin.document("""
-                        mutation { addOrganizationAdmin(input: {
-                          organizationId: "%s", recipient: { userId: "%d" }
-                        }) { __typename } }
-                        """.formatted(orgId, userId))
-                .execute()
-                .path("addOrganizationAdmin.__typename")
-                .entity(String.class)
-                .isEqualTo("AddOrganizationAdminResponse");
+    void removeOrgAdmin(String orgId, Long userId) {
+        MemberTestFixtures.does(admin, MemberTestFixtures.remove(orgAdminId(orgId, userId)));
+    }
+
+    String orgAdminId(String orgId, Long userId) {
+        return MemberTestFixtures.memberId(admin, MemberTestFixtures.ORGANIZATION, orgId, userId);
     }
 }
