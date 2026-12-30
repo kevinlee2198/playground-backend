@@ -23,7 +23,9 @@ public class TestGraphQlConfiguration {
                             && authentication.getPrincipal() instanceof PlaygroundPrincipal principal) {
                         request.configureExecutionInput((executionInput, builder) -> builder.graphQLContext(ctx -> {
                                     ctx.put(SecurityUtil.PRINCIPAL_CONTEXT_KEY, principal);
-                                    ctx.put("blockedUserContext", blockedUserContextFactory.create(principal.id()));
+                                    ctx.put(
+                                            SecurityUtil.BLOCKED_CONTEXT_KEY,
+                                            blockedUserContextFactory.create(principal.id()));
                                 })
                                 .build());
                     }

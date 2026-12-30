@@ -27,7 +27,6 @@ import reactor.core.publisher.Mono;
 public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, WebSocketGraphQlInterceptor {
     private static final Logger log = LoggerFactory.getLogger(AuthenticationGraphQlInterceptor.class);
     private static final String AUTHORIZATION_KEY = "Authorization";
-    static final String BLOCKED_CONTEXT_KEY = "blockedUserContext";
 
     private final JwtDecoder jwtDecoder;
     private final PlaygroundPrincipalJwtAuthenticationConverter converter;
@@ -84,7 +83,7 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     private void putPrincipalInContext(WebGraphQlRequest request, PlaygroundPrincipal principal) {
         request.configureExecutionInput((_, builder) -> builder.graphQLContext(ctx -> {
                     ctx.put(SecurityUtil.PRINCIPAL_CONTEXT_KEY, principal);
-                    ctx.put(BLOCKED_CONTEXT_KEY, blockedUserContextFactory.create(principal.id()));
+                    ctx.put(SecurityUtil.BLOCKED_CONTEXT_KEY, blockedUserContextFactory.create(principal.id()));
                 })
                 .build());
     }

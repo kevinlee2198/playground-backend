@@ -2,8 +2,8 @@ package com.wilton.playground.league.shared.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.league.shared.controller.dto.AcceptInvitationResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.CommunityPreviewGraphQLDto;
@@ -18,10 +18,14 @@ import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.InvitationService.InvitedPeople;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
+import graphql.schema.DataFetchingEnvironment;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.dataloader.DataLoader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Sort;
@@ -33,18 +37,20 @@ import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.graphql.execution.BatchLoaderRegistry;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
 
 @RestController
 class InvitationController {
 
+    private static final String INVITEES_AND_INVITERS = "inviteesAndInviters";
     private static final Sort NEWEST_FIRST = Sort.by("id").descending();
 
     private final InvitationService invitationService;
     private final Communities communities;
-    private final PersonResolver personResolver;
     private final ConversionService conversionService;
 
     @Autowired
@@ -52,11 +58,18 @@ class InvitationController {
             InvitationService invitationService,
             Communities communities,
             PersonResolver personResolver,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            BatchLoaderRegistry batchLoaderRegistry) {
         this.invitationService = invitationService;
         this.communities = communities;
-        this.personResolver = personResolver;
         this.conversionService = conversionService;
+        batchLoaderRegistry
+                .<Long, PersonGraphQLDto>forName(INVITEES_AND_INVITERS)
+                .registerMappedBatchLoader((userIds, environment) -> Mono.fromCallable(() -> personResolver.accounts(
+                        List.copyOf(userIds),
+                        Function.identity(),
+                        SecurityUtil.principalIn(environment.getContext()),
+                        SecurityUtil.blockedUserContextIn(environment.getContext()))));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -91,20 +104,21 @@ class InvitationController {
         return result;
     }
 
-    @BatchMapping(typeName = "Invitation", field = "invitee")
-    public Map<InvitationGraphQLDto, PersonGraphQLDto> invitee(
-            List<InvitationGraphQLDto> invitations,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return personResolver.accounts(invitations, InvitationGraphQLDto::inviteeUserId, principal, blockedUserContext);
+    @SchemaMapping(typeName = "Invitation", field = "invitee")
+    public CompletableFuture<PersonGraphQLDto> invitee(
+            InvitationGraphQLDto invitation, DataFetchingEnvironment environment) {
+        return person(invitation.inviteeUserId(), environment);
     }
 
-    @BatchMapping(typeName = "Invitation", field = "invitedBy")
-    public Map<InvitationGraphQLDto, PersonGraphQLDto> invitedBy(
-            List<InvitationGraphQLDto> invitations,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return personResolver.accounts(invitations, InvitationGraphQLDto::invitedById, principal, blockedUserContext);
+    @SchemaMapping(typeName = "Invitation", field = "invitedBy")
+    public CompletableFuture<PersonGraphQLDto> invitedBy(
+            InvitationGraphQLDto invitation, DataFetchingEnvironment environment) {
+        return person(invitation.invitedById(), environment);
+    }
+
+    private static CompletableFuture<PersonGraphQLDto> person(Long userId, DataFetchingEnvironment environment) {
+        DataLoader<Long, PersonGraphQLDto> loader = environment.getDataLoader(INVITEES_AND_INVITERS);
+        return loader.load(userId);
     }
 
     @PreAuthorize("isAuthenticated()")
