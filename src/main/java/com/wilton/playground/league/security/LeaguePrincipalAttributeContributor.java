@@ -60,14 +60,10 @@ public class LeaguePrincipalAttributeContributor
     }
 
     @Override
-    public Set<Long> loadCaptainOfLeagueTeamIds(Long userId) {
-        return new HashSet<>(leagueTeamRepository.findIdsWhereCaptain(userId));
-    }
-
-    @Override
     public Set<Long> captainOfLeagueTeamIds(PlaygroundPrincipal principal) {
         return principal.getAttribute(
-                ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS, () -> loadCaptainOfLeagueTeamIds(principal.id()));
+                ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
+                () -> new HashSet<>(leagueTeamRepository.findIdsWhereCaptain(principal.id())));
     }
 
     @Override

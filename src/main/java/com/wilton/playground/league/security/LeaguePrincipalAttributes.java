@@ -15,5 +15,5 @@ public interface LeaguePrincipalAttributes {
 
     CommunityRoles communityRoles(PlaygroundPrincipal principal);
 
-    Set<Long> loadCaptainOfLeagueTeamIds(Long userId);
+    Set<Long> captainOfLeagueTeamIds(PlaygroundPrincipal principal);
 }
