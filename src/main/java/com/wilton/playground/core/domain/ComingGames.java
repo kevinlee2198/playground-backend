@@ -3,10 +3,7 @@ package com.wilton.playground.core.domain;
 import com.wilton.playground.common.shared.GameStatus;
 import java.time.Instant;
 
-/**
- * Which games are still ahead: scheduled, with a start after now. A query uses {@link #JPQL} or {@link #SQL} on a game
- * named {@code g} and binds {@code :now}.
- */
+/** A query uses {@link #JPQL} or {@link #SQL} on a game named {@code g} and binds {@code :now}. */
 public final class ComingGames {
 
     public static final String JPQL =
