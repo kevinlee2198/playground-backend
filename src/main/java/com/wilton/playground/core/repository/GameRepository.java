@@ -77,7 +77,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it.
      * {@code deleteGame} locks these rows right after the game, before its cascade loads them: game_side →
      * game_invitation → game_media, each in ascending id order. The rows of {@code game_athlete} and of
-     * {@code game_member} go after them, with the cascade. Accepting, declining and cancelling a game
+     * {@code game_member} go after them, with the cascade, and the {@code resource_metadata} rows of its confirmed
+     * uploads last. Accepting, declining and cancelling a game
      * invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item locks
      * its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
      * {@code resource_metadata} row in between.

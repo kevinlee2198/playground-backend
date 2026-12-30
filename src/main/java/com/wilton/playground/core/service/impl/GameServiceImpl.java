@@ -60,6 +60,8 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
+import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.FileRemoval;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
@@ -111,6 +113,7 @@ class GameServiceImpl implements GameService {
     private final GameSideRepository gameSideRepository;
     private final GameInvitationRepository gameInvitationRepository;
     private final GameMediaRepository gameMediaRepository;
+    private final FileRemoval fileRemoval;
     private final GameActions gameActions;
     private final GameMover gameMover;
 
@@ -134,6 +137,7 @@ class GameServiceImpl implements GameService {
             GameSideRepository gameSideRepository,
             GameInvitationRepository gameInvitationRepository,
             GameMediaRepository gameMediaRepository,
+            FileRemoval fileRemoval,
             GameActions gameActions,
             GameMover gameMover) {
         this.entityManager = entityManager;
@@ -154,6 +158,7 @@ class GameServiceImpl implements GameService {
         this.gameSideRepository = gameSideRepository;
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameMediaRepository = gameMediaRepository;
+        this.fileRemoval = fileRemoval;
         this.gameActions = gameActions;
         this.gameMover = gameMover;
     }
@@ -531,6 +536,8 @@ class GameServiceImpl implements GameService {
         requireReadable(locked.game(), principal, false);
         gameActions.require(Set.of(GameQuestion.ofGame(id, Action.DELETE)), locked, principal);
         gameRepository.deleteById(id);
+        gameRepository.flush();
+        fileRemoval.removeAllOf(UploadPurpose.GAME_MEDIA, id);
         return id;
     }
 }

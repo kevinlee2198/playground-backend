@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.UploadTestFixtures.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,13 +10,24 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.repository.GameMediaRepository;
+import com.wilton.playground.core.service.GameMediaService;
+import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.resource.domain.FileFormat;
+import com.wilton.playground.resource.service.CleanUpload;
+import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
@@ -26,6 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -48,6 +61,18 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private GameService gameService;
+
+    @Autowired
+    private GameMediaService gameMediaService;
+
+    @Autowired
+    private GameMediaRepository gameMediaRepository;
+
+    @Autowired
+    private ResourceService resourceService;
 
     private UploadTestFixtures fixtures;
     private HttpGraphQlTester owner;
@@ -397,6 +422,100 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(resourceRows(resourceId)).isZero();
+    }
+
+    @Test
+    void deletingAGame_removesTheFilesOfItsPhotoAndItsVideo() {
+        String gameId = startedGameWithPlayer();
+        String photo = confirmedPhoto(gameId);
+        String video = confirmedVideo(gameId);
+        String photoOfAnotherGame = confirmedPhoto(startedGameWithPlayer());
+        String keptKey = fixtures.key(photoOfAnotherGame);
+        awaitEventPublicationsDrained();
+        assertThat(fixtures.storedKeys()).containsExactlyInAnyOrder(fixtures.key(photo), fixtures.key(video), keptKey);
+
+        deleteGame(gameId);
+
+        assertThat(resourceRows(photo)).isZero();
+        assertThat(resourceRows(video)).isZero();
+        assertThat(resourceRows(photoOfAnotherGame)).isEqualTo(1);
+        awaitEventPublicationsDrained();
+        assertThat(fixtures.storedKeys()).containsExactly(keptKey);
+    }
+
+    @Test
+    void deletingAGame_whileStorageIsDown_succeeds_andTheFileIsStillToBeRemoved() {
+        String gameId = startedGameWithPlayer();
+        confirmedPhoto(gameId);
+        awaitEventPublicationsDrained();
+        doThrow(SdkClientException.create("down")).when(s3Client).deleteObject(any(DeleteObjectRequest.class));
+
+        deleteGame(gameId);
+
+        awaitEventPublicationsDrained();
+        assertThat(jdbcTemplate.queryForList("select status from event_publication", String.class))
+                .containsExactly("FAILED");
+    }
+
+    @Test
+    void deletingAGame_thatIsRolledBack_keepsItsFiles() {
+        String gameId = startedGameWithPlayer();
+        String photo = confirmedPhoto(gameId);
+        awaitEventPublicationsDrained();
+        PlaygroundPrincipal ownerPrincipal = principal(new Caller(owner, getCurrentUserId(owner), "gmu-owner"));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            gameService.deleteGame(Long.valueOf(gameId), ownerPrincipal);
+            status.setRollbackOnly();
+        });
+
+        awaitEventPublicationsDrained();
+        assertThat(gameMediaRows(gameId)).isEqualTo(1);
+        assertThat(fixtures.status(photo)).isEqualTo("PERMANENT");
+        assertThat(fixtures.storedKeys()).containsExactly(fixtures.key(photo));
+    }
+
+    @Test
+    void deletingAGame_whileAPhotoIsBeingAdded_removesThatFileToo() throws Exception {
+        String gameId = startedGameWithPlayer();
+        String photo = requestGameUpload(player, gameId);
+        PlaygroundPrincipal playerPrincipal = principal(new Caller(player, playerId, "gmu-player"));
+        CleanUpload upload = resourceService.cleanUpload(Long.valueOf(photo), playerPrincipal);
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate =
+                        GameRowLockGate.holding(transactionManager, jdbcTemplate, "photo being added", () -> {
+                            gameMediaService.confirmUploadedMedia(upload, playerPrincipal);
+                            gameMediaRepository.flush();
+                        })) {
+            gate.hold();
+            Future<?> deletion = pool.submit(() -> deleteGame(gameId));
+            gate.awaitWaiterOn("delete from game");
+            gate.release();
+            deletion.get(10, TimeUnit.SECONDS);
+        }
+
+        awaitEventPublicationsDrained();
+        assertThat(resourceRows(photo)).isZero();
+        assertThat(fixtures.storedKeys()).isEmpty();
+    }
+
+    private String confirmedPhoto(String gameId) {
+        fixtures.stubObjectPresent();
+        String resourceId = requestGameUpload(player, gameId);
+        assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
+        return resourceId;
+    }
+
+    private String confirmedVideo(String gameId) {
+        fixtures.stubStoredObject(SniffFixtures.ftyp("isom", "isom"), 1024);
+        String resourceId = fixtures.requestUpload(player, "gameMedia: { gameId: %s }".formatted(gameId), "video/mp4");
+        assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
+        return resourceId;
+    }
+
+    private void deleteGame(String gameId) {
+        assertTypename(owner, "deleteGame(input: { id: %s })".formatted(gameId), "DeleteGameResponse");
     }
 
     private String confirm(HttpGraphQlTester tester, String resourceId) {
