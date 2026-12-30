@@ -344,7 +344,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 ### Sport-Specific Statistics
 
-Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/player_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, whether a result is reported and the `statEntryMode`.
+Every statistics category has its own query and save mutation. Who may read and enter statistics is the same in every category: one policy, `cerbos/policies/athlete_stats.yaml`, decides it for all of them, from the person's role, the `gameStatus`, whether a result is reported and the `statEntryMode`.
 
 | Operation | Who Can Do It         | Condition                           |
 | --------- | --------------------- | ----------------------------------- |
