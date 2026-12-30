@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.integration.StatementCounter.Statements;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -326,7 +327,7 @@ class InvitationsIntegrationTest extends AbstractFollowIntegrationTest {
 
     @Test
     void ownInvitations_costTheSame_howeverManyThereAre() {
-        List<Long> statements = new ArrayList<>();
+        List<Statements> statements = new ArrayList<>();
         for (int size : List.of(1, 3)) {
             Account person = account("inv-with-" + size);
             for (int number = 0; number < size; number++) {
@@ -334,29 +335,48 @@ class InvitationsIntegrationTest extends AbstractFollowIntegrationTest {
             }
             awaitEventPublicationsDrained();
             statements.add(StatementCounter.preparedStatements(
-                            () -> assertThat(myInvitations(person, WHO)).hasSize(size))
-                    .count());
+                    () -> assertThat(myInvitations(person, WHO)).hasSize(size)));
         }
 
-        assertThat(statements.getLast()).as("statements %s", statements).isEqualTo(statements.getFirst());
+        assertCostTheSame(statements);
     }
 
     @Test
     void openInvitations_costTheSame_howeverManyThereAre() {
         String league = created(Kind.LEAGUE);
-        List<Long> statements = new ArrayList<>();
+        List<Statements> statements = new ArrayList<>();
         for (List<Account> invitees : List.of(List.of(invitee), List.of(member, stranger))) {
             invitees.forEach(person -> invited(Kind.LEAGUE, league, person));
             awaitEventPublicationsDrained();
             statements.add(StatementCounter.preparedStatements(() -> founder.tester()
-                            .document("{ league(idOrSlug: \"%s\") { openInvitations { edges { node { %s } } } } }"
-                                    .formatted(league, WHO))
-                            .executeAndVerify())
-                    .count());
+                    .document("{ league(idOrSlug: \"%s\") { openInvitations { edges { node { %s } } } } }"
+                            .formatted(league, WHO))
+                    .executeAndVerify()));
         }
 
         assertThat(openInvitations(founder.tester(), Kind.LEAGUE, league)).hasSize(3);
-        assertThat(statements.getLast()).as("statements %s", statements).isEqualTo(statements.getFirst());
+        assertCostTheSame(statements);
+    }
+
+    @Test
+    void whoIsInvited_andWhoSentIt_areReadTogether() {
+        invited(Kind.LEAGUE, created(Kind.LEAGUE), invitee);
+        awaitEventPublicationsDrained();
+
+        Statements oneOfThem =
+                StatementCounter.preparedStatements(() -> myInvitations(invitee, "invitee { name user { id } }"));
+        Statements both = StatementCounter.preparedStatements(
+                () -> myInvitations(invitee, "invitee { name user { id } } invitedBy { name user { id } }"));
+
+        assertThat(both.count())
+                .as("both, %s%none of them, %s", both, oneOfThem)
+                .isEqualTo(oneOfThem.count());
+    }
+
+    private static void assertCostTheSame(List<Statements> ofOneAndOfThree) {
+        assertThat(ofOneAndOfThree.getLast().count())
+                .as("for three, %s%nfor one, %s", ofOneAndOfThree.getLast(), ofOneAndOfThree.getFirst())
+                .isEqualTo(ofOneAndOfThree.getFirst().count());
     }
 
     private String created(Kind kind) {
