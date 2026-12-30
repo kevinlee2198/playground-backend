@@ -93,14 +93,13 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void returnsTheTeamsTheyLeadOrPlayForNow_amongTheTeamsAsked() {
-            Long playerId = insertPlayer(leagueId, CAPTAIN_ID);
             Long ledId = insertLeagueTeam(seasonId, "Led", CAPTAIN_ID, null);
             Long playedForId = insertLeagueTeam(seasonId, "Played for", CREATOR_ID, null);
-            insertRosterEntry(playedForId, playerId, null);
+            insertPlace(playedForId, CAPTAIN_ID, null);
             Long leftId = insertLeagueTeam(seasonId, "Left", CREATOR_ID, null);
-            insertRosterEntry(leftId, playerId, Instant.parse("2026-04-01T00:00:00Z"));
+            insertPlace(leftId, CAPTAIN_ID, Instant.parse("2026-04-01T00:00:00Z"));
             Long notTheirsId = insertLeagueTeam(seasonId, "Not theirs", CREATOR_ID, null);
-            insertRosterEntry(notTheirsId, insertPlayer(leagueId, CREATOR_ID), null);
+            insertPlace(notTheirsId, CREATOR_ID, null);
             insertLeagueTeam(seasonId, "Not asked", CAPTAIN_ID, null);
             entityManager.flush();
             entityManager.clear();
@@ -211,23 +210,13 @@ class LeagueTeamRepositoryTest extends AbstractDataJpaTest {
         return ((Number) query.getSingleResult()).longValue();
     }
 
-    private Long insertPlayer(Long leagueId, Long userId) {
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO league_player (league_id, user_id, display_name) "
-                                + "VALUES (:leagueId, :userId, 'Player') RETURNING id")
-                        .setParameter("leagueId", leagueId)
-                        .setParameter("userId", userId)
-                        .getSingleResult())
-                .longValue();
-    }
-
-    private void insertRosterEntry(Long teamId, Long playerId, Instant removedAt) {
+    private void insertPlace(Long teamId, Long userId, Instant removedAt) {
         NativeQuery<?> query = entityManager
-                .createNativeQuery("INSERT INTO league_team_roster (team_id, player_id, removed_at) "
-                        + "VALUES (:teamId, :playerId, :removedAt)")
+                .createNativeQuery("INSERT INTO league_team_roster (team_id, person_id, removed_at) "
+                        + "VALUES (:teamId, (SELECT id FROM person WHERE user_id = :userId), :removedAt)")
                 .unwrap(NativeQuery.class);
         query.setParameter("teamId", teamId);
-        query.setParameter("playerId", playerId);
+        query.setParameter("userId", userId);
         query.setParameter("removedAt", removedAt, Instant.class);
         query.executeUpdate();
     }

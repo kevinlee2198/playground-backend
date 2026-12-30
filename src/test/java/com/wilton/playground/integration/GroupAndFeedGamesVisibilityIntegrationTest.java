@@ -293,7 +293,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
             String seasonId = leagues.createSeason(leagueId);
             String homeId = leagues.createTeam(seasonId, "Home");
             leagues.addMember(leagueId, followed.tester(), followed.id());
-            leagues.addPlayerToTeam(homeId, leagues.leaguePlayerId(leagueId, followed.id()));
+            leagues.addPlayerToTeam(homeId, leagues.memberId(leagueId, followed.id()));
             return leagues.scheduleGame(seasonId, homeId, leagues.createTeam(seasonId, "Away"), "PRIVATE");
         }
 

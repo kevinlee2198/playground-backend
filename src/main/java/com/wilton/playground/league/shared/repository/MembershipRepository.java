@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -22,6 +23,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
 
     @EntityGraph(attributePaths = "person")
     List<Membership> findByCommunityIdInAndPerson_UserIdAndEndedAtIsNull(Collection<Long> communityIds, Long userId);
+
+    @EntityGraph(attributePaths = "person")
+    List<Membership> findByCommunityIdInAndPerson_IdInAndEndedAtIsNull(
+            Collection<Long> communityIds, Collection<Long> personIds);
+
+    @EntityGraph(attributePaths = "person")
+    Optional<Membership> findByCommunityIdAndRequestId(Long communityId, UUID requestId);
 
     @EntityGraph(attributePaths = "person")
     Optional<Membership> findByIdAndEndedAtIsNull(Long id);
@@ -43,11 +51,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     @Query("select m.communityId from Membership m where m.person.id = :personId and m.endedAt is null")
     List<Long> findCommunityIdsByPersonId(@Param("personId") Long personId);
 
-    @Query("select m.person.userId from Membership m where m.communityId = :communityId and m.endedAt is null")
+    @Query("select m.person.userId from Membership m"
+            + " where m.communityId = :communityId and m.person.userId is not null and m.endedAt is null")
     Set<Long> findUserIds(@Param("communityId") Long communityId);
 
     @Query("select m.person.userId from Membership m"
-            + " where m.communityId = :communityId and m.role = :role and m.endedAt is null")
+            + " where m.communityId = :communityId and m.role = :role and m.person.userId is not null"
+            + " and m.endedAt is null")
     Set<Long> findUserIdsByRole(@Param("communityId") Long communityId, @Param("role") MembershipRole role);
 
     @Query("""

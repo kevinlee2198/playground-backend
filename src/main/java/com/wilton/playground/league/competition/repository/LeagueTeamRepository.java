@@ -24,6 +24,13 @@ public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
 
     List<LeagueTeam> findByIdIn(Collection<Long> ids);
 
+    @Query("select s.leagueId from LeagueTeam lt join Season s on s.id = lt.seasonId where lt.id = :teamId")
+    Optional<Long> findLeagueIdById(@Param("teamId") Long teamId);
+
+    @Query("select lt.id as teamId, s.leagueId as leagueId"
+            + " from LeagueTeam lt join Season s on s.id = lt.seasonId where lt.id in :teamIds")
+    List<LeagueOfTeamRow> findLeagueIdsByIds(@Param("teamIds") Collection<Long> teamIds);
+
     @Query("select lt from LeagueTeam lt join Season s on s.id = lt.seasonId "
             + "where lt.id = :teamId and s.leagueId = :leagueId")
     Optional<LeagueTeam> findInLeague(@Param("teamId") Long teamId, @Param("leagueId") Long leagueId);
@@ -38,7 +45,7 @@ public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
     @Query("""
             select lt.id from LeagueTeam lt
             where lt.id in :teamIds and (lt.captainUserId = :userId or exists (
-              select 1 from LeagueTeamRoster r, LeaguePlayer p
-              where r.teamId = lt.id and r.playerId = p.id and p.userId = :userId and r.removedAt is null))""")
+              select 1 from LeagueTeamRoster r
+              where r.teamId = lt.id and r.person.userId = :userId and r.removedAt is null))""")
     Set<Long> findIdsWhereCaptainOrPlayer(@Param("teamIds") Collection<Long> teamIds, @Param("userId") Long userId);
 }

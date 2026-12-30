@@ -65,7 +65,7 @@ tests:
     input:
       principals: [admin, member, stranger, visitor]
       resources: [inTheOrganization]
-      actions: [read, list, list_departed, add, remove, change_role, leave]
+      actions: [read, list, list_departed, add, update, remove, change_role, leave]
     expected:
       - principal: admin
         resource: inTheOrganization
@@ -74,6 +74,7 @@ tests:
           list: EFFECT_ALLOW
           list_departed: EFFECT_ALLOW
           add: EFFECT_ALLOW
+          update: EFFECT_ALLOW
           remove: EFFECT_ALLOW
           change_role: EFFECT_ALLOW
           leave: EFFECT_DENY
@@ -84,6 +85,7 @@ tests:
           list: EFFECT_DENY
           list_departed: EFFECT_DENY
           add: EFFECT_DENY
+          update: EFFECT_DENY
           remove: EFFECT_DENY
           change_role: EFFECT_DENY
           leave: EFFECT_DENY
@@ -98,7 +100,7 @@ tests:
     input:
       principals: [admin, scorekeeper, member, stranger, visitor]
       resources: [inTheLeague]
-      actions: [read, list, list_departed, add, remove, change_role, leave]
+      actions: [read, list, list_departed, add, update, remove, change_role, leave]
     expected:
       - principal: admin
         resource: inTheLeague
@@ -110,6 +112,7 @@ tests:
           list: EFFECT_ALLOW
           list_departed: EFFECT_DENY
           add: EFFECT_DENY
+          update: EFFECT_DENY
           remove: EFFECT_DENY
           change_role: EFFECT_DENY
           leave: EFFECT_DENY
@@ -127,7 +130,7 @@ tests:
     input:
       principals: [admin, member, stranger, visitor]
       resources: [inTheGroup]
-      actions: [read, list, list_departed, add, remove, change_role, leave]
+      actions: [read, list, list_departed, add, update, remove, change_role, leave]
     expected:
       - principal: admin
         resource: inTheGroup
@@ -142,21 +145,21 @@ tests:
         resource: inTheGroup
         actions: *isNotIn
 
-  - name: a name without an account leaves by an admin only
+  - name: a name without an account is changed and leaves by an admin only
     input:
       principals: [admin, member, visitor]
       resources: [typedNameInTheLeague]
-      actions: [remove, leave]
+      actions: [update, remove, leave]
     expected:
       - principal: admin
         resource: typedNameInTheLeague
-        actions: { remove: EFFECT_ALLOW, leave: EFFECT_DENY }
+        actions: { update: EFFECT_ALLOW, remove: EFFECT_ALLOW, leave: EFFECT_DENY }
       - principal: member
         resource: typedNameInTheLeague
-        actions: { remove: EFFECT_DENY, leave: EFFECT_DENY }
+        actions: { update: EFFECT_DENY, remove: EFFECT_DENY, leave: EFFECT_DENY }
       - principal: visitor
         resource: typedNameInTheLeague
-        actions: { remove: EFFECT_DENY, leave: EFFECT_DENY }
+        actions: { update: EFFECT_DENY, remove: EFFECT_DENY, leave: EFFECT_DENY }
 
   - name: one's own
     input:

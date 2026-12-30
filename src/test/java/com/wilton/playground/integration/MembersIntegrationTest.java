@@ -139,7 +139,7 @@ class MembersIntegrationTest extends AbstractFollowIntegrationTest {
         String season = leagues.createSeason(league);
         String reds = leagues.createTeam(season, "Reds");
         String blues = leagues.createTeam(season, "Blues");
-        String player = leagues.leaguePlayerId(league, member.id());
+        String player = leagues.memberId(league, member.id());
         leagues.addPlayerToTeam(reds, player);
         leagues.addPlayerToTeam(blues, player);
         String nextSeason = leagues.createSeason(league, "Autumn");
@@ -166,7 +166,7 @@ class MembersIntegrationTest extends AbstractFollowIntegrationTest {
         String other = leagues.createLeague(null, "Elsewhere", "UNLISTED");
         leagues.addMember(other, member.tester(), member.id());
         String season = leagues.createSeason(other);
-        leagues.addPlayerToTeam(leagues.createTeam(season, "Reds"), leagues.leaguePlayerId(other, member.id()));
+        leagues.addPlayerToTeam(leagues.createTeam(season, "Reds"), leagues.memberId(other, member.id()));
 
         assertThat(teamsOf(member, season)).isEmpty();
         assertThat(withoutTeam(season)).containsExactly(founder.id(), member.id());
@@ -243,7 +243,7 @@ class MembersIntegrationTest extends AbstractFollowIntegrationTest {
     @Test
     void aListOfMembers_costsTheSame_forOneAndForSixty() {
         String season = leagues.createSeason(league);
-        leagues.addPlayerToTeam(leagues.createTeam(season, "Reds"), leagues.leaguePlayerId(league, member.id()));
+        leagues.addPlayerToTeam(leagues.createTeam(season, "Reds"), leagues.memberId(league, member.id()));
         fillUpTo(60);
 
         for (int size : new int[] {1, 60}) {
@@ -260,6 +260,53 @@ class MembersIntegrationTest extends AbstractFollowIntegrationTest {
                     .hasSize(size));
             assertThat(list.count()).as("for %d: %s", size, list).isEqualTo(STATEMENTS_OF_A_MEMBER_LIST);
         }
+    }
+
+    @Test
+    void typedNamesAndTheirGames_costOneStatementMore_howeverManyThereAre() {
+        String season = leagues.createSeason(league);
+        leagues.addPlayerToTeam(leagues.createTeam(season, "Reds"), leagues.addTypedName(league, "Sam"));
+        fillUpTo(20);
+        for (int number = 0; number < 10; number++) {
+            leagues.addTypedName(league, "Name " + number);
+        }
+
+        for (int size : new int[] {3, 31}) {
+            Statements list = StatementCounter.preparedStatements(() -> founder.tester()
+                    .document("""
+                            { league(idOrSlug: "%s") { members(first: %d) { edges { node {
+                              %s joinedAt gameCount teams(seasonId: "%s") { id name }
+                              canRename: can(action: UPDATE) canRemove: can(action: REMOVE)
+                              canChangeRole: can(action: CHANGE_ROLE)
+                            } } } } }
+                            """.formatted(league, size, WHO, season))
+                    .execute()
+                    .path("league.members.edges")
+                    .entityList(Object.class)
+                    .hasSize(size));
+            assertThat(list.count()).as("for %d: %s", size, list).isEqualTo(STATEMENTS_OF_A_MEMBER_LIST + 1);
+        }
+    }
+
+    @Test
+    void aTypedName_isFoundByName_andHasItsTeam() {
+        String season = leagues.createSeason(league);
+        String sam = leagues.addTypedName(league, "Sam");
+        assertThat(typedNames("filter: { withoutTeamInSeasonId: \"%s\" }".formatted(season)))
+                .containsExactly("Sam");
+
+        leagues.addPlayerToTeam(leagues.createTeam(season, "Reds"), sam);
+
+        assertThat(typedNames("filter: { withoutTeamInSeasonId: \"%s\" }".formatted(season)))
+                .isEmpty();
+        assertThat(typedNames("filter: { nameContains: \"sa\" }")).containsExactly("Sam");
+    }
+
+    private List<String> typedNames(String arguments) {
+        return members(member.tester(), arguments)
+                .path("league.members.edges[?(@.node.person.user == null)].node.person.name")
+                .entityList(String.class)
+                .get();
     }
 
     @ParameterizedTest

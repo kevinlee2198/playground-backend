@@ -16,7 +16,6 @@ import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
-import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationRole;
@@ -43,7 +42,6 @@ import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.InvitePreview;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
-import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.security.SecureRandom;
@@ -88,11 +86,9 @@ class InvitationServiceImpl implements InvitationService {
     private final InviteLinkRepository inviteLinkRepository;
     private final LeagueRateLimiter rateLimiter;
     private final MembershipService membershipService;
-    private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final InvitationOwnerReadGate ownerReadGate;
     private final OwnerArchiveGate ownerArchiveGate;
-    private final PlaygroundUserService playgroundUserService;
     private final LeagueRepository leagueRepository;
     private final GroupRepository groupRepository;
     private final MembershipRepository membershipRepository;
@@ -106,11 +102,9 @@ class InvitationServiceImpl implements InvitationService {
             InviteLinkRepository inviteLinkRepository,
             LeagueRateLimiter rateLimiter,
             MembershipService membershipService,
-            LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             InvitationOwnerReadGate ownerReadGate,
             OwnerArchiveGate ownerArchiveGate,
-            PlaygroundUserService playgroundUserService,
             LeagueRepository leagueRepository,
             GroupRepository groupRepository,
             MembershipRepository membershipRepository,
@@ -120,11 +114,9 @@ class InvitationServiceImpl implements InvitationService {
         this.inviteLinkRepository = inviteLinkRepository;
         this.rateLimiter = rateLimiter;
         this.membershipService = membershipService;
-        this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.ownerReadGate = ownerReadGate;
         this.ownerArchiveGate = ownerArchiveGate;
-        this.playgroundUserService = playgroundUserService;
         this.leagueRepository = leagueRepository;
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
@@ -290,12 +282,6 @@ class InvitationServiceImpl implements InvitationService {
                 principal.id(),
                 invitation.getRole().membershipRole(),
                 invitation.getInvitedById());
-        if (invitation.getOwnerType() == OwnerType.LEAGUE) {
-            leaguePlayerFacade.createOrReactivate(
-                    invitation.getOwnerId(),
-                    principal.id(),
-                    JoiningPlayerDisplayName.of(playgroundUserService, principal));
-        }
 
         Instant now = Instant.now();
         invitation.setStatus(InvitationStatus.ACCEPTED);

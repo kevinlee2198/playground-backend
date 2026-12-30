@@ -107,19 +107,11 @@ class MemberChangesIntegrationTest extends AbstractFollowIntegrationTest {
     @Test
     void aNameWithoutAnAccount_isListedByIt_butGetsNoOtherRole() {
         String league = withTwoMembers(Kind.LEAGUE);
-        Long typedName = jdbcTemplate.queryForObject(
-                "insert into person (name, added_by_user_id, source) values ('Sam', ?, 'ORGANIZER') returning id",
-                Long.class,
-                founder.id());
-        String memberId = jdbcTemplate.queryForObject(
-                "insert into membership (community_id, person_id, role, joined_at) values (?, ?, 'MEMBER', now())"
-                        + " returning id",
-                String.class,
-                Long.valueOf(league),
-                typedName);
+        String memberId = leagues.addTypedName(league, "Sam");
 
-        assertThat(answer(founder.tester(), changeRole(memberId, "SCOREKEEPER")))
-                .isEqualTo(REFUSED);
+        for (String role : List.of("SCOREKEEPER", "ADMIN")) {
+            assertThat(answer(founder.tester(), changeRole(memberId, role))).isEqualTo(REFUSED);
+        }
         assertThat(founder.tester()
                         .document("""
                                 { league(idOrSlug: "%s") { members(filter: { nameContains: "sam" }) { edges { node {

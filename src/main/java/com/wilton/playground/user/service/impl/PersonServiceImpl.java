@@ -48,14 +48,20 @@ class PersonServiceImpl implements PersonService {
     @Override
     @Transactional
     public Person addGuest(String name, Long addedByUserId) {
-        if (!StringUtils.hasText(name)) {
-            throw new InputNotAcceptedException();
-        }
-        String stripped = name.strip();
-        if (stripped.length() > Person.MAX_NAME_LENGTH) {
-            throw new SizeException();
-        }
-        return personRepository.save(Person.guest(stripped, addedByUserId));
+        return personRepository.save(Person.guest(accepted(name), addedByUserId));
+    }
+
+    @Override
+    @Transactional
+    public Person addMember(String name, Long addedByUserId) {
+        return personRepository.save(Person.member(accepted(name), addedByUserId));
+    }
+
+    @Override
+    @Transactional
+    public void rename(Person person, String name) {
+        person.setName(accepted(name));
+        personRepository.save(person);
     }
 
     @Override
@@ -63,5 +69,16 @@ class PersonServiceImpl implements PersonService {
     public List<Person> lockOwnGuests(Collection<Long> ids, Long addedByUserId) {
         return personRepository.findWithShareLockByIdInAndAddedByUserIdAndSourceOrderByIdAsc(
                 ids, addedByUserId, PersonSource.ORGANIZER);
+    }
+
+    private static String accepted(String name) {
+        if (!StringUtils.hasText(name)) {
+            throw new InputNotAcceptedException();
+        }
+        String stripped = name.strip();
+        if (stripped.length() > Person.MAX_NAME_LENGTH) {
+            throw new SizeException();
+        }
+        return stripped;
     }
 }

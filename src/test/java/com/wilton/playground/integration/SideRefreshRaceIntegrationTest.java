@@ -97,7 +97,7 @@ class SideRefreshRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void rosterTheMemberOnTheLeagueTeam() {
-        leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, rosteredId));
+        leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, rosteredId));
     }
 
     private Side scheduledHomeSide() {

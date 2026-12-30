@@ -9,5 +9,5 @@ public sealed interface CopyTeamsResult {
 
     record Applied(List<LeagueTeam> createdTeams) implements CopyTeamsResult {}
 
-    record Preview(Long sourceTeamId, String name, String color, Long captainUserId, List<Long> rosterPlayerIds) {}
+    record Preview(Long sourceTeamId, String name, String color, Long captainUserId, List<Long> rosterMemberIds) {}
 }

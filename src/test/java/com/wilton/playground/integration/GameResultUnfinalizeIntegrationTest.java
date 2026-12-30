@@ -37,7 +37,7 @@ class GameResultUnfinalizeIntegrationTest extends AbstractIntegrationTest {
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         Long awayCaptainId = getCurrentUserId(awayCaptain);
         fixtures.addMember(leagueId, awayCaptain, awayCaptainId);
-        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayCaptainId), awayCaptainId);
+        fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, awayCaptainId), awayCaptainId);
         String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         String homeSideId = fixtures.sideId(gameId, "Reds");
         String awaySideId = fixtures.sideId(gameId, "Blues");

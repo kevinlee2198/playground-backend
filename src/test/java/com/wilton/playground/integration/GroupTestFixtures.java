@@ -53,16 +53,8 @@ final class GroupTestFixtures {
                 .get();
     }
 
-    String createPlaceholderPlayer(String groupId, String displayName) {
-        return creator.document("""
-                        mutation { createGroupPlaceholderPlayer(input: { groupId: %s, displayName: "%s" }) {
-                          ... on CreateGroupPlaceholderPlayerResponse { player { id } }
-                        } }
-                        """.formatted(groupId, displayName))
-                .execute()
-                .path("createGroupPlaceholderPlayer.player.id")
-                .entity(String.class)
-                .get();
+    String addTypedName(String groupId, String name) {
+        return MemberTestFixtures.addTypedName(creator, "groupId", groupId, name);
     }
 
     void addMember(String groupId, HttpGraphQlTester member, Long memberUserId) {

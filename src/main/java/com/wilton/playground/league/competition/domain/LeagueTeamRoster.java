@@ -1,11 +1,15 @@
 package com.wilton.playground.league.competition.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.user.domain.Person;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
@@ -29,8 +33,9 @@ public class LeagueTeamRoster extends AbstractAuditingEntity<Long> {
     private Long teamId;
 
     @NotNull
-    @Column(name = "player_id")
-    private Long playerId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "person_id")
+    private Person person;
 
     @NotNull
     @Column(name = "added_at")
@@ -55,12 +60,12 @@ public class LeagueTeamRoster extends AbstractAuditingEntity<Long> {
         this.teamId = teamId;
     }
 
-    public Long getPlayerId() {
-        return playerId;
+    public Person getPerson() {
+        return person;
     }
 
-    public void setPlayerId(Long playerId) {
-        this.playerId = playerId;
+    public void setPerson(Person person) {
+        this.person = person;
     }
 
     public Instant getAddedAt() {

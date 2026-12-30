@@ -29,7 +29,6 @@ import com.wilton.playground.league.exception.InviteLinkExpiredException;
 import com.wilton.playground.league.exception.InviteLinkNotFoundException;
 import com.wilton.playground.league.exception.InviteLinkRevokedException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
-import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InviteLink;
@@ -47,8 +46,6 @@ import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
-import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.service.PlaygroundUserService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -87,9 +84,6 @@ class InviteLinkServiceImplTest {
     private MembershipService membershipService;
 
     @Mock
-    private LeaguePlayerFacade leaguePlayerFacade;
-
-    @Mock
     private LeaguePermissionContext permissionContext;
 
     @Mock
@@ -104,9 +98,6 @@ class InviteLinkServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
-    @Mock
-    private PlaygroundUserService playgroundUserService;
-
     private InviteLinkServiceImpl service;
 
     @BeforeEach
@@ -118,13 +109,11 @@ class InviteLinkServiceImplTest {
                 inviteLinkRedemptionRepository,
                 rateLimiter,
                 membershipService,
-                leaguePlayerFacade,
                 permissionContext,
                 ownerReadGate,
                 ownerArchiveGate,
                 membershipRepository,
-                eventPublisher,
-                playgroundUserService);
+                eventPublisher);
         doNothing().when(ownerReadGate).requireReadable(any(), any(), any(), any());
         doNothing().when(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
         when(inviteLinkRepository.save(any(InviteLink.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -337,7 +326,7 @@ class InviteLinkServiceImplTest {
     class Redeem {
 
         @Test
-        void happyPath_decrementsInsertsRedemptionAndCallsFacade() {
+        void happyPath_decrementsInsertsRedemptionAndJoins() {
             InviteLink link = activeLink(5L);
             link.setOwnerType(OwnerType.LEAGUE);
             link.setOwnerId(10L);
@@ -353,9 +342,6 @@ class InviteLinkServiceImplTest {
                     })
                     .when(entityManager)
                     .refresh(link);
-            PlaygroundUser redeemer = new PlaygroundUser();
-            redeemer.setDisplayName("Redeemer");
-            when(playgroundUserService.getUser(eq(REDEEMER_ID), any())).thenReturn(Optional.of(redeemer));
 
             RedeemInviteLinkResult result = service.redeemInviteLink("tok", principal(REDEEMER_ID));
 
@@ -366,14 +352,13 @@ class InviteLinkServiceImplTest {
             order.verify(entityManager).refresh(link);
             verify(inviteLinkRedemptionRepository).insertIfAbsent(eq(5L), eq(REDEEMER_ID), any());
             verify(membershipService).join(CommunityKind.LEAGUE, 10L, REDEEMER_ID, MembershipRole.MEMBER, CREATOR_ID);
-            verify(leaguePlayerFacade).createOrReactivate(10L, REDEEMER_ID, "Redeemer");
             verify(eventPublisher)
                     .publishEvent(sameEventAs(
                             new InviteLinkRedeemedEvent(5L, OwnerType.LEAGUE, 10L, CREATOR_ID, REDEEMER_ID)));
         }
 
         @Test
-        void groupOwner_joinsTheGroup_andNoLeaguePlayerIsMade() {
+        void groupOwner_joinsTheGroup() {
             InviteLink link = activeLink(5L);
             link.setOwnerType(OwnerType.GROUP);
             link.setOwnerId(11L);
@@ -386,7 +371,6 @@ class InviteLinkServiceImplTest {
             service.redeemInviteLink("tok", principal(REDEEMER_ID));
 
             verify(membershipService).join(CommunityKind.GROUP, 11L, REDEEMER_ID, MembershipRole.MEMBER, CREATOR_ID);
-            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
         }
 
         @Test
@@ -461,7 +445,6 @@ class InviteLinkServiceImplTest {
             verify(ownerArchiveGate).requireNotArchivedToJoin(OwnerType.LEAGUE, 10L);
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
             verifyNoInteractions(membershipService);
-            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
             verifyNoInteractions(eventPublisher);
         }
 

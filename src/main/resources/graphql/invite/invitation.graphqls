@@ -2,8 +2,7 @@
 Lifecycle status of an `Invitation`.
 
 - `SENT`: active, awaiting response. Only `SENT` invitations can transition.
-- `ACCEPTED`: invitee accepted; membership (and `LeaguePlayer` for LEAGUE
-  owners) was created in the same transaction.
+- `ACCEPTED`: invitee accepted; membership was created in the same transaction.
 - `DECLINED`: invitee declined. Terminal. Firing `declineInvitation` on a
   direct-add invite sends notification #3 to the inviter; no notification
   is fired for link-based or email-only invites.
@@ -628,7 +627,6 @@ extend type Mutation {
   `expiresAt` gets `InvitationOwnerArchivedError`. On success, atomically:
   - sets `status = ACCEPTED` + `acceptedBy`
   - creates the `Member` with the invited role
-  - for LEAGUE owners, creates or re-activates the `LeaguePlayer`
   - emits `MembershipChanged`, which drives the chat-room sync
   - fires notification #2 `INVITATION_ACCEPTED` to the inviter
   """

@@ -225,6 +225,19 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
+    void aNameTypedIntoALeague_isNoGuestOfWhoTypedIt_andCannotBeLogged() {
+        Account organizer = account("gr-organizer");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(organizer.tester());
+        leagues.addTypedName(leagues.createLeague(null, "Hoops", "PUBLIC"), "Sam");
+        long gamesBefore = gameCount();
+
+        assertThat(names(guests(organizer))).isEmpty();
+        assertThat(refusalWithoutReference(organizer, singlesAgainst(organizer, rosters.guestNamed("Sam"))))
+                .containsEntry("__typename", "RefusedError");
+        assertThat(gameCount()).isEqualTo(gamesBefore);
+    }
+
+    @Test
     void logGame_reusedGuest_nobodyNotified() {
         Account logger = account("gr-notify-logger");
         Account friend = account("gr-notify-friend");

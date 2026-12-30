@@ -48,9 +48,9 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, homeCaptain, homeId);
         fixtures.addMember(leagueId, awayCaptain, awayId);
         fixtures.addMember(leagueId, member, memberId);
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
-        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
-        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, memberId), null);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, homeId), homeId);
+        fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, awayId), awayId);
+        fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, memberId), null);
         gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
 
         fixtures.reportWithScore(

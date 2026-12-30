@@ -58,6 +58,11 @@ class PersonDisplayImpl implements PersonDisplay {
         return show(person, viewersBlocks);
     }
 
+    @Override
+    public ShownPerson toOutsider(PersonToShow person, boolean inPublicLeague, BlockedUserContext viewersBlocks) {
+        return person.accountId() == null && !inPublicLeague ? NOTHING : show(person, viewersBlocks);
+    }
+
     private static ShownPerson show(PersonToShow person, BlockedUserContext viewersBlocks) {
         if (person.accountId() == null) {
             return new ShownPerson(person.typedName(), null);

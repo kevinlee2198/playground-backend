@@ -322,7 +322,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         String seasonId = leagues.createSeason(leagueId);
         String homeTeamId = leagues.createTeam(seasonId, "Home");
         leagues.addMember(leagueId, member.tester(), member.id());
-        leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, member.id()));
+        leagues.addPlayerToTeam(homeTeamId, leagues.memberId(leagueId, member.id()));
         String gameId = leagues.scheduleGame(seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
         return new Team(Long.valueOf(gameId), Long.valueOf(leagues.sideId(gameId, "Home")), Long.valueOf(leagueId));
     }

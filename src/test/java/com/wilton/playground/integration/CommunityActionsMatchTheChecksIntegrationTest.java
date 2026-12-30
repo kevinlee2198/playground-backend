@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mockingDetails;
 import com.wilton.playground.common.security.service.PermissionService;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -265,6 +266,105 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
         assertThat(succeeds(viewer, MemberTestFixtures.changeRole(memberId, "SCOREKEEPER")))
                 .isEqualTo(changeRole && kind == Kind.LEAGUE);
         assertThat(succeeds(viewer, MemberTestFixtures.remove(memberId))).isEqualTo(remove);
+    }
+
+    @ParameterizedTest(name = "{1}, {0}: {2}")
+    @CsvSource({
+        "LEAGUE,       FOUNDER,                   true",
+        "LEAGUE,       ADMIN_OF_THE_ORGANIZATION, true",
+        "LEAGUE,       MEMBER,                    false",
+        "LEAGUE,       STRANGER,                  false",
+        "GROUP,        FOUNDER,                   true",
+        "GROUP,        MEMBER,                    false",
+        "ORGANIZATION, FOUNDER,                   false",
+        "ORGANIZATION, STRANGER,                  false"
+    })
+    void thePageIsTold_whetherSomebodyCanBeAddedByName(Kind kind, Person person, boolean expected) {
+        String organization = leagues.createOrganization("Metro");
+        String id = created(kind, organization);
+        Account viewer = joined(person, kind, organization, id);
+
+        assertThat(toldAboutAdding(viewer, kind, id)).isEqualTo(expected);
+        assertThat(succeeds(viewer, adding(kind, id))).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = "ORGANIZATION", mode = EnumSource.Mode.EXCLUDE)
+    void inAnArchivedOne_nobodyIsAddedOrRenamed_butCanStillBeTakenOut(Kind kind) {
+        String id = created(kind, leagues.createOrganization("Metro"));
+        String typed = MemberTestFixtures.addTypedName(founder.tester(), kind.query + "Id", id, "Sam");
+        assertThat(succeeds(founder, kind.close.formatted(id))).isTrue();
+
+        assertThat(toldAboutAdding(founder, kind, id)).isFalse();
+        assertThat(succeeds(founder, adding(kind, id))).isFalse();
+        assertThat(toldAboutTheTypedName(founder, kind, id, "UPDATE")).containsExactly(false);
+        assertThat(succeeds(founder, MemberTestFixtures.rename(typed, "Samuel")))
+                .isFalse();
+        assertThat(toldAboutTheTypedName(founder, kind, id, "REMOVE")).containsExactly(true);
+        assertThat(succeeds(founder, MemberTestFixtures.remove(typed))).isTrue();
+    }
+
+    @ParameterizedTest(name = "{1}, {0}: {2}")
+    @CsvSource({"LEAGUE, FOUNDER, true", "LEAGUE, MEMBER, false", "GROUP, FOUNDER, true", "GROUP, MEMBER, false"})
+    void aTypedNamesPage_isTold_whetherItCanBeRenamed_andNobodyElseCan(Kind kind, Person person, boolean expected) {
+        String id = created(kind, leagues.createOrganization("Metro"));
+        String typed = MemberTestFixtures.addTypedName(founder.tester(), kind.query + "Id", id, "Sam");
+        Account viewer = joined(person, kind, null, id);
+
+        assertThat(toldAboutTheTypedName(viewer, kind, id, "UPDATE")).containsExactly(expected);
+        assertThat(succeeds(viewer, MemberTestFixtures.rename(typed, "Samuel"))).isEqualTo(expected);
+        assertThat(membersPage(founder, kind, id, "UPDATE")
+                        .path("community.members.edges[?(@.node.person.user != null)].node.can")
+                        .entityList(Boolean.class)
+                        .get())
+                .isNotEmpty()
+                .containsOnly(false);
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = "ORGANIZATION", mode = EnumSource.Mode.EXCLUDE)
+    void aStranger_changesNobody(Kind kind) {
+        String id = created(kind, leagues.createOrganization("Metro"));
+        String typed = MemberTestFixtures.addTypedName(founder.tester(), kind.query + "Id", id, "Sam");
+
+        assertThat(succeeds(stranger, adding(kind, id))).isFalse();
+        assertThat(succeeds(stranger, MemberTestFixtures.rename(typed, "Samuel")))
+                .isFalse();
+        assertThat(succeeds(stranger, MemberTestFixtures.remove(typed))).isFalse();
+
+        founder.tester()
+                .document("{ community: %s { members { edges { node { person { name user { id } } } } } } }"
+                        .formatted(kind.byId(id)))
+                .execute()
+                .path("community.members.edges[?(@.node.person.user == null)].node.person.name")
+                .entityList(String.class)
+                .containsExactly("Sam");
+    }
+
+    private static List<Boolean> toldAboutTheTypedName(Account viewer, Kind kind, String id, String action) {
+        return membersPage(viewer, kind, id, action)
+                .path("community.members.edges[?(@.node.person.user == null)].node.can")
+                .entityList(Boolean.class)
+                .get();
+    }
+
+    private static GraphQlTester.Response membersPage(Account viewer, Kind kind, String id, String action) {
+        return viewer.tester()
+                .document("{ community: %s { members { edges { node { person { user { id } } can(action: %s) } } } } }"
+                        .formatted(kind.byId(id), action))
+                .execute();
+    }
+
+    private static boolean toldAboutAdding(Account viewer, Kind kind, String id) {
+        return yes(
+                viewer.tester()
+                        .document("query { %s { can(action: ADD_MEMBER) } }".formatted(kind.byId(id)))
+                        .execute(),
+                kind.query + ".can");
+    }
+
+    private static String adding(Kind kind, String id) {
+        return MemberTestFixtures.add(kind.query + "Id", id, "Kim", UUID.randomUUID());
     }
 
     private static boolean toldAboutLeaving(GraphQlTester viewer, Kind kind, String id) {

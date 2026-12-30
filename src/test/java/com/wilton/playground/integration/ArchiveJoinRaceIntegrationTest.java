@@ -99,7 +99,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answer).isEqualTo("InvitationOwnerArchivedError");
         assertThat(membershipRows.all(leagueId, joiner.id())).isZero();
-        assertThat(leaguePlayers(leagueId, joiner)).isZero();
         assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
     }
 
@@ -546,14 +545,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 Integer.class,
                 ownerType,
                 ownerId);
-    }
-
-    private int leaguePlayers(Long leagueId, Caller user) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from league_player where league_id = ? and user_id = ?",
-                Integer.class,
-                leagueId,
-                user.id());
     }
 
     private Caller provisioned(String sub) {

@@ -138,7 +138,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
         HttpGraphQlTester member = provisionedTester(keycloakSub);
         Long userId = getCurrentUserId(member);
         fixtures.addMember(leagueId, member, userId);
-        fixtures.addPlayerToTeam(teamId, fixtures.leaguePlayerId(leagueId, userId));
+        fixtures.addPlayerToTeam(teamId, fixtures.memberId(leagueId, userId));
         return member;
     }
 

@@ -11,8 +11,8 @@ enum GroupStatus {
 }
 
 """
-A casual pickup group. Tracks its own membership, player pool, recurring
-game series, and a dedicated chat room. Member-only: the group read check
+A casual pickup group. Tracks its own membership, recurring game series, and a
+dedicated chat room. Member-only: the group read check
 passes only for active members, and every field that returns a Group (or
 a `Community` that is one) either runs that check, returning null when it
 fails, or hangs off a parent that already passed it.
@@ -45,36 +45,14 @@ type Group implements Community & Node {
   chatRoom: ChatRoom
   """Who is in this Group now: administrators first, then everybody by when they joined. Empty for who is not in it."""
   members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
-  """GroupPlayer roster (placeholder + real-user). Filter by `status`."""
-  players(
-    status: PlayerStatus
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): GroupPlayerConnection!
   """
-  Whether the viewer may do this right now. UPDATE: edit and archive this Group. False once it is archived. LEAVE: false
-  for the only administrator. Only these can be asked about a Group.
+  Whether the viewer may do this right now. UPDATE: edit and archive this Group. ADD_MEMBER: add somebody without an
+  account. Both are for administrators, and false once it is archived. LEAVE: false for the only administrator. Only
+  these can be asked about a Group.
   """
   can(action: Action!): Boolean!
   """The viewer's own membership. Null when the viewer is not a member."""
   viewerMember: Member
-}
-
-"""
-Group-scoped roster entry. Either backed by a real user (`user` non-null)
-or a pure placeholder (`user` null, `displayName` held in the row itself).
-Real-user players are NOT auto-created on invitation accept — Groups create
-placeholders explicitly.
-"""
-type GroupPlayer implements Node {
-  id: ID!
-  group: Group!
-  """Non-null for real-user players; null for placeholders."""
-  user: User
-  displayName: String!
-  status: PlayerStatus!
 }
 
 type GroupEdge implements Edge {
@@ -84,16 +62,6 @@ type GroupEdge implements Edge {
 
 type GroupConnection implements Connection {
   edges: [GroupEdge!]!
-  pageInfo: PageInfo!
-}
-
-type GroupPlayerEdge implements Edge {
-  cursor: String!
-  node: GroupPlayer!
-}
-
-type GroupPlayerConnection implements Connection {
-  edges: [GroupPlayerEdge!]!
   pageInfo: PageInfo!
 }
 
@@ -115,20 +83,6 @@ input UpdateGroupInput {
   timezone: String
 }
 
-input CreateGroupPlaceholderPlayerInput {
-  groupId: ID!
-  displayName: String!
-}
-
-input UpdateGroupPlaceholderPlayerInput {
-  playerId: ID!
-  displayName: String
-}
-
-input RemoveGroupPlayerInput {
-  playerId: ID!
-}
-
 type CreateGroupResponse {
   group: Group!
 }
@@ -141,22 +95,6 @@ type ArchiveGroupResponse {
   group: Group!
 }
 
-type CreateGroupPlaceholderPlayerResponse {
-  player: GroupPlayer!
-}
-
-type UpdateGroupPlaceholderPlayerResponse {
-  player: GroupPlayer!
-}
-
-type DeleteGroupPlaceholderPlayerResponse implements DeleteResponse {
-  id: ID!
-}
-
-type RemoveGroupPlayerResponse {
-  player: GroupPlayer!
-}
-
 type GroupNotFoundError implements Error {
   message: String!
   groupId: ID
@@ -167,40 +105,11 @@ type InsufficientGroupRoleError implements Error & AuthorizationError {
   groupId: ID!
 }
 
-type GroupPlayerNotFoundError implements Error {
-  message: String!
-  playerId: ID
-}
-
 union CreateGroupResult = CreateGroupResponse | InputError | RefusedError
 
 union UpdateGroupResult = UpdateGroupResponse | InputError | RefusedError
 
 union ArchiveGroupResult = ArchiveGroupResponse | RefusedError
-
-union CreateGroupPlaceholderPlayerResult =
-    CreateGroupPlaceholderPlayerResponse
-  | GroupNotFoundError
-  | GroupArchivedError
-  | InsufficientGroupRoleError
-
-union UpdateGroupPlaceholderPlayerResult =
-    UpdateGroupPlaceholderPlayerResponse
-  | GroupPlayerNotFoundError
-  | GroupArchivedError
-  | InsufficientGroupRoleError
-
-union DeleteGroupPlaceholderPlayerResult =
-    DeleteGroupPlaceholderPlayerResponse
-  | GroupPlayerNotFoundError
-  | GroupArchivedError
-  | InsufficientGroupRoleError
-
-union RemoveGroupPlayerResult =
-    RemoveGroupPlayerResponse
-  | GroupPlayerNotFoundError
-  | GroupArchivedError
-  | InsufficientGroupRoleError
 
 extend type Query {
   """
@@ -245,7 +154,6 @@ extend type Mutation {
   Revokes every pending invitation and active invite link in the same
   transaction; inviters are not notified. Afterwards nobody can be added
   or invited, and no invitation or invite link can be used.
-  Its placeholder players can then no longer be changed.
   Afterwards changes to its games are refused:
   editing, deleting, starting, ending, cancelling, finalizing and reopening
   them, score and stat edits, roster changes and new game invitations. Adding
@@ -255,29 +163,4 @@ extend type Mutation {
   Archiving an archived Group changes nothing.
   """
   archiveGroup(groupId: ID!): ArchiveGroupResult!
-  """
-  Creates a placeholder `GroupPlayer` in a Group. Group admins only.
-  Returns GroupArchivedError once the Group is archived.
-  """
-  createGroupPlaceholderPlayer(
-    input: CreateGroupPlaceholderPlayerInput!
-  ): CreateGroupPlaceholderPlayerResult!
-  """
-  Renames a placeholder `GroupPlayer`. Group admins only.
-  Returns GroupArchivedError once the Group is archived.
-  """
-  updateGroupPlaceholderPlayer(
-    input: UpdateGroupPlaceholderPlayerInput!
-  ): UpdateGroupPlaceholderPlayerResult!
-  """
-  Hard-delete a placeholder `GroupPlayer`. Real-user players use
-  `removeGroupPlayer` (which flips status to REMOVED).
-  Returns GroupArchivedError once the Group is archived.
-  """
-  deleteGroupPlaceholderPlayer(playerId: ID!): DeleteGroupPlaceholderPlayerResult!
-  """
-  Flip a `GroupPlayer` status to REMOVED. Idempotent.
-  Returns GroupArchivedError once the Group is archived.
-  """
-  removeGroupPlayer(input: RemoveGroupPlayerInput!): RemoveGroupPlayerResult!
 }

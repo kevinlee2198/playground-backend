@@ -4,11 +4,14 @@ import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.service.CommunityGameCounts;
+import com.wilton.playground.core.service.CommunityGameCounts.PersonInCommunity;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.LeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.dto.PlayerInSeason;
+import com.wilton.playground.league.shared.controller.dto.AddMemberResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.ChangeMemberRoleResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.CommunityRefInputGraphQLDto;
@@ -16,6 +19,7 @@ import com.wilton.playground.league.shared.controller.dto.LeaveCommunityResponse
 import com.wilton.playground.league.shared.controller.dto.MemberFilterInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.MemberGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.RemoveMemberResponseGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.RenameMemberResponseGraphQLDto;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.MembershipService;
@@ -30,6 +34,7 @@ import graphql.schema.DataFetchingEnvironment;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import org.dataloader.DataLoader;
@@ -58,6 +63,7 @@ class MemberController {
     private final MembershipService membershipService;
     private final PlaygroundUserService playgroundUserService;
     private final PersonDisplay personDisplay;
+    private final CommunityGameCounts communityGameCounts;
     private final ConversionService conversionService;
 
     @Autowired
@@ -66,11 +72,13 @@ class MemberController {
             LeagueTeamService leagueTeamService,
             PlaygroundUserService playgroundUserService,
             PersonDisplay personDisplay,
+            CommunityGameCounts communityGameCounts,
             ConversionService conversionService,
             BatchLoaderRegistry batchLoaderRegistry) {
         this.membershipService = membershipService;
         this.playgroundUserService = playgroundUserService;
         this.personDisplay = personDisplay;
+        this.communityGameCounts = communityGameCounts;
         this.conversionService = conversionService;
         batchLoaderRegistry
                 .<PlayerInSeason, List<LeagueTeam>>forName(TEAMS_OF_PLAYERS)
@@ -127,7 +135,7 @@ class MemberController {
                     new PersonToShow(
                             member.typedName(), member.userId(), account == null ? null : account.getDisplayName()),
                     blockedUserContext);
-            result.put(member, new PersonGraphQLDto(shown.name(), shown.accountId() == null ? null : account));
+            result.put(member, PersonGraphQLDto.of(shown, account));
         }
         return result;
     }
@@ -135,14 +143,43 @@ class MemberController {
     @SchemaMapping(typeName = "Member", field = "teams")
     public CompletableFuture<List<LeagueTeamGraphQLDto>> teams(
             MemberGraphQLDto member, @Argument Long seasonId, DataFetchingEnvironment environment) {
-        if (member.userId() == null) {
-            return CompletableFuture.completedFuture(List.of());
-        }
         DataLoader<PlayerInSeason, List<LeagueTeam>> loader = environment.getDataLoader(TEAMS_OF_PLAYERS);
-        return loader.load(new PlayerInSeason(member.communityId(), seasonId, member.userId()))
+        return loader.load(new PlayerInSeason(member.communityId(), seasonId, member.personId()))
                 .thenApply(teams -> teams.stream()
                         .map(team -> conversionService.convert(team, LeagueTeamGraphQLDto.class))
                         .toList());
+    }
+
+    @BatchMapping(typeName = "Member", field = "gameCount")
+    public Map<MemberGraphQLDto, Integer> gameCount(List<MemberGraphQLDto> members) {
+        Map<PersonInCommunity, Integer> counts = communityGameCounts.count(members.stream()
+                .filter(member -> member.userId() == null)
+                .map(MemberController::personInCommunity)
+                .toList());
+        Map<MemberGraphQLDto, Integer> result = new HashMap<>();
+        for (MemberGraphQLDto member : members) {
+            result.put(member, member.userId() == null ? counts.getOrDefault(personInCommunity(member), 0) : null);
+        }
+        return result;
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object addMember(
+            @Argument CommunityRefInputGraphQLDto in,
+            @Argument String name,
+            @Argument UUID requestId,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new AddMemberResponseGraphQLDto(
+                MemberGraphQLDto.of(membershipService.addTypedName(in.kind(), in.id(), name, requestId, principal)));
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object renameMember(
+            @Argument Long memberId, @Argument String name, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return new RenameMemberResponseGraphQLDto(
+                MemberGraphQLDto.of(membershipService.rename(memberId, name, principal)));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -168,5 +205,9 @@ class MemberController {
             @Argument CommunityRefInputGraphQLDto in, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return new LeaveCommunityResponseGraphQLDto(
                 membershipService.leave(in.kind(), in.id(), principal).getCommunityId());
+    }
+
+    private static PersonInCommunity personInCommunity(MemberGraphQLDto member) {
+        return new PersonInCommunity(member.personId(), member.communityId());
     }
 }

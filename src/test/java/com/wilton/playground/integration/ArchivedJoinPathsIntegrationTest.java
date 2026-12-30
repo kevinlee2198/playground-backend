@@ -307,7 +307,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("message", LEAGUE_ARCHIVED_COPY)
                 .containsEntry("ownerType", "LEAGUE");
         assertThat(memberRows(leagueId)).isZero();
-        assertThat(leaguePlayers(leagueId)).isZero();
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from invite_link_redemption where user_id = ?", Integer.class, targetUserId))
                 .isZero();
@@ -736,14 +735,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
 
     private int memberRows(String communityId) {
         return membershipRows.all(Long.valueOf(communityId), targetUserId);
-    }
-
-    private int leaguePlayers(String leagueId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from league_player where league_id = ? and user_id = ?",
-                Integer.class,
-                Long.valueOf(leagueId),
-                targetUserId);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

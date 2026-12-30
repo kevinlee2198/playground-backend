@@ -47,8 +47,8 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, player, playerId);
         fixtures.addMember(leagueId, otherPlayer, otherPlayerId);
         fixtures.addMember(leagueId, plainMember, getCurrentUserId(plainMember));
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, playerId), null);
-        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, otherPlayerId), null);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, playerId), null);
+        fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, otherPlayerId), null);
     }
 
     @Test

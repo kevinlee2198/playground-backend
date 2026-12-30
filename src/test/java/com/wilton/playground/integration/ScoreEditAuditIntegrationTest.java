@@ -47,8 +47,8 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, homeCaptain, homeId);
         fixtures.addMember(leagueId, awayCaptain, awayId);
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
-        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, homeId), homeId);
+        fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, awayId), awayId);
         gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         homeSideId = fixtures.sideId(gameId, "Reds");
         awaySideId = fixtures.sideId(gameId, "Blues");

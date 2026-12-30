@@ -12,7 +12,9 @@ public class LeagueTeamRosterToLeagueTeamRosterGraphQLDto
         LeagueTeamRosterGraphQLDto dto = new LeagueTeamRosterGraphQLDto();
         dto.setId(source.getId());
         dto.setTeamId(source.getTeamId());
-        dto.setPlayerId(source.getPlayerId());
+        dto.setPersonId(source.getPerson().getId());
+        dto.setUserId(source.getPerson().getUserId());
+        dto.setTypedName(source.getPerson().getName());
         dto.setAddedAt(source.getAddedAt());
         dto.setRemovedAt(source.getRemovedAt());
         return dto;

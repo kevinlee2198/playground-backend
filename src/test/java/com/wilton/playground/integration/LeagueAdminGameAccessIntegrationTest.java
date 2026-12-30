@@ -166,7 +166,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     @Test
     void statsOfPrivateLeagueGame_visibleToItsLeagueAdmin_notToAdminOfAnotherLeague() {
         Long memberId = getCurrentUserId(member);
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, memberId), null);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, memberId), null);
         String gameId = scheduleGame("PRIVATE");
         leagueAdmin
                 .document("""

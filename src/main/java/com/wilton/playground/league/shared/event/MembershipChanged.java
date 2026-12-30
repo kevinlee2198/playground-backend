@@ -2,6 +2,7 @@ package com.wilton.playground.league.shared.event;
 
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
+import java.util.Objects;
 import java.util.UUID;
 
 public record MembershipChanged(
@@ -12,6 +13,10 @@ public record MembershipChanged(
         MembershipRole roleBefore,
         MembershipRole roleNow,
         Long actorUserId) {
+
+    public MembershipChanged {
+        Objects.requireNonNull(userId, "Nobody is told about a member without an account");
+    }
 
     public MembershipChanged(
             CommunityKind kind,

@@ -93,4 +93,35 @@ class PersonServiceImplTest {
                     .hasSize(50);
         }
     }
+
+    @Nested
+    class AMemberWithoutAnAccount {
+
+        @BeforeEach
+        void stubSave() {
+            when(personRepository.save(any(Person.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        @Test
+        void isSavedWithTheStrippedName_andIsNoGuestOfWhoTypedIt() {
+            Person member = service.addMember(" Sam ", ADDER_ID);
+
+            assertThat(member.getName()).isEqualTo("Sam");
+            assertThat(member.getAddedByUserId()).isEqualTo(ADDER_ID);
+            assertThat(member.getSource()).isEqualTo(PersonSource.MEMBER);
+            assertThat(member.getUserId()).isNull();
+        }
+
+        @Test
+        void getsANewName_byTheSameRules() {
+            Person member = Person.member("Sam", ADDER_ID);
+
+            service.rename(member, " Samuel ");
+            assertThat(member.getName()).isEqualTo("Samuel");
+
+            assertThatThrownBy(() -> service.rename(member, " ")).isInstanceOf(InputNotAcceptedException.class);
+            assertThatThrownBy(() -> service.rename(member, "s".repeat(51))).isInstanceOf(SizeException.class);
+            assertThat(member.getName()).isEqualTo("Samuel");
+        }
+    }
 }

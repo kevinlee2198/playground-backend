@@ -6,7 +6,7 @@ public interface TeamOfPlayerRow {
 
     Long getLeagueId();
 
-    Long getUserId();
+    Long getPersonId();
 
     LeagueTeam getTeam();
 }

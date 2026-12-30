@@ -17,9 +17,16 @@ final class CommunityRules {
             Action.LEAVE,
             new Rule<>(
                     Set.of(PlaygroundResourceAction.LEAVE),
-                    community -> community.viewerIsIn() && !community.viewerIsTheOnlyAdmin()));
+                    community -> community.viewerIsIn() && !community.viewerIsTheOnlyAdmin()),
+            Action.ADD_MEMBER,
+            new Rule<>(
+                    Set.of(PlaygroundResourceAction.ADD),
+                    community -> community.kind() != CommunityKind.ORGANIZATION && !community.archived()));
 
     static final Map<Action, Rule<MemberState>> OF_A_MEMBER = Map.of(
+            Action.UPDATE,
+            new Rule<>(
+                    Set.of(PlaygroundResourceAction.UPDATE), member -> !member.hasAccount() && !member.inAnArchived()),
             Action.REMOVE,
             new Rule<>(Set.of(PlaygroundResourceAction.REMOVE), member -> !member.theOnlyAdmin()),
             Action.CHANGE_ROLE,
@@ -31,9 +38,9 @@ final class CommunityRules {
 
     private CommunityRules() {}
 
-    record CommunityState(boolean archived, boolean viewerIsIn, boolean viewerIsTheOnlyAdmin) {}
+    record CommunityState(CommunityKind kind, boolean archived, boolean viewerIsIn, boolean viewerIsTheOnlyAdmin) {}
 
-    record MemberState(CommunityKind kind, boolean hasAccount, boolean theOnlyAdmin) {}
+    record MemberState(CommunityKind kind, boolean inAnArchived, boolean hasAccount, boolean theOnlyAdmin) {}
 
     record Rule<S>(Set<PlaygroundResourceAction> policyActions, Predicate<S> possibleNow) {}
 }

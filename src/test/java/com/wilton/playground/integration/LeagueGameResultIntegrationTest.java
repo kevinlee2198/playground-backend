@@ -191,8 +191,8 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         fixtures.createTeam(seasonId, "Greens");
         fixtures.addMember(leagueId, homeCaptain, homeId);
         fixtures.addMember(leagueId, awayCaptain, awayId);
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
-        fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, homeId), homeId);
+        fixtures.rosterAndCaptain(bluesId, fixtures.memberId(leagueId, awayId), awayId);
         String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         String redsSideId = fixtures.sideId(gameId, "Reds");
         String bluesSideId = fixtures.sideId(gameId, "Blues");
@@ -460,7 +460,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, homeCaptain, homeCaptainId);
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeCaptainId), homeCaptainId);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, homeCaptainId), homeCaptainId);
         String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         String homeSideId = fixtures.sideId(gameId, "Reds");
         String awaySideId = fixtures.sideId(gameId, "Blues");
@@ -585,30 +585,13 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                         mutation { acceptInvitation(input: { invitationId: %s }) { __typename } }
                         """.formatted(invitationId)).execute();
 
-        Long leaguePlayerId = queryLeaguePlayerId(leagueId, memberUserId);
-        assert leaguePlayerId != null : "LeaguePlayer must exist after accept; userId=" + memberUserId;
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        Long memberId = Long.valueOf(leagues.memberId(leagueId.toString(), memberUserId));
 
         Long teamId = Long.parseLong(createLeagueTeam(admin, seasonId, teamName));
-        admin.document("""
-                        mutation { addLeaguePlayerToTeam(input: { teamId: "%d", playerId: "%d" }) {
-                          __typename
-                        } }
-                        """.formatted(teamId, leaguePlayerId))
-                .execute()
-                .path("addLeaguePlayerToTeam.__typename")
-                .entity(String.class)
-                .isEqualTo("AddLeaguePlayerToTeamResponse");
-        admin.document("""
-                        mutation { setLeagueTeamCaptain(input: { teamId: "%d", captainUserId: "%d" }) {
-                          __typename
-                        } }
-                        """.formatted(teamId, memberUserId))
-                .execute()
-                .path("setLeagueTeamCaptain.__typename")
-                .entity(String.class)
-                .isEqualTo("SetLeagueTeamCaptainResponse");
+        leagues.rosterAndCaptain(teamId.toString(), memberId.toString(), memberUserId);
 
-        return new ProvisionedCaptain(memberUserId, teamId, leaguePlayerId);
+        return new ProvisionedCaptain(memberUserId, teamId, memberId);
     }
 
     private Long findSideIdByName(HttpGraphQlTester admin, Long gameId, String teamName) {
@@ -653,21 +636,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private Long queryLeaguePlayerId(Long leagueId, Long userId) {
-        return runInSession(conn -> {
-            try (var stmt = conn.prepareStatement("SELECT id FROM league_player WHERE league_id = ? AND user_id = ?")) {
-                stmt.setLong(1, leagueId);
-                stmt.setLong(2, userId);
-                try (var rs = stmt.executeQuery()) {
-                    if (!rs.next()) {
-                        return null;
-                    }
-                    return rs.getLong(1);
-                }
-            }
-        });
-    }
-
     private boolean queryGameResultExists(Long resultId) {
         return runInSession(conn -> {
             try (var stmt = conn.prepareStatement("SELECT 1 FROM game_result WHERE id = ?")) {
@@ -703,5 +671,5 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private record ProvisionedCaptain(Long userId, Long teamId, Long leaguePlayerId) {}
+    private record ProvisionedCaptain(Long userId, Long teamId, Long memberId) {}
 }

@@ -27,8 +27,8 @@ enum LeagueStatus {
 }
 
 """
-A competition aggregate, on its own or owned by an `Organization`. Tracks its own membership, player pool, seasons,
-teams, scheduled games, and a dedicated chat room.
+A competition aggregate, on its own or owned by an `Organization`. Tracks its own membership, seasons, teams,
+scheduled games, and a dedicated chat room.
 """
 type League implements Community & Node {
   id: ID!
@@ -82,8 +82,9 @@ type League implements Community & Node {
   members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
   """
   Whether the viewer may do this right now. UPDATE: edit and archive this League, for its admins and the admins of
-  its Organization. False once it is archived. LEAVE: false for who is not a member, and for the only administrator of a
-  League that belongs to no Organization. Only these can be asked about a League.
+  its Organization. False once it is archived. ADD_MEMBER: add somebody without an account, for the same people. False
+  once it is archived. LEAVE: false for who is not a member, and for the only administrator of a League that belongs to
+  no Organization. Only these can be asked about a League.
   """
   can(action: Action!): Boolean!
   """
@@ -283,7 +284,8 @@ extend type Mutation {
   and removing game media, answering a game invitation and managing a game's
   editors stay open.
   reportGameIssue, changeMemberRole, removeMember and leaveCommunity stay open;
-  leaving or being removed still clears that person's team captaincies.
+  leaving or being removed still takes that person off their teams and clears
+  their captaincies.
   """
   archiveLeague(leagueId: ID!): ArchiveLeagueResult!
 }

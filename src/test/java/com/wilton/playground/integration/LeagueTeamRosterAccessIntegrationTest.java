@@ -11,6 +11,8 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class LeagueTeamRosterAccessIntegrationTest extends AbstractIntegrationTest {
 
+    private static final String NAMES = "league.teams.edges[0].node.roster.edges[*].node.person.name";
+
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
     private HttpGraphQlTester orgAdmin;
@@ -19,8 +21,6 @@ class LeagueTeamRosterAccessIntegrationTest extends AbstractIntegrationTest {
     private String leagueId;
     private String seasonId;
     private String teamId;
-    private String playerA;
-    private String playerB;
 
     @BeforeEach
     void seedLeague() {
@@ -37,22 +37,19 @@ class LeagueTeamRosterAccessIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, member, getCurrentUserId(member));
         fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
 
-        playerA = fixtures.createPlaceholderPlayer(leagueId, "Alice");
-        playerB = fixtures.createPlaceholderPlayer(leagueId, "Bob");
-        fixtures.addPlayerToTeam(teamId, playerA);
-        fixtures.addPlayerToTeam(teamId, playerB);
-        fixtures.removePlayerFromTeam(teamId, playerB);
+        putOnTeam("Alice");
+        fixtures.removePlayerFromTeam(teamId, putOnTeam("Bob"));
     }
 
     @Test
     void anonymous_seesOnlyActiveRosterEntries() {
-        assertOnlyActivePlayerA(graphQlTester);
+        assertOnlyAlice(graphQlTester);
     }
 
     @Test
     void stranger_and_member_seeOnlyActiveRosterEntries() {
-        assertOnlyActivePlayerA(stranger);
-        assertOnlyActivePlayerA(member);
+        assertOnlyAlice(stranger);
+        assertOnlyAlice(member);
     }
 
     @Test
@@ -67,41 +64,36 @@ class LeagueTeamRosterAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void rosterPaging_activeOnly_keysetIsContiguous() {
-        String playerC = fixtures.createPlaceholderPlayer(leagueId, "Cara");
-        String playerD = fixtures.createPlaceholderPlayer(leagueId, "Dan");
-        String playerE = fixtures.createPlaceholderPlayer(leagueId, "Eve");
-        fixtures.addPlayerToTeam(teamId, playerC);
-        fixtures.addPlayerToTeam(teamId, playerD);
-        fixtures.removePlayerFromTeam(teamId, playerD);
-        fixtures.addPlayerToTeam(teamId, playerE);
+        putOnTeam("Cara");
+        fixtures.removePlayerFromTeam(teamId, putOnTeam("Dan"));
+        putOnTeam("Eve");
 
         GraphQlTester.Response first = roster(stranger, "first: 2");
-        List<String> collected = new ArrayList<>(first.path("league.teams.edges[0].node.roster.edges[*].node.player.id")
-                .entityList(String.class)
-                .hasSize(2)
-                .get());
+        List<String> collected = new ArrayList<>(
+                first.path(NAMES).entityList(String.class).hasSize(2).get());
         String endCursor = first.path("league.teams.edges[0].node.roster.pageInfo.endCursor")
                 .entity(String.class)
                 .get();
 
         GraphQlTester.Response second = roster(stranger, "first: 2, after: \"%s\"".formatted(endCursor));
-        collected.addAll(second.path("league.teams.edges[0].node.roster.edges[*].node.player.id")
-                .entityList(String.class)
-                .hasSize(1)
-                .get());
+        collected.addAll(second.path(NAMES).entityList(String.class).hasSize(1).get());
         second.path("league.teams.edges[0].node.roster.edges[*].node.removedAt")
                 .entityList(Object.class)
                 .satisfies(values -> assertThat(values).allMatch(value -> value == null));
 
-        assertThat(collected).containsExactly(playerA, playerC, playerE);
+        assertThat(collected).containsExactly("Alice", "Cara", "Eve");
     }
 
-    private void assertOnlyActivePlayerA(GraphQlTester tester) {
+    private String putOnTeam(String name) {
+        String memberId = fixtures.addTypedName(leagueId, name);
+        fixtures.addPlayerToTeam(teamId, memberId);
+        return memberId;
+    }
+
+    private void assertOnlyAlice(GraphQlTester tester) {
         GraphQlTester.Response response = roster(tester, "first: 10");
         response.errors().verify();
-        response.path("league.teams.edges[0].node.roster.edges[*].node.player.id")
-                .entityList(String.class)
-                .containsExactly(playerA);
+        response.path(NAMES).entityList(String.class).containsExactly("Alice");
         response.path("league.teams.edges[0].node.roster.edges[*].node.removedAt")
                 .entityList(Object.class)
                 .satisfies(values -> assertThat(values).allMatch(value -> value == null));
@@ -109,9 +101,7 @@ class LeagueTeamRosterAccessIntegrationTest extends AbstractIntegrationTest {
 
     private void assertAdminSeesRemovedEntry(GraphQlTester tester) {
         GraphQlTester.Response response = roster(tester, "first: 10");
-        response.path("league.teams.edges[0].node.roster.edges[*].node.player.id")
-                .entityList(String.class)
-                .containsExactly(playerA, playerB);
+        response.path(NAMES).entityList(String.class).containsExactly("Alice", "Bob");
         response.path("league.teams.edges[0].node.roster.edges[0].node.removedAt")
                 .valueIsNull()
                 .path("league.teams.edges[0].node.roster.edges[1].node.removedAt")
@@ -122,7 +112,7 @@ class LeagueTeamRosterAccessIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         query { league(idOrSlug: "%s") { teams(seasonId: "%s", first: 10) { edges { node {
                           roster(%s) {
-                            edges { node { player { id } removedAt } }
+                            edges { node { person { name } removedAt } }
                             pageInfo { endCursor }
                           }
                         } } } } }

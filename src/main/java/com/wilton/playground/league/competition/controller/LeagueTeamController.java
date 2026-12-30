@@ -172,7 +172,7 @@ class LeagueTeamController {
                 case CopyTeamsResult.Planned planned ->
                     new PlannedCopyResponseGraphQLDto(planned.previews().stream()
                             .map(p -> new PlannedTeamCopyGraphQLDto(
-                                    p.sourceTeamId(), p.name(), p.color(), p.captainUserId(), p.rosterPlayerIds()))
+                                    p.sourceTeamId(), p.name(), p.color(), p.captainUserId(), p.rosterMemberIds()))
                             .toList());
                 case CopyTeamsResult.Applied applied ->
                     new AppliedCopyResponseGraphQLDto(
@@ -185,7 +185,7 @@ class LeagueTeamController {
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (CrossLeaguePlayerException e) {
-            return new CrossLeaguePlayerError(e.getMessage(), e.getPlayerId(), e.getTeamLeagueId());
+            return new CrossLeaguePlayerError(e.getMessage(), e.getLeagueId());
         }
     }
 

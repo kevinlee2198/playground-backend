@@ -123,7 +123,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
         fixtures.addMember(leagueId, rosterMember, rosterMemberId);
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, rosterMemberId), null);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, rosterMemberId), null);
         String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
 
         cancel(orgAdmin, gameId)

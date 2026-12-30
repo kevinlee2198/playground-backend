@@ -1,11 +1,9 @@
 package com.wilton.playground.league.shared.service.impl;
 
-import com.wilton.playground.league.competition.domain.LeaguePlayer;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.shared.domain.Membership;
-import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
@@ -48,24 +46,19 @@ final class MemberSpecifications {
 
     static Specification<Membership> withoutTeamIn(Long seasonId, Long leagueId) {
         return (root, query, cb) -> {
-            Path<Long> userId = root.get("person").get("userId");
             Subquery<Long> places = query.subquery(Long.class);
             Root<LeagueTeamRoster> place = places.from(LeagueTeamRoster.class);
-            Root<LeaguePlayer> player = places.from(LeaguePlayer.class);
             Root<LeagueTeam> team = places.from(LeagueTeam.class);
             Root<Season> season = places.from(Season.class);
-            places.select(player.get("userId"))
+            places.select(place.get("person").get("id"))
                     .where(
-                            cb.equal(place.get("playerId"), player.get("id")),
                             cb.equal(place.get("teamId"), team.get("id")),
                             cb.isNull(place.get("removedAt")),
-                            cb.isNotNull(player.get("userId")),
-                            cb.notEqual(player.get("status"), PlayerStatus.REMOVED),
                             cb.isNull(team.get("archivedAt")),
                             cb.equal(team.get("seasonId"), season.get("id")),
                             cb.equal(season.get("id"), seasonId),
                             cb.equal(season.get("leagueId"), leagueId));
-            return cb.or(cb.isNull(userId), cb.not(userId.in(places)));
+            return cb.not(root.get("person").get("id").in(places));
         };
     }
 

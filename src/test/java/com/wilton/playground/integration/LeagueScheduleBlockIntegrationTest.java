@@ -18,7 +18,7 @@ class LeagueScheduleBlockIntegrationTest extends AbstractIntegrationTest {
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, player, playerId);
-        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, playerId), null);
+        fixtures.rosterAndCaptain(redsId, fixtures.memberId(leagueId, playerId), null);
 
         player.document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(leagueOwnerId))
                 .execute()

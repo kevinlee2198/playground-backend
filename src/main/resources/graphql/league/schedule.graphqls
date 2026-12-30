@@ -3,8 +3,8 @@ extend type Mutation {
   Schedules a new Game between two LeagueTeams; the home team is the first of
   `Game.sides`, the away team the second. The Game is in the League of the
   Season, and both teams must belong to that Season. Roster is
-  snapshotted from each team's currently-active LeagueTeamRoster (real users
-  only — placeholders are excluded). The caller must be a league admin.
+  snapshotted from each team's currently-active LeagueTeamRoster (only those
+  with an account). The caller must be a league admin.
   Returns LeagueArchivedError once the League is archived.
   """
   createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!

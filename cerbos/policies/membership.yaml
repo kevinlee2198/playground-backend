@@ -22,6 +22,7 @@ resourcePolicy:
     - actions:
         - list_departed
         - add
+        - update
         - remove
         - change_role
       effect: EFFECT_ALLOW

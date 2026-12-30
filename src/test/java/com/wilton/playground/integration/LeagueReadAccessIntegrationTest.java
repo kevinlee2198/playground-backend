@@ -127,18 +127,19 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
         LeagueTestFixtures leagues = new LeagueTestFixtures(leagueAdmin);
         String seasonId = leagues.createSeason(hiddenLeagueId);
         String teamId = leagues.createTeam(seasonId, "Reds");
-        String playerId = leagues.createPlaceholderPlayer(hiddenLeagueId, "Alice");
+        String memberId = leagues.addTypedName(hiddenLeagueId, "Alice");
         Map<String, String> targetByWrite = Map.ofEntries(
-                entry("createLeaguePlaceholderPlayer(input: { leagueId: %s, displayName: \"Bob\" })", hiddenLeagueId),
+                entry(
+                        "addMember(in: { leagueId: %s }, name: \"Bob\", requestId: \"5f0c0e0a-0000-4000-8000-000000000001\")",
+                        hiddenLeagueId),
                 entry(
                         "createScheduledGame(input: { seasonId: %s, homeTeamId: 1, awayTeamId: 2, localStart: \"2036-04-01T18:00\" })",
                         seasonId),
-                entry("updateLeaguePlaceholderPlayer(input: { playerId: %s, displayName: \"Bob\" })", playerId),
-                entry("deleteLeaguePlaceholderPlayer(playerId: %s)", playerId),
-                entry("removeLeaguePlayer(input: { playerId: %s })", playerId),
-                entry("addLeaguePlayerToTeam(input: { teamId: %s, playerId: 1 })", teamId),
-                entry("removeLeaguePlayerFromTeam(input: { teamId: %s, playerId: 1 })", teamId),
-                entry("swapLeagueTeamPlayer(input: { teamId: %s, fromPlayerId: 1, toPlayerId: 2 })", teamId),
+                entry("renameMember(memberId: %s, name: \"Bob\")", memberId),
+                entry("removeMember(memberId: %s)", memberId),
+                entry("addLeaguePlayerToTeam(input: { teamId: %s, memberId: 1 })", teamId),
+                entry("removeLeaguePlayerFromTeam(input: { teamId: %s, memberId: 1 })", teamId),
+                entry("swapLeagueTeamPlayer(input: { teamId: %s, fromMemberId: 1, toMemberId: 2 })", teamId),
                 entry("createLeagueTeam(input: { seasonId: %s, name: \"Blues\" })", seasonId),
                 entry("updateLeagueTeam(input: { teamId: %s, name: \"Blues\" })", teamId),
                 entry("setLeagueTeamCaptain(input: { teamId: %s })", teamId),

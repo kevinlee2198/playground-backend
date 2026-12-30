@@ -328,7 +328,7 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
 
         private void putOnLeagueTeam(String teamId, Account member) {
-            leagues.addPlayerToTeam(teamId, leagues.leaguePlayerId(leagueId, member.id()));
+            leagues.addPlayerToTeam(teamId, leagues.memberId(leagueId, member.id()));
         }
 
         private void refresh(Long side) {

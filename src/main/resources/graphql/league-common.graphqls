@@ -7,11 +7,8 @@ enum InvitationRole {
 """
 Discriminator for the owning aggregate of an `Invitation` or `InviteLink`.
 
-- `LEAGUE`: the invite grants membership in a `League`. On accept, a
-  `LeaguePlayer` row is auto-created in addition to the `Member`.
-- `GROUP`: the invite grants membership in a `Group`. On accept, only the
-  `Member` is created — Groups do not auto-create `GroupPlayer`
-  rows (placeholders are opt-in).
+- `LEAGUE`: the invite grants membership in a `League`.
+- `GROUP`: the invite grants membership in a `Group`.
 
 Each `Invitation` / `InviteLink` carries this discriminator; the owner
 itself is its read-gated `owner` field.
@@ -73,33 +70,13 @@ type StaleWriteError implements Error {
   entityId: ID!
 }
 
-"""
-A LeaguePlayer placeholder cannot be hard-deleted because one or more
-`LeagueTeamRoster` rows still reference it. Remove the player from all
-teams first, then retry.
-"""
-type PlaceholderHasReferencesError implements Error {
-  message: String!
-  playerId: ID!
-  referenceCount: Int!
-}
-
-"""
-A player was passed to a roster / copy operation whose `leagueId` does
-not match the target league. Players are league-scoped and cannot move
-between leagues.
-"""
+"""The two seasons are not of the same League, so its teams cannot be copied from one to the other."""
 type CrossLeaguePlayerError implements Error {
   message: String!
-  playerId: ID
   leagueId: ID!
 }
 
-"""
-The captain user id does not correspond to an active real-user roster
-entry on the target team. Captains must be members of the team's active
-roster.
-"""
+"""The captain must be on the team now, with an account; a member known by a typed name cannot be captain."""
 type CaptainNotRosteredError implements Error {
   message: String!
   teamId: ID!
@@ -115,12 +92,10 @@ type LeagueTeamNotFoundError implements Error {
   teamId: ID!
 }
 
-"""
-The target `LeaguePlayer` does not exist (or is not readable).
-"""
+"""There is no such Member in the team's League, or they are not on the team they should be taken off."""
 type LeaguePlayerNotFoundError implements Error {
   message: String!
-  playerId: ID!
+  memberId: ID!
 }
 
 """
