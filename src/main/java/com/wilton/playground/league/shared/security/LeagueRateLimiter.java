@@ -45,8 +45,8 @@ public class LeagueRateLimiter {
     }
 
     enum BucketKind {
-        SEND_INVITATIONS(
-                "sendInvitations",
+        INVITE_MEMBERS(
+                "inviteMembers",
                 () -> Bucket.builder()
                         .addLimit(Bandwidth.builder()
                                 .capacity(60)

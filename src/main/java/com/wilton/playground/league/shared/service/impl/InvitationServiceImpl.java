@@ -123,7 +123,7 @@ class InvitationServiceImpl implements InvitationService {
         if (userIds.isEmpty()) {
             return List.of();
         }
-        rateLimiter.tryConsumeOrThrow("sendInvitations:" + principal.id(), userIds.size());
+        rateLimiter.tryConsumeOrThrow("inviteMembers:" + principal.id(), userIds.size());
         Instant now = Instant.now();
         List<Invitation> sent = invitationRepository.saveAll(userIds.stream()
                 .map(userId -> new Invitation(communityId, userId, principal.id(), now))
@@ -140,13 +140,12 @@ class InvitationServiceImpl implements InvitationService {
     public Community accept(Long invitationId, PlaygroundPrincipal principal) {
         Community community = lockedCommunityOf(invitationId);
         Invitation invitation = requireAllowed(invitationId, PlaygroundResourceAction.ACCEPT, principal);
-        if (invitation.getStatus() != InvitationStatus.SENT) {
-            if (membershipRepository.existsByCommunityIdAndPerson_UserIdAndEndedAtIsNull(
-                    community.getId(), principal.id())) {
-                return community;
-            }
-            throw new WrongStateException();
+        if (invitation.getStatus() != InvitationStatus.SENT
+                && membershipRepository.existsByCommunityIdAndPerson_UserIdAndEndedAtIsNull(
+                        community.getId(), principal.id())) {
+            return community;
         }
+        requireOpen(invitation);
         membershipService.join(
                 community.getKind(),
                 community.getId(),

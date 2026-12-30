@@ -52,10 +52,6 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
         return id;
     }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
-
     public Long getCommunityId() {
         return communityId;
     }

@@ -74,11 +74,9 @@ class InviteLinkServiceImpl implements InviteLinkService {
         Community community = inviteLinkRepository
                 .findCommunityIdById(linkId)
                 .map(communities::lock)
-                .orElseThrow(() -> new ResourceNotFoundException("Invite link", "id", linkId));
+                .orElseThrow(() -> notFound(linkId));
         requireAllowed(community.getId(), PlaygroundResourceAction.REVOKE, principal);
-        InviteLink link = inviteLinkRepository
-                .findById(linkId)
-                .orElseThrow(() -> new ResourceNotFoundException("Invite link", "id", linkId));
+        InviteLink link = inviteLinkRepository.findById(linkId).orElseThrow(() -> notFound(linkId));
         if (link.getRevokedAt() == null) {
             link.setRevokedAt(Instant.now());
             inviteLinkRepository.save(link);
@@ -122,6 +120,10 @@ class InviteLinkServiceImpl implements InviteLinkService {
     private void requireAllowed(Long communityId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         permissionContext.assertAllowed(
                 principal, LeaguePermissionContext.resourceIn(communityId, ResourceKinds.INVITATION, null), action);
+    }
+
+    private static RuntimeException notFound(Long linkId) {
+        return new ResourceNotFoundException("Invite link", "id", linkId);
     }
 
     private String generateToken() {

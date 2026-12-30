@@ -98,8 +98,4 @@ public class Invitation extends AbstractAuditingEntity<Long> {
     public Instant getSentAt() {
         return sentAt;
     }
-
-    public Instant getAnsweredAt() {
-        return answeredAt;
-    }
 }
