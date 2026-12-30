@@ -39,7 +39,10 @@ At least one of gameIds or userIds must be provided.
 """
 input StatsFilterInput {
     gameIds: [ID!]
-    """Accounts. Games in which such a person's name is not shown to you are left out."""
+    """
+    Accounts. Somebody whose name is not shown to you is answered like an account without statistics, also together with
+    gameIds.
+    """
     userIds: [ID!]
     """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
     shareTokens: [String!]
