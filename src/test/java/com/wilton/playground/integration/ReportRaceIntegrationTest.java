@@ -180,6 +180,24 @@ class ReportRaceIntegrationTest extends AbstractReportIntegrationTest {
     }
 
     @Test
+    void twoDecisionsAtOnce_tellTheReporterOnce() throws Exception {
+        assertReported(reporter, report("userId: " + author.id()));
+        String caseId = jdbcTemplate.queryForObject("select id from report_case", String.class);
+        Account staff = staff("report-staff");
+        Callable<String> decision = () -> mutationTypename(staff, dismiss(caseId, 1));
+
+        try (GameRowLockGate gate = holdingRow("report_case", caseId)) {
+            assertThat(gate.runInQueueOrder(decision, decision))
+                    .containsExactly("DecideReportResponse", "DecideReportResponse");
+        }
+
+        awaitEventPublicationsDrained();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from notification where template = 'REPORT_DECIDED'", Integer.class))
+                .isEqualTo(1);
+    }
+
+    @Test
     void twoPeopleReportingTheSameThingAtOnce_areTwoReportsOfOneCase() throws Exception {
         String game = loggedGame();
         String token = tokenOf(author, game);

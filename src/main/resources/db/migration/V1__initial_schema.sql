@@ -1771,7 +1771,7 @@ CREATE TABLE report_action
     case_id        BIGINT      NOT NULL REFERENCES report_case (id),
     decision       TEXT        NOT NULL
         CHECK (decision IN ('DISMISS', 'REMOVE', 'SHOW_AGAIN', 'SUSPEND', 'LIFT_SUSPENSION')),
-    decided_by_id  BIGINT REFERENCES playground_user (id),
+    decided_by_id  BIGINT      NOT NULL REFERENCES playground_user (id),
     to_authorities BOOLEAN     NOT NULL DEFAULT FALSE,
     created_date   TIMESTAMPTZ NOT NULL,
     CONSTRAINT report_action_authorities_ck CHECK (NOT to_authorities OR decision IN ('REMOVE', 'SUSPEND'))

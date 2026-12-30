@@ -21,6 +21,7 @@ import com.wilton.playground.notification.controller.dto.MemberJoinedNotificatio
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import java.time.Instant;
@@ -73,6 +74,12 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 setCommonFields(dto, source);
                 Object approverId = source.getTokenMap().get("approverId");
                 dto.setApproverId(approverId != null ? ((Number) approverId).longValue() : null);
+                yield dto;
+            }
+            case REPORT_DECIDED -> {
+                ReportDecidedNotificationGraphQLDto dto = new ReportDecidedNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setActionTaken((Boolean) source.getTokenMap().get("actionTaken"));
                 yield dto;
             }
             case INVITATION_RECEIVED -> {

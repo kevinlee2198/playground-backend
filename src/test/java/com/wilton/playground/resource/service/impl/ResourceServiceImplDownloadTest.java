@@ -3,6 +3,7 @@ package com.wilton.playground.resource.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.repository.AdvisoryLock;
@@ -89,5 +90,14 @@ class ResourceServiceImplDownloadTest {
 
         assertThat(url).isEqualTo("https://signed.test/get");
         verify(s3StorageClient).generatePresignedDownloadUrl(KEY, "image/png", "inline; filename=\"photo.png\"");
+    }
+
+    @Test
+    void heldFileUrl_needsNoRow() {
+        when(s3StorageClient.generatePresignedDownloadUrl("held", "video/mp4", "inline; filename=\"video.mp4\""))
+                .thenReturn("https://signed.test/held");
+
+        assertThat(service.heldFileUrl("held", FileFormat.MP4)).isEqualTo("https://signed.test/held");
+        verifyNoInteractions(resourceMetadataRepository);
     }
 }

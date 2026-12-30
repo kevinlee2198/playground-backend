@@ -77,6 +77,7 @@ class AfterCommitWorkConventionsTest {
                 "NewFollowerEvent")) {
             reasons.put("UserEventNotificationListener(" + event + ")", oncePerCause);
         }
+        reasons.put("ReportDecidedListener(ReportDecidedEvent)", oncePerCause);
         reasons.put(
                 "UserEventNotificationListener(FollowRequestCancelledEvent)",
                 "deletes the notification of that one request, never of a later one");
