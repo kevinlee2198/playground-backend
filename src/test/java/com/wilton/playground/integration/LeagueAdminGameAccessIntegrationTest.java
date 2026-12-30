@@ -141,7 +141,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId))
                 .execute()
                 .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .expect(error -> "NOT_FOUND".equals(error.getExtensions().get("classification")))
                 .verify();
     }
 
@@ -158,7 +158,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId))
                 .execute()
                 .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .expect(error -> "NOT_FOUND".equals(error.getExtensions().get("classification")))
                 .verify();
         assertThat(saveScore(otherOrgAdmin, gameId)).isEqualTo("RefusedError");
     }

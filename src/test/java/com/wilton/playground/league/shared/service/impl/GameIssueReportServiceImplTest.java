@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.security.access.AccessDeniedException;
 
 class GameIssueReportServiceImplTest {
 
@@ -89,24 +88,13 @@ class GameIssueReportServiceImplTest {
         }
 
         @Test
-        void missingGame_throwsBeforeConsumingRateLimit() {
+        void hiddenOrMissingGame_throwsBeforeConsumingRateLimit() {
             when(gameService.getGameStrict(GAME_ID, principal))
                     .thenThrow(new ResourceNotFoundException("game", "id", GAME_ID));
 
             assertThatThrownBy(() -> service.reportGameIssue(
                             new ReportGameIssueRequest(GAME_ID, GameIssueConcernType.OTHER, null), principal))
                     .isInstanceOf(ResourceNotFoundException.class);
-            verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
-            verify(eventPublisher, never()).publishEvent(any());
-        }
-
-        @Test
-        void unreadableGame_throwsBeforeConsumingRateLimit() {
-            when(gameService.getGameStrict(GAME_ID, principal)).thenThrow(new AccessDeniedException("denied"));
-
-            assertThatThrownBy(() -> service.reportGameIssue(
-                            new ReportGameIssueRequest(GAME_ID, GameIssueConcernType.OTHER, null), principal))
-                    .isInstanceOf(AccessDeniedException.class);
             verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
             verify(eventPublisher, never()).publishEvent(any());
         }

@@ -565,7 +565,7 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
                             """.formatted(gameId))
                     .execute()
                     .errors()
-                    .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                    .expect(error -> "NOT_FOUND".equals(error.getExtensions().get("classification")))
                     .verify()
                     .path("game")
                     .valueIsNull();

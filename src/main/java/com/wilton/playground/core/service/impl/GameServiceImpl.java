@@ -158,12 +158,17 @@ class GameServiceImpl implements GameService {
 
     private Optional<Game> findReadable(Long id, PlaygroundPrincipal principal, String token) {
         Optional<Game> game = gameRepository.findById(id);
-        game.ifPresent(value -> requireReadable(value, principal, ShareTokens.matches(value.getShareToken(), token)));
+        if (game.isPresent()
+                && !isReadable(
+                        game.get(), principal, ShareTokens.matches(game.get().getShareToken(), token))) {
+            SecurityUtil.logDenied(log, principal, GAME_RESOURCE_NAME, id, PlaygroundResourceAction.READ, "NOT_FOUND");
+            return Optional.empty();
+        }
         return game;
     }
 
-    private void requireReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
-        if (!isReadable(game, principal, linkAccess)) {
+    private void requireReadable(Game game, PlaygroundPrincipal principal) {
+        if (!isReadable(game, principal)) {
             throw new AccessDeniedException(
                     "User cannot " + PlaygroundResourceAction.READ + " on " + GAME_RESOURCE_NAME);
         }
@@ -437,7 +442,7 @@ class GameServiceImpl implements GameService {
                 .lockForWrite(request.getId())
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", request.getId()));
         Game game = locked.game();
-        requireReadable(game, principal, false);
+        requireReadable(game, principal);
         gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), GameAction.UPDATE)), locked, principal);
         if (game.isRecorded()) {
             requireRecordedGameEditable(game, request);
@@ -517,7 +522,7 @@ class GameServiceImpl implements GameService {
         LockedGame locked = gameWriteGate
                 .lockForWrite(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
-        requireReadable(locked.game(), principal, false);
+        requireReadable(locked.game(), principal);
         gameActions.require(Set.of(GameQuestion.ofGame(id, GameAction.DELETE)), locked, principal);
         gameCommands.deleteGames(List.of(locked));
         return id;

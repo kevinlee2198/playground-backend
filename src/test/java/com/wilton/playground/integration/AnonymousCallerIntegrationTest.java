@@ -51,17 +51,17 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
     }
 
     @Test
-    void http_readerOfAPrivateGame_isNotAllowed() {
+    void http_readerOfAPrivateGame_findsNothing() {
         String document = readOfAPrivateGame();
 
-        assertGeneralError(onlyError(post(document).body().path("errors")), "FORBIDDEN");
+        assertGeneralError(onlyError(post(document).body().path("errors")), "NOT_FOUND");
     }
 
     @Test
-    void http_signedInButDenied_isNotAllowed() {
+    void http_signedInStrangerToAPrivateGame_findsNothing() {
         String document = readOfAPrivateGame();
 
-        assertGeneralError(onlyError(postSignedIn(document).body().path("errors")), "FORBIDDEN");
+        assertGeneralError(onlyError(postSignedIn(document).body().path("errors")), "NOT_FOUND");
     }
 
     @Test

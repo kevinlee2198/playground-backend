@@ -11,6 +11,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.league.competition.domain.GameResult;
@@ -26,6 +27,7 @@ import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.exception.BatchCapExceededException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -63,6 +65,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final GameCommands gameCommands;
     private final OwnerArchiveGate ownerArchiveGate;
     private final GameLifecycleService gameLifecycleService;
+    private final GameService gameService;
 
     @Autowired
     LeagueScheduleServiceImpl(
@@ -79,7 +82,8 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             GameWriteGate gameWriteGate,
             GameCommands gameCommands,
             OwnerArchiveGate ownerArchiveGate,
-            GameLifecycleService gameLifecycleService) {
+            GameLifecycleService gameLifecycleService,
+            GameService gameService) {
         this.scheduledGameCreator = scheduledGameCreator;
         this.leagueRepository = leagueRepository;
         this.teamRepository = teamRepository;
@@ -94,6 +98,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.gameCommands = gameCommands;
         this.ownerArchiveGate = ownerArchiveGate;
         this.gameLifecycleService = gameLifecycleService;
+        this.gameService = gameService;
     }
 
     @Override
@@ -171,15 +176,20 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Transactional
     public GameSide refreshSideFromTeam(Long sideId, PlaygroundPrincipal principal) {
         Long gameId = gameSideRepository.findGameIdById(sideId).orElseThrow(() -> sideNotFound(sideId));
-        gameRepository
-                .findLeagueIdById(gameId)
-                .flatMap(leagueRepository::findAuthRowById)
-                .ifPresent(league -> permissionContext.assertOwnerAdmin(
-                        principal,
-                        permissionContext.leagueResource(league.getId(), league.getVisibility()),
-                        OwnerType.LEAGUE,
-                        league.getId(),
-                        PlaygroundResourceAction.UPDATE));
+        try {
+            gameRepository
+                    .findLeagueIdById(gameId)
+                    .flatMap(leagueRepository::findAuthRowById)
+                    .ifPresent(league -> permissionContext.assertOwnerAdmin(
+                            principal,
+                            permissionContext.leagueResource(league.getId(), league.getVisibility()),
+                            OwnerType.LEAGUE,
+                            league.getId(),
+                            PlaygroundResourceAction.UPDATE));
+        } catch (InsufficientLeagueRoleException e) {
+            gameService.getGameStrict(gameId, principal);
+            throw e;
+        }
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> sideNotFound(sideId));
         Long leagueTeamId = gameSideRepository.findLeagueTeamIdById(sideId).orElseThrow(() -> sideNotFound(sideId));
 
