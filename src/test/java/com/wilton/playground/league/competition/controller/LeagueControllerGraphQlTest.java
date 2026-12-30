@@ -16,9 +16,6 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
-import com.wilton.playground.league.exception.LeagueArchivedException;
-import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Map;
@@ -27,7 +24,6 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(LeagueController.class)
@@ -41,9 +37,6 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private LeagueService leagueService;
-
-    @MockitoBean
-    private MembershipService membershipService;
 
     @MockitoBean
     private OrganizationService organizationService;
@@ -163,65 +156,6 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         when(leagueService.findReadable(eq(7L), any(PlaygroundPrincipal.class))).thenReturn(Optional.of(new League()));
         when(conversionService.convert(any(League.class), eq(LeagueGraphQLDto.class)))
                 .thenReturn(dto);
-    }
-
-    @Test
-    void addLeagueMember_nonAdmin_returnsInsufficientLeagueRoleError() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(membershipService.add(eq(CommunityKind.LEAGUE), any(), any(), any(), any(PlaygroundPrincipal.class)))
-                .thenThrow(new AccessDeniedException("not a league admin"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          addLeagueMember(input: {
-                            leagueId: "100", recipient: { userId: "500" }
-                          }) {
-                            __typename
-                            ... on InsufficientLeagueRoleError { message leagueId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("addLeagueMember.__typename")
-                .entity(String.class)
-                .isEqualTo("InsufficientLeagueRoleError")
-                .path("addLeagueMember.leagueId")
-                .entity(String.class)
-                .isEqualTo("100");
-    }
-
-    @Test
-    void addLeagueMember_archived_returnsLeagueArchivedError_echoingInputId() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        when(membershipService.add(eq(CommunityKind.LEAGUE), any(), any(), any(), any(PlaygroundPrincipal.class)))
-                .thenThrow(new LeagueArchivedException(7L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          addLeagueMember(input: {
-                            leagueId: "100", recipient: { userId: "500" }
-                          }) {
-                            __typename
-                            ... on LeagueArchivedError { message leagueId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("addLeagueMember.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueArchivedError")
-                .path("addLeagueMember.leagueId")
-                .entity(String.class)
-                .isEqualTo("100")
-                .path("addLeagueMember.message")
-                .entity(String.class)
-                .isEqualTo("League 7 is archived");
     }
 
     @Test

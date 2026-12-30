@@ -65,23 +65,19 @@ final class GroupTestFixtures {
                 .get();
     }
 
-    void addGroupMember(String groupId, Long userId) {
-        creator.document("""
-                        mutation { addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename } }
-                        """.formatted(groupId, userId))
-                .execute()
-                .path("addGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGroupMemberResponse");
+    void addMember(String groupId, HttpGraphQlTester member, Long memberUserId) {
+        MemberTestFixtures.join(creator, "groupId", groupId, member, memberUserId);
     }
 
-    void promoteToGroupAdmin(String groupId, Long userId) {
-        creator.document("""
-                        mutation { promoteToGroupAdmin(input: { groupId: %s, userId: %d }) { __typename } }
-                        """.formatted(groupId, userId))
-                .execute()
-                .path("promoteToGroupAdmin.__typename")
-                .entity(String.class)
-                .isEqualTo("PromoteToGroupAdminResponse");
+    String memberId(String groupId, Long userId) {
+        return MemberTestFixtures.memberId(creator, MemberTestFixtures.GROUP, groupId, userId);
+    }
+
+    void removeMember(String groupId, Long userId) {
+        MemberTestFixtures.does(creator, MemberTestFixtures.remove(memberId(groupId, userId)));
+    }
+
+    void changeRole(String groupId, Long userId, String role) {
+        MemberTestFixtures.does(creator, MemberTestFixtures.changeRole(memberId(groupId, userId), role));
     }
 }

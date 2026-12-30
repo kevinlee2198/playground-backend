@@ -10,6 +10,7 @@ import com.wilton.playground.common.repository.MembershipRows;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import java.time.Instant;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,8 +86,6 @@ class MembershipRepositoryTest extends AbstractDataJpaTest {
 
         assertThat(membershipRepository.countByCommunityIdAndEndedAtIsNull(leagueId))
                 .isEqualTo(2);
-        assertThat(membershipRepository.countByCommunityIdAndRoleAndEndedAtIsNull(leagueId, MembershipRole.ADMIN))
-                .isEqualTo(1);
         assertThat(membershipRepository.findUserIds(leagueId)).containsExactlyInAnyOrder(CREATOR_ID, USER_A_ID);
         assertThat(membershipRepository.findUserIdsByRole(leagueId, MembershipRole.ADMIN))
                 .containsExactly(CREATOR_ID);
@@ -105,20 +104,44 @@ class MembershipRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void theRolesOfOnePerson_nameTheKindOfEachCommunity() {
+    void oneAdministrator_countsActiveOnesOnly_andLeavesOutTheLeaguesOfAnOrganization() {
+        Long ownLeagueId = communities.league(null, CREATOR_ID, "Own League");
+        Long groupId = communities.group(CREATOR_ID, "Two Administrators");
+        Long notAskedId = communities.group(CREATOR_ID, "Not Asked");
+        memberships.add(leagueId, USER_A_ID, "ADMIN");
+        memberships.add(organizationId, USER_A_ID, "ADMIN");
+        memberships.add(ownLeagueId, USER_A_ID, "ADMIN");
+        memberships.add(ownLeagueId, USER_B_ID, "ADMIN", JOINED, ENDED);
+        memberships.add(ownLeagueId, CREATOR_ID, "MEMBER");
+        memberships.add(groupId, USER_A_ID, "ADMIN");
+        memberships.add(groupId, USER_B_ID, "ADMIN");
+        memberships.add(notAskedId, USER_A_ID, "ADMIN");
+
+        assertThat(membershipRepository.findCommunityIdsWithOneAdmin(
+                        Set.of(leagueId, organizationId, ownLeagueId, groupId)))
+                .containsExactlyInAnyOrder(organizationId, ownLeagueId);
+    }
+
+    @Test
+    void theRolesOfOnePerson_nameTheKindOfEachCommunity_andIncludeTheLeaguesOfTheirOrganizations() {
         Long groupId = communities.group(CREATOR_ID, "Test Group");
         memberships.add(leagueId, USER_A_ID, "MEMBER");
         memberships.add(groupId, USER_A_ID, "ADMIN");
         memberships.add(organizationId, USER_A_ID, "ADMIN");
         memberships.add(leagueId, USER_B_ID, "ADMIN");
         memberships.add(groupId, USER_B_ID, "ADMIN", JOINED, ENDED);
+        memberships.add(organizationId, USER_B_ID, "ADMIN", JOINED, ENDED);
 
         assertThat(membershipRepository.findRoleRowsByUserId(USER_A_ID))
                 .extracting(CommunityRoleRow::getKind, CommunityRoleRow::getCommunityId, CommunityRoleRow::getRole)
                 .containsExactlyInAnyOrder(
                         tuple(CommunityKind.LEAGUE, leagueId, MembershipRole.MEMBER),
+                        tuple(CommunityKind.LEAGUE, leagueId, MembershipRole.ADMIN),
                         tuple(CommunityKind.GROUP, groupId, MembershipRole.ADMIN),
                         tuple(CommunityKind.ORGANIZATION, organizationId, MembershipRole.ADMIN));
+        assertThat(membershipRepository.findRoleRowsByUserId(USER_B_ID))
+                .extracting(CommunityRoleRow::getKind, CommunityRoleRow::getCommunityId, CommunityRoleRow::getRole)
+                .containsExactly(tuple(CommunityKind.LEAGUE, leagueId, MembershipRole.ADMIN));
     }
 
     private void insertUser(Long id) {

@@ -141,7 +141,7 @@ class IcalFeedServiceImplTest {
                 BASE,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(permissionContext.leagueResource(any(League.class))).thenCallRealMethod();
-        when(permissionContext.leagueResource(anyLong(), anyLong(), any(LeagueVisibility.class)))
+        when(permissionContext.leagueResource(anyLong(), any(LeagueVisibility.class)))
                 .thenCallRealMethod();
         when(userIcalTokenService.findIcalToken(USER_ID)).thenReturn(Optional.of(ICAL_TOKEN));
         logs = new ListAppender<>();

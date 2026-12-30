@@ -512,9 +512,9 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
                 "Chat room " + room,
                 () -> lockRoom(room),
                 "from chat_room where id = $1 for no key update",
-                () -> ArchiveRaceSupport.typename(kim, "leaveLeague(leagueId: %d)".formatted(league)));
+                () -> ArchiveRaceSupport.typename(kim, MemberTestFixtures.leave("leagueId", league.toString())));
 
-        assertThat(answer).isEqualTo("LeaveLeagueResponse");
+        assertThat(answer).isEqualTo("LeaveCommunityResponse");
         assertThat(messages(sam, room)).last().extracting(Message::type).isEqualTo("MemberLeftChatMessage");
         assertDatesRise(messages(sam, room));
     }
@@ -526,8 +526,7 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         readUpTo(kim, room, messages(kim, room).getLast());
 
         Message text = new TransactionTemplate(transactionManager).execute(_ -> {
-            membershipService.add(
-                    CommunityKind.LEAGUE, league, lee.id(), MembershipRole.MEMBER, ArchiveRaceSupport.principal(sam));
+            membershipService.join(CommunityKind.LEAGUE, league, lee.id(), MembershipRole.MEMBER, sam.id());
             return sendText(sam, room);
         });
 
@@ -547,14 +546,15 @@ class ChatUnreadIntegrationTest extends AbstractIntegrationTest {
         Long league = createLeagueWithKim();
         Long room = roomOfLeague(league);
         readUpTo(kim, room, messages(kim, room).getLast());
-        String join = "addLeagueMember(input: { leagueId: %d, recipient: { userId: %d } })".formatted(league, lee.id());
+        String join = "acceptInvitation(input: { invitationId: %s })"
+                .formatted(MemberTestFixtures.invite(sam.tester(), "leagueId", league.toString(), lee.id()));
 
         String answer = answerBehind(
                 () -> chatMessageService.sendChatMessage(textRequest(room), ArchiveRaceSupport.principal(sam)),
-                () -> ArchiveRaceSupport.typename(sam, join),
+                () -> ArchiveRaceSupport.typename(lee, join),
                 () -> {});
 
-        assertThat(answer).isEqualTo("AddLeagueMemberResponse");
+        assertThat(answer).isEqualTo("AcceptInvitationResponse");
         List<Message> messages = messages(kim, room);
         assertThat(messages)
                 .extracting(Message::type)

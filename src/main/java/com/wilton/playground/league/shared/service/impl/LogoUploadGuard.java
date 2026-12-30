@@ -3,7 +3,6 @@ package com.wilton.playground.league.shared.service.impl;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.Group;
@@ -13,7 +12,6 @@ import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
@@ -78,7 +76,7 @@ class LogoUploadGuard implements UploadTargetGuard {
             return new UploadTargetDecision.NotFound();
         }
         Group group = found.get();
-        return decide(principal, resource(ResourceKinds.GROUP, groupId, "groupId"), group.isArchived());
+        return decide(principal, LeaguePermissionContext.groupResource(groupId), group.isArchived());
     }
 
     private UploadTargetDecision checkOrganization(Long organizationId, PlaygroundPrincipal principal) {
@@ -88,9 +86,7 @@ class LogoUploadGuard implements UploadTargetGuard {
         }
         Organization organization = found.get();
         return decide(
-                principal,
-                resource(ResourceKinds.ORGANIZATION, organizationId, "organizationId"),
-                organization.isArchived());
+                principal, LeaguePermissionContext.organizationResource(organizationId), organization.isArchived());
     }
 
     private UploadTargetDecision decide(PlaygroundPrincipal principal, PermissionResource resource, boolean archived) {
@@ -114,13 +110,5 @@ class LogoUploadGuard implements UploadTargetGuard {
             return new UploadTargetDecision.Unavailable();
         }
         return new UploadTargetDecision.Allowed();
-    }
-
-    private static PermissionResource resource(String kind, Long id, String idAttribute) {
-        return PermissionResource.builder()
-                .kind(kind)
-                .id(id.toString())
-                .putAttribute(idAttribute, PermissionAttribute.stringValue(id.toString()))
-                .build();
     }
 }

@@ -1,11 +1,11 @@
 package com.wilton.playground.league.security;
 
 import com.wilton.playground.league.shared.domain.MembershipRole;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** What one account is in the communities it belongs to. An organization has administrators only. */
 public record CommunityRoles(
         Map<Long, MembershipRole> leagueRoles, Map<Long, MembershipRole> groupRoles, Set<Long> organizationIds) {
 
@@ -15,6 +15,13 @@ public record CommunityRoles(
         leagueRoles = Map.copyOf(leagueRoles);
         groupRoles = Map.copyOf(groupRoles);
         organizationIds = Set.copyOf(organizationIds);
+    }
+
+    public Map<Long, MembershipRole> byCommunityId() {
+        Map<Long, MembershipRole> roles = new HashMap<>(leagueRoles);
+        roles.putAll(groupRoles);
+        organizationIds.forEach(id -> roles.put(id, MembershipRole.ADMIN));
+        return roles;
     }
 
     public Set<Long> leagueIds(MembershipRole role) {

@@ -36,15 +36,12 @@ import com.wilton.playground.notification.controller.dto.GameReminderNotificatio
 import com.wilton.playground.notification.controller.dto.GameResultConfirmedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
@@ -110,11 +107,13 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     private InviteLinkRepository inviteLinkRepository;
 
     private static final Long SEASON_LEAGUE_ID = 30L;
+    private static final Set<Long> LEAGUE_IDS = Set.of(10L, SEASON_LEAGUE_ID);
+    private static final Set<Long> GROUP_IDS = Set.of(11L);
 
     private final Set<Long> visibleGameIds = new HashSet<>(Set.of(200L));
     private final Set<Long> existingSeasonIds = new HashSet<>(Set.of(3L));
-    private final Set<Long> readableLeagueIds = new HashSet<>(Set.of(10L, SEASON_LEAGUE_ID));
-    private final Set<Long> readableGroupIds = new HashSet<>(Set.of(11L));
+    private final Set<Long> readableLeagueIds = new HashSet<>(LEAGUE_IDS);
+    private final Set<Long> readableGroupIds = new HashSet<>(GROUP_IDS);
     private final Set<Long> existingInvitationIds = new HashSet<>(Set.of(5L));
 
     private final List<Notification> page = new ArrayList<>();
@@ -169,7 +168,9 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         when(leagueService.findAllByIds(anyCollection())).thenAnswer(a -> {
             List<League> out = new ArrayList<>();
             for (Long id : (Collection<Long>) a.getArgument(0)) {
-                out.add(league(id));
+                if (LEAGUE_IDS.contains(id)) {
+                    out.add(league(id));
+                }
             }
             return out;
         });
@@ -192,7 +193,9 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         when(groupService.findAllByIds(anyCollection())).thenAnswer(a -> {
             List<Group> out = new ArrayList<>();
             for (Long id : (Collection<Long>) a.getArgument(0)) {
-                out.add(group(id));
+                if (GROUP_IDS.contains(id)) {
+                    out.add(group(id));
+                }
             }
             return out;
         });
@@ -304,23 +307,13 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         linkRedeemed.setRedeemerId(42L);
         add(linkRedeemed);
 
-        var leagueAdded = new LeagueMemberAddedNotificationGraphQLDto();
-        leagueAdded.setLeagueId(10L);
-        leagueAdded.setActorId(1L);
-        add(leagueAdded);
-
-        var groupAdded = new GroupMemberAddedNotificationGraphQLDto();
-        groupAdded.setGroupId(11L);
-        groupAdded.setActorId(1L);
-        add(groupAdded);
-
-        var leagueRemoved = new LeagueMemberRemovedNotificationGraphQLDto();
-        leagueRemoved.setLeagueId(10L);
+        var leagueRemoved = new MemberRemovedNotificationGraphQLDto();
+        leagueRemoved.setCommunityId(10L);
         leagueRemoved.setActorId(1L);
         add(leagueRemoved);
 
-        var groupRemoved = new GroupMemberRemovedNotificationGraphQLDto();
-        groupRemoved.setGroupId(11L);
+        var groupRemoved = new MemberRemovedNotificationGraphQLDto();
+        groupRemoved.setCommunityId(11L);
         add(groupRemoved);
 
         var seasonChanged = new SeasonStatusChangedNotificationGraphQLDto();
@@ -364,10 +357,9 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                               ... on InvitationAcceptedNotification { invitation { id } acceptedBy { id } }
                               ... on InvitationDeclinedNotification { invitation { id } declinedBy { id } }
                               ... on InviteLinkRedeemedNotification { inviteLink { id } redeemedBy { id } }
-                              ... on LeagueMemberAddedNotification { league { id } leagueName addedBy { id } }
-                              ... on GroupMemberAddedNotification { group { id } groupName addedBy { id } }
-                              ... on LeagueMemberRemovedNotification { league { id } leagueName removedBy { id } }
-                              ... on GroupMemberRemovedNotification { group { id } groupName removedBy { id } }
+                              ... on MemberRemovedNotification {
+                                community { __typename id } communityName removedBy { id }
+                              }
                               ... on SeasonStatusChangedNotification { season { id } previousStatus newStatus }
                               ... on GameScheduledNotification { game { id } }
                               ... on GameForfeitedNotification { game { id } }
@@ -402,60 +394,60 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[3].node.redeemedBy.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("notifications.edges[4].node.league.id")
+                .path("notifications.edges[4].node.__typename")
+                .entity(String.class)
+                .isEqualTo("MemberRemovedNotification")
+                .path("notifications.edges[4].node.community.__typename")
+                .entity(String.class)
+                .isEqualTo("League")
+                .path("notifications.edges[4].node.community.id")
                 .entity(String.class)
                 .isEqualTo("10")
-                .path("notifications.edges[4].node.leagueName")
+                .path("notifications.edges[4].node.communityName")
                 .entity(String.class)
                 .isEqualTo("League 10")
-                .path("notifications.edges[4].node.addedBy.id")
+                .path("notifications.edges[4].node.removedBy.id")
                 .entity(String.class)
                 .isEqualTo("1")
-                .path("notifications.edges[5].node.group.id")
+                .path("notifications.edges[5].node.community.__typename")
+                .entity(String.class)
+                .isEqualTo("Group")
+                .path("notifications.edges[5].node.community.id")
                 .entity(String.class)
                 .isEqualTo("11")
-                .path("notifications.edges[5].node.groupName")
+                .path("notifications.edges[5].node.communityName")
                 .entity(String.class)
                 .isEqualTo("Group 11")
-                .path("notifications.edges[6].node.__typename")
-                .entity(String.class)
-                .isEqualTo("LeagueMemberRemovedNotification")
-                .path("notifications.edges[6].node.removedBy.id")
-                .entity(String.class)
-                .isEqualTo("1")
-                .path("notifications.edges[7].node.group.id")
-                .entity(String.class)
-                .isEqualTo("11")
-                .path("notifications.edges[7].node.removedBy")
+                .path("notifications.edges[5].node.removedBy")
                 .valueIsNull()
-                .path("notifications.edges[8].node.season.id")
+                .path("notifications.edges[6].node.season.id")
                 .entity(String.class)
                 .isEqualTo("3")
-                .path("notifications.edges[8].node.previousStatus")
+                .path("notifications.edges[6].node.previousStatus")
                 .entity(String.class)
                 .isEqualTo("ACTIVE")
-                .path("notifications.edges[8].node.newStatus")
+                .path("notifications.edges[6].node.newStatus")
                 .entity(String.class)
                 .isEqualTo("COMPLETED")
-                .path("notifications.edges[9].node.game.id")
+                .path("notifications.edges[7].node.game.id")
                 .entity(String.class)
                 .isEqualTo("200")
-                .path("notifications.edges[10].node.__typename")
+                .path("notifications.edges[8].node.__typename")
                 .entity(String.class)
                 .isEqualTo("GameForfeitedNotification")
-                .path("notifications.edges[11].node.reporter.id")
+                .path("notifications.edges[9].node.reporter.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("notifications.edges[11].node.concernType")
+                .path("notifications.edges[9].node.concernType")
                 .entity(String.class)
                 .isEqualTo("INCORRECT_SCORE")
-                .path("notifications.edges[11].node.note")
+                .path("notifications.edges[9].node.note")
                 .entity(String.class)
                 .isEqualTo("Final was 21-19")
-                .path("notifications.edges[12].node.reporter.id")
+                .path("notifications.edges[10].node.reporter.id")
                 .entity(String.class)
                 .isEqualTo("42")
-                .path("notifications.edges[13].node.confirmedBy.id")
+                .path("notifications.edges[11].node.confirmedBy.id")
                 .entity(String.class)
                 .isEqualTo("43");
     }
@@ -513,12 +505,12 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         readableLeagueIds.clear();
         readableGroupIds.clear();
 
-        var leagueRemoved = new LeagueMemberRemovedNotificationGraphQLDto();
-        leagueRemoved.setLeagueId(10L);
+        var leagueRemoved = new MemberRemovedNotificationGraphQLDto();
+        leagueRemoved.setCommunityId(10L);
         add(leagueRemoved);
 
-        var groupRemoved = new GroupMemberRemovedNotificationGraphQLDto();
-        groupRemoved.setGroupId(11L);
+        var groupRemoved = new MemberRemovedNotificationGraphQLDto();
+        groupRemoved.setCommunityId(11L);
         add(groupRemoved);
 
         var seasonChanged = new SeasonStatusChangedNotificationGraphQLDto();
@@ -532,8 +524,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                         query {
                           notifications(first: 50) {
                             edges { node {
-                              ... on LeagueMemberRemovedNotification { league { id } leagueName }
-                              ... on GroupMemberRemovedNotification { group { id } groupName }
+                              ... on MemberRemovedNotification { community { id } communityName }
                               ... on SeasonStatusChangedNotification { season { id } }
                             } }
                           }
@@ -542,14 +533,14 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .errors()
                 .verify()
-                .path("notifications.edges[0].node.league")
+                .path("notifications.edges[0].node.community")
                 .valueIsNull()
-                .path("notifications.edges[0].node.leagueName")
+                .path("notifications.edges[0].node.communityName")
                 .entity(String.class)
                 .isEqualTo("League 10")
-                .path("notifications.edges[1].node.group")
+                .path("notifications.edges[1].node.community")
                 .valueIsNull()
-                .path("notifications.edges[1].node.groupName")
+                .path("notifications.edges[1].node.communityName")
                 .entity(String.class)
                 .isEqualTo("Group 11")
                 .path("notifications.edges[2].node.season")

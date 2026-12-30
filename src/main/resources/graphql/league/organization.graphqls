@@ -1,12 +1,13 @@
 """
 A container that owns one or more `League` aggregates. Created by any
-authenticated user; the creator auto-becomes the sole `OrganizationAdmin`.
+authenticated user, who becomes its only administrator. Everybody in it is one;
+who only plays in its Leagues is a member of those.
 
 Visibility: Organizations are globally readable. Discovery queries filter
 out archived organizations. Archived orgs remain resolvable by id for
 historical deep-links.
 """
-type Organization implements Node {
+type Organization implements Community & Node {
   id: ID!
   name: String!
   description: String
@@ -25,34 +26,15 @@ type Organization implements Node {
   createdBy: User!
   """Leagues owned by this Organization."""
   leagues(first: Int, after: String, last: Int, before: String): LeagueConnection!
-  """Active admin roster."""
-  admins(first: Int, after: String, last: Int, before: String): OrganizationAdminConnection!
+  """Its administrators, by when they joined. Empty for everyone else."""
+  members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
   """
   Whether the viewer may do this right now. UPDATE: edit and archive this Organization. False once it is archived.
-  Only UPDATE can be asked about an Organization.
+  LEAVE: false for who is not in it and for the only administrator. Only these can be asked about an Organization.
   """
   can(action: Action!): Boolean!
-}
-
-"""
-An admin membership on an `Organization`. Only admins are tracked — there is
-no `OrganizationMember` type (non-admin participation flows through
-`LeagueMembership`).
-"""
-type OrganizationAdmin implements Node {
-  id: ID!
-  organizationId: ID!
-  user: User!
-  """
-  User who added this admin. Null for the first admin (the Organization
-  creator self-seeded).
-  """
-  invitedBy: User
-  """
-  When the admin accepted the role. Equal to the direct-add creation
-  timestamp, or the `Invitation.acceptedAt` for email-path adds.
-  """
-  acceptedAt: DateTime
+  """The viewer's own membership. Null when the viewer is not in it or not signed in."""
+  viewerMember: Member
 }
 
 type OrganizationEdge implements Edge {
@@ -62,16 +44,6 @@ type OrganizationEdge implements Edge {
 
 type OrganizationConnection implements Connection {
   edges: [OrganizationEdge!]!
-  pageInfo: PageInfo!
-}
-
-type OrganizationAdminEdge implements Edge {
-  cursor: String!
-  node: OrganizationAdmin!
-}
-
-type OrganizationAdminConnection implements Connection {
-  edges: [OrganizationAdminEdge!]!
   pageInfo: PageInfo!
 }
 
@@ -127,15 +99,12 @@ type ArchiveOrganizationResponse {
 }
 
 type AddOrganizationAdminResponse {
-  admin: OrganizationAdmin!
+  member: Member!
 }
 
 type RemoveOrganizationAdminResponse {
-  admin: OrganizationAdmin!
-}
-
-type LeaveOrganizationResponse {
-  admin: OrganizationAdmin!
+  """The id of the Member who was removed."""
+  memberId: ID!
 }
 
 type OrganizationNotFoundError implements Error {
@@ -151,15 +120,10 @@ type OrganizationArchivedError implements Error {
   organizationId: ID!
 }
 
-"""
-The sole remaining admin cannot leave, be removed or be demoted. In a League that belongs to an Organization they
-can, because the Organization's admins run it too.
-"""
+"""The only administrator of an Organization cannot be removed."""
 type LastAdminError implements Error {
   message: String!
-  organizationId: ID
-  leagueId: ID
-  groupId: ID
+  organizationId: ID!
 }
 
 """
@@ -189,11 +153,6 @@ union RemoveOrganizationAdminResult =
   | InsufficientOrganizationRoleError
   | LastAdminError
 
-union LeaveOrganizationResult =
-    LeaveOrganizationResponse
-  | OrganizationNotFoundError
-  | LastAdminError
-
 extend type Query {
   """
   Resolve a single Organization by its id. Returns null for an unknown id.
@@ -212,10 +171,7 @@ extend type Query {
     last: Int
     before: String
   ): OrganizationConnection!
-  """
-  Organizations where the current user holds an active `OrganizationAdmin`
-  row. Requires authentication.
-  """
+  """Organizations the viewer administers, without the archived ones, newest first. Requires authentication."""
   myOrganizations(
     first: Int
     after: String
@@ -252,6 +208,4 @@ extend type Mutation {
   """
   addOrganizationAdmin(input: AddOrganizationAdminInput!): AddOrganizationAdminResult!
   removeOrganizationAdmin(input: RemoveOrganizationAdminInput!): RemoveOrganizationAdminResult!
-  """Self-initiated leave. `LastAdminError` when the caller is the sole remaining admin."""
-  leaveOrganization(organizationId: ID!): LeaveOrganizationResult!
 }

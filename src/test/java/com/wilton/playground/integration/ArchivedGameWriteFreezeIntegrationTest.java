@@ -476,8 +476,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         GroupGame groupGame = groupGame();
         archiveGroup(groupGame.groupId());
 
-        assertThat(typename(member, "leaveGroup(groupId: \"%d\")".formatted(groupGame.groupId()), "leaveGroup"))
-                .isEqualTo("LeaveGroupResponse");
+        MemberTestFixtures.does(
+                member, MemberTestFixtures.leave("groupId", groupGame.groupId().toString()));
         assertThat(membershipRows.ended(groupGame.groupId(), memberId)).isOne();
     }
 
@@ -486,12 +486,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         GroupGame groupGame = groupGame();
         archiveGroup(groupGame.groupId());
 
-        assertThat(typename(
-                        admin,
-                        "removeGroupMember(input: { groupId: \"%d\", userId: \"%d\" })"
-                                .formatted(groupGame.groupId(), memberId),
-                        "removeGroupMember"))
-                .isEqualTo("RemoveGroupMemberResponse");
+        new GroupTestFixtures(admin).removeMember(groupGame.groupId().toString(), memberId);
         assertThat(membershipRows.ended(groupGame.groupId(), memberId)).isOne();
     }
 
@@ -591,7 +586,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         GroupTestFixtures groups = new GroupTestFixtures(admin);
         String groupId = groups.createGroup("Pickup");
         String seriesId = groups.createGameSeries(groupId);
-        groups.addGroupMember(groupId, memberId);
+        groups.addMember(groupId, member, memberId);
         LocalDate occurrenceDate = jdbcTemplate.queryForObject(
                 "select dtstart::date from game_series where id = ?", LocalDate.class, Long.parseLong(seriesId));
         return new GroupSeries(Long.parseLong(groupId), Long.parseLong(seriesId), occurrenceDate);

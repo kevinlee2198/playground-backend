@@ -1506,7 +1506,6 @@ CREATE TABLE membership (
     community_id       BIGINT NOT NULL REFERENCES community(id) ON DELETE CASCADE,
     person_id          BIGINT NOT NULL REFERENCES person(id),
     role               TEXT NOT NULL,
-    invited_by_id      BIGINT REFERENCES playground_user(id),
     joined_at          TIMESTAMPTZ NOT NULL,
     ended_at           TIMESTAMPTZ,
     end_reason         TEXT,
@@ -1514,13 +1513,14 @@ CREATE TABLE membership (
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    CONSTRAINT membership_role_known CHECK (role IN ('ADMIN', 'MEMBER')),
+    CONSTRAINT membership_role_known CHECK (role IN ('ADMIN', 'SCOREKEEPER', 'MEMBER')),
     CONSTRAINT membership_end_reason_known CHECK (end_reason IN ('REMOVED')),
     CONSTRAINT membership_reason_only_with_an_end CHECK (end_reason IS NULL OR ended_at IS NOT NULL)
 );
 CREATE UNIQUE INDEX membership_active_uidx ON membership(community_id, person_id) WHERE ended_at IS NULL;
 CREATE INDEX membership_active_person_idx ON membership(person_id) WHERE ended_at IS NULL;
-CREATE INDEX membership_ended_idx ON membership(community_id, id) WHERE ended_at IS NOT NULL;
+CREATE INDEX membership_list_idx
+    ON membership(community_id, (CASE WHEN role = 'ADMIN' THEN 0 ELSE 1 END), joined_at, id) WHERE ended_at IS NULL;
 
 CREATE TABLE organization (
     id   BIGINT PRIMARY KEY,

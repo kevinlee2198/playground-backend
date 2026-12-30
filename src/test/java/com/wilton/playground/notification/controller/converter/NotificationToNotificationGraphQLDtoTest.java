@@ -13,15 +13,12 @@ import com.wilton.playground.notification.controller.dto.GameResultDisputedNotif
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
@@ -81,41 +78,18 @@ class NotificationToNotificationGraphQLDtoTest {
     class Memberships {
 
         @Test
-        void leagueMemberAdded_withActor() {
-            var dto = (LeagueMemberAddedNotificationGraphQLDto)
-                    convert(NotificationTemplate.LEAGUE_MEMBER_ADDED, Map.of("leagueId", 10, "actorId", 1));
-            assertThat(dto.getLeagueId()).isEqualTo(10L);
+        void memberRemoved_withActor() {
+            var dto = (MemberRemovedNotificationGraphQLDto)
+                    convert(NotificationTemplate.MEMBER_REMOVED, Map.of("communityId", 10, "actorId", 1));
+            assertThat(dto.getCommunityId()).isEqualTo(10L);
             assertThat(dto.getActorId()).isEqualTo(1L);
         }
 
         @Test
-        void leagueMemberAdded_withoutActor_isNull() {
-            var dto = (LeagueMemberAddedNotificationGraphQLDto)
-                    convert(NotificationTemplate.LEAGUE_MEMBER_ADDED, Map.of("leagueId", 10));
-            assertThat(dto.getActorId()).isNull();
-        }
-
-        @Test
-        void groupMemberAdded() {
-            var dto = (GroupMemberAddedNotificationGraphQLDto)
-                    convert(NotificationTemplate.GROUP_MEMBER_ADDED, Map.of("groupId", 11, "actorId", 1));
-            assertThat(dto.getGroupId()).isEqualTo(11L);
-            assertThat(dto.getActorId()).isEqualTo(1L);
-        }
-
-        @Test
-        void leagueMemberRemoved() {
-            var dto = (LeagueMemberRemovedNotificationGraphQLDto)
-                    convert(NotificationTemplate.LEAGUE_MEMBER_REMOVED, Map.of("leagueId", 10, "actorId", 1));
-            assertThat(dto.getLeagueId()).isEqualTo(10L);
-            assertThat(dto.getActorId()).isEqualTo(1L);
-        }
-
-        @Test
-        void groupMemberRemoved_withoutActor_isNull() {
-            var dto = (GroupMemberRemovedNotificationGraphQLDto)
-                    convert(NotificationTemplate.GROUP_MEMBER_REMOVED, Map.of("groupId", 11));
-            assertThat(dto.getGroupId()).isEqualTo(11L);
+        void memberRemoved_withoutActor_isNull() {
+            var dto = (MemberRemovedNotificationGraphQLDto)
+                    convert(NotificationTemplate.MEMBER_REMOVED, Map.of("communityId", 11));
+            assertThat(dto.getCommunityId()).isEqualTo(11L);
             assertThat(dto.getActorId()).isNull();
         }
 

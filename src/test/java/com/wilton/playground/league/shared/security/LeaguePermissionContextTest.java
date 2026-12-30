@@ -3,11 +3,13 @@ package com.wilton.playground.league.shared.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.google.protobuf.Value;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -18,13 +20,14 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
-import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.domain.MembershipRole;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -39,15 +42,12 @@ class LeaguePermissionContextTest {
     @Mock
     private LeaguePrincipalAttributes leagueAttrs;
 
-    @Mock
-    private LeagueRepository leagueRepository;
-
     private LeaguePermissionContext permissionContext;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        permissionContext = new LeaguePermissionContext(permissionService, leagueAttrs, leagueRepository);
+        permissionContext = new LeaguePermissionContext(permissionService, leagueAttrs);
         when(leagueAttrs.communityRoles(any())).thenReturn(CommunityRoles.NONE);
     }
 
@@ -59,20 +59,20 @@ class LeaguePermissionContextTest {
 
         assertThat(resource.getKind()).isEqualTo("game_result");
         assertThat(resource.getId()).isEqualTo("100");
-        assertThat(resource.getAttributes()).containsKeys("leagueId", "organizationId", "leagueVisibility", "teamIds");
+        assertThat(resource.getAttributes()).containsOnlyKeys("communityId", "leagueVisibility", "teamIds");
     }
 
     @Test
-    void aLeagueWithoutAnOrganization_isAskedAboutWithoutOne() {
-        League league = league(200L, null, LeagueVisibility.PUBLIC);
+    void aMembership_isAskedAboutWithItsCommunity_andWhoseItIs() {
+        PermissionResource resource = LeaguePermissionContext.membershipResource(200L, 321L, 7L);
 
-        assertThat(permissionContext.leagueResource(league).getAttributes())
-                .containsOnlyKeys("leagueId", "leagueVisibility");
-        assertThat(permissionContext
-                        .gameResultResource(100L, league, List.of(400L))
-                        .getAttributes())
-                .containsKeys("leagueId", "leagueVisibility", "teamIds")
-                .doesNotContainKey("organizationId");
+        assertThat(resource.getKind()).isEqualTo(ResourceKinds.MEMBERSHIP);
+        assertThat(resource.getId()).isEqualTo("321");
+        assertThat(resource.getAttributes()).containsOnlyKeys("communityId", "userId");
+        assertThat(stringAttribute(resource, "communityId")).isEqualTo("200");
+        assertThat(stringAttribute(resource, "userId")).isEqualTo("7");
+        assertThat(LeaguePermissionContext.membershipResource(200L, null, null).getAttributes())
+                .containsOnlyKeys("communityId");
     }
 
     @Test
@@ -97,9 +97,8 @@ class LeaguePermissionContextTest {
         PermissionResource resource = captor.getValue().getResource();
         assertThat(resource.getKind()).isEqualTo(ResourceKinds.LEAGUE);
         assertThat(resource.getId()).isEqualTo("200");
-        assertThat(resource.getAttributes()).hasSize(3);
-        assertThat(stringAttribute(resource, "leagueId")).isEqualTo("200");
-        assertThat(stringAttribute(resource, "organizationId")).isEqualTo("300");
+        assertThat(resource.getAttributes()).hasSize(2);
+        assertThat(stringAttribute(resource, "communityId")).isEqualTo("200");
         assertThat(stringAttribute(resource, "leagueVisibility")).isEqualTo("UNLISTED");
     }
 
@@ -126,12 +125,29 @@ class LeaguePermissionContextTest {
     }
 
     @Test
-    void aSignedInPerson_isAskedAboutAsAUser_withTheRolesTheyHold() {
+    void aSignedInPerson_isAskedAboutAsAUser_withTheRolesTheyHoldInEveryKind() {
+        when(leagueAttrs.communityRoles(any()))
+                .thenReturn(new CommunityRoles(
+                        Map.of(1L, MembershipRole.SCOREKEEPER), Map.of(2L, MembershipRole.MEMBER), Set.of(3L)));
+
         PermissionPrincipal asked = principalAskedAbout(principal());
 
         assertThat(asked.getRoles()).containsExactly("user");
-        assertThat(asked.getAttributes())
-                .containsOnlyKeys("orgAdminIds", "leagueRoles", "groupRoles", "captainOfLeagueTeamIds");
+        assertThat(asked.getAttributes()).containsOnlyKeys("communityRoles", "captainOfLeagueTeamIds");
+        assertThat(asked.getAttributes()
+                        .get("communityRoles")
+                        .getAttributeValue()
+                        .toValue()
+                        .getStructValue()
+                        .getFieldsMap())
+                .containsOnly(
+                        entry("1", stringValue("SCOREKEEPER")),
+                        entry("2", stringValue("MEMBER")),
+                        entry("3", stringValue("ADMIN")));
+    }
+
+    private static Value stringValue(String value) {
+        return Value.newBuilder().setStringValue(value).build();
     }
 
     private PermissionPrincipal principalAskedAbout(PlaygroundPrincipal caller) {

@@ -22,7 +22,6 @@ import com.wilton.playground.league.casual.controller.converter.CreateGameSeries
 import com.wilton.playground.league.casual.controller.converter.CreateGroupInputGraphQLDtoToCreateGroupRequest;
 import com.wilton.playground.league.casual.controller.converter.CreateGroupPlaceholderPlayerInputGraphQLDtoToCreateRequest;
 import com.wilton.playground.league.casual.controller.converter.GameSeriesToGameSeriesGraphQLDto;
-import com.wilton.playground.league.casual.controller.converter.GroupMembershipToGroupMembershipGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.GroupPlayerToGroupPlayerGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.GroupToGroupGraphQLDto;
 import com.wilton.playground.league.casual.controller.converter.UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest;
@@ -36,12 +35,10 @@ import com.wilton.playground.league.competition.controller.converter.CreateOrgan
 import com.wilton.playground.league.competition.controller.converter.CreateScheduledGameInputGraphQLDtoToCreateScheduledGameRequest;
 import com.wilton.playground.league.competition.controller.converter.CreateSeasonInputGraphQLDtoToCreateSeasonRequest;
 import com.wilton.playground.league.competition.controller.converter.GameResultToGameResultGraphQLDto;
-import com.wilton.playground.league.competition.controller.converter.LeagueMembershipToLeagueMembershipGraphQLDto;
 import com.wilton.playground.league.competition.controller.converter.LeaguePlayerToLeaguePlayerGraphQLDto;
 import com.wilton.playground.league.competition.controller.converter.LeagueTeamRosterToLeagueTeamRosterGraphQLDto;
 import com.wilton.playground.league.competition.controller.converter.LeagueTeamToLeagueTeamGraphQLDto;
 import com.wilton.playground.league.competition.controller.converter.LeagueToLeagueGraphQLDto;
-import com.wilton.playground.league.competition.controller.converter.OrganizationAdminToOrganizationAdminGraphQLDto;
 import com.wilton.playground.league.competition.controller.converter.OrganizationToOrganizationGraphQLDto;
 import com.wilton.playground.league.competition.controller.converter.SeasonToSeasonGraphQLDto;
 import com.wilton.playground.league.competition.controller.converter.UpdateLeagueInputGraphQLDtoToUpdateLeagueRequest;
@@ -121,7 +118,6 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest());
         registry.addConverter(new CreateGroupInputGraphQLDtoToCreateGroupRequest());
         registry.addConverter(new CreateGroupPlaceholderPlayerInputGraphQLDtoToCreateRequest());
-        registry.addConverter(new GroupMembershipToGroupMembershipGraphQLDto());
         registry.addConverter(new GroupPlayerToGroupPlayerGraphQLDto());
         registry.addConverter(new GroupToGroupGraphQLDto());
         registry.addConverter(new UpdateGroupInputGraphQLDtoToUpdateGroupRequest());
@@ -137,12 +133,10 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new CreateSeasonInputGraphQLDtoToCreateSeasonRequest());
         registry.addConverter(new SeasonToSeasonGraphQLDto());
         registry.addConverter(new UpdateSeasonInputGraphQLDtoToUpdateSeasonRequest());
-        registry.addConverter(new LeagueMembershipToLeagueMembershipGraphQLDto());
         registry.addConverter(new LeaguePlayerToLeaguePlayerGraphQLDto());
         registry.addConverter(new LeagueTeamRosterToLeagueTeamRosterGraphQLDto());
         registry.addConverter(new LeagueTeamToLeagueTeamGraphQLDto());
         registry.addConverter(new LeagueToLeagueGraphQLDto());
-        registry.addConverter(new OrganizationAdminToOrganizationAdminGraphQLDto());
         registry.addConverter(new OrganizationToOrganizationGraphQLDto());
         registry.addConverter(new UpdateLeagueInputGraphQLDtoToUpdateLeagueRequest());
         registry.addConverter(new UpdateLeaguePlaceholderPlayerInputGraphQLDtoToUpdateRequest());

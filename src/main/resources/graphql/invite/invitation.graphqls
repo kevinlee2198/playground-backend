@@ -42,7 +42,7 @@ type Invitation implements Node {
   """Which aggregate kind this invitation targets (`LEAGUE` or `GROUP`)."""
   ownerType: OwnerType!
   """The League or Group this belongs to. Null when the viewer cannot read the owner."""
-  owner: Owner
+  owner: Community
   """
   Invited email address. Null when the invitation is direct-add against a
   known user (in which case `invitee` is populated).
@@ -56,7 +56,7 @@ type Invitation implements Node {
   """User who sent the invitation."""
   invitedBy: User!
   """Role the invitee will receive on accept."""
-  role: MembershipRole!
+  role: InvitationRole!
   """Current lifecycle status."""
   status: InvitationStatus!
   """
@@ -178,7 +178,7 @@ type InviteLink implements Node {
   """Which aggregate kind this link targets."""
   ownerType: OwnerType!
   """The League or Group this belongs to. Null when the viewer cannot read the owner."""
-  owner: Owner
+  owner: Community
   """User who created the link."""
   createdBy: User!
   """
@@ -188,7 +188,7 @@ type InviteLink implements Node {
   """
   tokenPreview: String!
   """Role granted on redeem. Always `MEMBER` in v1 — links cannot mint Admins."""
-  role: MembershipRole!
+  role: InvitationRole!
   """
   Total redemption cap at creation time. Null for unlimited links.
   Immutable post-create.
@@ -276,7 +276,7 @@ input SendInvitationsInput {
   """Recipients to invite. Max 200 per call."""
   recipients: [InvitationRecipientInput!]!
   """Role the invitees will receive on accept. Defaults to `MEMBER`."""
-  role: MembershipRole = MEMBER
+  role: InvitationRole = MEMBER
 }
 
 """
@@ -627,7 +627,7 @@ extend type Mutation {
   the recipient of a `SENT` or `REVOKED` invitation that is not past
   `expiresAt` gets `InvitationOwnerArchivedError`. On success, atomically:
   - sets `status = ACCEPTED` + `acceptedBy`
-  - creates `LeagueMembership` / `GroupMembership` with the invited role
+  - creates the `Member` with the invited role
   - for LEAGUE owners, creates or re-activates the `LeaguePlayer`
   - emits `MembershipChanged`, which drives the chat-room sync
   - fires notification #2 `INVITATION_ACCEPTED` to the inviter

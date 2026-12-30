@@ -2,7 +2,6 @@ package com.wilton.playground.league.casual.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -22,11 +21,11 @@ import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
-import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.CommunitySpecifications;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -42,13 +41,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -100,7 +99,10 @@ class GroupServiceImpl implements GroupService {
     @Override
     @Transactional
     public Group createGroup(CreateGroupRequest request, PlaygroundPrincipal principal) {
-        permissionContext.assertAllowed(principal, resource(null, Map.of()), PlaygroundResourceAction.CREATE);
+        permissionContext.assertAllowed(
+                principal,
+                PermissionResource.builder().kind(GROUP_RESOURCE_KIND).build(),
+                PlaygroundResourceAction.CREATE);
 
         Optional<Group> replayed = findCreatedGroup(request, principal);
         if (replayed.isPresent()) {
@@ -143,7 +145,7 @@ class GroupServiceImpl implements GroupService {
     public Group updateGroup(UpdateGroupRequest request, PlaygroundPrincipal principal) {
         Group group = lockedReadableGroup(request.groupId(), principal);
         permissionContext.assertAllowed(
-                principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.UPDATE);
+                principal, LeaguePermissionContext.groupResource(group.getId()), PlaygroundResourceAction.UPDATE);
         if (group.isArchived()) {
             throw new GroupArchivedException(group.getId());
         }
@@ -168,7 +170,7 @@ class GroupServiceImpl implements GroupService {
     public Group archiveGroup(Long groupId, PlaygroundPrincipal principal) {
         Group group = lockedReadableGroup(groupId, principal);
         permissionContext.assertAllowed(
-                principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.ARCHIVE);
+                principal, LeaguePermissionContext.groupResource(group.getId()), PlaygroundResourceAction.ARCHIVE);
         if (group.isArchived()) {
             return group;
         }
@@ -199,7 +201,9 @@ class GroupServiceImpl implements GroupService {
         return groupRepository
                 .findById(groupId)
                 .filter(group -> permissionContext.isAllowed(
-                        principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.READ));
+                        principal,
+                        LeaguePermissionContext.groupResource(group.getId()),
+                        PlaygroundResourceAction.READ));
     }
 
     @Override
@@ -211,16 +215,12 @@ class GroupServiceImpl implements GroupService {
     @Override
     @Transactional(readOnly = true)
     public Window<Group> findMyGroups(PlaygroundPrincipal principal, MembershipRole role, Scrollable scrollable) {
-        CommunityRoles roles = permissionContext.roles(principal);
-        Set<Long> groupIds = role == null ? roles.groupRoles().keySet() : roles.groupIds(role);
-        if (groupIds.isEmpty()) {
-            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
-        }
-        List<Group> groups = groupRepository.findByIdIn(groupIds).stream()
-                .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
-                .limit(role == null ? groupIds.size() : scrollable.limit().max())
-                .toList();
-        return Window.from(groups, _ -> ScrollPosition.keyset(), false);
+        Specification<Group> mine = CommunitySpecifications.withMember(principal.id(), role);
+        return groupRepository.findBy(
+                mine,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     @Override
@@ -235,7 +235,7 @@ class GroupServiceImpl implements GroupService {
         Map<Long, Group> readable = new HashMap<>();
         for (Group group : findAllByIds(ids)) {
             if (permissionContext.isAllowed(
-                    principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.READ)) {
+                    principal, LeaguePermissionContext.groupResource(group.getId()), PlaygroundResourceAction.READ)) {
                 readable.put(group.getId(), group);
             }
         }
@@ -246,8 +246,8 @@ class GroupServiceImpl implements GroupService {
     @Transactional(readOnly = true)
     public Window<Game> findGamesForGroup(
             Long groupId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
-        Map<String, PermissionAttribute> attrs = Map.of("groupId", PermissionAttribute.stringValue(groupId.toString()));
-        if (!permissionContext.isAllowed(principal, resource(groupId, attrs), PlaygroundResourceAction.READ)) {
+        if (!permissionContext.isAllowed(
+                principal, LeaguePermissionContext.groupResource(groupId), PlaygroundResourceAction.READ)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
         return status == null
@@ -265,26 +265,14 @@ class GroupServiceImpl implements GroupService {
 
     private void requireReadable(Group group, PlaygroundPrincipal principal) {
         permissionContext.requireReadable(
-                principal, resource(group.getId(), attrsFor(group)), () -> new GroupNotFoundException(group.getId()));
+                principal,
+                LeaguePermissionContext.groupResource(group.getId()),
+                () -> new GroupNotFoundException(group.getId()));
     }
 
     private static void validateTimezone(String tz) {
         if (!TimeZones.isKnown(tz)) {
             throw new InvalidTimezoneException();
         }
-    }
-
-    private PermissionResource resource(Long id, Map<String, PermissionAttribute> attrs) {
-        return PermissionResource.builder()
-                .kind(GROUP_RESOURCE_KIND)
-                .id(id == null ? null : id.toString())
-                .attributes(attrs)
-                .build();
-    }
-
-    private Map<String, PermissionAttribute> attrsFor(Group group) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put("groupId", PermissionAttribute.stringValue(group.getId().toString()));
-        return attrs;
     }
 }

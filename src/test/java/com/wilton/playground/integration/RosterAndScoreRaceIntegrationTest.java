@@ -133,10 +133,23 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         Long ownerId = role == AdminRole.ORGANIZATION
                 ? jdbc.queryForObject("SELECT organization_id FROM league WHERE id = ?", Long.class, team.parentId())
                 : team.parentId();
-        assertThat(answer(admin, role.grant.formatted(ownerId, member.id()))).isEqualTo(role.granted);
+        String grantCall;
+        String revokeCall;
+        if (role == AdminRole.ORGANIZATION) {
+            grantCall = "addOrganizationAdmin(input: { organizationId: %d, recipient: { userId: %d } })"
+                    .formatted(ownerId, member.id());
+            revokeCall = "removeOrganizationAdmin(input: { organizationId: %d, userId: %d })"
+                    .formatted(ownerId, member.id());
+        } else {
+            String memberId =
+                    MemberTestFixtures.memberId(admin.tester(), role.community, ownerId.toString(), member.id());
+            grantCall = MemberTestFixtures.changeRole(memberId, "ADMIN");
+            revokeCall = MemberTestFixtures.changeRole(memberId, "MEMBER");
+        }
+        MemberTestFixtures.does(admin.tester(), grantCall);
         long before = gameRevision(admin.tester(), team.gameId().toString());
 
-        Callable<String> revoke = () -> answer(admin, role.revoke.formatted(ownerId, member.id()));
+        Callable<String> revoke = () -> answer(admin, revokeCall);
         Callable<String> refused = () -> answer(member, write.on(team.gameId(), team.id()));
 
         List<String> answers;
@@ -265,7 +278,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     private GroupGame groupGame(Sport sport) {
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         String groupId = groups.createGroup("Race Group");
-        groups.addGroupMember(groupId, member.id());
+        groups.addMember(groupId, member.tester(), member.id());
         Long seriesId = Long.valueOf(groups.createSeries(groupId, "Weekly", sport.defaults));
         LocalDate date =
                 jdbc.queryForObject("SELECT dtstart::date FROM game_series WHERE id = ?", LocalDate.class, seriesId);
@@ -353,36 +366,17 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private enum AdminRole {
-        GROUP(
-                Parent.GROUP,
-                "promoteToGroupAdmin(input: { groupId: %d, userId: %d })",
-                "PromoteToGroupAdminResponse",
-                "demoteFromGroupAdmin(input: { groupId: %d, userId: %d })",
-                "DemoteFromGroupAdminResponse"),
-        LEAGUE(
-                Parent.LEAGUE,
-                "promoteToLeagueAdmin(input: { leagueId: %d, userId: %d })",
-                "PromoteToLeagueAdminResponse",
-                "demoteFromLeagueAdmin(input: { leagueId: %d, userId: %d })",
-                "DemoteFromLeagueAdminResponse"),
-        ORGANIZATION(
-                Parent.LEAGUE,
-                "addOrganizationAdmin(input: { organizationId: %d, recipient: { userId: %d } })",
-                "AddOrganizationAdminResponse",
-                "removeOrganizationAdmin(input: { organizationId: %d, userId: %d })",
-                "RemoveOrganizationAdminResponse");
+        GROUP(Parent.GROUP, MemberTestFixtures.GROUP, "ChangeMemberRoleResponse"),
+        LEAGUE(Parent.LEAGUE, MemberTestFixtures.LEAGUE, "ChangeMemberRoleResponse"),
+        ORGANIZATION(Parent.LEAGUE, MemberTestFixtures.ORGANIZATION, "RemoveOrganizationAdminResponse");
 
         private final Parent parent;
-        private final String grant;
-        private final String granted;
-        private final String revoke;
+        private final String community;
         private final String revoked;
 
-        AdminRole(Parent parent, String grant, String granted, String revoke, String revoked) {
+        AdminRole(Parent parent, String community, String revoked) {
             this.parent = parent;
-            this.grant = grant;
-            this.granted = granted;
-            this.revoke = revoke;
+            this.community = community;
             this.revoked = revoked;
         }
     }

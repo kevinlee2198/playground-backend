@@ -16,6 +16,7 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
 import com.wilton.playground.league.shared.domain.Invitation;
@@ -30,15 +31,12 @@ import com.wilton.playground.notification.controller.dto.GameResultDisputedNotif
 import com.wilton.playground.notification.controller.dto.GameResultReportedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -146,84 +144,30 @@ class LeagueNotificationController {
         return users(notifications, InviteLinkRedeemedNotificationGraphQLDto::getRedeemerId, principal);
     }
 
-    @BatchMapping(typeName = "LeagueMemberAddedNotification", field = "league")
-    public Map<LeagueMemberAddedNotificationGraphQLDto, LeagueGraphQLDto> leagueMemberAddedLeague(
-            List<LeagueMemberAddedNotificationGraphQLDto> notifications,
+    @BatchMapping(typeName = "MemberRemovedNotification", field = "community")
+    public Map<MemberRemovedNotificationGraphQLDto, CommunityGraphQLDto> memberRemovedCommunity(
+            List<MemberRemovedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return leagues(notifications, LeagueMemberAddedNotificationGraphQLDto::getLeagueId, principal);
+        return fromLeaguesAndGroups(
+                notifications,
+                leagues(notifications, MemberRemovedNotificationGraphQLDto::getCommunityId, principal),
+                groups(notifications, MemberRemovedNotificationGraphQLDto::getCommunityId, principal));
     }
 
-    @BatchMapping(typeName = "LeagueMemberAddedNotification", field = "leagueName")
-    public Map<LeagueMemberAddedNotificationGraphQLDto, String> leagueMemberAddedLeagueName(
-            List<LeagueMemberAddedNotificationGraphQLDto> notifications) {
-        return leagueNames(notifications, LeagueMemberAddedNotificationGraphQLDto::getLeagueId);
+    @BatchMapping(typeName = "MemberRemovedNotification", field = "communityName")
+    public Map<MemberRemovedNotificationGraphQLDto, String> memberRemovedCommunityName(
+            List<MemberRemovedNotificationGraphQLDto> notifications) {
+        return fromLeaguesAndGroups(
+                notifications,
+                leagueNames(notifications, MemberRemovedNotificationGraphQLDto::getCommunityId),
+                groupNames(notifications, MemberRemovedNotificationGraphQLDto::getCommunityId));
     }
 
-    @BatchMapping(typeName = "LeagueMemberAddedNotification", field = "addedBy")
-    public Map<LeagueMemberAddedNotificationGraphQLDto, UserGraphQLDto> leagueMemberAddedBy(
-            List<LeagueMemberAddedNotificationGraphQLDto> notifications,
+    @BatchMapping(typeName = "MemberRemovedNotification", field = "removedBy")
+    public Map<MemberRemovedNotificationGraphQLDto, UserGraphQLDto> memberRemovedBy(
+            List<MemberRemovedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, LeagueMemberAddedNotificationGraphQLDto::getActorId, principal);
-    }
-
-    @BatchMapping(typeName = "GroupMemberAddedNotification", field = "group")
-    public Map<GroupMemberAddedNotificationGraphQLDto, GroupGraphQLDto> groupMemberAddedGroup(
-            List<GroupMemberAddedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return groups(notifications, GroupMemberAddedNotificationGraphQLDto::getGroupId, principal);
-    }
-
-    @BatchMapping(typeName = "GroupMemberAddedNotification", field = "groupName")
-    public Map<GroupMemberAddedNotificationGraphQLDto, String> groupMemberAddedGroupName(
-            List<GroupMemberAddedNotificationGraphQLDto> notifications) {
-        return groupNames(notifications, GroupMemberAddedNotificationGraphQLDto::getGroupId);
-    }
-
-    @BatchMapping(typeName = "GroupMemberAddedNotification", field = "addedBy")
-    public Map<GroupMemberAddedNotificationGraphQLDto, UserGraphQLDto> groupMemberAddedBy(
-            List<GroupMemberAddedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, GroupMemberAddedNotificationGraphQLDto::getActorId, principal);
-    }
-
-    @BatchMapping(typeName = "LeagueMemberRemovedNotification", field = "league")
-    public Map<LeagueMemberRemovedNotificationGraphQLDto, LeagueGraphQLDto> leagueMemberRemovedLeague(
-            List<LeagueMemberRemovedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return leagues(notifications, LeagueMemberRemovedNotificationGraphQLDto::getLeagueId, principal);
-    }
-
-    @BatchMapping(typeName = "LeagueMemberRemovedNotification", field = "leagueName")
-    public Map<LeagueMemberRemovedNotificationGraphQLDto, String> leagueMemberRemovedLeagueName(
-            List<LeagueMemberRemovedNotificationGraphQLDto> notifications) {
-        return leagueNames(notifications, LeagueMemberRemovedNotificationGraphQLDto::getLeagueId);
-    }
-
-    @BatchMapping(typeName = "LeagueMemberRemovedNotification", field = "removedBy")
-    public Map<LeagueMemberRemovedNotificationGraphQLDto, UserGraphQLDto> leagueMemberRemovedBy(
-            List<LeagueMemberRemovedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, LeagueMemberRemovedNotificationGraphQLDto::getActorId, principal);
-    }
-
-    @BatchMapping(typeName = "GroupMemberRemovedNotification", field = "group")
-    public Map<GroupMemberRemovedNotificationGraphQLDto, GroupGraphQLDto> groupMemberRemovedGroup(
-            List<GroupMemberRemovedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return groups(notifications, GroupMemberRemovedNotificationGraphQLDto::getGroupId, principal);
-    }
-
-    @BatchMapping(typeName = "GroupMemberRemovedNotification", field = "groupName")
-    public Map<GroupMemberRemovedNotificationGraphQLDto, String> groupMemberRemovedGroupName(
-            List<GroupMemberRemovedNotificationGraphQLDto> notifications) {
-        return groupNames(notifications, GroupMemberRemovedNotificationGraphQLDto::getGroupId);
-    }
-
-    @BatchMapping(typeName = "GroupMemberRemovedNotification", field = "removedBy")
-    public Map<GroupMemberRemovedNotificationGraphQLDto, UserGraphQLDto> groupMemberRemovedBy(
-            List<GroupMemberRemovedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return users(notifications, GroupMemberRemovedNotificationGraphQLDto::getActorId, principal);
+        return users(notifications, MemberRemovedNotificationGraphQLDto::getActorId, principal);
     }
 
     @BatchMapping(typeName = "LeagueArchivedNotification", field = "league")
@@ -419,6 +363,16 @@ class LeagueNotificationController {
 
     private <T> Map<T, String> groupNames(List<T> notifications, Function<T, Long> groupId) {
         return aggregates(notifications, groupId, groupService::findAllByIds, Group::getId, Group::getName);
+    }
+
+    private static <T, V> Map<T, V> fromLeaguesAndGroups(
+            List<T> notifications, Map<T, ? extends V> leagues, Map<T, ? extends V> groups) {
+        Map<T, V> result = new HashMap<>();
+        for (T notification : notifications) {
+            V league = leagues.get(notification);
+            result.put(notification, league != null ? league : groups.get(notification));
+        }
+        return result;
     }
 
     private <T> Map<T, InvitationGraphQLDto> invitations(List<T> notifications, Function<T, Long> invitationId) {

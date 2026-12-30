@@ -632,7 +632,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 String leagueId = leagues.createLeague(leagues.createOrganization("Match Org"), "Match", "PUBLIC");
                 Account admin = account("match-league-admin");
                 leagues.addMember(leagueId, admin.tester(), admin.id());
-                leagues.promoteToAdmin(leagueId, admin.id());
+                leagues.changeRole(leagueId, admin.id(), "ADMIN");
                 people.put(LEAGUE_ADMIN, admin);
                 Account member = account("match-league-member");
                 leagues.addMember(leagueId, member.tester(), member.id());
@@ -656,12 +656,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 GroupTestFixtures groups = new GroupTestFixtures(groupOwner.tester());
                 String groupId = groups.createGroup("Match");
                 Account admin = account("match-group-admin");
-                groups.addGroupMember(groupId, owner.id());
-                groups.addGroupMember(groupId, admin.id());
-                groups.promoteToGroupAdmin(groupId, admin.id());
+                groups.addMember(groupId, owner.tester(), owner.id());
+                groups.addMember(groupId, admin.tester(), admin.id());
+                groups.changeRole(groupId, admin.id(), "ADMIN");
                 people.put(GROUP_ADMIN, admin);
                 Account member = account("match-group-member");
-                groups.addGroupMember(groupId, member.id());
+                groups.addMember(groupId, member.tester(), member.id());
                 people.put(GROUP_MEMBER, member);
                 String gameId = gameFromSeries(
                         owner,

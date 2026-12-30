@@ -82,8 +82,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         String groupId = groups.createGroup("Self Join Pickup");
         String seriesId = groups.createGameSeries(groupId);
         Account admin = account("sjb-group-admin");
-        groups.addGroupMember(groupId, admin.id());
-        groups.promoteToGroupAdmin(groupId, admin.id());
+        groups.addMember(groupId, admin.tester(), admin.id());
+        groups.changeRole(groupId, admin.id(), "ADMIN");
         String teamId = addTeam(publicGameFromSeries(seriesId), "Away");
         Account bystander = account("sjb-group-bystander");
         block(admin, joiner);
@@ -101,11 +101,10 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         String groupId = groups.createGroup("Departed Admin Pickup");
         String seriesId = groups.createGameSeries(groupId);
         Account departed = account("sjb-departed-group-admin");
-        groups.addGroupMember(groupId, departed.id());
-        groups.promoteToGroupAdmin(groupId, departed.id());
+        groups.addMember(groupId, departed.tester(), departed.id());
+        groups.changeRole(groupId, departed.id(), "ADMIN");
         String teamId = addTeam(publicGameFromSeries(seriesId), "Away");
-        assertThat(mutationTypename(departed, "leaveGroup(groupId: %s)".formatted(groupId)))
-                .isEqualTo("LeaveGroupResponse");
+        MemberTestFixtures.does(departed.tester(), MemberTestFixtures.leave("groupId", groupId));
         assertThat(membershipRows.endedAsAdmin(Long.valueOf(groupId), departed.id()))
                 .as("the admin left and kept the ADMIN role")
                 .isOne();
@@ -245,7 +244,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         LeagueGame game = leagueGame(leagues);
         Account admin = account("sjb-blocking-league-admin");
         leagues.addMember(game.leagueId(), admin.tester(), admin.id());
-        leagues.promoteToAdmin(game.leagueId(), admin.id());
+        leagues.changeRole(game.leagueId(), admin.id(), "ADMIN");
         block(admin, owner);
 
         assertJoined(admin, game.homeId());
@@ -260,8 +259,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         String groupId = groups.createGroup("Blocking Admin Pickup");
         String seriesId = groups.createGameSeries(groupId);
         Account admin = account("sjb-blocking-group-admin");
-        groups.addGroupMember(groupId, admin.id());
-        groups.promoteToGroupAdmin(groupId, admin.id());
+        groups.addMember(groupId, admin.tester(), admin.id());
+        groups.changeRole(groupId, admin.id(), "ADMIN");
         String teamId = addTeam(publicGameFromSeries(seriesId), "Away");
         block(owner, admin);
 

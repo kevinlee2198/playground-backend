@@ -98,14 +98,7 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void captainWhoLeaves_teamCaptainIsCleared() {
-        homeCaptain
-                .document("""
-                        mutation { leaveLeague(leagueId: "%s") { __typename } }
-                        """.formatted(leagueId))
-                .execute()
-                .path("leaveLeague.__typename")
-                .entity(String.class)
-                .isEqualTo("LeaveLeagueResponse");
+        MemberTestFixtures.does(homeCaptain, MemberTestFixtures.leave("leagueId", leagueId));
 
         assertThat(captainOf("Reds")).isNull();
         assertThat(captainOf("Blues")).isNotNull();

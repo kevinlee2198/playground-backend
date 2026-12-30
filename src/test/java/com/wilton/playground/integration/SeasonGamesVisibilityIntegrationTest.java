@@ -207,7 +207,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
             case LEAGUE_MEMBER -> leagues.addMember(leagueId, reader.tester(), reader.id());
             case LEAGUE_ADMIN -> {
                 leagues.addMember(leagueId, reader.tester(), reader.id());
-                leagues.promoteToAdmin(leagueId, reader.id());
+                leagues.changeRole(leagueId, reader.id(), "ADMIN");
             }
             case ORGANIZATION_ADMIN -> leagues.addOrgAdmin(organizationId, reader.id());
             case GAME_EDITOR ->

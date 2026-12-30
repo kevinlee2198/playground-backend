@@ -4,7 +4,6 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
@@ -30,12 +29,12 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
-import com.wilton.playground.league.security.CommunityRoles;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.CommunitySpecifications;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
@@ -64,7 +63,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.query.EscapeCharacter;
@@ -130,14 +128,11 @@ class LeagueServiceImpl implements LeagueService {
     @Transactional
     public League createLeague(CreateLeagueRequest request, PlaygroundPrincipal principal) {
         Long organizationId = request.organizationId();
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        if (organizationId != null) {
-            if (organizationRepository.findById(organizationId).isEmpty()) {
-                throw new OrganizationNotFoundException(organizationId);
-            }
-            attrs.put("organizationId", PermissionAttribute.stringValue(organizationId.toString()));
+        if (organizationId != null
+                && organizationRepository.findById(organizationId).isEmpty()) {
+            throw new OrganizationNotFoundException(organizationId);
         }
-        permissionContext.assertAllowed(principal, resource(null, attrs), PlaygroundResourceAction.CREATE);
+        permissionContext.assertAllowed(principal, newLeagueIn(organizationId), PlaygroundResourceAction.CREATE);
 
         Optional<League> replayed = findCreatedLeague(request, principal);
         if (replayed.isPresent()) {
@@ -408,17 +403,13 @@ class LeagueServiceImpl implements LeagueService {
             Long organizationId, PlaygroundPrincipal principal, Scrollable scrollable) {
         Specification<League> spec = (root, query, cb) ->
                 cb.and(cb.equal(root.get("organizationId"), organizationId), cb.isNull(root.get("archivedAt")));
-        CommunityRoles roles = permissionContext.roles(principal);
-        if (!roles.organizationIds().contains(organizationId)) {
-            Set<Long> memberLeagueIds = roles.leagueRoles().keySet();
-            Specification<League> readable =
-                    (root, query, cb) -> cb.equal(root.get("visibility"), LeagueVisibility.PUBLIC);
-            if (!memberLeagueIds.isEmpty()) {
-                readable = readable.or((root, query, cb) -> root.get("id").in(memberLeagueIds));
-            }
-            spec = spec.and(readable);
+        Set<Long> ownLeagueIds =
+                permissionContext.roles(principal).leagueRoles().keySet();
+        Specification<League> readable = (root, query, cb) -> cb.equal(root.get("visibility"), LeagueVisibility.PUBLIC);
+        if (!ownLeagueIds.isEmpty()) {
+            readable = readable.or((root, query, cb) -> root.get("id").in(ownLeagueIds));
         }
-        return scroll(spec, scrollable);
+        return scroll(spec.and(readable), scrollable);
     }
 
     private Window<League> scroll(Specification<League> spec, Scrollable scrollable) {
@@ -432,16 +423,7 @@ class LeagueServiceImpl implements LeagueService {
     @Override
     @Transactional(readOnly = true)
     public Window<League> findMyLeagues(PlaygroundPrincipal principal, MembershipRole role, Scrollable scrollable) {
-        CommunityRoles roles = permissionContext.roles(principal);
-        Set<Long> leagueIds = role == null ? roles.leagueRoles().keySet() : roles.leagueIds(role);
-        if (leagueIds.isEmpty()) {
-            return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
-        }
-        List<League> leagues = leagueRepository.findByIdIn(leagueIds).stream()
-                .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
-                .limit(role == null ? leagueIds.size() : scrollable.limit().max())
-                .toList();
-        return Window.from(leagues, _ -> ScrollPosition.keyset(), false);
+        return scroll(CommunitySpecifications.withMember(principal.id(), role), scrollable);
     }
 
     private boolean canRead(League league, PlaygroundPrincipal principal) {
@@ -454,11 +436,9 @@ class LeagueServiceImpl implements LeagueService {
         }
     }
 
-    private PermissionResource resource(Long id, Map<String, PermissionAttribute> attrs) {
-        return PermissionResource.builder()
-                .kind(LEAGUE_RESOURCE_KIND)
-                .id(id == null ? null : id.toString())
-                .attributes(attrs)
-                .build();
+    private static PermissionResource newLeagueIn(Long organizationId) {
+        return organizationId == null
+                ? PermissionResource.builder().kind(LEAGUE_RESOURCE_KIND).build()
+                : LeaguePermissionContext.resourceIn(organizationId, LEAGUE_RESOURCE_KIND, null);
     }
 }

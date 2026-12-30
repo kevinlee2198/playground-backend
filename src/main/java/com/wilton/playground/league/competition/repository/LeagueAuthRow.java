@@ -6,7 +6,5 @@ public interface LeagueAuthRow {
 
     Long getId();
 
-    Long getOrganizationId();
-
     LeagueVisibility getVisibility();
 }

@@ -44,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -126,34 +127,29 @@ class LeagueNotificationFanoutListenerTest {
     @Nested
     class Memberships {
 
-        @Test
-        void leagueAdd_notifiesNewMemberWithActor() {
-            listener.on(joined(CommunityKind.LEAGUE, LEAGUE_ID, 42L, 1L));
-
-            assertPublished(
-                    NotificationTemplate.LEAGUE_MEMBER_ADDED,
-                    Map.of(42L, Map.of("leagueId", LEAGUE_ID, "actorId", 1L)));
-        }
-
-        @Test
-        void leagueCreation_creatorIsActor_publishesNothing() {
-            listener.on(joined(CommunityKind.LEAGUE, LEAGUE_ID, 1L, 1L));
+        @ParameterizedTest
+        @EnumSource(CommunityKind.class)
+        void joined_publishesNothing(CommunityKind kind) {
+            listener.on(joined(kind, LEAGUE_ID, 42L, 1L));
 
             verifyNoInteractions(notificationPublisher);
         }
 
-        @Test
-        void leagueRemove_notifiesRemovedMember() {
-            listener.on(ended(CommunityKind.LEAGUE, LEAGUE_ID, 42L, 1L));
+        @ParameterizedTest
+        @EnumSource(
+                value = CommunityKind.class,
+                names = {"LEAGUE", "GROUP"})
+        void removed_notifiesThemWithTheActor(CommunityKind kind) {
+            listener.on(ended(kind, LEAGUE_ID, 42L, 1L));
 
             assertPublished(
-                    NotificationTemplate.LEAGUE_MEMBER_REMOVED,
-                    Map.of(42L, Map.of("leagueId", LEAGUE_ID, "actorId", 1L)));
+                    NotificationTemplate.MEMBER_REMOVED, Map.of(42L, Map.of("communityId", LEAGUE_ID, "actorId", 1L)));
         }
 
-        @Test
-        void leagueLeave_selfActor_publishesNothing() {
-            listener.on(ended(CommunityKind.LEAGUE, LEAGUE_ID, 42L, 42L));
+        @ParameterizedTest
+        @EnumSource(CommunityKind.class)
+        void left_selfActor_publishesNothing(CommunityKind kind) {
+            listener.on(ended(kind, LEAGUE_ID, 42L, 42L));
 
             verifyNoInteractions(notificationPublisher);
         }
@@ -168,7 +164,6 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void organization_publishesNothing() {
-            listener.on(joined(CommunityKind.ORGANIZATION, 12L, 42L, 1L));
             listener.on(ended(CommunityKind.ORGANIZATION, 12L, 42L, 1L));
 
             verifyNoInteractions(notificationPublisher);
@@ -176,25 +171,9 @@ class LeagueNotificationFanoutListenerTest {
 
         @Test
         void nullActor_omitsActorKey() {
-            listener.on(joined(CommunityKind.LEAGUE, LEAGUE_ID, 42L, null));
+            listener.on(ended(CommunityKind.LEAGUE, LEAGUE_ID, 42L, null));
 
-            assertPublished(NotificationTemplate.LEAGUE_MEMBER_ADDED, Map.of(42L, Map.of("leagueId", LEAGUE_ID)));
-        }
-
-        @Test
-        void groupAdd_notifiesNewMember() {
-            listener.on(joined(CommunityKind.GROUP, GROUP_ID, 42L, 1L));
-
-            assertPublished(
-                    NotificationTemplate.GROUP_MEMBER_ADDED, Map.of(42L, Map.of("groupId", GROUP_ID, "actorId", 1L)));
-        }
-
-        @Test
-        void groupRemove_notifiesRemovedMember() {
-            listener.on(ended(CommunityKind.GROUP, GROUP_ID, 42L, 1L));
-
-            assertPublished(
-                    NotificationTemplate.GROUP_MEMBER_REMOVED, Map.of(42L, Map.of("groupId", GROUP_ID, "actorId", 1L)));
+            assertPublished(NotificationTemplate.MEMBER_REMOVED, Map.of(42L, Map.of("communityId", LEAGUE_ID)));
         }
 
         private static MembershipChanged joined(CommunityKind kind, Long communityId, Long userId, Long actorId) {
@@ -416,7 +395,7 @@ class LeagueNotificationFanoutListenerTest {
         when(recipients.communityAdmins(any())).thenReturn(someone);
         Class<?> eventType = handler.getParameterTypes()[0];
         Object event = eventType == MembershipChanged.class
-                ? new MembershipChanged(CommunityKind.LEAGUE, LEAGUE_ID, -1L, null, MembershipRole.MEMBER, 1L)
+                ? new MembershipChanged(CommunityKind.LEAGUE, LEAGUE_ID, -1L, MembershipRole.MEMBER, null, 1L)
                 : SampleRecords.sample(eventType);
 
         handler.invoke(listener, event);

@@ -280,7 +280,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     void roleOfThisMoment_decides() {
         GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
         String groupId = groups.createGroup("Live Pickup");
-        groups.addGroupMember(groupId, viewer.id());
+        groups.addMember(groupId, viewer.tester(), viewer.id());
         String gameId = privateGameOf(groups, groupId);
 
         try (GameEventFeed feed =
@@ -288,7 +288,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
             updateGame(gameId, "description: \"Bring water\"");
             assertThat(feed.next()).containsEntry("__typename", GAME_CHANGED);
 
-            removeGroupMember(groupId, viewer);
+            groups.removeMember(groupId, viewer.id());
             updateGame(gameId, "description: \"Bring two balls\"");
 
             assertForbidden(feed);
@@ -331,11 +331,11 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     @Test
     void playerWhoLeavesTheGroup_isSentTheGameAsItIsForThemNow_andKeepsReceiving() {
         PrivateGame game = privateGameOfAGroupOf(member);
-        new GroupTestFixtures(owner.tester()).promoteToGroupAdmin(game.parentId(), member.id());
+        new GroupTestFixtures(owner.tester()).changeRole(game.parentId(), member.id(), "ADMIN");
 
         try (GameEventFeed feed = listen(
                 MEMBER_SUB, game.id(), BASKETBALL_ROWS + " ... on GameChangedEvent { game { can(action: UPDATE) } }")) {
-            answered(member, "leaveGroup(groupId: %s)".formatted(game.parentId()));
+            answered(member, MemberTestFixtures.leave("groupId", game.parentId()));
             saveAssists(game.id(), 3, member);
 
             assertThat(feed.next())
@@ -351,7 +351,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
         String groupId = groups.createGroup("Live Pickup");
         for (Account groupMember : members) {
-            groups.addGroupMember(groupId, groupMember.id());
+            groups.addMember(groupId, groupMember.tester(), groupMember.id());
         }
         return new PrivateGame(privateGameOf(groups, groupId, member), groupId);
     }
@@ -365,7 +365,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         leagues.addMember(leagueId, member.tester(), member.id());
         leagues.addPlayerToTeam(homeId, leagues.leaguePlayerId(leagueId, member.id()));
         leagues.addMember(leagueId, otherAdmin.tester(), otherAdmin.id());
-        leagues.promoteToAdmin(leagueId, otherAdmin.id());
+        leagues.changeRole(leagueId, otherAdmin.id(), "ADMIN");
         String gameId =
                 leagues.scheduleGame(leagueId, seasonId, homeId, leagues.createTeam(seasonId, "Away"), "PRIVATE");
         answered(owner, "startGame(input: { id: %s })".formatted(gameId));
@@ -376,7 +376,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
             }
             default -> {
                 leagues.addMember(leagueId, viewer.tester(), viewer.id());
-                leagues.promoteToAdmin(leagueId, viewer.id());
+                leagues.changeRole(leagueId, viewer.id(), "ADMIN");
                 yield new PrivateGame(gameId, leagueId);
             }
         };
@@ -384,15 +384,13 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
 
     private void loseRole(LostRole lost, String parentId) {
         switch (lost) {
-            case LEFT_THE_GROUP -> answered(viewer, "leaveGroup(groupId: %s)".formatted(parentId));
-            case REMOVED_FROM_THE_GROUP -> removeGroupMember(parentId, viewer);
-            case LEFT_THE_LEAGUE -> answered(viewer, "leaveLeague(leagueId: %s)".formatted(parentId));
+            case LEFT_THE_GROUP -> answered(viewer, MemberTestFixtures.leave("groupId", parentId));
+            case REMOVED_FROM_THE_GROUP -> new GroupTestFixtures(owner.tester()).removeMember(parentId, viewer.id());
+            case LEFT_THE_LEAGUE -> answered(viewer, MemberTestFixtures.leave("leagueId", parentId));
             case REMOVED_FROM_THE_LEAGUE -> new LeagueTestFixtures(owner.tester()).removeMember(parentId, viewer.id());
             case NO_LONGER_A_LEAGUE_ADMIN ->
-                answered(
-                        owner,
-                        "demoteFromLeagueAdmin(input: { leagueId: %s, userId: %s })".formatted(parentId, viewer.id()));
-            case LEFT_THE_ORGANIZATION -> answered(viewer, "leaveOrganization(organizationId: %s)".formatted(parentId));
+                new LeagueTestFixtures(owner.tester()).changeRole(parentId, viewer.id(), "MEMBER");
+            case LEFT_THE_ORGANIZATION -> answered(viewer, MemberTestFixtures.leave("organizationId", parentId));
             case REMOVED_FROM_THE_ORGANIZATION ->
                 answered(
                         owner,
@@ -417,12 +415,6 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
                 .isEqualTo("StartGameResponse");
         return gameId;
-    }
-
-    private void removeGroupMember(String groupId, Account person) {
-        assertThat(mutationTypename(
-                        owner, "removeGroupMember(input: { groupId: %s, userId: %s })".formatted(groupId, person.id())))
-                .isEqualTo("RemoveGroupMemberResponse");
     }
 
     private void updateGame(String gameId, String change) {

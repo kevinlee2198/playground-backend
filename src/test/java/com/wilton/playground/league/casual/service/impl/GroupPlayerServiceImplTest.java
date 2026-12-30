@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.Group;
@@ -35,7 +34,6 @@ import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -396,14 +394,6 @@ class GroupPlayerServiceImplTest {
     @Nested
     class GroupReadCheck {
 
-        private final Map<String, PermissionAttribute> groupAttributes =
-                Map.of("groupId", PermissionAttribute.stringValue(GROUP_ID.toString()));
-
-        @BeforeEach
-        void stubGroupAttributes() {
-            when(permissionContext.ownerAttributes(OwnerType.GROUP, GROUP_ID)).thenReturn(groupAttributes);
-        }
-
         @Test
         void createPlaceholderPlayer_unreadable_throwsGroupNotFound_beforeRoleGateAndWrite() {
             denyRead();
@@ -535,16 +525,20 @@ class GroupPlayerServiceImplTest {
             PermissionResource resource = stoppedAtRead();
             assertThat(resource.getKind()).isEqualTo(ResourceKinds.GROUP);
             assertThat(resource.getId()).isEqualTo(GROUP_ID.toString());
-            assertThat(resource.getAttributes()).isEqualTo(groupAttributes);
+            assertNamesTheGroupOnly(resource);
         }
 
         private void verifyStoppedAtPlayerRead() {
             PermissionResource resource = stoppedAtRead();
             assertThat(resource.getKind()).isEqualTo(ResourceKinds.GROUP_PLAYER);
             assertThat(resource.getId()).isEqualTo(PLAYER_ID.toString()).isNotEqualTo(GROUP_ID.toString());
-            assertThat(resource.getAttributes()).containsOnlyKeys("groupId");
+            assertNamesTheGroupOnly(resource);
+        }
+
+        private static void assertNamesTheGroupOnly(PermissionResource resource) {
+            assertThat(resource.getAttributes()).containsOnlyKeys("communityId");
             assertThat(resource.getAttributes()
-                            .get("groupId")
+                            .get("communityId")
                             .getAttributeValue()
                             .toValue()
                             .getStringValue())

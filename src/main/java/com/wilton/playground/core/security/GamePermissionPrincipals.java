@@ -31,6 +31,7 @@ public class GamePermissionPrincipals {
     public static final String GROUP_ADMIN_IDS = "groupAdminIds";
 
     public static final String LEAGUE_ADMIN_IDS = "leagueAdminIds";
+    public static final String LEAGUE_SCOREKEEPER_IDS = "leagueScorekeeperIds";
 
     private final GameCommunityAccessLookup communityAccessLookup;
 
@@ -50,6 +51,7 @@ public class GamePermissionPrincipals {
         attributes.put(GROUP_MEMBER_IDS, toIdList(access.memberGroupIds()));
         attributes.put(GROUP_ADMIN_IDS, toIdList(access.adminGroupIds()));
         attributes.put(LEAGUE_ADMIN_IDS, toIdList(access.adminLeagueIds()));
+        attributes.put(LEAGUE_SCOREKEEPER_IDS, toIdList(access.scorekeeperLeagueIds()));
         return PermissionPrincipal.builder()
                 .id(base.getId())
                 .roles(base.getRoles())

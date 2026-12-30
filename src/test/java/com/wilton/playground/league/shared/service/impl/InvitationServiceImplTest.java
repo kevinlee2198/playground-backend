@@ -40,6 +40,7 @@ import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Invitation;
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.domain.InviteTokenKind;
@@ -205,7 +206,7 @@ class InvitationServiceImplTest {
                     .mapToObj(i -> new InvitationRecipient(null, "user" + i + "@example.com"))
                     .toList();
             SendInvitationsRequest request =
-                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, recipients, MembershipRole.MEMBER);
+                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, recipients, InvitationRole.MEMBER);
 
             assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
                     .isInstanceOf(InvitationBatchCapExceededException.class)
@@ -222,7 +223,7 @@ class InvitationServiceImplTest {
                             new InvitationRecipient(41L, null),
                             new InvitationRecipient(42L, null),
                             new InvitationRecipient(42L, null)),
-                    MembershipRole.MEMBER);
+                    InvitationRole.MEMBER);
 
             when(invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
                             any(), any(), any(), eq(InvitationStatus.SENT)))
@@ -238,7 +239,7 @@ class InvitationServiceImplTest {
         @Test
         void rateLimitExhausted_throwsRateLimitException() {
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), InvitationRole.MEMBER);
 
             doThrow(new RateLimitException("limit", 1_500_000_000L))
                     .when(rateLimiter)
@@ -254,7 +255,7 @@ class InvitationServiceImplTest {
             Invitation prior = priorSentInvitation();
 
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), InvitationRole.MEMBER);
 
             service.sendInvitations(request, principal(SENDER_ID));
 
@@ -275,7 +276,7 @@ class InvitationServiceImplTest {
             Invitation prior = priorSentInvitation();
             reReadAs(prior, InvitationStatus.ACCEPTED);
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), InvitationRole.MEMBER);
 
             SendInvitationsResult result = service.sendInvitations(request, principal(SENDER_ID));
 
@@ -290,7 +291,7 @@ class InvitationServiceImplTest {
         @Test
         void persistsInvitationsWithTokenAndExpiry() {
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.GROUP, 11L, List.of(new InvitationRecipient(42L, null)), MembershipRole.ADMIN);
+                    OwnerType.GROUP, 11L, List.of(new InvitationRecipient(42L, null)), InvitationRole.ADMIN);
 
             SendInvitationsResult result = service.sendInvitations(request, principal(SENDER_ID));
 
@@ -300,7 +301,7 @@ class InvitationServiceImplTest {
             assertThat(persisted.getOwnerId()).isEqualTo(11L);
             assertThat(persisted.getInviteeUserId()).isEqualTo(42L);
             assertThat(persisted.getStatus()).isEqualTo(InvitationStatus.SENT);
-            assertThat(persisted.getRole()).isEqualTo(MembershipRole.ADMIN);
+            assertThat(persisted.getRole()).isEqualTo(InvitationRole.ADMIN);
             assertThat(persisted.getToken()).isNotBlank();
             assertThat(persisted.getExpiresAt()).isAfter(Instant.now());
             verify(eventPublisher)
@@ -314,7 +315,7 @@ class InvitationServiceImplTest {
                     OwnerType.LEAGUE,
                     10L,
                     List.of(new InvitationRecipient(42L, null), new InvitationRecipient(null, "a@b.com")),
-                    MembershipRole.MEMBER);
+                    InvitationRole.MEMBER);
 
             assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
                     .isInstanceOf(EmailInvitationsUnavailableException.class);
@@ -327,7 +328,7 @@ class InvitationServiceImplTest {
         @Test
         void emailRecipient_nonAdmin_getsAccessDeniedNotEmailError() {
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(null, "a@b.com")), MembershipRole.MEMBER);
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(null, "a@b.com")), InvitationRole.MEMBER);
             doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
                     .when(permissionContext)
                     .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
@@ -342,7 +343,7 @@ class InvitationServiceImplTest {
                     OwnerType.LEAGUE,
                     10L,
                     List.of(new InvitationRecipient(null, "a@example.com")),
-                    MembershipRole.MEMBER);
+                    InvitationRole.MEMBER);
             doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
                     .when(permissionContext)
                     .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
@@ -358,7 +359,7 @@ class InvitationServiceImplTest {
         @Test
         void cerbosDeniesOnGroup_throwsInsufficientGroupRole() {
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.GROUP, 11L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+                    OwnerType.GROUP, 11L, List.of(new InvitationRecipient(42L, null)), InvitationRole.MEMBER);
             doThrow(new InsufficientGroupRoleException(11L, "GROUP_ADMIN"))
                     .when(permissionContext)
                     .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
@@ -373,7 +374,7 @@ class InvitationServiceImplTest {
                     OwnerType.LEAGUE,
                     10L,
                     List.of(new InvitationRecipient(null, "a@example.com")),
-                    MembershipRole.MEMBER);
+                    InvitationRole.MEMBER);
             doThrow(new InvitationOwnerNotFoundException(OwnerType.LEAGUE, 10L))
                     .when(ownerReadGate)
                     .requireReadable(eq(OwnerType.LEAGUE), eq(10L), any(), any());
@@ -390,7 +391,7 @@ class InvitationServiceImplTest {
                     .mapToObj(i -> new InvitationRecipient(null, "user" + i + "@example.com"))
                     .toList();
             SendInvitationsRequest request =
-                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, recipients, MembershipRole.MEMBER);
+                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, recipients, InvitationRole.MEMBER);
             doThrow(new LeagueArchivedException(10L)).when(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
 
             assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
@@ -404,7 +405,7 @@ class InvitationServiceImplTest {
         @Test
         void archived_emptyRecipients_throwsLeagueArchived() {
             SendInvitationsRequest request =
-                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, List.of(), MembershipRole.MEMBER);
+                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, List.of(), InvitationRole.MEMBER);
             doThrow(new LeagueArchivedException(10L)).when(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
 
             assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
@@ -414,7 +415,7 @@ class InvitationServiceImplTest {
         @Test
         void archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), InvitationRole.MEMBER);
             doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
                     .when(permissionContext)
                     .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
@@ -427,7 +428,7 @@ class InvitationServiceImplTest {
         @Test
         void send_success_gateBeforePriorLookupBeforeSave() {
             SendInvitationsRequest request = new SendInvitationsRequest(
-                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), InvitationRole.MEMBER);
 
             service.sendInvitations(request, principal(SENDER_ID));
 
@@ -1257,7 +1258,7 @@ class InvitationServiceImplTest {
         inv.setOwnerId(10L);
         inv.setInvitedById(1L);
         inv.setInviteeUserId(INVITEE_ID);
-        inv.setRole(MembershipRole.MEMBER);
+        inv.setRole(InvitationRole.MEMBER);
         inv.setStatus(InvitationStatus.SENT);
         inv.setToken("token-" + id);
         inv.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));

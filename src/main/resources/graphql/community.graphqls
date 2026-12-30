@@ -1,0 +1,112 @@
+"""A League, a Group or an Organization: something people are members of."""
+interface Community implements Node {
+  id: ID!
+  name: String!
+  """Current logo. Null when no logo is set."""
+  logo: Resource
+  """When it was archived. Null while it is active."""
+  archivedAt: DateTime
+  """
+  Who is in it now: administrators first, then everybody by when they joined. For its members, and in a League also for
+  the administrators of its Organization; empty for everyone else.
+  """
+  members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
+  """The viewer's own membership. Null when the viewer is not a member or not signed in."""
+  viewerMember: Member
+}
+
+"""Somebody who is in a League, a Group or an Organization."""
+type Member implements Node {
+  id: ID!
+  """Who it is. In a block, name and user are null."""
+  person: Person!
+  role: MemberRole!
+  joinedAt: DateTime!
+  """
+  The teams of this season that the member plays for, the one joined first at the top. Several when they play for
+  several, none in a Group or an Organization or when the season is not one of this League.
+  """
+  teams(seasonId: ID!): [LeagueTeam!]!
+  """
+  Whether the viewer may do this right now. REMOVE: take this member out. CHANGE_ROLE: give them another role, not in an
+  Organization, where everybody is an administrator. Both are for administrators, and false for the only administrator.
+  Only these can be asked about a Member.
+  """
+  can(action: Action!): Boolean!
+}
+
+"""What a member may do in a League, a Group or an Organization."""
+enum MemberRole {
+  """
+  Runs it: settings, members, seasons, games. Everybody in an Organization is one. The administrators of an
+  Organization may do the same in each of its Leagues, whatever their role there is.
+  """
+  ADMIN
+  """In a League only. May do what a MEMBER may."""
+  SCOREKEEPER
+  MEMBER
+}
+
+type MemberEdge implements Edge {
+  cursor: String!
+  node: Member!
+}
+
+type MemberConnection implements Connection {
+  edges: [MemberEdge!]!
+  pageInfo: PageInfo!
+}
+
+"""A Member is listed when they match every field that is given."""
+input MemberFilterInput {
+  """Part of the name, in capital or small letters. Does not find somebody whose name is not shown to the viewer."""
+  nameContains: String
+  """Only those who play for no team of this season."""
+  withoutTeamInSeasonId: ID
+}
+
+"""Which League, Group or Organization is meant."""
+input CommunityRefInput @oneOf {
+  leagueId: ID
+  groupId: ID
+  organizationId: ID
+}
+
+type ChangeMemberRoleResponse {
+  member: Member!
+}
+
+type RemoveMemberResponse {
+  """The id of the Member who was removed."""
+  memberId: ID!
+}
+
+type LeaveCommunityResponse {
+  """The id of the League, Group or Organization the viewer left."""
+  communityId: ID!
+}
+
+union ChangeMemberRoleResult = ChangeMemberRoleResponse | RefusedError
+
+union RemoveMemberResult = RemoveMemberResponse | RefusedError
+
+union LeaveCommunityResult = LeaveCommunityResponse | RefusedError
+
+extend type Mutation {
+  """
+  Give a member another role. Administrators only. SCOREKEEPER is for a League, and nobody in an Organization can become
+  anything else than ADMIN. The only administrator is refused another role, except in a League of an Organization, which
+  its administrators run too. The role the member already has changes nothing.
+  """
+  changeMemberRole(memberId: ID!, role: MemberRole!): ChangeMemberRoleResult!
+  """
+  Take a member out. Administrators only. They are told, and can be invited again. In a League they are no longer the
+  captain of a team. The only administrator is refused, except in a League of an Organization.
+  """
+  removeMember(memberId: ID!): RemoveMemberResult!
+  """
+  Leave. In a League the viewer is then no longer the captain of a team. The only administrator is refused, except in a
+  League of an Organization. Also possible once it is archived.
+  """
+  leaveCommunity(in: CommunityRefInput!): LeaveCommunityResult!
+}

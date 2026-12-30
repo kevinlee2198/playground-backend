@@ -9,20 +9,17 @@ principals:
     id: "1"
     roles: [user]
     attr:
-      orgAdminIds: ["30"]
-      leagueRoles: {}
+      communityRoles: { "30": ADMIN, "41": ADMIN }
   founder:
     id: "2"
     roles: [user]
     attr:
-      orgAdminIds: []
-      leagueRoles: { "40": ADMIN }
+      communityRoles: { "40": ADMIN }
   member:
     id: "3"
     roles: [user]
     attr:
-      orgAdminIds: []
-      leagueRoles: { "40": MEMBER }
+      communityRoles: { "40": MEMBER }
   visitor:
     id: anonymous
     roles: [anonymous]
@@ -32,7 +29,7 @@ resources:
     kind: league
     id: newInTheOrganization
     attr:
-      organizationId: "30"
+      communityId: "30"
   newOnItsOwn:
     kind: league
     id: newOnItsOwn
@@ -41,7 +38,7 @@ resources:
     kind: league
     id: unlistedOnItsOwn
     attr:
-      leagueId: "40"
+      communityId: "40"
       leagueVisibility: UNLISTED
 
 tests:

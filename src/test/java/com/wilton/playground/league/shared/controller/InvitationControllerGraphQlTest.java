@@ -23,9 +23,9 @@ import com.wilton.playground.league.shared.controller.converter.InvitePreviewToI
 import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.InvitePreviewGraphQLDto;
 import com.wilton.playground.league.shared.domain.Invitation;
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.InviteTokenKind;
-import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.dto.InvitePreview;
@@ -61,7 +61,7 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
         inv.setId(id);
         inv.setOwnerType(ownerType);
         inv.setOwnerId(ownerId);
-        inv.setRole(MembershipRole.MEMBER);
+        inv.setRole(InvitationRole.MEMBER);
         inv.setStatus(InvitationStatus.SENT);
         inv.setToken("tok-" + id);
         inv.setInvitedById(1L);
@@ -94,7 +94,7 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubRequestConverter() {
         when(conversionService.convert(any(), eq(SendInvitationsRequest.class)))
-                .thenAnswer(a -> new SendInvitationsRequest(OwnerType.LEAGUE, 10L, List.of(), MembershipRole.MEMBER));
+                .thenAnswer(a -> new SendInvitationsRequest(OwnerType.LEAGUE, 10L, List.of(), InvitationRole.MEMBER));
     }
 
     @Test

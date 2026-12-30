@@ -4,7 +4,7 @@ resourcePolicy:
   version: "default"
   importDerivedRoles:
     - league_roles
-  resource: "group_membership"
+  resource: "membership"
   rules:
     - actions:
         - "*"
@@ -17,17 +17,16 @@ resourcePolicy:
         - list
       effect: EFFECT_ALLOW
       derivedRoles:
-        - group_member
-        - group_admin
+        - community_member
 
     - actions:
+        - list_departed
         - add
         - remove
-        - promote
-        - demote
+        - change_role
       effect: EFFECT_ALLOW
       derivedRoles:
-        - group_admin
+        - community_admin
 
     - actions:
         - leave
@@ -38,5 +37,4 @@ resourcePolicy:
         match:
           expr: |
             has(request.resource.attr.userId)
-            && request.resource.attr.userId != null
             && request.resource.attr.userId == request.principal.id

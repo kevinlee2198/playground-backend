@@ -116,7 +116,7 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                   open: league(idOrSlug: "%s") {
                     name
                     can(action: UPDATE)
-                    viewerMembership { id }
+                    viewerMember { id }
                     archivePreview { activeSeasonCount }
                     chatRoom { id }
                     members(first: 5) { edges { cursor } }
@@ -134,7 +134,7 @@ class AnonymousCallerIntegrationTest extends AbstractErrorIntegrationTest {
                   "open": {
                     "name": "Open League",
                     "can": false,
-                    "viewerMembership": null,
+                    "viewerMember": null,
                     "archivePreview": null,
                     "chatRoom": null,
                     "members": { "edges": [] },

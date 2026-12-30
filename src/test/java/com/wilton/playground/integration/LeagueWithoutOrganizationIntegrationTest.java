@@ -46,7 +46,7 @@ class LeagueWithoutOrganizationIntegrationTest extends AbstractFollowIntegration
         assertThat(viewerLeagueRole(member, game)).isEqualTo("CAPTAIN");
         assertThat(viewerLeagueRole(founder, game)).isEqualTo("ADMIN");
 
-        assertThat(typename(member, "leaveLeague(leagueId: %s)", league)).isEqualTo("LeaveLeagueResponse");
+        MemberTestFixtures.does(member.tester(), MemberTestFixtures.leave("leagueId", league));
         assertThat(typename(founder, "archiveLeague(leagueId: %s)", league)).isEqualTo("ArchiveLeagueResponse");
         assertThat(typename(founder, "updateLeague(input: { leagueId: %s, name: \"Again\" })", league))
                 .isEqualTo(REFUSED);
@@ -73,8 +73,8 @@ class LeagueWithoutOrganizationIntegrationTest extends AbstractFollowIntegration
         assertThat(created(create)).isEqualTo(league);
 
         leagues.addMember(league, member.tester(), member.id());
-        leagues.promoteToAdmin(league, member.id());
-        assertThat(typename(founder, "leaveLeague(leagueId: %s)", league)).isEqualTo("LeaveLeagueResponse");
+        leagues.changeRole(league, member.id(), "ADMIN");
+        MemberTestFixtures.does(founder.tester(), MemberTestFixtures.leave("leagueId", league));
 
         assertThat(mutation(founder, create, "").get("__typename")).isEqualTo(REFUSED);
     }

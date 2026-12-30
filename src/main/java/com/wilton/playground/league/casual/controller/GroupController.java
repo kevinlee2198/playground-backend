@@ -13,8 +13,6 @@ import com.wilton.playground.league.casual.controller.dto.ArchiveGroupResponseGr
 import com.wilton.playground.league.casual.controller.dto.CreateGroupInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.CreateGroupResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.GroupMembershipGraphQLDto;
-import com.wilton.playground.league.casual.controller.dto.GroupMembershipStatus;
 import com.wilton.playground.league.casual.controller.dto.UpdateGroupInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGroupResponseGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
@@ -23,12 +21,8 @@ import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
-import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.Communities;
-import com.wilton.playground.league.shared.service.MembershipService;
-import com.wilton.playground.league.shared.service.MembershipService.MembershipState;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -62,7 +56,6 @@ import org.springframework.web.bind.annotation.RestController;
 class GroupController {
 
     private final GroupService groupService;
-    private final MembershipService membershipService;
     private final ChatRoomService chatRoomService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
@@ -71,13 +64,11 @@ class GroupController {
     @Autowired
     GroupController(
             GroupService groupService,
-            MembershipService membershipService,
             ChatRoomService chatRoomService,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.groupService = groupService;
-        this.membershipService = membershipService;
         this.chatRoomService = chatRoomService;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
@@ -136,29 +127,6 @@ class GroupController {
         return new ArchiveGroupResponseGraphQLDto(toGroupDto(group));
     }
 
-    @SchemaMapping(typeName = "Group", field = "members")
-    public Window<GroupMembershipGraphQLDto> groupMembers(
-            GroupGraphQLDto source,
-            @Argument MembershipRole role,
-            @Argument GroupMembershipStatus status,
-            ScrollSubrange subrange,
-            @ContextValue(required = false) PlaygroundPrincipal principal) {
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id").ascending();
-        MembershipState state =
-                status == GroupMembershipStatus.DEPARTED ? MembershipState.DEPARTED : MembershipState.ACTIVE;
-        return membershipService
-                .findMembers(
-                        CommunityKind.GROUP,
-                        source.getId(),
-                        role,
-                        state,
-                        new Scrollable(position, limit, sort),
-                        principal)
-                .map(this::toMembershipDto);
-    }
-
     @SchemaMapping(typeName = "Group", field = "games")
     public Window<GameGraphQLDto> groupGames(
             GroupGraphQLDto source,
@@ -192,23 +160,6 @@ class GroupController {
         return result;
     }
 
-    @BatchMapping(typeName = "Group", field = "viewerMembership")
-    public Map<GroupGraphQLDto, GroupMembershipGraphQLDto> viewerMembership(
-            List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<Long> groupIds = new HashSet<>();
-        for (GroupGraphQLDto group : sources) {
-            groupIds.add(group.getId());
-        }
-        Map<Long, Membership> byGroupId =
-                principal == null ? Map.of() : membershipService.findActive(groupIds, principal.id());
-        Map<GroupGraphQLDto, GroupMembershipGraphQLDto> result = new HashMap<>();
-        for (GroupGraphQLDto group : sources) {
-            Membership membership = byGroupId.get(group.getId());
-            result.put(group, membership != null ? toMembershipDto(membership) : null);
-        }
-        return result;
-    }
-
     @BatchMapping(typeName = "Group", field = "createdBy")
     public Map<GroupGraphQLDto, UserGraphQLDto> groupCreatedBy(
             List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -218,9 +169,5 @@ class GroupController {
 
     private GroupGraphQLDto toGroupDto(Group group) {
         return conversionService.convert(group, GroupGraphQLDto.class);
-    }
-
-    private GroupMembershipGraphQLDto toMembershipDto(Membership membership) {
-        return conversionService.convert(membership, GroupMembershipGraphQLDto.class);
     }
 }

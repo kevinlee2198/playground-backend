@@ -6,7 +6,6 @@ import java.util.Set;
 public interface LeaguePrincipalAttributes {
 
     String ATTR_COMMUNITY_ROLES = "league.communityRoles";
-    String ATTR_LEAGUES_OF_OWN_ORGANIZATIONS = "league.leaguesOfOwnOrganizations";
     String ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS = "league.captainOfLeagueTeamIds";
 
     String ATTR_READABLE_LEAGUES = "league.readableLeagues";

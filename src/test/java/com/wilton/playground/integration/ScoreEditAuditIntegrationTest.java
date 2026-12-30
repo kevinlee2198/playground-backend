@@ -96,7 +96,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester coAdmin = provisionedTester("se-co-admin");
         Long coAdminId = getCurrentUserId(coAdmin);
         fixtures.addMember(leagueId, coAdmin, coAdminId);
-        fixtures.promoteToAdmin(leagueId, coAdminId);
+        fixtures.changeRole(leagueId, coAdminId, "ADMIN");
         fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain);
 

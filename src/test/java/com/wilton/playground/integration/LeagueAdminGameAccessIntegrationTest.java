@@ -63,7 +63,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
         fixtures.addMember(leagueId, coAdmin, getCurrentUserId(coAdmin));
-        fixtures.promoteToAdmin(leagueId, getCurrentUserId(coAdmin));
+        fixtures.changeRole(leagueId, getCurrentUserId(coAdmin), "ADMIN");
         fixtures.addMember(leagueId, member, getCurrentUserId(member));
 
         new LeagueTestFixtures(otherOrgAdmin).createOrganization("Elsewhere");

@@ -241,25 +241,12 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     void removedLeagueMember_personalUrlGoesEmpty() {
         TestLeague league = createLeagueWithGame("UNLISTED");
         Long memberId = getCurrentUserId(member);
-        admin.document("""
-                        mutation { addLeagueMember(input: { leagueId: "%s", recipient: { userId: "%d" } }) {
-                          __typename
-                        } }
-                        """.formatted(league.idString(), memberId))
-                .execute()
-                .path("addLeagueMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddLeagueMemberResponse");
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        leagues.addMember(league.idString(), member, memberId);
         String memberPath = leagueFeedPath(member, league.idString());
         assertThat(http("GET", memberPath).body()).contains(GAME_SUMMARY);
 
-        admin.document("""
-                        mutation { removeLeagueMember(input: { leagueId: "%s", userId: "%d" }) { __typename } }
-                        """.formatted(league.idString(), memberId))
-                .execute()
-                .path("removeLeagueMember.__typename")
-                .entity(String.class)
-                .isEqualTo("RemoveLeagueMemberResponse");
+        leagues.removeMember(league.idString(), memberId);
 
         assertSameAsUnknownFeed(http("GET", withUserId(memberPath, strangerId)), http("GET", memberPath));
     }
@@ -286,15 +273,8 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     void groupFeed_membershipRotationAndMaterialization() {
         String groupId = createGroup("Ical Hoops");
         Long memberId = getCurrentUserId(member);
-        admin.document("""
-                        mutation {
-                          addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename }
-                        }
-                        """.formatted(groupId, memberId))
-                .execute()
-                .path("addGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGroupMemberResponse");
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        groups.addMember(groupId, member, memberId);
         LocalDate tomorrow = LocalDate.now(NEW_YORK).plusDays(1);
         String seriesId = admin.document("""
                         mutation {
@@ -353,15 +333,7 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         assertSameAsUnknownFeed(http("GET", withUnknownOwner(memberPath)), http("GET", memberPath));
         assertThat(http("GET", newPath).body()).contains(uidLine);
 
-        admin.document("""
-                        mutation {
-                          removeGroupMember(input: { groupId: %s, userId: %d }) { __typename }
-                        }
-                        """.formatted(groupId, memberId))
-                .execute()
-                .path("removeGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("RemoveGroupMemberResponse");
+        groups.removeMember(groupId, memberId);
         assertSameAsUnknownFeed(http("GET", withUnknownOwner(newPath)), http("GET", newPath));
     }
 

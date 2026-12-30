@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -15,6 +17,34 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private EntityManagerFactory emf;
+
+    @Test
+    void myGroups_areTheOnesIAmIn_newestFirst_byRoleAndPage() {
+        HttpGraphQlTester founder = authenticatedTester("group-mine-founder");
+        provisionUser(founder);
+        HttpGraphQlTester member = authenticatedTester("group-mine-member");
+        provisionUser(member);
+        assertThat(myGroups(member, "first: 10")).isEmpty();
+        GroupTestFixtures founders = new GroupTestFixtures(founder);
+        String joined = founders.createGroup("Joined");
+        founders.createGroup("Of somebody else");
+        String older = createGroup(member, "Older");
+        String newer = createGroup(member, "Newer");
+        founders.addMember(joined, member, getCurrentUserId(member));
+
+        assertThat(myGroups(member, "first: 10")).containsExactly(newer, older, joined);
+        assertThat(myGroups(member, "role: ADMIN, first: 10")).containsExactly(newer, older);
+        assertThat(myGroups(member, "role: ADMIN, first: 1")).containsExactly(newer);
+        assertThat(myGroups(member, "role: MEMBER, first: 10")).containsExactly(joined);
+    }
+
+    private static List<String> myGroups(HttpGraphQlTester viewer, String arguments) {
+        return viewer.document("{ myGroups(%s) { edges { node { id } } } }".formatted(arguments))
+                .execute()
+                .path("myGroups.edges[*].node.id")
+                .entityList(String.class)
+                .get();
+    }
 
     @Test
     void createGroup_atomically_createsChatRoomAndAdminMembership_thenInviteAcceptJoins() {
@@ -81,14 +111,14 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
 
         invitee.document("""
                         query { group(id: "%s") {
-                          id viewerMembership { role }
+                          id viewerMember { role }
                         } }
                         """.formatted(groupIdStr))
                 .execute()
                 .path("group.id")
                 .entity(String.class)
                 .isEqualTo(groupIdStr)
-                .path("group.viewerMembership.role")
+                .path("group.viewerMember.role")
                 .entity(String.class)
                 .isEqualTo("MEMBER");
     }
@@ -144,79 +174,8 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(groupIdStr);
     }
 
-    @Test
-    void soleAdminLeave_returnsLastAdminError() {
-        HttpGraphQlTester admin = authenticatedTester("sole-admin");
-        provisionUser(admin);
-        String groupIdStr = createGroup(admin, "Sole Admin Group");
-
-        admin.document("""
-                        mutation {
-                          leaveGroup(groupId: "%s") {
-                            __typename
-                            ... on LastAdminError { message groupId }
-                          }
-                        }
-                        """.formatted(groupIdStr))
-                .execute()
-                .path("leaveGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("LastAdminError")
-                .path("leaveGroup.groupId")
-                .entity(String.class)
-                .isEqualTo(groupIdStr);
-    }
-
-    @Test
-    void leaveGroup_sameRequest_membershipGroupIsNull() {
-        HttpGraphQlTester admin = authenticatedTester("leave-group-admin");
-        provisionUser(admin);
-        String groupIdStr = createGroup(admin, "Leave Group");
-        HttpGraphQlTester member = authenticatedTester("leave-group-member");
-        provisionUser(member);
-        joinGroup(admin, groupIdStr, member, getCurrentUserId(member));
-
-        member.document("""
-                        mutation {
-                          leaveGroup(groupId: "%s") {
-                            __typename
-                            ... on LeaveGroupResponse { membership { id group { id } } }
-                          }
-                        }
-                        """.formatted(groupIdStr))
-                .execute()
-                .path("leaveGroup.__typename")
-                .entity(String.class)
-                .isEqualTo("LeaveGroupResponse")
-                .path("leaveGroup.membership.id")
-                .hasValue()
-                .path("leaveGroup.membership.group")
-                .valueIsNull();
-    }
-
     private String createGroup(HttpGraphQlTester tester, String name) {
         return new GroupTestFixtures(tester).createGroup(name);
-    }
-
-    private void joinGroup(HttpGraphQlTester admin, String groupId, HttpGraphQlTester member, Long memberUserId) {
-        String invitationId = admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { groupId: %s }, recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(groupId, memberUserId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-        member.document("""
-                        mutation { acceptInvitation(input: { invitationId: %s }) {
-                          ... on AcceptInvitationResponse { invitation { status } }
-                        } }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
     }
 
     private Long queryGroupChatRoomId(Long groupId) {

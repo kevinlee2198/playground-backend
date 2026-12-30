@@ -101,7 +101,7 @@ class CreatedOnceIntegrationTest extends AbstractFollowIntegrationTest {
         }
         if (kind == Kind.SEASON) {
             leagues.addMember(parent, other.tester(), other.id());
-            leagues.promoteToAdmin(parent, other.id());
+            leagues.changeRole(parent, other.id(), "ADMIN");
         }
 
         String mine = created(founder, kind, call(kind, parent));
@@ -143,11 +143,9 @@ class CreatedOnceIntegrationTest extends AbstractFollowIntegrationTest {
         String call = call(Kind.GROUP, null);
         String group = created(founder, Kind.GROUP, call);
         Account other = account("once-other");
-        groups.addGroupMember(group, other.id());
-        groups.promoteToGroupAdmin(group, other.id());
-        assertThat(mutation(founder, "leaveGroup(groupId: %s)".formatted(group), "")
-                        .get("__typename"))
-                .isEqualTo("LeaveGroupResponse");
+        groups.addMember(group, other.tester(), other.id());
+        groups.changeRole(group, other.id(), "ADMIN");
+        MemberTestFixtures.does(founder.tester(), MemberTestFixtures.leave("groupId", group));
 
         assertThat(mutation(founder, call, "").get("__typename")).isEqualTo(REFUSED);
     }

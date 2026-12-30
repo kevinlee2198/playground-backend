@@ -118,24 +118,11 @@ final class LeagueTestFixtures {
     }
 
     void addMember(String leagueId, HttpGraphQlTester member, Long memberUserId) {
-        String invitationId = admin.document("""
-                        mutation { sendInvitations(input: {
-                          owner: { leagueId: %s }, recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(leagueId, memberUserId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-        member.document("""
-                        mutation { acceptInvitation(input: { invitationId: %s }) {
-                          ... on AcceptInvitationResponse { invitation { status } }
-                        } }
-                        """.formatted(invitationId))
-                .execute()
-                .path("acceptInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("ACCEPTED");
+        MemberTestFixtures.join(admin, "leagueId", leagueId, member, memberUserId);
+    }
+
+    String memberId(String leagueId, Long userId) {
+        return MemberTestFixtures.memberId(admin, MemberTestFixtures.LEAGUE, leagueId, userId);
     }
 
     String leaguePlayerId(String leagueId, Long userId) {
@@ -201,23 +188,11 @@ final class LeagueTestFixtures {
     }
 
     void removeMember(String leagueId, Long userId) {
-        admin.document("""
-                        mutation { removeLeagueMember(input: { leagueId: "%s", userId: "%d" }) { __typename } }
-                        """.formatted(leagueId, userId))
-                .execute()
-                .path("removeLeagueMember.__typename")
-                .entity(String.class)
-                .isEqualTo("RemoveLeagueMemberResponse");
+        MemberTestFixtures.does(admin, MemberTestFixtures.remove(memberId(leagueId, userId)));
     }
 
-    void promoteToAdmin(String leagueId, Long userId) {
-        admin.document("""
-                        mutation { promoteToLeagueAdmin(input: { leagueId: "%s", userId: "%d" }) { __typename } }
-                        """.formatted(leagueId, userId))
-                .execute()
-                .path("promoteToLeagueAdmin.__typename")
-                .entity(String.class)
-                .isEqualTo("PromoteToLeagueAdminResponse");
+    void changeRole(String leagueId, Long userId, String role) {
+        MemberTestFixtures.does(admin, MemberTestFixtures.changeRole(memberId(leagueId, userId), role));
     }
 
     void reportWithScore(

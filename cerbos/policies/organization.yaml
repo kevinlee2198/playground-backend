@@ -31,4 +31,4 @@ resourcePolicy:
         - archive
       effect: EFFECT_ALLOW
       derivedRoles:
-        - org_admin
+        - community_admin

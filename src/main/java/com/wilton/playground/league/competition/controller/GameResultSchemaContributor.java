@@ -148,8 +148,8 @@ class GameResultSchemaContributor {
         }
 
         LeagueGameContext ctx = loadLeagueGameContext(games);
-        Map<Long, League> leaguesById = ctx.leaguesById();
-        Set<Long> readableLeagueIds = leagueService.readableLeagueIds(leaguesById.keySet(), principal);
+        Set<Long> readableLeagueIds =
+                leagueService.readableLeagueIds(ctx.leaguesById().keySet(), principal);
         if (readableLeagueIds.isEmpty()) {
             return out;
         }
@@ -167,15 +167,12 @@ class GameResultSchemaContributor {
             if (game.getLeagueId() == null || !readableLeagueIds.contains(game.getLeagueId())) {
                 continue;
             }
-            League league = leaguesById.get(game.getLeagueId());
-            boolean isOrgAdmin = league.getOrganizationId() != null
-                    && roles.organizationIds().contains(league.getOrganizationId());
-            boolean isLeagueAdmin = MembershipRole.ADMIN == roles.leagueRoles().get(league.getId());
-            if (isOrgAdmin || isLeagueAdmin) {
-                out.put(game, LeagueGameRole.ADMIN);
+            MembershipRole role = roles.leagueRoles().get(game.getLeagueId());
+            if (role == null) {
                 continue;
             }
-            if (!roles.leagueRoles().containsKey(league.getId())) {
+            if (role == MembershipRole.ADMIN) {
+                out.put(game, LeagueGameRole.ADMIN);
                 continue;
             }
             List<Long> leagueTeamIds = leagueTeamIdsByGameId.getOrDefault(game.getId(), List.of());

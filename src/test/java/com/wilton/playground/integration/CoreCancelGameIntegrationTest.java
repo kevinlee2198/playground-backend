@@ -93,7 +93,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester groupAdmin = provisionedTester("ccg-group-admin");
         HttpGraphQlTester member = provisionedTester("ccg-group-member");
         String groupId = createGroup(groupAdmin);
-        addGroupMember(groupAdmin, groupId, getCurrentUserId(member));
+        new GroupTestFixtures(groupAdmin).addMember(groupId, member, getCurrentUserId(member));
         String seriesId = createSeries(groupAdmin, groupId);
         String gameId = materializeToday(member, seriesId);
         addTeam(member, gameId, groupAdmin, member);
@@ -323,16 +323,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
 
     private String createGroup(HttpGraphQlTester admin) {
         return new GroupTestFixtures(admin).createGroup("Weekly Hoops");
-    }
-
-    private void addGroupMember(HttpGraphQlTester admin, String groupId, Long userId) {
-        admin.document("""
-                        mutation { addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename } }
-                        """.formatted(groupId, userId))
-                .execute()
-                .path("addGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGroupMemberResponse");
     }
 
     private String createSeries(HttpGraphQlTester admin, String groupId) {

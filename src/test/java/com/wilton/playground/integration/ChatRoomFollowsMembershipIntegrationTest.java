@@ -32,29 +32,31 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
     private static final long HELD_BACK_SECONDS = 1;
 
     private enum Owner {
-        LEAGUE("archiveLeague(leagueId: %s)"),
-        GROUP("archiveGroup(groupId: %s)");
+        LEAGUE("archiveLeague(leagueId: %s)", "leagueId", MemberTestFixtures.LEAGUE),
+        GROUP("archiveGroup(groupId: %s)", "groupId", MemberTestFixtures.GROUP);
 
         private final String archive;
+        private final String refField;
+        private final String community;
 
-        Owner(String archive) {
+        Owner(String archive, String refField, String community) {
             this.archive = archive;
+            this.refField = refField;
+            this.community = community;
         }
     }
 
     private enum Departure {
-        REMOVED_FROM_LEAGUE(Owner.LEAGUE, "removeLeagueMember(input: { leagueId: %s, userId: %d })", false),
-        LEFT_LEAGUE(Owner.LEAGUE, "leaveLeague(leagueId: %s)", true),
-        REMOVED_FROM_GROUP(Owner.GROUP, "removeGroupMember(input: { groupId: %s, userId: %d })", false),
-        LEFT_GROUP(Owner.GROUP, "leaveGroup(groupId: %s)", true);
+        REMOVED_FROM_LEAGUE(Owner.LEAGUE, false),
+        LEFT_LEAGUE(Owner.LEAGUE, true),
+        REMOVED_FROM_GROUP(Owner.GROUP, false),
+        LEFT_GROUP(Owner.GROUP, true);
 
         private final Owner owner;
-        private final String mutation;
         private final boolean byThePersonThemselves;
 
-        Departure(Owner owner, String mutation, boolean byThePersonThemselves) {
+        Departure(Owner owner, boolean byThePersonThemselves) {
             this.owner = owner;
-            this.mutation = mutation;
             this.byThePersonThemselves = byThePersonThemselves;
         }
     }
@@ -161,7 +163,7 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
         String ownerId =
                 switch (owner) {
                     case LEAGUE -> leagueWithMember(admin, member, memberId);
-                    case GROUP -> groupWithMember(admin, memberId);
+                    case GROUP -> groupWithMember(admin, member, memberId);
                 };
         Long chatRoomId = jdbcTemplate.queryForObject(
                 "SELECT id FROM chat_room WHERE community_id = ?", Long.class, Long.valueOf(ownerId));
@@ -176,15 +178,10 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
         return leagueId;
     }
 
-    private static String groupWithMember(HttpGraphQlTester admin, Long memberId) {
-        String groupId = new GroupTestFixtures(admin).createGroup("Follows Group");
-        admin.document("""
-                        mutation { addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename } }
-                        """.formatted(groupId, memberId))
-                .execute()
-                .path("addGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGroupMemberResponse");
+    private static String groupWithMember(HttpGraphQlTester admin, HttpGraphQlTester member, Long memberId) {
+        GroupTestFixtures fixtures = new GroupTestFixtures(admin);
+        String groupId = fixtures.createGroup("Follows Group");
+        fixtures.addMember(groupId, member, memberId);
         return groupId;
     }
 
@@ -199,9 +196,14 @@ class ChatRoomFollowsMembershipIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static void depart(Departure departure, Room room) {
-        run(
-                departure.byThePersonThemselves ? room.member() : room.admin(),
-                departure.mutation.formatted(room.ownerId(), room.memberId()));
+        if (departure.byThePersonThemselves) {
+            run(room.member(), MemberTestFixtures.leave(departure.owner.refField, room.ownerId()));
+        } else {
+            run(
+                    room.admin(),
+                    MemberTestFixtures.remove(MemberTestFixtures.memberId(
+                            room.admin(), departure.owner.community, room.ownerId(), room.memberId())));
+        }
     }
 
     private static void run(HttpGraphQlTester tester, String mutation) {

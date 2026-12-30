@@ -43,7 +43,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
     void publicLeague_tokenlessEvenForMember() {
         String orgId = fixtures.createOrganization("Feed Org");
         String leagueId = fixtures.createLeague(orgId, "Feed League", "PUBLIC");
-        addLeagueMember(leagueId, getCurrentUserId(member));
+        fixtures.addMember(leagueId, member, getCurrentUserId(member));
         String expected = API_BASE_URL + "/ical/league/" + leagueId + ".ics";
 
         for (HttpGraphQlTester viewer : List.of(member, stranger)) {
@@ -76,7 +76,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         String orgId = fixtures.createOrganization("Feed Org");
         String leagueId = fixtures.createLeague(orgId, "Feed League", "UNLISTED");
         Long memberId = getCurrentUserId(member);
-        addLeagueMember(leagueId, memberId);
+        fixtures.addMember(leagueId, member, memberId);
         String prefix = API_BASE_URL + "/ical/league/" + leagueId + ".ics?token=v1." + memberId + ".";
 
         GraphQlTester.Response asMember = calendarFeed(member, leagueId);
@@ -103,7 +103,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
 
         GraphQlTester.Response response = calendarFeed(orgAdmin, leagueId);
 
-        response.path("league.viewerMembership").valueIsNull();
+        response.path("league.viewerMember").valueIsNull();
         response.path("league.calendarFeed.url")
                 .entity(String.class)
                 .satisfies(url -> assertThat(url).contains(".ics?token=v1." + orgAdminId + "."));
@@ -112,17 +112,10 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void group_personalForMember() {
-        String groupId = new GroupTestFixtures(admin).createGroup("Feed Hoops");
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupId = groups.createGroup("Feed Hoops");
         Long memberId = getCurrentUserId(member);
-        admin.document("""
-                        mutation {
-                          addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename }
-                        }
-                        """.formatted(groupId, memberId))
-                .execute()
-                .path("addGroupMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGroupMemberResponse");
+        groups.addMember(groupId, member, memberId);
 
         GraphQlTester.Response response = member.document("""
                         query { myGroups(first: 10) { edges { node { id calendarFeed { url isPersonal } } } } }
@@ -150,8 +143,8 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         Map<HttpGraphQlTester, Long> viewers =
                 Map.of(member, getCurrentUserId(member), member2, getCurrentUserId(member2));
         viewers.forEach((viewer, userId) -> {
-            addLeagueMember(leagueA, userId);
-            addLeagueMember(leagueB, userId);
+            fixtures.addMember(leagueA, viewer, userId);
+            fixtures.addMember(leagueB, viewer, userId);
         });
 
         List<String> tokens = viewers.entrySet().stream()
@@ -179,7 +172,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
                 fixtures.createTeam(seasonId, "Home"),
                 fixtures.createTeam(seasonId, "Away"),
                 "PUBLIC");
-        addLeagueMember(leagueId, getCurrentUserId(member));
+        fixtures.addMember(leagueId, member, getCurrentUserId(member));
         calendarFeed(member, leagueId)
                 .path("league.calendarFeed.isPersonal")
                 .entity(Boolean.class)
@@ -218,22 +211,10 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
     private GraphQlTester.Response calendarFeed(GraphQlTester viewer, String leagueId) {
         return viewer.document("""
                         query { league(idOrSlug: "%s") {
-                          viewerMembership { role }
+                          viewerMember { role }
                           calendarFeed { url isPersonal }
                         } }
                         """.formatted(leagueId)).execute();
-    }
-
-    private void addLeagueMember(String leagueId, Long userId) {
-        admin.document("""
-                        mutation { addLeagueMember(input: { leagueId: "%s", recipient: { userId: "%d" } }) {
-                          __typename
-                        } }
-                        """.formatted(leagueId, userId))
-                .execute()
-                .path("addLeagueMember.__typename")
-                .entity(String.class)
-                .isEqualTo("AddLeagueMemberResponse");
     }
 
     private static String tokenOf(String url) {

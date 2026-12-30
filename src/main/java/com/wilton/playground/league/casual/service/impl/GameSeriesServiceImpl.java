@@ -7,7 +7,6 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
@@ -387,10 +386,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
     }
 
     static PermissionResource resource(Long groupId, Long seriesId) {
-        return PermissionResource.builder()
-                .kind(ResourceKinds.GAME_SERIES)
-                .id(seriesId == null ? null : seriesId.toString())
-                .attributes(Map.of("groupId", PermissionAttribute.stringValue(groupId.toString())))
-                .build();
+        return LeaguePermissionContext.resourceIn(groupId, ResourceKinds.GAME_SERIES, seriesId);
     }
 }

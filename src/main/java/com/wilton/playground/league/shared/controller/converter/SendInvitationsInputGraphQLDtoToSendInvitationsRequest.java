@@ -3,7 +3,7 @@ package com.wilton.playground.league.shared.controller.converter;
 import com.wilton.playground.league.shared.controller.dto.InvitationRecipientInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.OwnerRefInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.SendInvitationsInputGraphQLDto;
-import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import java.util.List;
@@ -19,7 +19,7 @@ public class SendInvitationsInputGraphQLDtoToSendInvitationsRequest
         List<InvitationRecipient> recipients = source.recipients().stream()
                 .map(SendInvitationsInputGraphQLDtoToSendInvitationsRequest::toRecipient)
                 .toList();
-        MembershipRole role = Objects.requireNonNullElse(source.role(), MembershipRole.MEMBER);
+        InvitationRole role = Objects.requireNonNullElse(source.role(), InvitationRole.MEMBER);
         return new SendInvitationsRequest(owner.ownerType(), owner.ownerId(), recipients, role);
     }
 

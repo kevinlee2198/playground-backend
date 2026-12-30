@@ -102,9 +102,47 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         PlaygroundPrincipal p = principal(getCurrentUserId(admin), "memo-org-admin");
         assertThat(leaguePermissionContext.roles(p).organizationIds()).contains(orgId);
 
-        membershipService.remove(CommunityKind.ORGANIZATION, orgId, p.id(), p);
+        membershipService.removeOrganizationAdmin(orgId, p.id(), p);
 
         assertThat(leaguePermissionContext.roles(p).organizationIds()).doesNotContain(orgId);
+    }
+
+    @Test
+    void leaveUnlistedLeague_sameRequest_noLongerReadsIt() {
+        HttpGraphQlTester admin = authenticatedTester("memo-leave-league-admin");
+        provisionUser(admin);
+        LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+        String leagueId = leagues.createLeague(null, "Memo Left League", "UNLISTED");
+        HttpGraphQlTester member = authenticatedTester("memo-league-leaver");
+        provisionUser(member);
+        PlaygroundPrincipal p = principal(getCurrentUserId(member), "memo-league-leaver");
+        leagues.addMember(leagueId, member, p.id());
+        Long id = Long.valueOf(leagueId);
+        assertThat(leagueService.findReadableByIds(Set.of(id), p))
+                .extracting(League::getId)
+                .containsExactly(id);
+
+        membershipService.leave(CommunityKind.LEAGUE, id, p);
+
+        assertThat(leagueService.findReadableByIds(Set.of(id), p)).isEmpty();
+    }
+
+    @Test
+    void leaveGroup_sameRequest_noLongerReadsIt() {
+        HttpGraphQlTester admin = authenticatedTester("memo-leave-group-admin");
+        provisionUser(admin);
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupId = groups.createGroup("Memo Left Group");
+        HttpGraphQlTester member = authenticatedTester("memo-group-leaver");
+        provisionUser(member);
+        PlaygroundPrincipal p = principal(getCurrentUserId(member), "memo-group-leaver");
+        groups.addMember(groupId, member, p.id());
+        Long id = Long.valueOf(groupId);
+        assertThat(groupService.findReadableByIds(Set.of(id), p)).containsKey(id);
+
+        membershipService.leave(CommunityKind.GROUP, id, p);
+
+        assertThat(groupService.findReadableByIds(Set.of(id), p)).isEmpty();
     }
 
     private PlaygroundPrincipal provisionedPrincipal(String sub) {

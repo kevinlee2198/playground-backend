@@ -13,7 +13,7 @@ type LeagueTeam implements Node {
   Null when unset.
   """
   captain: User
-  """Active roster entries. League admins (league_membership:list_departed) also see removed entries, identified by removedAt."""
+  """Active roster entries. League admins (membership:list_departed) also see removed entries, identified by removedAt."""
   roster(first: Int, after: String, last: Int, before: String): LeagueTeamRosterConnection!
   """
   Set when the team was soft-archived (had Game references at delete time).

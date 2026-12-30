@@ -28,7 +28,6 @@ public interface InvitationService {
     Window<Invitation> listForOwner(
             OwnerType ownerType,
             Long ownerId,
-            Long organizationId,
             InvitationStatus status,
             Scrollable scrollable,
             PlaygroundPrincipal principal);

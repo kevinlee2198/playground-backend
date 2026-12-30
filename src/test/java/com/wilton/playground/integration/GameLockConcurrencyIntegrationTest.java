@@ -62,7 +62,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         orgId = fixtures.createOrganization("Lock Org");
         leagueId = fixtures.createLeague(orgId, "Lock League", "PUBLIC");
         fixtures.addMember(leagueId, coAdmin, coAdminId);
-        fixtures.promoteToAdmin(leagueId, coAdminId);
+        fixtures.changeRole(leagueId, coAdminId, "ADMIN");
         seasonId = fixtures.createSeason(leagueId);
         redsId = fixtures.createTeam(seasonId, "Reds");
         bluesId = fixtures.createTeam(seasonId, "Blues");
@@ -248,20 +248,20 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
             case MEMBER -> fixtures.addMember(leagueId, caller, callerId);
             case LEAGUE_ADMIN -> {
                 fixtures.addMember(leagueId, caller, callerId);
-                fixtures.promoteToAdmin(leagueId, callerId);
+                fixtures.changeRole(leagueId, callerId, "ADMIN");
             }
         }
         long before = gameRevision(owner, gameId);
 
+        String takeTheRole =
+                switch (standing) {
+                    case ORGANIZATION_ADMIN ->
+                        "removeOrganizationAdmin(input: { organizationId: %s, userId: %d })".formatted(orgId, callerId);
+                    case MEMBER -> MemberTestFixtures.remove(fixtures.memberId(leagueId, callerId));
+                    case LEAGUE_ADMIN -> MemberTestFixtures.changeRole(fixtures.memberId(leagueId, callerId), "MEMBER");
+                };
         Callable<String> refused = () -> send(caller, write);
-        Callable<String> lose = () -> switch (standing) {
-            case ORGANIZATION_ADMIN ->
-                typename(owner, "removeOrganizationAdmin", "organizationId: %s, userId: %d".formatted(orgId, callerId));
-            case MEMBER ->
-                typename(owner, "removeLeagueMember", "leagueId: %s, userId: %d".formatted(leagueId, callerId));
-            case LEAGUE_ADMIN ->
-                typename(owner, "demoteFromLeagueAdmin", "leagueId: %s, userId: %d".formatted(leagueId, callerId));
-        };
+        Callable<String> lose = () -> MemberTestFixtures.answer(owner, takeTheRole);
 
         List<String> answers;
         if (standing == LeagueStanding.ORGANIZATION_ADMIN) {

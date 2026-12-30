@@ -5,9 +5,12 @@ import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.OrganizationGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.MemberGraphQLDto;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.service.CommunityActions;
 import com.wilton.playground.league.shared.service.CommunityQuestion;
+import com.wilton.playground.league.shared.service.MemberQuestion;
 import graphql.schema.DataFetchingEnvironment;
 import java.util.concurrent.CompletableFuture;
 import org.dataloader.DataLoader;
@@ -21,6 +24,8 @@ import reactor.core.publisher.Mono;
 @RestController
 class CommunityActionController {
 
+    private static final String MEMBER_ACTIONS = "memberActions";
+
     @Autowired
     CommunityActionController(CommunityActions communityActions, BatchLoaderRegistry batchLoaderRegistry) {
         for (CommunityKind kind : CommunityKind.values()) {
@@ -29,29 +34,41 @@ class CommunityActionController {
                     .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(
                             () -> communityActions.can(questions, SecurityUtil.principalIn(environment.getContext()))));
         }
+        batchLoaderRegistry
+                .<MemberQuestion, Boolean>forName(MEMBER_ACTIONS)
+                .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(() ->
+                        communityActions.canOnMembers(questions, SecurityUtil.principalIn(environment.getContext()))));
     }
 
     @SchemaMapping(typeName = "League", field = "can")
     public CompletableFuture<Boolean> leagueCan(
             LeagueGraphQLDto league, @Argument Action action, DataFetchingEnvironment environment) {
-        return answer(new CommunityQuestion(CommunityKind.LEAGUE, league.getId(), action), environment);
+        return answer(CommunityKind.LEAGUE, league, action, environment);
     }
 
     @SchemaMapping(typeName = "Group", field = "can")
     public CompletableFuture<Boolean> groupCan(
             GroupGraphQLDto group, @Argument Action action, DataFetchingEnvironment environment) {
-        return answer(new CommunityQuestion(CommunityKind.GROUP, group.getId(), action), environment);
+        return answer(CommunityKind.GROUP, group, action, environment);
     }
 
     @SchemaMapping(typeName = "Organization", field = "can")
     public CompletableFuture<Boolean> organizationCan(
             OrganizationGraphQLDto organization, @Argument Action action, DataFetchingEnvironment environment) {
-        return answer(new CommunityQuestion(CommunityKind.ORGANIZATION, organization.getId(), action), environment);
+        return answer(CommunityKind.ORGANIZATION, organization, action, environment);
     }
 
-    private static CompletableFuture<Boolean> answer(CommunityQuestion question, DataFetchingEnvironment environment) {
-        DataLoader<CommunityQuestion, Boolean> loader = environment.getDataLoader(loaderOf(question.kind()));
-        return loader.load(question);
+    @SchemaMapping(typeName = "Member", field = "can")
+    public CompletableFuture<Boolean> memberCan(
+            MemberGraphQLDto member, @Argument Action action, DataFetchingEnvironment environment) {
+        DataLoader<MemberQuestion, Boolean> loader = environment.getDataLoader(MEMBER_ACTIONS);
+        return loader.load(new MemberQuestion(member.id(), action));
+    }
+
+    private static CompletableFuture<Boolean> answer(
+            CommunityKind kind, CommunityGraphQLDto community, Action action, DataFetchingEnvironment environment) {
+        DataLoader<CommunityQuestion, Boolean> loader = environment.getDataLoader(loaderOf(kind));
+        return loader.load(new CommunityQuestion(community.getId(), action));
     }
 
     // One loader for each type: with one for all, the questions of a deeper level can arrive while it is being

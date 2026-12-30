@@ -15,15 +15,12 @@ import com.wilton.playground.notification.controller.dto.GameResultReportedNotif
 import com.wilton.playground.notification.controller.dto.GameResultVoidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameScheduledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GroupMemberAddedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.GroupMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
-import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
@@ -108,31 +105,10 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 dto.setRedeemerId(longOrNull(source, "redeemerId"));
                 yield dto;
             }
-            case LEAGUE_MEMBER_ADDED -> {
-                LeagueMemberAddedNotificationGraphQLDto dto = new LeagueMemberAddedNotificationGraphQLDto();
+            case MEMBER_REMOVED -> {
+                MemberRemovedNotificationGraphQLDto dto = new MemberRemovedNotificationGraphQLDto();
                 setCommonFields(dto, source);
-                dto.setLeagueId(longOrNull(source, "leagueId"));
-                dto.setActorId(longOrNull(source, "actorId"));
-                yield dto;
-            }
-            case GROUP_MEMBER_ADDED -> {
-                GroupMemberAddedNotificationGraphQLDto dto = new GroupMemberAddedNotificationGraphQLDto();
-                setCommonFields(dto, source);
-                dto.setGroupId(longOrNull(source, "groupId"));
-                dto.setActorId(longOrNull(source, "actorId"));
-                yield dto;
-            }
-            case LEAGUE_MEMBER_REMOVED -> {
-                LeagueMemberRemovedNotificationGraphQLDto dto = new LeagueMemberRemovedNotificationGraphQLDto();
-                setCommonFields(dto, source);
-                dto.setLeagueId(longOrNull(source, "leagueId"));
-                dto.setActorId(longOrNull(source, "actorId"));
-                yield dto;
-            }
-            case GROUP_MEMBER_REMOVED -> {
-                GroupMemberRemovedNotificationGraphQLDto dto = new GroupMemberRemovedNotificationGraphQLDto();
-                setCommonFields(dto, source);
-                dto.setGroupId(longOrNull(source, "groupId"));
+                dto.setCommunityId(longOrNull(source, "communityId"));
                 dto.setActorId(longOrNull(source, "actorId"));
                 yield dto;
             }

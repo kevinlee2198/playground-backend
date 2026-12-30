@@ -8,9 +8,11 @@ import com.wilton.playground.league.competition.service.dto.CopyTeamsRequest;
 import com.wilton.playground.league.competition.service.dto.CopyTeamsResult;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueTeamRequest;
 import com.wilton.playground.league.competition.service.dto.DeleteLeagueTeamResult;
+import com.wilton.playground.league.competition.service.dto.PlayerInSeason;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequest;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.data.domain.Window;
 
@@ -36,4 +38,6 @@ public interface LeagueTeamService {
             Long teamId, Long seasonId, Scrollable scrollable, PlaygroundPrincipal principal);
 
     List<LeagueTeam> findAllByIds(Collection<Long> ids);
+
+    Map<PlayerInSeason, List<LeagueTeam>> findTeamsOf(Collection<PlayerInSeason> players);
 }

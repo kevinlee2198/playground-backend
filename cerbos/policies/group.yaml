@@ -17,8 +17,7 @@ resourcePolicy:
         - list
       effect: EFFECT_ALLOW
       derivedRoles:
-        - group_member
-        - group_admin
+        - community_member
 
     - actions:
         - create
@@ -31,4 +30,4 @@ resourcePolicy:
         - archive
       effect: EFFECT_ALLOW
       derivedRoles:
-        - group_admin
+        - community_admin

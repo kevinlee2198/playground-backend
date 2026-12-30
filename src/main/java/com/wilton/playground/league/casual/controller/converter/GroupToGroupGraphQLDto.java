@@ -16,6 +16,7 @@ public class GroupToGroupGraphQLDto implements Converter<Group, GroupGraphQLDto>
         dto.setSportSubtype(source.getSportSubtype());
         dto.setDescription(source.getDescription());
         dto.setStatus(source.isArchived() ? GroupStatus.ARCHIVED : GroupStatus.ACTIVE);
+        dto.setArchivedAt(source.getArchivedAt());
         dto.setTimezone(source.getTimezone());
         dto.setCreatedByUserId(source.getCreatedByUserId());
         return dto;

@@ -13,8 +13,6 @@ import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
-import com.wilton.playground.league.shared.domain.CommunityKind;
-import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.service.MembershipService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Optional;
@@ -126,7 +124,7 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal principal = TestConstants.principal1();
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
-        when(membershipService.add(CommunityKind.ORGANIZATION, 5L, 500L, MembershipRole.ADMIN, principal))
+        when(membershipService.addOrganizationAdmin(5L, 500L, principal))
                 .thenThrow(new OrganizationArchivedException(7L));
 
         graphQlTester

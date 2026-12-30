@@ -38,6 +38,16 @@ class LostRoleGameEventsListenerTest {
     }
 
     @ParameterizedTest
+    @EnumSource(
+            value = MembershipRole.class,
+            names = {"SCOREKEEPER", "MEMBER"})
+    void anAdministratorOfALeagueGetsAnotherRole_isTold(MembershipRole roleNow) {
+        listener.on(changed(MembershipRole.ADMIN, roleNow));
+
+        verify(gameEventPublisher).pushRoleLost(USER_ID);
+    }
+
+    @ParameterizedTest
     @EnumSource(CommunityKind.class)
     void anAdministratorBecomesAMember_isTold(CommunityKind kind) {
         listener.on(new MembershipChanged(kind, 10L, USER_ID, MembershipRole.ADMIN, MembershipRole.MEMBER, 9L));

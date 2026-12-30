@@ -261,11 +261,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         LeagueSetup setup = leagueSetup("lg-conf-demoted", "PUBLIC");
         HttpGraphQlTester admin = leagueAdmin(setup, "lg-conf-demoted-a");
         String resourceId = requestedLogo(admin, leagueLogo(setup.leagueId()));
-        assertMutation(
-                setup.creator(),
-                "demoteFromLeagueAdmin(input: { leagueId: %s, userId: %d })"
-                        .formatted(setup.leagueId(), getCurrentUserId(admin)),
-                "DemoteFromLeagueAdminResponse");
+        setup.leagues().changeRole(setup.leagueId(), getCurrentUserId(admin), "MEMBER");
 
         assertThat(confirm(admin, resourceId)).isEqualTo("RefusedError");
 
@@ -278,7 +274,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         GroupSetup group = groupSetup("lg-conf-left");
         HttpGraphQlTester admin = groupAdmin(group, "lg-conf-left-a");
         String resourceId = requestedLogo(admin, groupLogo(group.groupId()));
-        assertMutation(admin, "leaveGroup(groupId: %s)".formatted(group.groupId()), "LeaveGroupResponse");
+        MemberTestFixtures.does(admin, MemberTestFixtures.leave("groupId", group.groupId()));
 
         assertThat(confirm(admin, resourceId)).isEqualTo("RefusedError");
 
@@ -291,11 +287,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         GroupSetup group = groupSetup("lg-conf-gdemoted");
         HttpGraphQlTester admin = groupAdmin(group, "lg-conf-gdemoted-a");
         String resourceId = requestedLogo(admin, groupLogo(group.groupId()));
-        assertMutation(
-                group.creator(),
-                "demoteFromGroupAdmin(input: { groupId: %s, userId: %d })"
-                        .formatted(group.groupId(), getCurrentUserId(admin)),
-                "DemoteFromGroupAdminResponse");
+        group.groups().changeRole(group.groupId(), getCurrentUserId(admin), "MEMBER");
 
         assertThat(confirm(admin, resourceId)).isEqualTo("RefusedError");
 
@@ -377,11 +369,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         String resourceId = requestedLogo(admin, groupLogo(group.groupId()));
         Map<String, Object> first = fixtures.confirmedPicture(admin, resourceId);
         assertThat(first).containsEntry("__typename", "ConfirmUploadResponse");
-        assertMutation(
-                group.creator(),
-                "demoteFromGroupAdmin(input: { groupId: %s, userId: %d })"
-                        .formatted(group.groupId(), getCurrentUserId(admin)),
-                "DemoteFromGroupAdminResponse");
+        group.groups().changeRole(group.groupId(), getCurrentUserId(admin), "MEMBER");
 
         assertThat(fixtures.confirmedPicture(admin, resourceId)).isEqualTo(first);
     }
@@ -391,7 +379,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         GroupSetup group = groupSetup("lg-twice-left");
         HttpGraphQlTester admin = groupAdmin(group, "lg-twice-left-a");
         String resourceId = confirmedLogo(admin, groupLogo(group.groupId()));
-        assertMutation(admin, "leaveGroup(groupId: %s)".formatted(group.groupId()), "LeaveGroupResponse");
+        MemberTestFixtures.does(admin, MemberTestFixtures.leave("groupId", group.groupId()));
 
         assertThat(fixtures.confirmedPicture(admin, resourceId)).isEqualTo(REFUSED);
 
@@ -808,19 +796,19 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
     private HttpGraphQlTester leagueAdmin(LeagueSetup setup, String sub) {
         HttpGraphQlTester admin = leagueMember(setup, sub);
-        setup.leagues().promoteToAdmin(setup.leagueId(), getCurrentUserId(admin));
+        setup.leagues().changeRole(setup.leagueId(), getCurrentUserId(admin), "ADMIN");
         return admin;
     }
 
     private HttpGraphQlTester groupMember(GroupSetup group, String sub) {
         HttpGraphQlTester member = provisioned(sub);
-        group.groups().addGroupMember(group.groupId(), getCurrentUserId(member));
+        group.groups().addMember(group.groupId(), member, getCurrentUserId(member));
         return member;
     }
 
     private HttpGraphQlTester groupAdmin(GroupSetup group, String sub) {
         HttpGraphQlTester admin = groupMember(group, sub);
-        group.groups().promoteToGroupAdmin(group.groupId(), getCurrentUserId(admin));
+        group.groups().changeRole(group.groupId(), getCurrentUserId(admin), "ADMIN");
         return admin;
     }
 

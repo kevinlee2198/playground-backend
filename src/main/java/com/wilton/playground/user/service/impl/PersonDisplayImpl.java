@@ -53,6 +53,11 @@ class PersonDisplayImpl implements PersonDisplay {
         return shown;
     }
 
+    @Override
+    public ShownPerson toFellowMember(PersonToShow person, BlockedUserContext viewersBlocks) {
+        return show(person, viewersBlocks);
+    }
+
     private static ShownPerson show(PersonToShow person, BlockedUserContext viewersBlocks) {
         if (person.accountId() == null) {
             return new ShownPerson(person.typedName(), null);

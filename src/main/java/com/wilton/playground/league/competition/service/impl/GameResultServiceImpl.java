@@ -167,7 +167,6 @@ class GameResultServiceImpl implements GameResultService {
                     permissionContext.gameResultResource(
                             gameId,
                             league.getId(),
-                            league.getOrganizationId(),
                             league.getVisibility(),
                             gameSideRepository.findLeagueTeamIdsByGameId(gameId)),
                     league.getId(),

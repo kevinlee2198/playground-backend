@@ -38,7 +38,7 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester promoted = provisioned("listing-promote-member");
         Long promotedId = getCurrentUserId(promoted);
         fixtures.addMember(leagueId, promoted, promotedId);
-        fixtures.promoteToAdmin(leagueId, promotedId);
+        fixtures.changeRole(leagueId, promotedId, "ADMIN");
         Long inviteeId = getCurrentUserId(provisioned("listing-promote-invitee"));
         String invitationId =
                 sendInvitations(creator, "leagueId", leagueId, inviteeId).getFirst();
@@ -103,8 +103,8 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
         String groupId = groups.createGroup("Listing Group");
         HttpGraphQlTester promoted = provisioned("listing-group-member");
         Long promotedId = getCurrentUserId(promoted);
-        groups.addGroupMember(groupId, promotedId);
-        groups.promoteToGroupAdmin(groupId, promotedId);
+        groups.addMember(groupId, promoted, promotedId);
+        groups.changeRole(groupId, promotedId, "ADMIN");
         Long inviteeId = getCurrentUserId(provisioned("listing-group-invitee"));
         String invitationId =
                 sendInvitations(creator, "groupId", groupId, inviteeId).getFirst();
@@ -135,7 +135,7 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester member = provisioned("listing-member");
         Long memberId = getCurrentUserId(member);
         fixtures.addMember(leagueId, member, memberId);
-        groups.addGroupMember(groupId, memberId);
+        groups.addMember(groupId, member, memberId);
         Long inviteeId = getCurrentUserId(provisioned("listing-member-invitee"));
         sendInvitations(creator, "leagueId", leagueId, inviteeId);
         createInviteLink(creator, "leagueId", leagueId);

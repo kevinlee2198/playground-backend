@@ -4,8 +4,10 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
+import java.time.Instant;
 
-public class LeagueGraphQLDto {
+public class LeagueGraphQLDto implements CommunityGraphQLDto {
     private Long id;
     private Long organizationId;
     private String name;
@@ -14,6 +16,7 @@ public class LeagueGraphQLDto {
     private String description;
     private LeagueVisibility visibility;
     private LeagueStatus status;
+    private Instant archivedAt;
     private String timezone;
     private Long createdByUserId;
     private GameMetadataRequest gameDefaults;
@@ -80,6 +83,14 @@ public class LeagueGraphQLDto {
 
     public void setStatus(LeagueStatus status) {
         this.status = status;
+    }
+
+    public Instant getArchivedAt() {
+        return archivedAt;
+    }
+
+    public void setArchivedAt(Instant archivedAt) {
+        this.archivedAt = archivedAt;
     }
 
     public String getTimezone() {

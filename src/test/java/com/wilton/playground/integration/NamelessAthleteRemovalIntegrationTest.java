@@ -85,7 +85,7 @@ class NamelessAthleteRemovalIntegrationTest extends AbstractGameRecordingIntegra
         LeagueGame game = leagueGame(leagues, member, Instant.now().plus(3, ChronoUnit.DAYS));
         Account admin = account("nar-league-admin");
         leagues.addMember(game.leagueId(), admin.tester(), admin.id());
-        leagues.promoteToAdmin(game.leagueId(), admin.id());
+        leagues.changeRole(game.leagueId(), admin.id(), "ADMIN");
         block(member, admin);
 
         assertRemoved(admin, game.gameId(), game.homeId(), member);
@@ -97,9 +97,9 @@ class NamelessAthleteRemovalIntegrationTest extends AbstractGameRecordingIntegra
         GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
         String groupId = groups.createGroup("Nameless Pickup");
         String seriesId = groups.createGameSeries(groupId);
-        groups.addGroupMember(groupId, admin.id());
-        groups.promoteToGroupAdmin(groupId, admin.id());
-        groups.addGroupMember(groupId, member.id());
+        groups.addMember(groupId, admin.tester(), admin.id());
+        groups.changeRole(groupId, admin.id(), "ADMIN");
+        groups.addMember(groupId, member.tester(), member.id());
         String gameId = gameFromSeries(owner, seriesId);
         String homeId = addTeam(gameId, "Home", member);
         block(member, admin);

@@ -169,14 +169,11 @@ class WhoMayBePutInAChatIntegrationTest extends AbstractFollowIntegrationTest {
     @ParameterizedTest
     @EnumSource(Relation.class)
     void theRoomOfAGroup_takesItsMembers_whoeverFollowsWhom(Relation relation) {
-        String groupId = new GroupTestFixtures(chooser.tester()).createGroup("Regulars");
+        GroupTestFixtures groups = new GroupTestFixtures(chooser.tester());
+        String groupId = groups.createGroup("Regulars");
         relate(relation);
 
-        assertThat(typename(
-                        chooser,
-                        "addGroupMember(input: { groupId: %s, recipient: { userId: %s } })"
-                                .formatted(groupId, other.id())))
-                .isEqualTo("AddGroupMemberResponse");
+        groups.addMember(groupId, other.tester(), other.id());
 
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))

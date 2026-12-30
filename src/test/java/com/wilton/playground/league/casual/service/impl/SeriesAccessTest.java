@@ -81,7 +81,7 @@ class SeriesAccessTest {
             verify(permissionContext).isAllowed(any(), resource.capture(), eq(PlaygroundResourceAction.MATERIALIZE));
             assertThat(resource.getValue()
                             .getAttributes()
-                            .get("groupId")
+                            .get("communityId")
                             .getAttributeValue()
                             .toValue()
                             .getStringValue())

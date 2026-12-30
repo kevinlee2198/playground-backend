@@ -19,6 +19,7 @@ import com.wilton.playground.league.exception.InvitationRecipientMismatchExcepti
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.Invitation;
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.InviteTokenKind;
 import com.wilton.playground.league.shared.domain.Membership;
@@ -141,7 +142,7 @@ class InvitationServiceImpl implements InvitationService {
                 () -> new InvitationOwnerNotFoundException(request.ownerType(), request.ownerId()));
         permissionContext.assertOwnerAdmin(
                 principal,
-                ownerResource(request.ownerType(), request.ownerId(), null, Map.of()),
+                ownerResource(request.ownerId(), null, Map.of()),
                 request.ownerType(),
                 request.ownerId(),
                 PlaygroundResourceAction.SEND);
@@ -173,7 +174,7 @@ class InvitationServiceImpl implements InvitationService {
         rateLimiter.tryConsumeOrThrow(
                 "sendInvitations:" + principal.id() + ":" + request.ownerId(), uniqueByKey.size());
 
-        MembershipRole role = Objects.requireNonNullElse(request.role(), MembershipRole.MEMBER);
+        InvitationRole role = Objects.requireNonNullElse(request.role(), InvitationRole.MEMBER);
         Instant now = Instant.now();
         Instant expiresAt = now.plus(INVITATION_TTL);
 
@@ -287,7 +288,7 @@ class InvitationServiceImpl implements InvitationService {
                 CommunityKind.of(invitation.getOwnerType()),
                 invitation.getOwnerId(),
                 principal.id(),
-                invitation.getRole(),
+                invitation.getRole().membershipRole(),
                 invitation.getInvitedById());
         if (invitation.getOwnerType() == OwnerType.LEAGUE) {
             leaguePlayerFacade.createOrReactivate(
@@ -330,12 +331,10 @@ class InvitationServiceImpl implements InvitationService {
     public Window<Invitation> listForOwner(
             OwnerType ownerType,
             Long ownerId,
-            Long organizationId,
             InvitationStatus status,
             Scrollable scrollable,
             PlaygroundPrincipal principal) {
-        if (!permissionContext.isOwnerListAllowed(
-                principal, INVITATION_RESOURCE_KIND, ownerType, ownerId, organizationId)) {
+        if (!permissionContext.isListAllowed(principal, INVITATION_RESOURCE_KIND, ownerId)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
         if (status == null) {
@@ -554,9 +553,9 @@ class InvitationServiceImpl implements InvitationService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private PermissionResource ownerResource(
-            OwnerType ownerType, Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>(permissionContext.ownerAttributes(ownerType, ownerId));
+    private static PermissionResource ownerResource(
+            Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
+        Map<String, PermissionAttribute> attrs = LeaguePermissionContext.communityAttributes(ownerId);
         attrs.putAll(extra);
         PermissionResource.Builder builder =
                 PermissionResource.builder().kind(INVITATION_RESOURCE_KIND).attributes(attrs);
@@ -577,7 +576,7 @@ class InvitationServiceImpl implements InvitationService {
                     PermissionAttribute.stringValue(
                             invitation.getInviteeUserId().toString()));
         }
-        return ownerResource(invitation.getOwnerType(), invitation.getOwnerId(), invitation.getId(), extra);
+        return ownerResource(invitation.getOwnerId(), invitation.getId(), extra);
     }
 
     private PermissionResource invitationResourceForAccept(
@@ -594,7 +593,7 @@ class InvitationServiceImpl implements InvitationService {
                     PermissionAttribute.stringValue(
                             invitation.getInviteeUserId().toString()));
         }
-        return ownerResource(invitation.getOwnerType(), invitation.getOwnerId(), invitation.getId(), extra);
+        return ownerResource(invitation.getOwnerId(), invitation.getId(), extra);
     }
 
     private static boolean recipientMatches(Invitation invitation, PlaygroundPrincipal principal) {

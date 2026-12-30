@@ -71,8 +71,7 @@ class InviteLinkController {
             @Argument Boolean includeInactive,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return inviteLinks(
-                OwnerType.LEAGUE, league.getId(), league.getOrganizationId(), includeInactive, subrange, principal);
+        return inviteLinks(OwnerType.LEAGUE, league.getId(), includeInactive, subrange, principal);
     }
 
     @SchemaMapping(typeName = "Group", field = "inviteLinks")
@@ -81,13 +80,12 @@ class InviteLinkController {
             @Argument Boolean includeInactive,
             ScrollSubrange subrange,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return inviteLinks(OwnerType.GROUP, group.getId(), null, includeInactive, subrange, principal);
+        return inviteLinks(OwnerType.GROUP, group.getId(), includeInactive, subrange, principal);
     }
 
     private Window<InviteLinkGraphQLDto> inviteLinks(
             OwnerType ownerType,
             Long ownerId,
-            Long organizationId,
             Boolean includeInactive,
             ScrollSubrange subrange,
             PlaygroundPrincipal principal) {
@@ -96,8 +94,7 @@ class InviteLinkController {
                 GraphQLScrollUtil.defaultLimit(subrange),
                 Sort.by("id").descending());
         return inviteLinkService
-                .listForOwner(
-                        ownerType, ownerId, organizationId, Boolean.TRUE.equals(includeInactive), scrollable, principal)
+                .listForOwner(ownerType, ownerId, Boolean.TRUE.equals(includeInactive), scrollable, principal)
                 .map(this::toDto);
     }
 

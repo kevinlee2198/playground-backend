@@ -17,8 +17,7 @@ resourcePolicy:
         - list
       effect: EFFECT_ALLOW
       derivedRoles:
-        - group_member
-        - group_admin
+        - community_member
 
     - actions:
         - create
@@ -27,4 +26,4 @@ resourcePolicy:
         - remove
       effect: EFFECT_ALLOW
       derivedRoles:
-        - group_admin
+        - community_admin

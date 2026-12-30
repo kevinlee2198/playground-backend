@@ -2,14 +2,17 @@ package com.wilton.playground.league.casual.controller.dto;
 
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.casual.domain.GroupStatus;
+import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
+import java.time.Instant;
 
-public class GroupGraphQLDto {
+public class GroupGraphQLDto implements CommunityGraphQLDto {
     private Long id;
     private String name;
     private SportType sportType;
     private String sportSubtype;
     private String description;
     private GroupStatus status;
+    private Instant archivedAt;
     private String timezone;
     private Long createdByUserId;
 
@@ -59,6 +62,14 @@ public class GroupGraphQLDto {
 
     public void setStatus(GroupStatus status) {
         this.status = status;
+    }
+
+    public Instant getArchivedAt() {
+        return archivedAt;
+    }
+
+    public void setArchivedAt(Instant archivedAt) {
+        this.archivedAt = archivedAt;
     }
 
     public String getTimezone() {

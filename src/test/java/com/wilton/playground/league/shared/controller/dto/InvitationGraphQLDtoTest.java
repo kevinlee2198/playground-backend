@@ -2,8 +2,8 @@ package com.wilton.playground.league.shared.controller.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.league.shared.domain.InvitationRole;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
-import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -35,7 +35,7 @@ class InvitationGraphQLDtoTest {
                 null,
                 3L,
                 4L,
-                MembershipRole.MEMBER,
+                InvitationRole.MEMBER,
                 InvitationStatus.SENT,
                 null,
                 NOW,
@@ -45,6 +45,6 @@ class InvitationGraphQLDtoTest {
 
     private static InviteLinkGraphQLDto inviteLink() {
         return new InviteLinkGraphQLDto(
-                1L, OwnerType.GROUP, 2L, 3L, "…abc123", MembershipRole.MEMBER, null, null, null, null, null, NOW);
+                1L, OwnerType.GROUP, 2L, 3L, "…abc123", InvitationRole.MEMBER, null, null, null, null, null, NOW);
     }
 }

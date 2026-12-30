@@ -109,9 +109,9 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
 
         GroupTestFixtures groups = new GroupTestFixtures(creator);
         String groupId = groups.createGroup("Stat Hoops");
-        groups.addGroupMember(groupId, groupOwnerId);
-        groups.addGroupMember(groupId, groupAdminId);
-        groups.promoteToGroupAdmin(groupId, groupAdminId);
+        groups.addMember(groupId, groupOwner, groupOwnerId);
+        groups.addMember(groupId, groupAdmin, groupAdminId);
+        groups.changeRole(groupId, groupAdminId, "ADMIN");
 
         LocalDate today = LocalDate.now(NEW_YORK);
         LocalDateTime dtstart = today.minusWeeks(2).atTime(18, 0);

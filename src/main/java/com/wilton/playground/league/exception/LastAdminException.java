@@ -1,6 +1,8 @@
 package com.wilton.playground.league.exception;
 
-public class LastAdminException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class LastAdminException extends RefusedException {
 
     public LastAdminException(String resource, Long resourceId) {
         super("Cannot perform action: " + resource + " " + resourceId + " has no other admin");

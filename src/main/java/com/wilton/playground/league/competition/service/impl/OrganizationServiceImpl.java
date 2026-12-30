@@ -2,7 +2,6 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.Organization;
@@ -14,6 +13,7 @@ import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
+import com.wilton.playground.league.shared.repository.CommunitySpecifications;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
@@ -21,17 +21,14 @@ import com.wilton.playground.league.shared.service.CommunityNames;
 import com.wilton.playground.league.shared.service.MembershipService;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -40,8 +37,6 @@ import org.springframework.util.StringUtils;
 class OrganizationServiceImpl implements OrganizationService {
 
     private static final Logger log = LoggerFactory.getLogger(OrganizationServiceImpl.class);
-
-    static final String ORGANIZATION_RESOURCE_KIND = ResourceKinds.ORGANIZATION;
 
     private final OrganizationRepository organizationRepository;
     private final MembershipService membershipService;
@@ -63,7 +58,10 @@ class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional
     public Organization createOrganization(CreateOrganizationRequest request, PlaygroundPrincipal principal) {
-        permissionContext.assertAllowed(principal, resource(null, Map.of()), PlaygroundResourceAction.CREATE);
+        permissionContext.assertAllowed(
+                principal,
+                PermissionResource.builder().kind(ResourceKinds.ORGANIZATION).build(),
+                PlaygroundResourceAction.CREATE);
 
         Optional<Organization> replayed = findCreatedOrganization(request, principal);
         if (replayed.isPresent()) {
@@ -100,7 +98,9 @@ class OrganizationServiceImpl implements OrganizationService {
     public Organization updateOrganization(UpdateOrganizationRequest request, PlaygroundPrincipal principal) {
         Organization organization = lockedOrganization(request.organizationId());
         permissionContext.assertAllowed(
-                principal, resource(organization.getId(), ownerAttrs(organization)), PlaygroundResourceAction.UPDATE);
+                principal,
+                LeaguePermissionContext.organizationResource(organization.getId()),
+                PlaygroundResourceAction.UPDATE);
         if (organization.isArchived()) {
             throw new OrganizationArchivedException(organization.getId());
         }
@@ -121,7 +121,9 @@ class OrganizationServiceImpl implements OrganizationService {
     public Organization archiveOrganization(Long organizationId, PlaygroundPrincipal principal) {
         Organization organization = lockedOrganization(organizationId);
         permissionContext.assertAllowed(
-                principal, resource(organization.getId(), ownerAttrs(organization)), PlaygroundResourceAction.ARCHIVE);
+                principal,
+                LeaguePermissionContext.organizationResource(organization.getId()),
+                PlaygroundResourceAction.ARCHIVE);
 
         if (organization.isArchived()) {
             return organization;
@@ -166,35 +168,17 @@ class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional(readOnly = true)
     public Window<Organization> findMyOrganizations(PlaygroundPrincipal principal, Scrollable scrollable) {
-        Set<Long> organizationIds = permissionContext.roles(principal).organizationIds();
-        List<Organization> orgs = organizationIds.isEmpty()
-                ? List.of()
-                : organizationRepository.findAllById(organizationIds).stream()
-                        .filter(o -> !o.isArchived())
-                        .sorted((a, b) -> Long.compare(b.getId(), a.getId()))
-                        .toList();
-        return Window.from(orgs, _ -> ScrollPosition.keyset(), false);
+        Specification<Organization> mine = CommunitySpecifications.withMember(principal.id(), null);
+        return organizationRepository.findBy(
+                mine.and((root, query, cb) -> cb.isNull(root.get("archivedAt"))),
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
     }
 
     private Organization lockedOrganization(Long organizationId) {
         Organization organization = requireById(organizationId);
         communities.lock(organization);
         return organization;
-    }
-
-    private PermissionResource resource(Long id, Map<String, PermissionAttribute> attrs) {
-        return PermissionResource.builder()
-                .kind(ORGANIZATION_RESOURCE_KIND)
-                .id(id == null ? null : id.toString())
-                .attributes(attrs)
-                .build();
-    }
-
-    private Map<String, PermissionAttribute> ownerAttrs(Organization organization) {
-        Map<String, PermissionAttribute> attrs = new HashMap<>();
-        attrs.put(
-                "organizationId",
-                PermissionAttribute.stringValue(organization.getId().toString()));
-        return attrs;
     }
 }

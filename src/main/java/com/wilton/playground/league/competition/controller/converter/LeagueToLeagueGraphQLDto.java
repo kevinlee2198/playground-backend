@@ -18,6 +18,7 @@ public class LeagueToLeagueGraphQLDto implements Converter<League, LeagueGraphQL
         dto.setDescription(source.getDescription());
         dto.setVisibility(source.getVisibility());
         dto.setStatus(source.isArchived() ? LeagueStatus.ARCHIVED : LeagueStatus.ACTIVE);
+        dto.setArchivedAt(source.getArchivedAt());
         dto.setTimezone(source.getTimezone());
         dto.setCreatedByUserId(source.getCreatedByUserId());
         dto.setGameDefaults(source.getGameDefaults());
