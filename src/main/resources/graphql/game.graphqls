@@ -59,7 +59,8 @@ A save is checked in this order. It is refused at the first check that fails, wi
    answered here, so nothing below can refuse it.
 4. This mode allows the save.
 5. The Game's League or Group is not archived.
-6. The Game's sport, its players and the values together. Every player is in the Game and available to the caller.
+6. The Game's sport, its players and the values together. Every player plays on a side of the Game: nobody
+   who waits, can't come or is on no side yet.
 A refused save leaves every value as it was.
 
 Game.can says beforehand whether the viewer may save: ENTER_STATS for anyone in the Game, ENTER_OWN_STATS for themself.

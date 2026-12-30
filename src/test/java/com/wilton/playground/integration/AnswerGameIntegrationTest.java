@@ -311,18 +311,26 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
             String home = teamIn(gameId, "Home");
             answers(ann, sayIn(gameId));
-            moveStart(gameId, Instant.now().minusSeconds(60));
-            assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
-                    .isEqualTo("StartGameResponse");
+            starts(gameId);
 
-            assertRefused(owner, saveStatsOfAnn(gameId));
+            assertThat(savesAssistsOf(ann, gameId)).isEqualTo(StatsTestClient.REFUSAL);
             assertThat(mutationTypename(owner, moveAthlete(placeOf(ann, gameId), home)))
                     .isEqualTo(ATHLETE_MOVED);
-            assertThat(mutationTypename(owner, saveStatsOfAnn(gameId))).isEqualTo(StatsTestClient.SAVED);
+            assertThat(savesAssistsOf(ann, gameId)).containsEntry("__typename", StatsTestClient.SAVED);
         }
 
-        private String saveStatsOfAnn(String gameId) {
-            return StatsTestClient.call(StatsMutation.BASKETBALL, gameId, StatsTestClient.row(ann.id(), "assists: 2"));
+        @Test
+        void whoWaitsOrCannotCome_hasNoStatistics() {
+            String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, 1);
+            answers(ann, sayIn(gameId));
+            answers(ben, sayIn(gameId));
+            saysInAndThenCannot(cat, gameId);
+            starts(gameId);
+
+            assertThat(answerOf(ben, gameId)).isEqualTo("WAITING");
+            assertThat(savesAssistsOf(ben, gameId)).isEqualTo(StatsTestClient.REFUSAL);
+            assertThat(answerOf(cat, gameId)).isEqualTo("OUT");
+            assertThat(savesAssistsOf(cat, gameId)).isEqualTo(StatsTestClient.REFUSAL);
         }
     }
 
@@ -715,6 +723,58 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     .toList();
         }
 
+        @Test
+        void inALeague_aRowOfStatistics_tellsAnAnswerOnlyToWhoMayReadIt() {
+            LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+            String leagueId = leagues.createLeague(leagues.createOrganization("Rows Org"), "Rows League", "PUBLIC");
+            String seasonId = leagues.createSeason(leagueId);
+            String homeTeam = leagues.createTeam(seasonId, "Home");
+            leagues.addMember(leagueId, ann.tester(), ann.id());
+            leagues.addPlayerToTeam(homeTeam, leagues.memberId(leagueId, ann.id()));
+            String gameId = leagues.scheduleGame(seasonId, homeTeam, leagues.createTeam(seasonId, "Away"), "PUBLIC");
+            answers(ann, sayIn(gameId));
+            starts(gameId);
+            assertThat(savesAssistsOf(ann, gameId)).containsEntry("__typename", StatsTestClient.SAVED);
+
+            assertThat(answersOnRows(owner, gameId)).containsExactly("IN", "IN");
+            assertThat(answersOnRows(ann, gameId)).containsExactly("IN", "IN");
+            assertThat(answersOnRows(ben, gameId)).containsExactly(null, null);
+
+            rosters.sayOut(ann.id(), Long.valueOf(gameId));
+
+            assertThat(answersOnRows(owner, gameId)).containsExactly("OUT", "OUT");
+            assertThat(answersOnRows(ann, gameId)).containsExactly("OUT", "OUT");
+            assertThat(answersOnRows(ben, gameId)).containsExactly(null, null);
+        }
+
+        @Test
+        void outsideALeague_aRowOfStatistics_tellsEverybodyWhoIsIn() {
+            String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
+            answers(ann, sayIn(gameId, teamIn(gameId, "Home")));
+            starts(gameId);
+            assertThat(savesAssistsOf(ann, gameId)).containsEntry("__typename", StatsTestClient.SAVED);
+
+            assertThat(answersOnRows(ben, gameId)).containsExactly("IN", "IN");
+        }
+
+        private List<Object> answersOnRows(Account viewer, String gameId) {
+            String row = "athlete { answer waitingPosition }";
+            Map<String, Object> page = field(
+                    body(viewer, RosterQueries.ofGame(gameId, "stats { basketball { %s } }".formatted(row))), "game");
+            Map<String, Object> list = field(
+                    body(
+                            viewer,
+                            "query { basketballStats(input: { gameIds: [%s] }, first: 5) { edges { node { %s } } } }"
+                                    .formatted(gameId, row)),
+                    "basketballStats");
+            List<Map<String, Object>> rows =
+                    new ArrayList<>(listOf(map(page.get("stats")).get("basketball")));
+            listOf(list.get("edges")).forEach(edge -> rows.add(map(edge.get("node"))));
+            return rows.stream()
+                    .map(shown -> map(shown.get("athlete")).get("answer"))
+                    .toList();
+        }
+
         private Object answerOnTheFirstSide(Account viewer, String gameId) {
             Map<String, Object> game =
                     field(body(viewer, RosterQueries.ofGame(gameId, "sides { name athletes { answer } }")), "game");
@@ -818,6 +878,23 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(mutationTypename(owner, addToSingles(gameId, ann.id()))).isEqualTo(ATHLETE_ADDED);
         assertThat(mutationTypename(owner, addToSingles(gameId, ben.id()))).isEqualTo(ATHLETE_ADDED);
         assertRefused(owner, addToSingles(gameId, cat.id()));
+    }
+
+    private void starts(String gameId) {
+        moveStart(gameId, Instant.now().minusSeconds(60));
+        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("StartGameResponse");
+    }
+
+    private Map<String, Object> savesAssistsOf(Account person, String gameId) {
+        return StatsTestClient.answer(
+                StatsTestClient.save(
+                        owner.tester(),
+                        StatsMutation.BASKETBALL,
+                        gameId,
+                        "id",
+                        StatsTestClient.row(placeOf(person, gameId), "assists: 2")),
+                StatsMutation.BASKETBALL);
     }
 
     private static void answers(Account person, String call) {

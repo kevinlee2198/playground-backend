@@ -164,11 +164,14 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
 
         private void assertRefusedAndNothingLost() {
             List<Map<String, Object>> numbersBefore = numbers();
+            List<Long> placesBefore = rosters.placesOn(sides.first());
 
             assertRefused(admin, RosterMutations.refreshSide(sides.first()));
 
             assertThat(numbers()).isEqualTo(numbersBefore).hasSize(1);
-            assertThat(rosters.membersOfTeam(sides.first())).containsExactly(leftTheLeagueTeam.id());
+            assertThat(rosters.placesOn(sides.first()))
+                    .isEqualTo(placesBefore)
+                    .containsExactly(placeOfWhoLeftTheTeam());
         }
 
         private Long placeOfWhoLeftTheTeam() {
@@ -213,6 +216,40 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
 
             assertThat(mutationTypename(admin, rosters.takeOff(sides.first(), athlete.id())))
                     .isEqualTo(RosterMutations.ATHLETES_REMOVED);
+        }
+
+        @Test
+        void sayingTheyCannotCome_isRefused_andTheirNumbersStay() {
+            rosters.enterAssists(placeOfTheAthlete(), 2);
+
+            assertRefused(athlete, RosterMutations.sayCannot(sides.gameId()));
+
+            assertThat(rosters.membersOfTeam(sides.first())).containsExactly(athlete.id());
+            assertThat(rosters.statsIn("basketball_stats", sides.gameId())).hasSize(1);
+        }
+
+        @Test
+        void whoTookThemselvesOffBeforeTheStart_keepsTheirNumbers_andGetsNoNewOnes() {
+            sides = sidesOf(scheduledGame());
+            Long place = placeOfTheAthlete();
+            rosters.enterAssists(place, 2);
+            List<Map<String, Object>> before = rosters.statsIn("basketball_stats", sides.gameId());
+
+            assertThat(mutationTypename(athlete, rosters.takeOff(sides.first(), athlete.id())))
+                    .isEqualTo(RosterMutations.ATHLETES_REMOVED);
+            assertThat(mutationTypename(admin, "startGame(input: { id: %s })".formatted(sides.gameId())))
+                    .isEqualTo("StartGameResponse");
+
+            assertThat(placeOfTheAthlete()).isEqualTo(place);
+            assertRefused(
+                    admin,
+                    StatsTestClient.call(
+                            StatsMutation.BASKETBALL, sides.gameId(), StatsTestClient.row(place, "assists: 5")));
+            assertThat(rosters.statsIn("basketball_stats", sides.gameId())).isEqualTo(before);
+        }
+
+        private Long placeOfTheAthlete() {
+            return rosters.placeOn(sides.first(), athlete.id());
         }
 
         @Test

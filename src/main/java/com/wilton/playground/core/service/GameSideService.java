@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 public interface GameSideService {
-    /** Only those who play, each with its person. */
+    /** Only those who play and are on a side, each with its person. */
     List<GameAthlete> getAthletesOfGame(Long gameId);
 
     GameSide addSide(LockedGame locked, AddSideRequest request, PlaygroundPrincipal principal);

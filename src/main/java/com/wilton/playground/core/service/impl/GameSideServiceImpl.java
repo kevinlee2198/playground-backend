@@ -82,7 +82,7 @@ class GameSideServiceImpl implements GameSideService {
     @Override
     @Transactional(readOnly = true)
     public List<GameAthlete> getAthletesOfGame(Long gameId) {
-        return gameAthleteRepository.findByGame_IdAndPlaysTrueOrderByIdAsc(gameId);
+        return gameAthleteRepository.findByGame_IdAndPlaysTrueAndSideIsNotNullOrderByIdAsc(gameId);
     }
 
     @Override

@@ -162,7 +162,7 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited. Stays `true` when the game is full | `addAthlete`, `moveAthlete` and `removeAthletes`, for other people and guests; `removeSide` |
 | `ADD_TEAM` | As `ADD_PARTICIPANTS`, and the game has room for another team. `false` on a singles game | `addSide` |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
-| `ENTER_OWN_STATS` | The viewer plays and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
+| `ENTER_OWN_STATS` | The viewer plays on a side and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
 | `ADD_MEDIA` | Owner, editor or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |
 | `MODERATE_MEDIA` | Owner or editor, for media that other people added | `deleteGameMedia`, which checks each item |
 | `JOIN` on `Game` | A singles game: whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
@@ -284,7 +284,7 @@ A league game has begun when its start time has passed, or when it was started, 
 
 `refreshSideFromTeam` takes off whoever is no longer on the league team, and their statistics would go with them. It is refused as soon as anybody in the game, on either side, has a number, also somebody who does not play any more. A row whose numbers were all cleared does not count.
 
-`removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game. The statistics of a place go with it, however it goes, in every game. Somebody who is added again starts without any.
+`removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game. Statistics belong to the place: when it goes, they go with it, however it goes, in every game, and somebody who is added again starts without any. Whoever keeps their place with the answer `OUT` ([Answers](#answers)) keeps what was saved for it.
 
 `moveAthlete` keeps the athlete's place and what is saved for it. An organizer may move somebody into a full team, so that two partners can change places in two steps. Nobody counts as having left or been added: a move in a game that was logged after it was played leaves no note, sends no notice and does not touch the link to a profile. An athlete who is on the team already counts as moved. A place or a team of another game is refused like one that does not exist.
 
@@ -310,7 +310,7 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 
 **A block** with one of the game's organizers stops `IN` as it stops joining, but not for a member of the game's group, nor for somebody a league put on a side. Nobody is stopped from saying `OUT`.
 
-**Statistics** can be entered for somebody who is on a side, not for one who has none yet.
+**Statistics** can be entered for somebody who plays and is on a side, not for one who has no side yet, waits or can't come. What was saved for a place is read as long as the place is there. The `athlete` of a row tells their answer by the rule above, like the one on a side.
 
 ---
 
@@ -341,7 +341,7 @@ Who may create or update statistics, and when:
 
 A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are the two variables at the top of that policy. `Game.can` with `ENTER_STATS` or `ENTER_OWN_STATS` answers from the same policy. Nobody can enter statistics when the game's league or group is archived.
 
-A row belongs to a place in the game (`GameAthlete`), and a save names the place, so statistics can be entered for a guest too. A participant's own row is the row of a place their account holds. Blocks change nothing about who may enter for whom. A place that is not in the game, or whose person no longer plays, refuses the whole save, and the answer does not say which place it was or why.
+A row belongs to a place in the game (`GameAthlete`), and a save names the place, so statistics can be entered for a guest too. A participant's own row is the row of a place their account holds. Blocks change nothing about who may enter for whom. A place that is not in the game, or whose person waits, can't come or is on no side, refuses the whole save, and the answer does not say which place it was or why.
 
 The query and the save mutation of a category are named after it: `basketballStats(...)` and `saveBasketballStats`, `baseballPitchingStats(...)` and `saveBaseballPitchingStats`.
 

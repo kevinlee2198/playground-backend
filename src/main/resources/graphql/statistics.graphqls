@@ -113,7 +113,7 @@ input SaveBasketballStatsInput {
 }
 
 input BasketballStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: BasketballStatsValues
@@ -231,7 +231,7 @@ input SaveFootballOffensiveStatsInput {
 }
 
 input FootballOffensiveStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: FootballOffensiveStatsValues
@@ -350,7 +350,7 @@ input SaveFootballDefensiveStatsInput {
 }
 
 input FootballDefensiveStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: FootballDefensiveStatsValues
@@ -462,7 +462,7 @@ input SaveFootballSpecialTeamsStatsInput {
 }
 
 input FootballSpecialTeamsStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: FootballSpecialTeamsStatsValues
@@ -575,7 +575,7 @@ input SavePickleballStatsInput {
 }
 
 input PickleballStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: PickleballStatsValues
@@ -706,7 +706,7 @@ input SaveTennisStatsInput {
 }
 
 input TennisStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: TennisStatsValues
@@ -832,7 +832,7 @@ input SaveBaseballBattingStatsInput {
 }
 
 input BaseballBattingStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: BaseballBattingStatsValues
@@ -946,7 +946,7 @@ input SaveBaseballPitchingStatsInput {
 }
 
 input BaseballPitchingStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: BaseballPitchingStatsValues
@@ -1048,7 +1048,7 @@ input SaveBaseballFieldingStatsInput {
 }
 
 input BaseballFieldingStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: BaseballFieldingStatsValues
@@ -1137,7 +1137,7 @@ input SaveVolleyballStatsInput {
 }
 
 input VolleyballStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: VolleyballStatsValues
@@ -1237,7 +1237,7 @@ input SaveSoccerStatsInput {
 }
 
 input SoccerStatsChange {
-    """GameAthlete.id, of somebody who plays in this game."""
+    """GameAthlete.id, of somebody who plays on a side of this game."""
     athleteId: ID!
     """Values to set. Omitted fields are unchanged; null clears. The last save wins."""
     set: SoccerStatsValues
