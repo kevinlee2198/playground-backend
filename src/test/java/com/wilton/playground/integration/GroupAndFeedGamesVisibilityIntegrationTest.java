@@ -412,7 +412,7 @@ class GroupAndFeedGamesVisibilityIntegrationTest extends AbstractGameRecordingIn
     }
 
     private String groupGameAt(Instant start) {
-        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        String gameId = groups.firstGameOwnedBy(owner.id(), groups.createSeriesOfOneGame(groupId));
         change(
                 owner,
                 "updateGame(input: { id: %s, localStart: \"%s\" })"
