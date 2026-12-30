@@ -43,6 +43,7 @@ import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.exception.BatchCapExceededException;
@@ -94,7 +95,7 @@ class LeagueScheduleServiceImplTest {
     private LeagueTeamRepository teamRepository;
 
     @Mock
-    private LeagueTeamRosterUsers rosterUsers;
+    private LeagueTeamRosterRepository rosterRepository;
 
     @Mock
     private GameRepository gameRepository;
@@ -135,7 +136,7 @@ class LeagueScheduleServiceImplTest {
                 scheduledGameCreator,
                 leagueRepository,
                 teamRepository,
-                rosterUsers,
+                rosterRepository,
                 gameRepository,
                 gameSideRepository,
                 gameResultRepository,
@@ -591,7 +592,7 @@ class LeagueScheduleServiceImplTest {
         @Test
         void givesTheSideTheNameTheColorAndThePlayersOfItsLeagueTeam() {
             GameSide refreshed = side(HOME_SIDE_ID, GAME_ID);
-            when(rosterUsers.realUserIdsForTeam(HOME_TEAM_ID)).thenReturn(Set.of(1L, 2L));
+            when(rosterRepository.findUserIdsOnTeam(HOME_TEAM_ID)).thenReturn(Set.of(1L, 2L));
             when(gameCommands.refreshSide(active, HOME_SIDE_ID, "Team " + HOME_TEAM_ID, "blue", Set.of(1L, 2L)))
                     .thenReturn(refreshed);
 

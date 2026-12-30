@@ -38,6 +38,7 @@ import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
@@ -85,7 +86,7 @@ class ScheduledGameCreatorTest {
     private LeagueTeamRepository teamRepository;
 
     @Mock
-    private LeagueTeamRosterUsers rosterUsers;
+    private LeagueTeamRosterRepository rosterRepository;
 
     @Mock
     private GameService gameService;
@@ -115,7 +116,7 @@ class ScheduledGameCreatorTest {
                 leagueRepository,
                 seasonRepository,
                 teamRepository,
-                rosterUsers,
+                rosterRepository,
                 gameService,
                 gameWriteGate,
                 gameSideService,

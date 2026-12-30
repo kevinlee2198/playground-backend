@@ -20,6 +20,7 @@ import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
+import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
 import com.wilton.playground.league.competition.service.GameResultStateRules;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
@@ -51,7 +52,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final ScheduledGameCreator scheduledGameCreator;
     private final LeagueRepository leagueRepository;
     private final LeagueTeamRepository teamRepository;
-    private final LeagueTeamRosterUsers rosterUsers;
+    private final LeagueTeamRosterRepository rosterRepository;
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
     private final GameResultRepository gameResultRepository;
@@ -68,7 +69,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             ScheduledGameCreator scheduledGameCreator,
             LeagueRepository leagueRepository,
             LeagueTeamRepository teamRepository,
-            LeagueTeamRosterUsers rosterUsers,
+            LeagueTeamRosterRepository rosterRepository,
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
             GameResultRepository gameResultRepository,
@@ -82,7 +83,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.scheduledGameCreator = scheduledGameCreator;
         this.leagueRepository = leagueRepository;
         this.teamRepository = teamRepository;
-        this.rosterUsers = rosterUsers;
+        this.rosterRepository = rosterRepository;
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameResultRepository = gameResultRepository;
@@ -190,7 +191,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         }
 
         LeagueTeam leagueTeam = teamRepository.findById(leagueTeamId).orElseThrow(() -> sideNotFound(sideId));
-        Set<Long> userIds = rosterUsers.realUserIdsForTeam(leagueTeamId);
+        Set<Long> userIds = rosterRepository.findUserIdsOnTeam(leagueTeamId);
         GameSide side = gameCommands.refreshSide(locked, sideId, leagueTeam.getName(), leagueTeam.getColor(), userIds);
         log.debug("Refreshed side {} from league team {} ({} members)", sideId, leagueTeamId, userIds.size());
         return side;
