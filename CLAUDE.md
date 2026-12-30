@@ -145,7 +145,7 @@ All schema changes go into `src/main/resources/db/migration/V1__initial_schema.s
 
 ## Review
 
-In multi-task work, each task is reviewed (`pr-review-toolkit:code-reviewer`) and its findings fixed before the next task starts and before anything is pushed. A task that changes more than about 150 lines outside tests is simplified first (`pr-review-toolkit:code-simplifier`); a deletion, a change to tests only or a small fix is not. A branch of several tasks gets a simplifier and a review of the whole branch before its pull request.
+In multi-task work, each task is reviewed (`pr-review-toolkit:code-reviewer`) and its findings fixed before the next task starts and before anything is merged. A branch may be pushed and opened as a draft pull request as soon as it is built, so that the full suite runs while the review does. A task that changes more than about 150 lines outside tests is simplified first (`pr-review-toolkit:code-simplifier`); a deletion, a change to tests only or a small fix is not. A branch of several tasks gets a simplifier and a review of the whole branch before it is merged.
 
 # Behavioral
 
