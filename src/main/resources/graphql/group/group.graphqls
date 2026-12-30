@@ -45,14 +45,20 @@ type Group implements Community & Node {
   chatRoom: ChatRoom
   """Who is in this Group now: administrators first, then everybody by when they joined. Empty for who is not in it."""
   members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
-  """
-  Whether the viewer may do this right now. UPDATE: edit and archive this Group. ADD_MEMBER: add somebody without an
-  account. Both are for administrators, and false once it is archived. LEAVE: false for the only administrator. Only
-  these can be asked about a Group.
-  """
-  can(action: Action!): Boolean!
+  """Whether the viewer may do this right now."""
+  can(action: GroupAction!): Boolean!
   """The viewer's own membership. Null when the viewer is not a member."""
   viewerMember: Member
+}
+
+"""What a person may do about a Group."""
+enum GroupAction {
+  """Edit and archive this Group, for its administrators. False once it is archived."""
+  UPDATE
+  """Add somebody without an account, for its administrators. False once it is archived."""
+  ADD_MEMBER
+  """False for the only administrator."""
+  LEAVE
 }
 
 type GroupEdge implements Edge {

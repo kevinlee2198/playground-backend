@@ -31,13 +31,21 @@ type Member implements Node {
   several, none in a Group or an Organization or when the season is not one of this League.
   """
   teams(seasonId: ID!): [LeagueTeam!]!
+  """Whether the viewer may do this right now."""
+  can(action: MemberAction!): Boolean!
+}
+
+"""What a person may do about a Member. All are for administrators."""
+enum MemberAction {
+  """Change the name of a member without an account. False once it is archived."""
+  UPDATE
+  """Take this member out. False for the only administrator."""
+  REMOVE
   """
-  Whether the viewer may do this right now. All are for administrators. REMOVE: take this member out; false for the only
-  administrator. CHANGE_ROLE: give them another role; false for the only administrator, for a member without an account,
-  and in an Organization, where everybody is an administrator. UPDATE: change the name of a member without an account;
-  false once it is archived. Only these can be asked about a Member.
+  Give them another role. False for the only administrator, for a member without an account, and in an Organization,
+  where everybody is an administrator.
   """
-  can(action: Action!): Boolean!
+  CHANGE_ROLE
 }
 
 """What a member may do in a League, a Group or an Organization."""

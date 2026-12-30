@@ -4,7 +4,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.Membership;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -13,7 +12,10 @@ import com.wilton.playground.league.shared.repository.MembershipRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.CommunityActions;
 import com.wilton.playground.league.shared.service.CommunityQuestion;
+import com.wilton.playground.league.shared.service.GroupAction;
+import com.wilton.playground.league.shared.service.LeagueAction;
 import com.wilton.playground.league.shared.service.MemberQuestion;
+import com.wilton.playground.league.shared.service.OrganizationAction;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.CommunityState;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.MemberState;
 import com.wilton.playground.league.shared.service.impl.CommunityRules.Rule;
@@ -63,7 +65,7 @@ class CommunityActionsImpl implements CommunityActions {
             Set<CommunityQuestion> questions, PlaygroundPrincipal principal) {
         Map<Long, Community> communities = communities(questions.stream().map(CommunityQuestion::communityId));
         Set<Long> toLeave = questions.stream()
-                .filter(question -> question.action() == Action.LEAVE)
+                .filter(question -> CommunityRules.ruleFor(question.action()) == CommunityRules.LEAVE)
                 .map(CommunityQuestion::communityId)
                 .collect(Collectors.toSet());
         Map<Long, Membership> own = toLeave.isEmpty()
@@ -82,18 +84,17 @@ class CommunityActionsImpl implements CommunityActions {
             }
             Membership membership = own.get(question.communityId());
             CommunityState state = new CommunityState(
-                    community.getKind(),
-                    community.isArchived(),
-                    membership != null,
-                    isTheOnlyAdmin(membership, withOneAdmin));
-            Rule<CommunityState> rule = CommunityRules.OF_A_COMMUNITY.get(question.action());
+                    community.isArchived(), membership != null, isTheOnlyAdmin(membership, withOneAdmin));
+            Rule<CommunityState> rule = CommunityRules.ruleFor(question.action());
             if (rule.possibleNow().test(state)) {
                 PermissionResource resource =
                         switch (question.action()) {
-                            case LEAVE -> LeaguePermissionContext.membershipResource(membership);
-                            case ADD_MEMBER ->
+                            case LeagueAction.UPDATE, GroupAction.UPDATE, OrganizationAction.UPDATE ->
+                                permissionContext.communityResource(community);
+                            case LeagueAction.ADD_MEMBER, GroupAction.ADD_MEMBER ->
                                 LeaguePermissionContext.membershipResource(community.getId(), null, null);
-                            default -> permissionContext.communityResource(community);
+                            case LeagueAction.LEAVE, GroupAction.LEAVE, OrganizationAction.LEAVE ->
+                                LeaguePermissionContext.membershipResource(membership);
                         };
                 requests.put(question, new PermissionActionsOnResource(resource, rule.policyActions()));
             }

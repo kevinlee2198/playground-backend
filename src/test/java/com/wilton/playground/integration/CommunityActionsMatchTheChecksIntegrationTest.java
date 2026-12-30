@@ -157,20 +157,6 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
                 .isEqualTo(Collections.min(extraStatements));
     }
 
-    @ParameterizedTest
-    @EnumSource
-    void anActionOfAnotherThing_isAnError(Kind kind) {
-        String id = created(kind, leagues.createOrganization("Metro"));
-
-        founder.tester()
-                .document("query { %s { id can(action: SEND_MESSAGE) } }".formatted(kind.byId(id)))
-                .execute()
-                .errors()
-                .satisfy(errors -> assertThat(errors)
-                        .singleElement()
-                        .satisfies(error -> assertThat(error.getPath()).endsWith("can")));
-    }
-
     @Test
     void aLeagueItsOrganizationAndAGroup_inOneQuery_areEachAnswered() {
         String organization = leagues.createOrganization("Metro");
@@ -275,9 +261,7 @@ class CommunityActionsMatchTheChecksIntegrationTest extends AbstractFollowIntegr
         "LEAGUE,       MEMBER,                    false",
         "LEAGUE,       STRANGER,                  false",
         "GROUP,        FOUNDER,                   true",
-        "GROUP,        MEMBER,                    false",
-        "ORGANIZATION, FOUNDER,                   false",
-        "ORGANIZATION, STRANGER,                  false"
+        "GROUP,        MEMBER,                    false"
     })
     void thePageIsTold_whetherSomebodyCanBeAddedByName(Kind kind, Person person, boolean expected) {
         String organization = leagues.createOrganization("Metro");
