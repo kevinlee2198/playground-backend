@@ -6,7 +6,7 @@ import com.wilton.playground.user.domain.Person;
 import java.time.Instant;
 
 /**
- * Equality is identity, not the record's value equality (C3): this DTO is a {@code @BatchMapping} key reachable from
+ * Equality is identity, not the record's value equality: this DTO is a {@code @BatchMapping} key reachable from
  * {@code notificationEvents}, and two pushes of the same row on one subscription must not share a cached
  * {@code person}.
  */
