@@ -25,7 +25,7 @@ record ParticipationRule(ParticipationType type, Integer maxTeamSize) {
     }
 
     boolean givesASideEach(Integer places) {
-        return isSingles() && places != null && places == SIDES;
+        return places != null && addsASideEach(places);
     }
 
     boolean addsASideEach(Integer places) {

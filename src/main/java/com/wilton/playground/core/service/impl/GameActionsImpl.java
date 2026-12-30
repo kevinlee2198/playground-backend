@@ -18,7 +18,6 @@ import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameInviteeResolver;
-import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
@@ -48,7 +47,7 @@ class GameActionsImpl implements GameActions {
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
     private final GameAthleteRepository gameAthleteRepository;
-    private final GameMetadataService gameMetadataService;
+    private final GameSides gameSides;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GameResultPresence gameResultPresence;
@@ -62,7 +61,7 @@ class GameActionsImpl implements GameActions {
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
             GameAthleteRepository gameAthleteRepository,
-            GameMetadataService gameMetadataService,
+            GameSides gameSides,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GameResultPresence gameResultPresence,
@@ -73,7 +72,7 @@ class GameActionsImpl implements GameActions {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
-        this.gameMetadataService = gameMetadataService;
+        this.gameSides = gameSides;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gameResultPresence = gameResultPresence;
@@ -185,7 +184,7 @@ class GameActionsImpl implements GameActions {
                 game.isRecorded(),
                 OpenPlaces.isOpen(game, now),
                 game.getLeagueId() != null,
-                ParticipationRule.of(gameMetadataService.getGameMetadata(game)),
+                gameSides.ruleOf(game),
                 Attendance.of(game, now, playing, waiting),
                 sideIds,
                 athletes,

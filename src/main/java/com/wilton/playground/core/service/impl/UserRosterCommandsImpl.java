@@ -12,7 +12,6 @@ import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
@@ -42,7 +41,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     private final SidePermissions sidePermissions;
     private final FollowService followService;
     private final RecordedGameAthletes recordedGameAthletes;
-    private final GameMetadataService gameMetadataService;
+    private final GameSides gameSides;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final GameAnswers gameAnswers;
 
@@ -55,7 +54,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             SidePermissions sidePermissions,
             FollowService followService,
             RecordedGameAthletes recordedGameAthletes,
-            GameMetadataService gameMetadataService,
+            GameSides gameSides,
             PlaygroundUserRepository playgroundUserRepository,
             GameAnswers gameAnswers) {
         this.gameSideService = gameSideService;
@@ -65,7 +64,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         this.sidePermissions = sidePermissions;
         this.followService = followService;
         this.recordedGameAthletes = recordedGameAthletes;
-        this.gameMetadataService = gameMetadataService;
+        this.gameSides = gameSides;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameAnswers = gameAnswers;
     }
@@ -120,7 +119,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     }
 
     private void requireSideIfNeeded(Long sideId, Game game) {
-        boolean fits = ruleOf(game).isSingles()
+        boolean fits = gameSides.ruleOf(game).isSingles()
                 ? sideId == null
                 : sideId != null || game.getLeagueId() == null && gameAnswers.isComing(game);
         if (!fits) {
@@ -153,10 +152,6 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         return gameWriteGate.lockForWrite(gameId).orElseThrow(() -> gameNotFound(gameId));
     }
 
-    private ParticipationRule ruleOf(Game game) {
-        return ParticipationRule.of(gameMetadataService.getGameMetadata(game));
-    }
-
     private void refuseSecondSideOrTooMany(Game game, Set<Long> userIds) {
         if (userIds.isEmpty()) {
             return;
@@ -164,7 +159,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         if (!gameAthleteRepository.findUserIdsOnASide(game.getId(), userIds).isEmpty()) {
             throw new DuplicateException();
         }
-        if (!ruleOf(game).allowsTeamOf(userIds.size())) {
+        if (!gameSides.ruleOf(game).allowsTeamOf(userIds.size())) {
             throw new SizeException();
         }
     }

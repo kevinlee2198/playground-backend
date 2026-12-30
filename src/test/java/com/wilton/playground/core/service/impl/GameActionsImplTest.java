@@ -130,7 +130,7 @@ class GameActionsImplTest {
                 gameRepository,
                 gameSideRepository,
                 gameAthleteRepository,
-                gameMetadataService,
+                new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
                 gameOwnershipResolver,
                 gameInviteeResolver,
                 gameResultPresence,

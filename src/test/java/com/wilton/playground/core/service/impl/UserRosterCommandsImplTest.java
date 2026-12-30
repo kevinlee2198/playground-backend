@@ -134,7 +134,7 @@ class UserRosterCommandsImplTest {
                         permissionService),
                 followService,
                 recordedGameAthletes,
-                gameMetadataService,
+                new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
                 playgroundUserRepository,
                 gameAnswers);
 
