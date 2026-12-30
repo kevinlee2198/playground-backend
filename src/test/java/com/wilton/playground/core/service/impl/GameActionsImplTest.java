@@ -57,6 +57,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -585,11 +586,13 @@ class GameActionsImplTest {
     }
 
     private Map<GameAction, Boolean> answers(GameAction... actions) {
-        Map<GameAction, GameQuestion> questions = Stream.of(actions)
-                .collect(Collectors.toMap(action -> action, action -> GameQuestion.ofGame(GAME_ID, action)));
-        Map<GameQuestion, Boolean> answers = gameActions.can(Set.copyOf(questions.values()), viewer);
-        return questions.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, question -> answers.get(question.getValue())));
+        Set<GameQuestion> questions = Stream.of(actions)
+                .map(action -> GameQuestion.ofGame(GAME_ID, action))
+                .collect(Collectors.toSet());
+        Map<GameQuestion, Boolean> answers = gameActions.can(questions, viewer);
+        return Stream.of(actions)
+                .collect(Collectors.toMap(
+                        Function.identity(), action -> answers.get(GameQuestion.ofGame(GAME_ID, action))));
     }
 
     private void game(Long id, GameStatus status, SideRosterRow... rosterRows) {
