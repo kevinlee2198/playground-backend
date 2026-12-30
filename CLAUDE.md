@@ -51,6 +51,7 @@ Profiles:
 - **notification**: Chat, notifications, WebSocket subscriptions
 - **statistic**: Sport-specific statistics
 - **resource**: Uploaded files (AWS S3, presigned URLs)
+- **report**: Reports of a person, a game, a message or a picture, with the copy of what was reported
 - **common**: Shared utilities, exceptions, security, base entities
 - **configuration**: Spring config, security, GraphQL setup
 
