@@ -15,6 +15,7 @@ import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.service.GameAnswerService;
 import com.wilton.playground.core.service.dto.AnswerCount;
 import com.wilton.playground.core.service.dto.AnswersOfGame;
+import com.wilton.playground.core.service.dto.GivenAnswer;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -147,27 +148,19 @@ class GameAnswerController {
     @BatchMapping(typeName = "GameAthlete", field = "answer")
     public Map<GameAthleteGraphQLDto, GameAnswer> answer(
             List<GameAthleteGraphQLDto> athletes, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Set<Long> gameIds = athletes.stream()
-                .filter(athlete -> athlete.givenAnswer() != null && !isViewer(athlete, principal))
-                .map(GameAthleteGraphQLDto::gameId)
-                .collect(Collectors.toSet());
-        Set<Long> known =
-                gameIds.isEmpty() ? Set.of() : gameAnswerService.findGamesWithKnownAnswers(gameIds, principal);
+        Set<GivenAnswer> known = gameAnswerService.findKnownAnswers(givenAnswers(athletes), principal);
         Map<GameAthleteGraphQLDto, GameAnswer> result = new HashMap<>();
         for (GameAthleteGraphQLDto athlete : athletes) {
-            boolean shown = isViewer(athlete, principal) || known.contains(athlete.gameId());
-            result.put(athlete, shown ? athlete.givenAnswer() : null);
+            GivenAnswer given = athlete.givenAnswer();
+            result.put(athlete, known.contains(given) ? given.answer() : null);
         }
         return result;
     }
 
     @BatchMapping(typeName = "GameAthlete", field = "waitingPosition")
-    public Map<GameAthleteGraphQLDto, Integer> waitingPosition(List<GameAthleteGraphQLDto> athletes) {
-        Set<Long> gameIds = athletes.stream()
-                .filter(athlete -> athlete.givenAnswer() == GameAnswer.WAITING)
-                .map(GameAthleteGraphQLDto::gameId)
-                .collect(Collectors.toSet());
-        Map<Long, Integer> positions = gameIds.isEmpty() ? Map.of() : gameAnswerService.waitingPositions(gameIds);
+    public Map<GameAthleteGraphQLDto, Integer> waitingPosition(
+            List<GameAthleteGraphQLDto> athletes, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Map<Long, Integer> positions = gameAnswerService.waitingPositions(givenAnswers(athletes), principal);
         Map<GameAthleteGraphQLDto, Integer> result = new HashMap<>();
         for (GameAthleteGraphQLDto athlete : athletes) {
             result.put(athlete, positions.get(athlete.id()));
@@ -175,8 +168,8 @@ class GameAnswerController {
         return result;
     }
 
-    private static boolean isViewer(GameAthleteGraphQLDto athlete, PlaygroundPrincipal principal) {
-        return principal != null && principal.id().equals(athlete.userId());
+    private static List<GivenAnswer> givenAnswers(List<GameAthleteGraphQLDto> athletes) {
+        return athletes.stream().map(GameAthleteGraphQLDto::givenAnswer).toList();
     }
 
     private static <T> Set<Long> idsOf(Collection<T> things, Function<T, Long> id) {

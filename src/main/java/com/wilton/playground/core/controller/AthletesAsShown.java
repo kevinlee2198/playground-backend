@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameAthleteGraphQLDto;
 import com.wilton.playground.core.domain.GameAthlete;
+import com.wilton.playground.core.service.dto.GivenAnswer;
 import com.wilton.playground.user.controller.dto.PersonGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Person;
@@ -77,9 +78,11 @@ class AthletesAsShown {
                 .forEach((athlete, shown) -> asShown.add(new GameAthleteGraphQLDto(
                         athlete.getId(),
                         new PersonGraphQLDto(shown.name(), accountsById.get(shown.accountId())),
-                        athlete.getGame().getId(),
-                        athlete.getPerson().getUserId(),
-                        athlete.getAnswer())));
+                        new GivenAnswer(
+                                athlete.getId(),
+                                athlete.getGame().getId(),
+                                athlete.getPerson().getUserId(),
+                                athlete.getAnswer()))));
         return asShown;
     }
 

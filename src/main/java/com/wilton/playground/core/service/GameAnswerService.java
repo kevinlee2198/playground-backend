@@ -5,6 +5,8 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.service.dto.AnswersOfGame;
+import com.wilton.playground.core.service.dto.GivenAnswer;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
@@ -18,9 +20,9 @@ public interface GameAnswerService {
     /** Each with its person. */
     Map<Long, GameAthlete> ownPlacesByGameId(Set<Long> gameIds, PlaygroundPrincipal viewer);
 
-    /** The games among these where the viewer may know what somebody who plays answered. */
-    Set<Long> findGamesWithKnownAnswers(Set<Long> gameIds, PlaygroundPrincipal viewer);
+    /** Those of these answers that the viewer may know. */
+    Set<GivenAnswer> findKnownAnswers(Collection<GivenAnswer> answers, PlaygroundPrincipal viewer);
 
-    /** By the id of the athlete, from 1. */
-    Map<Long, Integer> waitingPositions(Set<Long> gameIds);
+    /** By the id of the athlete, from 1. Only for the answers that the viewer may know. */
+    Map<Long, Integer> waitingPositions(Collection<GivenAnswer> answers, PlaygroundPrincipal viewer);
 }

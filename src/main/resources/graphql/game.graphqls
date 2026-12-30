@@ -360,11 +360,11 @@ type GameAthlete {
   id: ID!
   person: Person!
   """
-  Null when they have not answered. In a League's game also null when it is not for the viewer (see GameAnswers), except
-  on the viewer's own place.
+  Null when they have not answered, and when it is not for the viewer (see GameAnswers). The viewer always gets their own,
+  and everybody gets IN outside a League's game.
   """
   answer: GameAnswer
-  """Where they are on the waiting list, from 1. Null for everybody else."""
+  """Where they are on the waiting list, from 1. Null for who does not wait, and when the answer is null."""
   waitingPosition: Int
 }
 

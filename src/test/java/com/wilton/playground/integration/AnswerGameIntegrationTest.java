@@ -22,6 +22,7 @@ import com.wilton.playground.integration.StatementCounter.Statements;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,15 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
               waiting { person { name user { id } } }
               cannot { person { name user { id } } }
               notAnswered(first: 10) { edges { node { person { name user { id } } } } }
+            }
+            """;
+    private static final String PLACES = """
+            viewerAthlete { answer waitingPosition }
+            sides { athletes { answer waitingPosition } }
+            answers {
+              withoutSide { answer waitingPosition }
+              waiting { answer waitingPosition }
+              cannot { answer waitingPosition }
             }
             """;
     private static final int STATEMENTS_OF_A_LIST_WITH_ANSWERS = 10;
@@ -441,6 +451,82 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     .as("the league's roster stays")
                     .isEqualTo(Long.valueOf(placeOf(ann, gameId)));
             assertThat(countOf(owner, gameId)).containsEntry("cannot", 1);
+        }
+
+        @Test
+        void whereSomebodyWaits_isToldToThemAndToWhoRunsTheGame_andToNobodyElse() {
+            String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, 1);
+            answers(ann, sayIn(gameId));
+            answers(ben, sayIn(gameId));
+            Account stranger = account("answer-stranger");
+
+            try (GameEventFeed ofTheOwner = placesFeed("answer-owner", gameId);
+                    GameEventFeed ofBen = placesFeed("answer-ben", gameId);
+                    GameEventFeed ofTheStranger = placesFeed("answer-stranger", gameId)) {
+                answers(cat, sayCannot(gameId));
+
+                List<String> forTheOwner = List.of("IN null", "WAITING 1", "OUT null");
+                assertThat(answersShown(map(ofTheOwner.next().get("game")))).containsExactlyElementsOf(forTheOwner);
+                assertThat(answersShown(owner, gameId)).containsExactlyElementsOf(forTheOwner);
+                assertThat(answersShown(map(ofBen.next().get("game")))).containsExactly("WAITING 1", "IN null");
+                assertThat(answersShown(ben, gameId)).containsExactly("WAITING 1", "IN null");
+                assertThat(answersShown(map(ofTheStranger.next().get("game")))).containsExactly("IN null");
+                assertThat(answersShown(stranger, gameId)).containsExactly("IN null");
+                assertThat(answersShown(new Account(graphQlTester, null), gameId))
+                        .containsExactly("IN null");
+            }
+        }
+
+        @Test
+        void inALeague_thePlayersOfTheOtherTeam_areToldNoAnswerAndNoPlaceInLine() {
+            LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+            String leagueId = leagues.createLeague(leagues.createOrganization("Line Org"), "Line League", "PUBLIC");
+            String seasonId = leagues.createSeason(leagueId);
+            String homeTeam = leagues.createTeam(seasonId, "Home");
+            String awayTeam = leagues.createTeam(seasonId, "Away");
+            for (Account player : List.of(ann, ben, cat)) {
+                leagues.addMember(leagueId, player.tester(), player.id());
+            }
+            leagues.addPlayerToTeam(homeTeam, leagues.memberId(leagueId, ann.id()));
+            leagues.addPlayerToTeam(homeTeam, leagues.memberId(leagueId, cat.id()));
+            leagues.addPlayerToTeam(awayTeam, leagues.memberId(leagueId, ben.id()));
+            String gameId = leagues.scheduleGame(seasonId, homeTeam, awayTeam, "PUBLIC");
+            answers(ann, sayIn(gameId));
+            jdbcTemplate.update(
+                    "UPDATE game_athlete SET answer = 'WAITING', waiting_since = now(), side_id = NULL WHERE id = ?",
+                    Long.valueOf(placeOf(cat, gameId)));
+
+            assertThat(answersShown(ben, gameId)).isEmpty();
+            assertThat(answersShown(account("answer-stranger"), gameId)).isEmpty();
+            assertThat(answersShown(cat, gameId)).containsExactly("WAITING 1");
+            assertThat(answersShown(owner, gameId)).containsExactly("IN null", "WAITING 1");
+        }
+
+        private GameEventFeed placesFeed(String sub, String gameId) {
+            return GameEventFeed.listening(
+                    authenticatedWsTester(sub), gameId, "... on GameChangedEvent { game { %s } }".formatted(PLACES));
+        }
+
+        private List<String> answersShown(Account viewer, String gameId) {
+            return answersShown(field(body(viewer, RosterQueries.ofGame(gameId, PLACES)), "game"));
+        }
+
+        private List<String> answersShown(Map<String, Object> game) {
+            List<Map<String, Object>> places = new ArrayList<>();
+            if (game.get("viewerAthlete") != null) {
+                places.add(map(game.get("viewerAthlete")));
+            }
+            listOf(game.get("sides")).forEach(side -> places.addAll(listOf(side.get("athletes"))));
+            for (String list : List.of("withoutSide", "waiting", "cannot")) {
+                Object athletes = map(game.get("answers")).get(list);
+                if (athletes != null) {
+                    places.addAll(listOf(athletes));
+                }
+            }
+            return places.stream()
+                    .filter(place -> place.get("answer") != null || place.get("waitingPosition") != null)
+                    .map(place -> place.get("answer") + " " + place.get("waitingPosition"))
+                    .toList();
         }
 
         private Object answerOnTheFirstSide(Account viewer, String gameId) {

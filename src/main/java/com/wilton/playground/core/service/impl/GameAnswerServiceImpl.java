@@ -24,6 +24,7 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.AnswerCount;
 import com.wilton.playground.core.service.dto.AnswersOfGame;
+import com.wilton.playground.core.service.dto.GivenAnswer;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
@@ -219,27 +220,60 @@ class GameAnswerServiceImpl implements GameAnswerService {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<Long> findGamesWithKnownAnswers(Set<Long> gameIds, PlaygroundPrincipal viewer) {
-        Set<Long> known = new HashSet<>(gameIds);
-        Set<Long> ofALeague = gameRepository.findAuthRowsByIdIn(gameIds).stream()
-                .filter(game -> game.getLeagueId() != null)
-                .map(GameAuthRow::getId)
-                .collect(Collectors.toSet());
-        known.removeAll(ofALeague);
-        if (viewer != null && !ofALeague.isEmpty()) {
-            known.addAll(gameAccessSql.findAnswersReadable(ofALeague, viewer));
+    public Set<GivenAnswer> findKnownAnswers(Collection<GivenAnswer> answers, PlaygroundPrincipal viewer) {
+        Set<GivenAnswer> known = new HashSet<>();
+        Set<GivenAnswer> ofOthers = new HashSet<>();
+        for (GivenAnswer given : answers) {
+            if (given.answer() != null) {
+                boolean own = viewer != null && viewer.id().equals(given.userId());
+                (own ? known : ofOthers).add(given);
+            }
+        }
+        Set<Long> outsideALeague = findGamesOutsideALeague(ofOthers.stream()
+                .filter(given -> given.answer() == GameAnswer.IN)
+                .map(GivenAnswer::gameId)
+                .collect(Collectors.toSet()));
+        ofOthers.stream()
+                .filter(given -> given.answer() == GameAnswer.IN && outsideALeague.contains(given.gameId()))
+                .forEach(known::add);
+        ofOthers.removeAll(known);
+        if (viewer != null && !ofOthers.isEmpty()) {
+            Set<Long> readable = gameAccessSql.findAnswersReadable(
+                    ofOthers.stream().map(GivenAnswer::gameId).collect(Collectors.toSet()), viewer);
+            ofOthers.stream().filter(given -> readable.contains(given.gameId())).forEach(known::add);
         }
         return known;
     }
 
+    private Set<Long> findGamesOutsideALeague(Set<Long> gameIds) {
+        return gameIds.isEmpty()
+                ? Set.of()
+                : gameRepository.findAuthRowsByIdIn(gameIds).stream()
+                        .filter(game -> game.getLeagueId() == null)
+                        .map(GameAuthRow::getId)
+                        .collect(Collectors.toSet());
+    }
+
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, Integer> waitingPositions(Set<Long> gameIds) {
+    public Map<Long, Integer> waitingPositions(Collection<GivenAnswer> answers, PlaygroundPrincipal viewer) {
+        Set<GivenAnswer> known = findKnownAnswers(
+                answers.stream()
+                        .filter(given -> given.answer() == GameAnswer.WAITING)
+                        .toList(),
+                viewer);
+        if (known.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> knownIds = known.stream().map(GivenAnswer::athleteId).collect(Collectors.toSet());
         Map<Long, Integer> waitingInGame = new HashMap<>();
         Map<Long, Integer> positions = new HashMap<>();
         for (GameAthlete athlete : gameAthleteRepository.findByGame_IdInAndAnswerOrderByWaitingSinceAscIdAsc(
-                gameIds, GameAnswer.WAITING)) {
-            positions.put(athlete.getId(), waitingInGame.merge(athlete.getGame().getId(), 1, Integer::sum));
+                known.stream().map(GivenAnswer::gameId).collect(Collectors.toSet()), GameAnswer.WAITING)) {
+            int position = waitingInGame.merge(athlete.getGame().getId(), 1, Integer::sum);
+            if (knownIds.contains(athlete.getId())) {
+                positions.put(athlete.getId(), position);
+            }
         }
         return positions;
     }
