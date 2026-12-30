@@ -15,9 +15,10 @@ import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.service.ReportableMessages;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -54,25 +55,30 @@ class ReportableMessagesImpl implements ReportableMessages {
     }
 
     private List<ReportedLine> linesAround(UserChatMessage message) {
-        List<ReportedLine> lines = new ArrayList<>(linesOf(ReportPart.MESSAGE, message));
-        chatMessageRepository.findWrittenBefore(message.getId(), EARLIER_MESSAGES).reversed().stream()
-                .flatMap(earlier -> linesOf(ReportPart.EARLIER_MESSAGE, earlier).stream())
-                .forEach(lines::add);
-        if (Hibernate.unproxy(message.getRoom(), ChatRoom.class) instanceof GroupChatRoom room) {
-            ReportedLine.of(ReportPart.CHAT_NAME, room.getName()).forEach(lines::add);
-        }
-        return lines;
+        return Stream.of(
+                        linesOf(ReportPart.MESSAGE, message),
+                        chatMessageRepository.findWrittenBefore(message.getId(), EARLIER_MESSAGES).reversed().stream()
+                                .flatMap(earlier -> linesOf(ReportPart.EARLIER_MESSAGE, earlier)),
+                        nameOf(message.getRoom()))
+                .flatMap(Function.identity())
+                .toList();
     }
 
-    private static List<ReportedLine> linesOf(ReportPart part, ChatMessage message) {
+    private static Stream<ReportedLine> linesOf(ReportPart part, ChatMessage message) {
         return switch (Hibernate.unproxy(message, ChatMessage.class)) {
-            case TextChatMessage text -> List.of(line(part, text, text.getContent()));
-            case MediaChatMessage picture
-            when StringUtils.hasText(picture.getCaption()) ->
-                List.of(line(part, picture, null), line(part, picture, picture.getCaption()));
-            case MediaChatMessage picture -> List.of(line(part, picture, null));
-            default -> List.of();
+            case TextChatMessage text -> Stream.of(line(part, text, text.getContent()));
+            case MediaChatMessage picture ->
+                StringUtils.hasText(picture.getCaption())
+                        ? Stream.of(line(part, picture, null), line(part, picture, picture.getCaption()))
+                        : Stream.of(line(part, picture, null));
+            default -> Stream.empty();
         };
+    }
+
+    private static Stream<ReportedLine> nameOf(ChatRoom room) {
+        return Hibernate.unproxy(room, ChatRoom.class) instanceof GroupChatRoom group
+                ? ReportedLine.of(ReportPart.CHAT_NAME, group.getName())
+                : Stream.empty();
     }
 
     private static ReportedLine line(ReportPart part, UserChatMessage message, String text) {

@@ -87,8 +87,4 @@ public class Report {
             this.fileType = thing.file().mimeType();
         }
     }
-
-    public Long getId() {
-        return id;
-    }
 }

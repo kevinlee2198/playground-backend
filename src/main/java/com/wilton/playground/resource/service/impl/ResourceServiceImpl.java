@@ -351,7 +351,10 @@ class ResourceServiceImpl implements ResourceService {
     @Transactional(propagation = Propagation.MANDATORY)
     public ResourceMetadata promote(ResourceMetadata pending, CleanUpload upload, Long linkOwnerEntityId) {
         if (pending.getPurpose().single()) {
-            replaceCurrent(pending, Objects.requireNonNullElse(linkOwnerEntityId, pending.getOwnerEntityId()));
+            // Before pending changes: the removal flushes, and a flushed promote ahead of the delete would trip
+            // resource_metadata_single_current_uidx.
+            storedFileRemoval.remove(lockSlot(
+                    pending.getPurpose(), Objects.requireNonNullElse(linkOwnerEntityId, pending.getOwnerEntityId())));
         }
 
         pending.setFormat(upload.format());
@@ -364,15 +367,6 @@ class ResourceServiceImpl implements ResourceService {
             applicationEventPublisher.publishEvent(new StoredFileRemovedEvent(pending.incomingKey()));
         }
         return resourceMetadataRepository.save(pending);
-    }
-
-    /**
-     * Deletes the owner's current file of a single purpose, under the owner's slot lock, so that promoting
-     * {@code pending} leaves exactly one. Runs before {@code pending} is mutated: the removal flushes, and a flushed
-     * promote ahead of the delete would trip {@code resource_metadata_single_current_uidx}.
-     */
-    private void replaceCurrent(ResourceMetadata pending, Long owner) {
-        storedFileRemoval.remove(lockSlot(pending.getPurpose(), owner));
     }
 
     private List<ResourceMetadata> lockSlot(UploadPurpose purpose, Long owner) {
