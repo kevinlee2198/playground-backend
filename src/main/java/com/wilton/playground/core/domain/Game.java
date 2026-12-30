@@ -244,7 +244,6 @@ public class Game extends AbstractAuditingEntity<Long> {
         this.gameMediaItems = gameMediaItems;
     }
 
-    /** The visibility chosen for this game, which its league can narrow: who sees it is {@link #getAudience}. */
     public GameVisibility getVisibility() {
         return visibility;
     }
@@ -254,8 +253,8 @@ public class Game extends AbstractAuditingEntity<Long> {
     }
 
     /**
-     * Who sees this game, see {@link GameAudience}. Read by a formula in the game's own select: null on a game that was
-     * just made, and after {@link #setVisibility} or {@link #setSeasonId} right once the game was flushed and refreshed.
+     * Hibernate reads a formula only with the game's own select: this is null on a game that was just made, and after
+     * {@link #setVisibility} or {@link #setSeasonId} it is right only once the game was flushed and refreshed.
      */
     public GameVisibility getAudience() {
         return audience;

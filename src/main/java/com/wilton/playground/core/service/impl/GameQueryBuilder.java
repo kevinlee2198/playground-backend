@@ -21,9 +21,8 @@ final class GameQueryBuilder {
 
     static final String PLANNED = "g.origin = 'PLANNED'";
 
-    // Asks the column too, which changes no answer: PostgreSQL has no statistics on the CASE, takes "it IN (...)" for
-    // one
-    // game in a hundred and then joins row by row.
+    // Asks the column too, which changes no answer: PostgreSQL has no statistics on the CASE, takes "it IN (...)"
+    // for one game in a hundred and then joins row by row.
     private static final String FOR_EVERYBODY =
             "g.visibility IN ('PUBLIC', 'PROTECTED') AND " + GameAudience.SQL + " <> 'PRIVATE'";
 

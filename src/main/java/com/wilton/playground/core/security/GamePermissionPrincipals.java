@@ -19,8 +19,8 @@ import org.springframework.stereotype.Component;
  * {@code game_group_member} / {@code game_group_admin} derived roles match against the game's
  * {@code game_group_id} — giving members of a casual group read access to the group's PRIVATE
  * games and admins manager rights. {@value #LEAGUE_MEMBER_IDS} and {@value #LEAGUE_ADMIN_IDS} are the
- * same for a league, matched against {@code game_league_id}. Principal-side attributes keep query-plan filtering a plain
- * {@code group_id IN (...)} predicate.
+ * same for a league, matched against {@code game_league_id}. Principal-side attributes keep
+ * query-plan filtering a plain {@code group_id IN (...)} predicate.
  *
  * <p>Checks built with the plain {@link SecurityUtil} principal simply never match the group
  * roles (the policies guard on {@code has(...)}), so call sites opt in where group access matters.
