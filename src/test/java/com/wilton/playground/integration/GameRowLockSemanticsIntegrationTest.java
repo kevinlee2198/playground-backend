@@ -113,18 +113,18 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
 
     @Test
     void singlesScoreSave_onAStandaloneGame_waitsOnTheGameLock() throws Exception {
-        assertScoreSaveWaitsOnTheGameLock(gameId, addOwnerAsPlayer(gameId));
+        assertScoreSaveWaitsOnTheGameLock(gameId, addOwnerAsAthlete(gameId));
     }
 
     @Test
     void singlesScoreSave_onAGroupGame_waitsOnTheGameLock() throws Exception {
         Long groupGameId = groupSinglesGameWithTheOwnerPlaying();
 
-        assertScoreSaveWaitsOnTheGameLock(groupGameId, participantId(groupGameId, getCurrentUserId(owner)));
+        assertScoreSaveWaitsOnTheGameLock(groupGameId, sideId(groupGameId, getCurrentUserId(owner)));
     }
 
     private void assertScoreSaveWaitsOnTheGameLock(Long singlesGameId, Long ownersSide) throws Exception {
-        Long othersSide = addPlayer(singlesGameId, getCurrentUserId(provisionedTester("grls-opponent")));
+        Long othersSide = addAthlete(singlesGameId, getCurrentUserId(provisionedTester("grls-opponent")));
         String score = saveGameScore(
                 new Sides(singlesGameId.toString(), ownersSide, othersSide),
                 "{ tennisSets: [{ games: 6 }] }",
@@ -142,7 +142,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void removeUserFromTeamInstance_unauthorized_refusedWithoutWaitingOnAHeldTeamRow() throws Exception {
+    void removeAthletes_unauthorized_refusedWithoutWaitingOnAHeldTeamRow() throws Exception {
         HttpGraphQlTester stranger = provisionedTester("grls-stranger");
         Long ownerId = getCurrentUserId(owner);
         Long teamId = basketballTeamWithTheOwner();
@@ -163,11 +163,10 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     @Test
     void removeSide_unauthorized_isRefused() {
         HttpGraphQlTester stranger = provisionedTester("grls-stranger");
-        Long participantId = addOwnerAsPlayer(gameId);
+        Long sideId = addOwnerAsAthlete(gameId);
 
-        assertThat(typename(stranger, RosterMutations.removeSide(participantId)))
-                .isEqualTo("RefusedError");
-        assertThat(participantId(gameId, getCurrentUserId(owner))).isEqualTo(participantId);
+        assertThat(typename(stranger, RosterMutations.removeSide(sideId))).isEqualTo("RefusedError");
+        assertThat(sideId(gameId, getCurrentUserId(owner))).isEqualTo(sideId);
     }
 
     @Test
@@ -191,12 +190,12 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
 
     @Test
     void removeSide_ofAStandaloneSinglesGame_waitsOnTheGameLock() throws Exception {
-        Long participantId = addOwnerAsPlayer(gameId);
+        Long sideId = addOwnerAsAthlete(gameId);
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, gameId)) {
             gate.hold();
-            Future<String> removal = pool.submit(() -> typename(owner, RosterMutations.removeSide(participantId)));
+            Future<String> removal = pool.submit(() -> typename(owner, RosterMutations.removeSide(sideId)));
             gate.awaitWaiterOn(SINGLE_GAME_LOCK);
             gate.release();
 
@@ -262,12 +261,12 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     @Test
     void removeSide_ofAGroupGame_waitsOnTheGameLock() throws Exception {
         Long groupGameId = groupSinglesGameWithTheOwnerPlaying();
-        Long participantId = participantId(groupGameId, getCurrentUserId(owner));
+        Long sideId = sideId(groupGameId, getCurrentUserId(owner));
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, groupGameId)) {
             gate.hold();
-            Future<String> removal = pool.submit(() -> typename(owner, RosterMutations.removeSide(participantId)));
+            Future<String> removal = pool.submit(() -> typename(owner, RosterMutations.removeSide(sideId)));
             gate.awaitWaiterOn(SINGLE_GAME_LOCK);
             gate.release();
 
@@ -447,17 +446,17 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         return Long.valueOf(RosterMutations.sideFrom(owner, RosterMutations.addSide(basketballGameId, "Team")));
     }
 
-    private Long addOwnerAsPlayer(Long singlesGameId) {
-        return addPlayer(singlesGameId, getCurrentUserId(owner));
+    private Long addOwnerAsAthlete(Long singlesGameId) {
+        return addAthlete(singlesGameId, getCurrentUserId(owner));
     }
 
-    private Long addPlayer(Long singlesGameId, Long userId) {
+    private Long addAthlete(Long singlesGameId, Long userId) {
         RosterMutations.sideFrom(owner, RosterMutations.addToSingles(singlesGameId, userId));
-        return participantId(singlesGameId, userId);
+        return sideId(singlesGameId, userId);
     }
 
-    private Long participantId(Long participantGameId, Long userId) {
-        return rosters.sideOrNull(userId, participantGameId);
+    private Long sideId(Long singlesGameId, Long userId) {
+        return rosters.sideOrNull(userId, singlesGameId);
     }
 
     private Long groupSinglesGameWithTheOwnerPlaying() {
@@ -482,7 +481,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                 Long.class,
                 seriesId,
                 occurrence);
-        addOwnerAsPlayer(groupGameId);
+        addOwnerAsAthlete(groupGameId);
         return groupGameId;
     }
 }

@@ -5,7 +5,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -36,7 +36,7 @@ class NamelessAthleteRemovalIntegrationTest extends AbstractGameRecordingIntegra
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private GameParticipantService gameParticipantService;
+    private GameSideService gameSideService;
 
     @Autowired
     private LoggingSystem loggingSystem;
@@ -151,7 +151,7 @@ class NamelessAthleteRemovalIntegrationTest extends AbstractGameRecordingIntegra
                         transactionManager,
                         jdbcTemplate,
                         "member leaves",
-                        () -> gameParticipantService.removeAthletes(
+                        () -> gameSideService.removeAthletes(
                                 Long.valueOf(game.gameId()), Set.of(Long.valueOf(athleteId)), leaving))) {
             gate.hold();
             Future<String> removal = pool.submit(
@@ -187,7 +187,7 @@ class NamelessAthleteRemovalIntegrationTest extends AbstractGameRecordingIntegra
     void loggedGame_removed_isNotRecordedAsLeavingByThemselves() {
         String gameId =
                 loggedPublic(owner, BASKETBALL, named("Hoopers", me(), player(member)), named("Rivals", guest("Ann")));
-        String hoopersId = new LeagueTestFixtures(owner.tester()).teamInstanceId(gameId, "Hoopers");
+        String hoopersId = new LeagueTestFixtures(owner.tester()).sideId(gameId, "Hoopers");
         assertThat(tagsOf(gameId, member)).isOne();
         block(member, owner);
 
@@ -244,7 +244,7 @@ class NamelessAthleteRemovalIntegrationTest extends AbstractGameRecordingIntegra
         leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, rostered.id()));
         String gameId = leagues.scheduleGame(
                 leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC", startDate.truncatedTo(ChronoUnit.SECONDS));
-        return new LeagueGame(leagueId, gameId, leagues.teamInstanceId(gameId, "Home"));
+        return new LeagueGame(leagueId, gameId, leagues.sideId(gameId, "Home"));
     }
 
     private void assertRemoved(Account caller, String gameId, String teamId, Account removed) {

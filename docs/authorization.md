@@ -11,7 +11,6 @@ This document describes every authorization rule enforced by the backend. Use it
 
 - [Roles and Identity](#roles-and-identity)
 - [User Profile](#user-profile)
-- [Player Profile](#player-profile)
 - [Game](#game)
 - [Game Participants](#game-participants)
   - [Sides](#sides)
@@ -69,7 +68,7 @@ Derived roles are computed per-request based on the relationship between the aut
 | ----------------------- | ------------------------------------------------------------------------------------------------------ |
 | `game_owner`            | The user has a `GameMember` record with role `OWNER` for the game (`game_owner_id == principal.id`)    |
 | `game_editor`           | The user has a `GameMember` record with role `EDITOR` for the game (`principal.id in game_editor_ids`) |
-| `game_participant`      | The user's player is on any team/individual slot in the game                                           |
+| `game_participant`      | The user's account is on a side of the game (`principal.id in game_participant_ids`)                   |
 | `game_pending_invitee`  | The user has a PENDING invitation to the game (`principal.id in game_pending_invitee_ids`)             |
 | `game_accepted_invitee` | The user has an ACCEPTED invitation to the game (`principal.id in game_accepted_invitee_ids`)          |
 | `invitation_invitee`\*  | The user is the invitee on a specific game invitation (`principal.id == invitee_id`)                   |
@@ -113,19 +112,6 @@ For profile visibility behavior, see [Profile Visibility](#profile-visibility). 
 | `SEND_MESSAGE` | Somebody else; the two follow each other | `createDirectMessage` when the two have no DM yet, `sendChatMessage` in the one they have |
 
 A DM that exists still opens when `SEND_MESSAGE` is `false`.
-
----
-
-## Player Profile
-
-A player profile represents a user's identity in games. Players are **auto-created** when a user is first provisioned — there is no `createPlayer` or `deletePlayer` mutation. Every user always has exactly one player.
-
-| Operation                    | Who Can Do It          | GraphQL                 |
-| ---------------------------- | ---------------------- | ----------------------- |
-| Read (direct query)          | Any user or anonymous  | `player(id)`            |
-| Read (own, via current user) | Any authenticated user | `me { player { ... } }` |
-
-For blocking behavior on player reads, see [Blocking Behavior by Query](#blocking-behavior-by-query).
 
 ---
 
@@ -242,7 +228,7 @@ games(filter: { organizedByMe: true }) { ... }
 | Field           | Type                                                                               | Description                                                                                                                                                                                                                                                                                                 |
 | --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `visibility`    | `PUBLIC` / `PROTECTED` / `PRIVATE`                                                 | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. In a league's game the league fills the sides, whatever the visibility. Defaults to `PUBLIC`. |
-| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, teams and players. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` or `FORFEITED` game stays so.                                                                               |
+| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change statistics, sides and athletes. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` or `FORFEITED` game stays so.                                                                              |
 | `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls which players can enter statistics while the game is not finalized. Defaults to `OPEN`.                                                                                                                                                                                                            |
 
 **Stat entry modes:**
@@ -253,7 +239,7 @@ games(filter: { organizedByMe: true }) { ... }
 
 The `visibility` and `statEntryMode` properties are orthogonal — visibility controls who can be in the game, while `statEntryMode` controls what participants can do once they're in.
 
-The game owner is the user whose `GameMember` record has role `OWNER`. Ownership can be transferred via `transferGameOwnership` — the previous owner becomes an EDITOR and the target user becomes the new OWNER. Game management roles (`OWNER`, `EDITOR`) are independent from game participation: a user can be an editor without being a player in the game, and vice versa.
+The game owner is the user whose `GameMember` record has role `OWNER`. Ownership can be transferred via `transferGameOwnership` — the previous owner becomes an EDITOR and the target user becomes the new OWNER. Game management roles (`OWNER`, `EDITOR`) are independent from game participation: a user can be an editor without playing in the game, and vice versa.
 
 ---
 
@@ -333,10 +319,10 @@ Finalization is a game status transition, not a boolean toggle. The game must be
 
 Attempting to finalize a game that is not `COMPLETE` (or unfinalize a game that is not `FINALIZED`) is refused.
 
-When results are finalized (`gameStatus == FINALIZED`), the game is closed to its players:
+When results are finalized (`gameStatus == FINALIZED`), the game is closed to its athletes:
 
 - **Statistics**: Only the game owner, editors and admins can change them, under the rules above
-- **Teams and players**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and a player cannot leave
+- **Sides and athletes**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and an athlete cannot leave
 - **Reads**: Participants and viewers can still read all data
 - **Reversible**: The game owner, an editor or an admin can unfinalize at any time with `unfinalizeGameResults` to make corrections
 
@@ -638,18 +624,6 @@ Any authenticated user can block any other user regardless of current relationsh
 
 This section documents the **exact behavior** for every query and nested field when a blocking relationship exists between the viewer and another user. The behavior varies significantly depending on context.
 
-#### Player Queries
-
-**`player(id)`** — Direct player query
-
-- **Behavior:** Returns **`null`** — the player is completely hidden, not anonymized
-- This is a social content query (direct profile lookup), so the blocked player is invisible
-- Anonymous (unauthenticated) users see the full player — blocking only applies to authenticated viewers
-
-**`me { player { ... } }`** — Current user's own player (via `CurrentUser`)
-
-- **Behavior:** Always returns the full unredacted player. Blocking never affects your own data.
-
 #### User Queries
 
 **`user(id)` / `user(username)`** — Direct user query
@@ -693,11 +667,10 @@ This section documents the **exact behavior** for every query and nested field w
 
 #### Nested Game Fields
 
-**`Game.participants` -> `TeamInstance.players` / `IndividualParticipant.player`** — Players nested inside game participants
+**`Game.sides` -> `GameSide.athletes`** — The athletes on the sides of a game
 
-- **Behavior:** The Player object is returned but with **identifying fields anonymized** (set to `null`).
-- This is the key difference from a direct `player(id)` query — the behavior is the same (anonymization), but the player is never removed from the list. The team roster stays structurally intact.
-- See [Field-Level Anonymization](#field-level-anonymization) for the exact field list.
+- **Behavior:** **Anonymized** — an athlete in a block with the viewer stays in the list, but without a name and without an account, and is listed last on their side.
+- See [Field-Level Anonymization](#field-level-anonymization) for the fields.
 
 **`Game.media`** — All game media (images, videos, links)
 
@@ -711,7 +684,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 - **Behavior:** **Hidden** — the rows of anyone in a block with the viewer are left out by the database query, whether the filter is by game, by user or both, so neither the person nor the numbers reach the viewer and pages stay full
 - A save for such a person is refused, see [Sport-Specific Statistics](#sport-specific-statistics)
-- The row's `user` is a `GameUser`. No query or save returns a row across a block today; if one did, its player would be a `HiddenUser` with the same handle as on the game's roster
+- The row's `user` is a `GameUser`. No query or save returns a row across a block today; if one did, its `user` would be a `HiddenUser`, whose `id` is a handle for this game's statistics only and not a `GameAthlete.id`
 - Anonymous users see all rows (no blocking context)
 
 #### Chat Queries
@@ -797,37 +770,35 @@ Blocking distinguishes between three layers of content:
 
 | Layer          | Examples                                                                           | Blocking Behavior                                                   |
 | -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| **Structural** | Players in game rosters, teams, scores                                             | **Anonymized** — present but identifying fields nulled              |
+| **Structural** | Athletes on the sides of a game, scores                                            | **Anonymized** — present, but without a name and an account         |
 | **Statistics** | A player's statistics in a game (box scores)                                       | **Hidden** — rows left out; a save for a blocked person is refused  |
-| **Social**     | Player profiles, user profiles, game media, search results                         | **Hidden** — filtered from results entirely                         |
+| **Social**     | User profiles, game media, search results                                          | **Hidden** — filtered from results entirely                         |
 
-Structural data preserves game integrity — a team roster stays intact even if members have blocked each other. Statistics belong to a game but describe one person, so the whole row is left out, numbers included. Social data is personal content that blocked users should not see at all.
+Structural data preserves game integrity — a side keeps all its athletes even if some have blocked each other. Statistics belong to a game but describe one person, so the whole row is left out, numbers included. Social data is personal content that blocked users should not see at all.
 
 ### Field-Level Anonymization
 
-When a blocked user's player appears in a game context (e.g., as a team member or individual participant), the player object is returned with identifying fields set to `null`. Note: direct `player(id)` queries return `null` entirely — anonymization only applies in nested game contexts.
+An athlete in a block with the viewer, whoever blocked whom, is returned without the two fields that say who they are.
 
 ```graphql
-# What the viewer sees for a blocked player in a game context
+# What the viewer sees for this GameAthlete
 {
-  id: "123"           # Preserved — structural data
-  age: null           # Anonymized
-  height: null        # Anonymized
-  weight: null        # Anonymized
-  user: null          # Anonymized — no link to user profile
+  id: "123"           # Preserved — their place in this game
+  person {
+    name: null        # Anonymized — show "Athlete"
+    user: null        # Anonymized — no link to the profile
+  }
 }
 ```
 
-The `id` is always preserved so the frontend can still reference the player structurally (e.g., for positioning on a team roster). The Player type only has `id`, `age`, `height`, `weight`, and `user` — personal fields like `firstName`, `lastName`, and `biography` live on the User type and are controlled by [Profile Visibility](#profile-visibility), not blocking.
+The `id` belongs to this place in this one game and is not an account id. Whoever may remove others from the game removes this athlete by it, like any other. Nothing in the answer says that a block is the reason. A guest has a name and no account, and everyone who may see the game sees that name.
 
-**How `user: null` works:** When identifying fields are redacted, the internal `userId` reference is set to `null`. The `Player.user` batch resolver sees `userId == null` and returns `null` — so the blocked player's User profile is unreachable through this path.
+`PersonDisplay` decides this for every place that shows an athlete of a game.
 
 ### Blocking Summary Table
 
 | Query / Context                 | Behavior                                                                                                                                                                                                           |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `player(id)`                    | **Hidden** — returns `null` for blocked players                                                                                                                                                                    |
-| `me { player }`                 | **Unaffected** — always returns your own full player                                                                                                                                                               |
 | `user(id)` / `user(username)`   | **Hidden** — `NOT_FOUND` for blocked users, the same as for a missing one. **Partial** — returns partial User with restricted fields nulled for PRIVATE profiles when viewer is not a follower (see [Profile Visibility](#profile-visibility)) |
 | `searchUsers`                   | **Hidden** — blocked users excluded from results. **Partial** — PRIVATE profile users appear with restricted fields nulled (see [Profile Visibility](#profile-visibility))                                         |
 | `game(id)`                      | **Unaffected** — always returns the game                                                                                                                                                                           |
@@ -835,8 +806,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `placeSearch(input)`            | **Hidden** — a venue is not offered by its name when all its games have a blocked owner, unless the viewer plays in one                                                                                             |
 | `Venue.sports`                  | **Hidden** — a sport is not listed when all its games at the venue have a blocked owner, unless the viewer plays in one                                                                                             |
 | `followingActivityFeed`         | **Hidden** — games left out when their owner, or whoever entered the result afterwards, is blocked, unless the viewer plays in them                                                                                 |
-| `TeamInstance.players`          | **Anonymized** — blocked players in list with null identifying fields                                                                                                                                              |
-| `IndividualParticipant.player`  | **Anonymized** — blocked player with null identifying fields                                                                                                                                                       |
+| `GameSide.athletes`             | **Anonymized** — a blocked athlete stays in the list, last, without a name and an account                                                                                                                          |
 | `Game.media`                    | **Hidden** — blocked users' media excluded                                                                                                                                                                         |
 | Statistics queries (all sports) | **Hidden** — blocked players' rows left out; the numbers stay hidden too                                                                                                                                           |
 | `chatRoom(id)`                  | **Unaffected** — returned if viewer is a member                                                                                                                                                                    |
@@ -1085,8 +1055,7 @@ An admin of the game's league or group may do what an editor may do here, except
 | ----------------------- | --------------- | ------------------ | ------------------------- | -------------------------- | ----------------------- |
 | Save the score          | Yes             | No                 | No                        | No                         | No                      |
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
-| Modify rosters          | Yes             | —                  | —                         | —                          | No                      |
-| Add/remove participants | Yes             | —                  | —                         | —                          | No                      |
+| Add/remove others       | Yes             | No                 | No                        | No                         | No                      |
 
 Saving statistics also depends on the game's status, on whether a result is reported and on blocks between the two people: see [Sport-Specific Statistics](#sport-specific-statistics).
 

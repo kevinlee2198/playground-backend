@@ -17,8 +17,8 @@ import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.LockedGame;
@@ -40,7 +40,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class GameParticipantServiceImpl implements GameParticipantService {
+class GameSideServiceImpl implements GameSideService {
 
     private final GameSideRepository gameSideRepository;
     private final GameAthleteRepository gameAthleteRepository;
@@ -54,7 +54,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private final GameActions gameActions;
 
     @Autowired
-    GameParticipantServiceImpl(
+    GameSideServiceImpl(
             GameSideRepository gameSideRepository,
             GameAthleteRepository gameAthleteRepository,
             GameAthleteAdder gameAthleteAdder,
@@ -191,7 +191,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             if (singles && !leavesRecordedGame) {
                 sideIds.add(place.getSideId());
             } else {
-                athleteIds.add(place.getPlayerId());
+                athleteIds.add(place.getAthleteId());
             }
         }
         gameSideRepository.deleteAllByIdInBatch(sideIds);

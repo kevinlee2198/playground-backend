@@ -31,8 +31,8 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     private String leagueId;
     private String gameId;
-    private String homeTi;
-    private String awayTi;
+    private String homeSideId;
+    private String awaySideId;
 
     @BeforeEach
     void setUp() {
@@ -52,7 +52,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void captain_disputesUnconfirmedReport_rowCleared_auditWritten_reReportWorks() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
 
         dispute(
                         awayCaptain,
@@ -79,17 +79,17 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                     assertThat(row).containsEntry("action", "DISPUTE").containsEntry("reason", "score was wrong");
                     assertThat(row.get("actor_id")).isEqualTo(awayId);
                     assertThat(row.get("reported_by")).isEqualTo(String.valueOf(homeId));
-                    assertThat(row.get("winner")).isEqualTo(homeTi);
+                    assertThat(row.get("winner")).isEqualTo(homeSideId);
                 });
-        assertThat(rosters.auditedWinner(Long.valueOf(gameId), "DISPUTE")).isEqualTo(Long.valueOf(homeTi));
+        assertThat(rosters.auditedWinner(Long.valueOf(gameId), "DISPUTE")).isEqualTo(Long.valueOf(homeSideId));
 
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 5, awayTi, 2);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 5, awaySideId, 2);
         assertThat(resultRows(gameId)).as("game_result rows after re-report").isOne();
     }
 
     @Test
     void reporterCaptain_canDisputeOwnReport_withoutNote() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
 
         dispute(homeCaptain, gameId, "null", "")
                 .path("disputeGameResult.__typename")
@@ -106,7 +106,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         Long coAdminId = getCurrentUserId(coAdmin);
         fixtures.addMember(leagueId, coAdmin, coAdminId);
         fixtures.changeRole(leagueId, coAdminId, "ADMIN");
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
 
         dispute(coAdmin, gameId, "\"admin review\"", "")
                 .path("disputeGameResult.__typename")
@@ -120,7 +120,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void plainLeagueMember_getsInsufficientLeagueRoleError() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         Long memberId = getCurrentUserId(member);
         fixtures.addMember(leagueId, member, memberId);
 
@@ -137,7 +137,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void removedCaptain_getsInsufficientLeagueRoleError() {
-        fixtures.reportWithScore(awayCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(awayCaptain, gameId, homeSideId, 3, awaySideId, 1);
         fixtures.removeMember(leagueId, homeId);
 
         dispute(homeCaptain, gameId, "\"gone\"", "")
@@ -149,7 +149,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void confirmedResult_disputeReturnsAlreadyConfirmed_rowSurvives() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         awayCaptain
                 .document("""
                         mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
@@ -182,7 +182,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
     void forfeitedGame_disputeReturnsGameNotReportable() {
         owner.document("""
                         mutation { forfeitGame(input: { gameId: "%s", winnerSideId: "%s" }) { __typename } }
-                        """.formatted(gameId, homeTi))
+                        """.formatted(gameId, homeSideId))
                 .execute()
                 .path("forfeitGame.__typename")
                 .entity(String.class)
@@ -200,7 +200,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void cancelledGame_unconfirmedReport_disputeReturnsGameNotReportable() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         owner.document("""
                         mutation { cancelGame(input: { gameId: "%s" }) { __typename } }
                         """.formatted(gameId))
@@ -221,7 +221,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void ownerFinalizedGame_unconfirmedReport_disputeReturnsGameNotReportable() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         for (String step : new String[] {"startGame", "endGame", "finalizeGameResults"}) {
             owner.document("""
                             mutation { %s(input: { id: %s }) { __typename } }
@@ -247,7 +247,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         String unlistedLeagueId =
                 fixtures.createLeague(fixtures.createOrganization("Hidden Org"), "Hidden", "UNLISTED");
         String unlistedGameId = seedGame(unlistedLeagueId);
-        fixtures.reportWithScore(owner, unlistedGameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(owner, unlistedGameId, homeSideId, 3, awaySideId, 1);
 
         dispute(stranger, unlistedGameId, "null", "... on GameNotFoundError { gameId }")
                 .path("disputeGameResult.__typename")
@@ -261,7 +261,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void noteOver1000Chars_isTopLevelBadRequest() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
 
         dispute(awayCaptain, gameId, "\"" + "n".repeat(1001) + "\"", "")
                 .errors()
@@ -275,7 +275,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void leagueAdmin_voidsConfirmedResult_gameComplete_rowGone_auditVoidWithReason() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain, gameId);
         assertThat(gameStatus(gameId)).isEqualTo("FINALIZED");
 
@@ -311,17 +311,17 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                     assertThat(row.get("actor_id")).isEqualTo(getCurrentUserId(owner));
                     assertThat(row.get("confirmed_by")).isEqualTo(String.valueOf(awayId));
                 });
-        assertThat(rosters.auditedWinner(Long.valueOf(gameId), "VOID")).isEqualTo(Long.valueOf(homeTi));
+        assertThat(rosters.auditedWinner(Long.valueOf(gameId), "VOID")).isEqualTo(Long.valueOf(homeSideId));
 
-        assertThat(savePoints(owner, gameId, homeTi, 9, awayTi, 1)).isEqualTo("SaveGameScoreResponse");
+        assertThat(savePoints(owner, gameId, homeSideId, 9, awaySideId, 1)).isEqualTo("SaveGameScoreResponse");
 
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 5, awayTi, 2);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 5, awaySideId, 2);
         assertThat(resultRows(gameId)).as("game_result rows after re-report").isOne();
     }
 
     @Test
     void unfinalizeCycle_reConfirmReachesFinalizedAgain_oneUnfinalizeAudit() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain, gameId);
 
         owner.document("""
@@ -341,7 +341,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void voidCycle_reReportAndConfirmReachFinalizedAgain_oneVoidAuditNoUnfinalize() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain, gameId);
 
         voidResult(owner, gameId, "\"scorer mistake\"", "")
@@ -350,7 +350,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("VoidGameResultResponse");
         assertThat(gameStatus(gameId)).isEqualTo("COMPLETE");
 
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 5, awayTi, 2);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 5, awaySideId, 2);
         confirmAndExpectFinalizedConfirmed(awayCaptain, gameId);
 
         assertThat(gameStatus(gameId)).isEqualTo("FINALIZED");
@@ -359,7 +359,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void captain_void_getsInsufficientLeagueRoleError() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain, gameId);
 
         voidResult(awayCaptain, gameId, "\"nope\"", "... on InsufficientLeagueRoleError { leagueId }")
@@ -376,7 +376,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void unconfirmed_void_getsNotConfirmed() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
 
         voidResult(owner, gameId, "\"too early\"", "... on GameResultNotConfirmedError { gameId }")
                 .path("voidGameResult.__typename")
@@ -402,7 +402,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
     void forfeited_void_getsGameNotReportable() {
         owner.document("""
                         mutation { forfeitGame(input: { gameId: "%s", winnerSideId: "%s" }) { __typename } }
-                        """.formatted(gameId, homeTi))
+                        """.formatted(gameId, homeSideId))
                 .execute()
                 .path("forfeitGame.__typename")
                 .entity(String.class)
@@ -424,7 +424,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         String unlistedLeagueId =
                 fixtures.createLeague(fixtures.createOrganization("Hidden Void Org"), "Hidden", "UNLISTED");
         String unlistedGameId = seedGame(unlistedLeagueId);
-        fixtures.reportWithScore(owner, unlistedGameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(owner, unlistedGameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain, unlistedGameId);
 
         voidResult(stranger, unlistedGameId, "\"peek\"", "... on GameNotFoundError { gameId }")
@@ -440,7 +440,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void blankReason_isTopLevelBadRequest() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain, gameId);
 
         voidResult(owner, gameId, "\"   \"", "")
@@ -456,7 +456,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void gameEventsSubscriber_seesCompleteAfterVoid() throws InterruptedException {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain, gameId);
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = authenticatedWsTester("rd-away-captain")
@@ -495,7 +495,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void anonymous_void_isTopLevelUnauthorized() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain, gameId);
 
         voidResult(graphQlTester, gameId, "\"anon\"", "")
@@ -510,7 +510,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void deleteGame_afterVoid_succeeds() {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         confirm(awayCaptain, gameId);
         voidResult(owner, gameId, "\"scorer mistake\"", "")
                 .path("voidGameResult.__typename")
@@ -582,8 +582,8 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(forLeagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(forLeagueId, awayId), awayId);
         String seeded = fixtures.scheduleGame(forLeagueId, seasonId, redsId, bluesId, "PUBLIC");
-        homeTi = fixtures.teamInstanceId(seeded, "Reds");
-        awayTi = fixtures.teamInstanceId(seeded, "Blues");
+        homeSideId = fixtures.sideId(seeded, "Reds");
+        awaySideId = fixtures.sideId(seeded, "Blues");
         return seeded;
     }
 

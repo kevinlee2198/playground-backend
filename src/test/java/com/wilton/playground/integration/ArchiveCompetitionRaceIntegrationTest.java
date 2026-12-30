@@ -10,7 +10,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE
 import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertGameRowFree;
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertSeriesRowFree;
-import static com.wilton.playground.integration.ArchiveRaceSupport.assertTeamInstanceRowFree;
+import static com.wilton.playground.integration.ArchiveRaceSupport.assertSideRowFree;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
@@ -170,7 +170,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(
                         admin,
                         "forfeitGame(input: { gameId: \"%d\", winnerSideId: \"%d\" })"
-                                .formatted(competition.gameId(), competition.homeTeamInstanceId())),
+                                .formatted(competition.gameId(), competition.homeSideId())),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
         assertThat(answer).isEqualTo("LeagueArchivedError");
@@ -321,9 +321,9 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> savePoints(
                         admin.tester(),
                         competition.gameId().toString(),
-                        competition.homeTeamInstanceId().toString(),
+                        competition.homeSideId().toString(),
                         2,
-                        competition.awayTeamInstanceId().toString(),
+                        competition.awaySideId().toString(),
                         1),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
@@ -334,10 +334,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveInFlight_addToTeam_waitsOnTheLeagueWithoutHoldingTheTeamInstance() throws Exception {
+    void archiveInFlight_addToTeam_waitsOnTheLeagueWithoutHoldingTheSide() throws Exception {
         Competition competition = competition();
         Caller added = provisioned("acr-added");
-        List<Long> rosterBefore = roster(competition.homeTeamInstanceId());
+        List<Long> rosterBefore = roster(competition.homeSideId());
 
         String answer = waiterBehindThenProbe(
                 transactionManager,
@@ -346,12 +346,11 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
                 LEAGUE_SHARE_LOCK,
                 () -> typename(
-                        admin,
-                        RosterMutations.addToTeam(competition.gameId(), competition.homeTeamInstanceId(), added.id())),
-                () -> assertTeamInstanceRowFree(transactionManager, jdbcTemplate, competition.homeTeamInstanceId()));
+                        admin, RosterMutations.addToTeam(competition.gameId(), competition.homeSideId(), added.id())),
+                () -> assertSideRowFree(transactionManager, jdbcTemplate, competition.homeSideId()));
 
         assertThat(answer).isEqualTo("RefusedError");
-        assertThat(roster(competition.homeTeamInstanceId())).isEqualTo(rosterBefore);
+        assertThat(roster(competition.homeSideId())).isEqualTo(rosterBefore);
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
@@ -800,20 +799,16 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
-                "addAthlete " + competition.homeTeamInstanceId(),
+                "addAthlete " + competition.homeSideId(),
                 () -> userRosterCommands.addAthlete(
                         new AddAthleteRequest(
-                                UUID.randomUUID(),
-                                competition.gameId(),
-                                competition.homeTeamInstanceId(),
-                                added.id(),
-                                null),
+                                UUID.randomUUID(), competition.gameId(), competition.homeSideId(), added.id(), null),
                         principal(admin)),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
 
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
-        assertThat(roster(competition.homeTeamInstanceId())).contains(added.id());
+        assertThat(roster(competition.homeSideId())).contains(added.id());
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
@@ -914,8 +909,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
             Long homeTeamId,
             Long awayTeamId,
             Long gameId,
-            Long homeTeamInstanceId,
-            Long awayTeamInstanceId) {}
+            Long homeSideId,
+            Long awaySideId) {}
 
     private Competition competition() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Race Org"), "Race League", "UNLISTED");
@@ -931,8 +926,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(homeTeamId),
                 Long.parseLong(awayTeamId),
                 Long.parseLong(gameId),
-                Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
-                Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
+                Long.parseLong(leagues.sideId(gameId, "Home")),
+                Long.parseLong(leagues.sideId(gameId, "Away")));
     }
 
     private Competition anotherGame(Competition competition) {
@@ -957,8 +952,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 competition.homeTeamId(),
                 competition.awayTeamId(),
                 Long.parseLong(gameId),
-                Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
-                Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
+                Long.parseLong(leagues.sideId(gameId, "Home")),
+                Long.parseLong(leagues.sideId(gameId, "Away")));
     }
 
     private static Instant aDayAgo() {
@@ -1138,12 +1133,12 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static Map<Long, Integer> totals(Competition competition) {
-        return Map.of(competition.homeTeamInstanceId(), 90, competition.awayTeamInstanceId(), 80);
+        return Map.of(competition.homeSideId(), 90, competition.awaySideId(), 80);
     }
 
     private static String report(Competition competition) {
         return LeagueTestFixtures.report(
-                competition.gameId(), competition.homeTeamInstanceId(), 90, competition.awayTeamInstanceId(), 80);
+                competition.gameId(), competition.homeSideId(), 90, competition.awaySideId(), 80);
     }
 
     private void confirmed(Competition competition) {
@@ -1162,8 +1157,8 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         return "startGame(input: { id: \"%d\" })".formatted(gameId);
     }
 
-    private List<Long> roster(Long teamInstanceId) {
-        return rosters.membersOfTeam(teamInstanceId);
+    private List<Long> roster(Long sideId) {
+        return rosters.membersOfTeam(sideId);
     }
 
     private int resultRows(Long gameId) {

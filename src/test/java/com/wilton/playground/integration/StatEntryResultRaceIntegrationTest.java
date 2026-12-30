@@ -61,9 +61,9 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
         fixtures.reportWithScore(
                 owner.tester(),
                 scheduledId,
-                fixtures.teamInstanceId(scheduledId, "Reds"),
+                fixtures.sideId(scheduledId, "Reds"),
                 3,
-                fixtures.teamInstanceId(scheduledId, "Blues"),
+                fixtures.sideId(scheduledId, "Blues"),
                 1);
         gameId = Long.valueOf(scheduledId);
     }

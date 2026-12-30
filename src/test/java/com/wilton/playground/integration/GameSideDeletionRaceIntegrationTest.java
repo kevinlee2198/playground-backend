@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.repository.GameLockSql;
-import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.util.List;
 import java.util.Set;
@@ -22,12 +22,12 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
-class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
+class GameSideDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private static final int ROUNDS = 3;
 
     @Autowired
-    private GameParticipantService gameParticipantService;
+    private GameSideService gameSideService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -55,7 +55,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, player.id()));
         String gameId =
                 leagues.scheduleGame(leagueId, seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
-        homeId = Long.valueOf(leagues.teamInstanceId(gameId, "Home"));
+        homeId = Long.valueOf(leagues.sideId(gameId, "Home"));
     }
 
     @RepeatedTest(ROUNDS)
@@ -64,8 +64,8 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         Set<Long> place = Set.of(rosters.placeOn(homeId, player.id()));
 
         List<String> outcomes = behindTheMemberRow(
-                () -> gameParticipantService.removeSide(homeId, admin),
-                () -> outcome(() -> gameParticipantService.removeAthletes(gameId, place, admin)));
+                () -> gameSideService.removeSide(homeId, admin),
+                () -> outcome(() -> gameSideService.removeAthletes(gameId, place, admin)));
 
         assertThat(outcomes).containsExactly(DONE, DONE);
     }
@@ -74,8 +74,8 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     void addingSomeoneToATeamWhileItIsDeleted_isRefused() throws Exception {
         String add = rosters.addToTeam(homeId, admin.id());
 
-        List<String> outcomes = behindTheMemberRow(
-                () -> gameParticipantService.removeSide(homeId, admin), () -> typename(adminCaller, add));
+        List<String> outcomes =
+                behindTheMemberRow(() -> gameSideService.removeSide(homeId, admin), () -> typename(adminCaller, add));
 
         assertThat(outcomes).containsExactly(DONE, "RefusedError");
     }

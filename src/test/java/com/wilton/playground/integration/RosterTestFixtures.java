@@ -115,7 +115,7 @@ class RosterTestFixtures {
     int giveLowerIdToTheSecondSide(Long gameId) {
         return jdbc.update("""
                 WITH second_side AS (SELECT id FROM game_side WHERE game_id = ? AND side_number = 2),
-                     players AS (
+                     athletes AS (
                          UPDATE game_athlete SET side_id = -side_id
                          WHERE side_id IN (SELECT id FROM second_side))
                 UPDATE game_side SET id = -id WHERE id IN (SELECT id FROM second_side)
@@ -218,7 +218,7 @@ class RosterTestFixtures {
                 """, Long.class, gameId);
     }
 
-    boolean singlesSideHasNoPlayer(Long sideId) {
+    boolean singlesSideHasNoAthlete(Long sideId) {
         return jdbc.queryForObject(
                 "SELECT NOT EXISTS (SELECT 1 FROM game_athlete gp WHERE gp.side_id = s.id) FROM game_side s WHERE s.id = ?",
                 Boolean.class,
@@ -272,7 +272,7 @@ class RosterTestFixtures {
                 action);
     }
 
-    List<Map<String, Object>> savedSidesPlayersAndScores() {
+    List<Map<String, Object>> savedSidesAthletesAndScores() {
         return Stream.of(
                         "SELECT * FROM game_side ORDER BY id",
                         "SELECT * FROM game_athlete ORDER BY id",

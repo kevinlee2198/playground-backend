@@ -745,8 +745,8 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void reportWithScore(HttpGraphQlTester tester, Long gameId) {
-        List<Long> teamInstanceIds = rosters.sidesOf(gameId);
-        String report = LeagueTestFixtures.report(gameId, teamInstanceIds.get(0), 90, teamInstanceIds.get(1), 80);
+        List<Long> sideIds = rosters.sidesOf(gameId);
+        String report = LeagueTestFixtures.report(gameId, sideIds.get(0), 90, sideIds.get(1), 80);
         tester.document("mutation { " + report + " { __typename } }")
                 .execute()
                 .path("reportGameResult.__typename")

@@ -15,7 +15,7 @@ class OtherKindOfSideIntegrationTest extends AbstractGameRecordingIntegrationTes
         Account owner = account("other-kind-owner");
         Account stranger = account("other-kind-stranger");
         Long side = plannedSingles(owner, "tennis").first();
-        List<Map<String, Object>> before = rosters.savedSidesPlayersAndScores();
+        List<Map<String, Object>> before = rosters.savedSidesAthletesAndScores();
 
         for (Account caller : List.of(owner, stranger)) {
             assertThat(refusalWithoutReference(caller, refreshSide(side)))
@@ -23,6 +23,6 @@ class OtherKindOfSideIntegrationTest extends AbstractGameRecordingIntegrationTes
                     .isEqualTo(refusalWithoutReference(caller, refreshSide(NO_PLACE)));
         }
 
-        assertThat(rosters.savedSidesPlayersAndScores()).isEqualTo(before);
+        assertThat(rosters.savedSidesAthletesAndScores()).isEqualTo(before);
     }
 }

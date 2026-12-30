@@ -9,9 +9,9 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
@@ -41,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class StatisticSaver {
 
     private final GameService gameService;
-    private final GameParticipantService gameParticipantService;
+    private final GameSideService gameSideService;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final GameActions gameActions;
     private final GameWriteGate gameWriteGate;
@@ -53,7 +53,7 @@ class StatisticSaver {
     @Autowired
     StatisticSaver(
             GameService gameService,
-            GameParticipantService gameParticipantService,
+            GameSideService gameSideService,
             PlaygroundUserRepository playgroundUserRepository,
             GameActions gameActions,
             GameWriteGate gameWriteGate,
@@ -62,7 +62,7 @@ class StatisticSaver {
             GameStatsService gameStatsService,
             PlatformTransactionManager transactionManager) {
         this.gameService = gameService;
-        this.gameParticipantService = gameParticipantService;
+        this.gameSideService = gameSideService;
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameActions = gameActions;
         this.gameWriteGate = gameWriteGate;
@@ -142,7 +142,7 @@ class StatisticSaver {
         }
         List<T> rows = new ArrayList<>();
         Set<Long> userIds = changes.stream().map(StatsChange::userId).collect(Collectors.toSet());
-        Map<Long, Boolean> inGame = gameParticipantService.areUsersInGame(userIds, game.getId(), principal);
+        Map<Long, Boolean> inGame = gameSideService.areUsersInGame(userIds, game.getId(), principal);
         for (StatsChange change : changes) {
             Long userId = change.userId();
             if (!inGame.getOrDefault(userId, false) || blocked.isBlocked(userId)) {

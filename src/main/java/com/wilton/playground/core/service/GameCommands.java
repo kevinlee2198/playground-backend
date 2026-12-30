@@ -31,7 +31,7 @@ public interface GameCommands {
      * Moves the series' games that are SCHEDULED, start later than now and are still where the series was, decided from
      * the locked rows: a game that somebody moved to another place stays there. For a new place, a game on another
      * court of the old one follows too; if only the court changes, it keeps its own. Locks the games in ascending id
-     * order, keeps their clock time in a new zone, and tells their open pages and their players.
+     * order, keeps their clock time in a new zone, and tells their open pages and their athletes.
      *
      * <p>Precondition: the caller holds the share lock on the series' group and then the lock on the series, and has
      * loaded none of the games in this transaction.

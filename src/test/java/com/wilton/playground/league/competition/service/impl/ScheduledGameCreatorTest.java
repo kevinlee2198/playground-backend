@@ -23,8 +23,8 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
@@ -94,7 +94,7 @@ class ScheduledGameCreatorTest {
     private GameWriteGate gameWriteGate;
 
     @Mock
-    private GameParticipantService gameParticipantService;
+    private GameSideService gameSideService;
 
     @Mock
     private LeaguePermissionContext permissionContext;
@@ -118,7 +118,7 @@ class ScheduledGameCreatorTest {
                 rosterUsers,
                 gameService,
                 gameWriteGate,
-                gameParticipantService,
+                gameSideService,
                 permissionContext,
                 ownerArchiveGate,
                 eventPublisher);
@@ -215,7 +215,7 @@ class ScheduledGameCreatorTest {
             Game result = creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
 
             assertThat(result.getId()).isEqualTo(GAME_ID);
-            verify(gameParticipantService, times(2)).addSide(same(lockedGame), any(), any());
+            verify(gameSideService, times(2)).addSide(same(lockedGame), any(), any());
             ArgumentCaptor<CreateGameRequest> sent = ArgumentCaptor.forClass(CreateGameRequest.class);
             verify(gameService).createGame(sent.capture(), any());
             assertThat(sent.getValue().getLocalStart()).isEqualTo(LOCAL_START);
@@ -435,7 +435,7 @@ class ScheduledGameCreatorTest {
             order.verify(permissionContext).assertLeagueAdmin(any(), any(), any());
             order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
             verify(gameService, never()).createGame(any(), any());
-            verify(gameParticipantService, never()).addSide(any(), any(), any());
+            verify(gameSideService, never()).addSide(any(), any(), any());
             verify(eventPublisher, never()).publishEvent(any());
         }
     }

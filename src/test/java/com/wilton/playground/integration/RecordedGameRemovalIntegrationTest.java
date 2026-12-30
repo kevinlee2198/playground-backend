@@ -56,7 +56,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         assertThat(mutationTypename(owner, removeUserCall(sideId, owner))).isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
         assertThat(rosters.sidesOf(Long.valueOf(gameId))).hasSize(2);
-        assertThat(rosters.singlesSideHasNoPlayer(sideId)).isTrue();
+        assertThat(rosters.singlesSideHasNoAthlete(sideId)).isTrue();
         assertThat(setScores(sideId)).isEqualTo(setsBefore);
         assertThat(statsCount(TENNIS_STATS, owner, gameId)).isZero();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());

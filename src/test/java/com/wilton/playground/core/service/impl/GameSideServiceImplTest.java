@@ -43,8 +43,8 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
@@ -69,7 +69,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-class GameParticipantServiceImplTest {
+class GameSideServiceImplTest {
 
     private static final Long GAME_ID = 1L;
     private static final Long SIDE_ID = 10L;
@@ -83,7 +83,7 @@ class GameParticipantServiceImplTest {
     private final Game game = new Game();
     private final GameSide side = new GameSide();
 
-    private GameParticipantService service;
+    private GameSideService service;
 
     @Mock
     private GameSideRepository gameSideRepository;
@@ -127,7 +127,7 @@ class GameParticipantServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new GameParticipantServiceImpl(
+        service = new GameSideServiceImpl(
                 gameSideRepository,
                 gameAthleteRepository,
                 gameAthleteAdder,
@@ -174,7 +174,7 @@ class GameParticipantServiceImplTest {
 
     @Test
     void aLockedGame_isTakenOnlyInsideTheCallersTransaction() {
-        List<Method> takingALock = Arrays.stream(GameParticipantServiceImpl.class.getMethods())
+        List<Method> takingALock = Arrays.stream(GameSideServiceImpl.class.getMethods())
                 .filter(method -> List.of(method.getParameterTypes()).contains(LockedGame.class))
                 .toList();
 
@@ -386,7 +386,7 @@ class GameParticipantServiceImplTest {
         return new RosterRow(SIDE_ID, id, userId);
     }
 
-    private record RosterRow(Long getSideId, Long getPlayerId, Long getUserId) implements SideRosterRow {}
+    private record RosterRow(Long getSideId, Long getAthleteId, Long getUserId) implements SideRosterRow {}
 
     private record AuthRow(
             Long getId,

@@ -325,8 +325,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, member.id()));
         String gameId =
                 leagues.scheduleGame(leagueId, seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
-        return new Team(
-                Long.valueOf(gameId), Long.valueOf(leagues.teamInstanceId(gameId, "Home")), Long.valueOf(leagueId));
+        return new Team(Long.valueOf(gameId), Long.valueOf(leagues.sideId(gameId, "Home")), Long.valueOf(leagueId));
     }
 
     private enum Parent {

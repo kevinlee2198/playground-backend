@@ -561,7 +561,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         "SELECT * FROM game_media WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM resource_metadata WHERE purpose = 'GAME_MEDIA' AND owner_entity_id = ? ORDER BY id")
                 .flatMap(query -> jdbcTemplate.queryForList(query, Long.parseLong(gameId)).stream());
-        return Stream.concat(ofTheGame, rosters.savedSidesPlayersAndScores().stream())
+        return Stream.concat(ofTheGame, rosters.savedSidesAthletesAndScores().stream())
                 .toList();
     }
 

@@ -128,7 +128,7 @@ class GameCommandsImplTest {
         }
 
         @Test
-        void aPlayerOfTheOtherSide_staysThere_andNothingIsNew() {
+        void anAthleteOfTheOtherSide_staysThere_andNothingIsNew() {
             gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L, 30L));
 
             verify(gameAthleteAdder).addAccounts(side, Set.of());
@@ -160,7 +160,7 @@ class GameCommandsImplTest {
             verifyNoInteractions(gameAthleteRepository, gameEventPublisher);
         }
 
-        private record RosterRow(Long getSideId, Long getPlayerId, Long getUserId) implements SideRosterRow {}
+        private record RosterRow(Long getSideId, Long getAthleteId, Long getUserId) implements SideRosterRow {}
     }
 
     @Nested
@@ -274,7 +274,7 @@ class GameCommandsImplTest {
         private static final Place BEACH_HALL = new Place("Beach Hall", null, null, "Court 4");
 
         @Test
-        void decidesFromTheLockedRows_andTellsOnlyThePagesAndPlayersOfTheGamesItMoves() {
+        void decidesFromTheLockedRows_andTellsOnlyThePagesAndAthletesOfTheGamesItMoves() {
             Game untouched = seriesGame(1L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER);
             Game onAnotherCourt = seriesGame(2L, GameStatus.SCHEDULED, TOMORROW, REC_CENTER.withCourt("Court 2"));
             Game movedByHand =

@@ -43,7 +43,7 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 
 @Tag("conventions")
-class PlayersOfAGameConventionsTest {
+class AthletesOfAGameConventionsTest {
 
     private static final Path SCHEMA_FILES = Path.of("src/main/resources/graphql");
 
@@ -61,7 +61,7 @@ class PlayersOfAGameConventionsTest {
             entry("GameRecording.recordedBy", "who saved the game"),
             entry("GameMember.user", "an owner or editor, for whoever manages the game"),
             entry("GameInvitation.inviter", "who invites"),
-            entry("GameInvitation.invitee", "invited, not a player"),
+            entry("GameInvitation.invitee", "invited, not an athlete"),
             entry("GameResult.reportedBy", "who reported the result"),
             entry("GameResult.confirmedBy", "who confirmed the result"),
             entry("ImageMedia.addedBy", "who added the picture"),
@@ -99,8 +99,8 @@ class PlayersOfAGameConventionsTest {
                     return resolver == null || !asksPersonDisplay(resolver);
                 })
                 .as("Fields inside a Game that give a person without asking"
-                        + " com.wilton.playground.user.service.PersonDisplay how the viewer is shown them. If it is a"
-                        + " player, let the resolver ask, or name the resolver that filled the field in FILLED_BY;"
+                        + " com.wilton.playground.user.service.PersonDisplay how the viewer is shown them. If it is an"
+                        + " athlete, let the resolver ask, or name the resolver that filled the field in FILLED_BY;"
                         + " otherwise add it with the reason to GIVE_SOMEBODY_ELSE")
                 .isEmpty();
     }

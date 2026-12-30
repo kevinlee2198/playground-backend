@@ -42,12 +42,7 @@ class LeagueWithoutOrganizationIntegrationTest extends AbstractFollowIntegration
         leagues.rosterAndCaptain(reds, leagues.leaguePlayerId(league, member.id()), member.id());
         String game = leagues.scheduleGame(league, season, reds, blues, "PUBLIC");
         leagues.reportWithScore(
-                member.tester(),
-                game,
-                leagues.teamInstanceId(game, "Reds"),
-                3,
-                leagues.teamInstanceId(game, "Blues"),
-                1);
+                member.tester(), game, leagues.sideId(game, "Reds"), 3, leagues.sideId(game, "Blues"), 1);
         assertThat(viewerLeagueRole(member, game)).isEqualTo("CAPTAIN");
         assertThat(viewerLeagueRole(founder, game)).isEqualTo("ADMIN");
 

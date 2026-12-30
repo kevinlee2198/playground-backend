@@ -74,7 +74,7 @@ class GameFinalizationHookRollbackIntegrationTest extends AbstractIntegrationTes
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
         fixtures.reportWithScore(
-                owner, gameId, fixtures.teamInstanceId(gameId, "Reds"), 3, fixtures.teamInstanceId(gameId, "Blues"), 1);
+                owner, gameId, fixtures.sideId(gameId, "Reds"), 3, fixtures.sideId(gameId, "Blues"), 1);
         owner.document("""
                         mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
                         """.formatted(gameId))

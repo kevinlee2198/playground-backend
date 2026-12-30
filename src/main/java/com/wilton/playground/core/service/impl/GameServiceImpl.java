@@ -46,11 +46,11 @@ import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -60,6 +60,8 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
+import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.FileRemoval;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
@@ -101,7 +103,7 @@ class GameServiceImpl implements GameService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameMemberRepository gameMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
-    private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
+    private final GameAthleteUserIdResolver gameAthleteUserIdResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameAccessSql gameAccessSql;
@@ -111,6 +113,7 @@ class GameServiceImpl implements GameService {
     private final GameSideRepository gameSideRepository;
     private final GameInvitationRepository gameInvitationRepository;
     private final GameMediaRepository gameMediaRepository;
+    private final FileRemoval fileRemoval;
     private final GameActions gameActions;
     private final GameMover gameMover;
 
@@ -124,7 +127,7 @@ class GameServiceImpl implements GameService {
             GameOwnershipResolver gameOwnershipResolver,
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
-            GameParticipantUserIdResolver gameParticipantUserIdResolver,
+            GameAthleteUserIdResolver gameAthleteUserIdResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameAccessSql gameAccessSql,
@@ -134,6 +137,7 @@ class GameServiceImpl implements GameService {
             GameSideRepository gameSideRepository,
             GameInvitationRepository gameInvitationRepository,
             GameMediaRepository gameMediaRepository,
+            FileRemoval fileRemoval,
             GameActions gameActions,
             GameMover gameMover) {
         this.entityManager = entityManager;
@@ -144,7 +148,7 @@ class GameServiceImpl implements GameService {
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameMemberRepository = gameMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
-        this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
+        this.gameAthleteUserIdResolver = gameAthleteUserIdResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameAccessSql = gameAccessSql;
@@ -154,6 +158,7 @@ class GameServiceImpl implements GameService {
         this.gameSideRepository = gameSideRepository;
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameMediaRepository = gameMediaRepository;
+        this.fileRemoval = fileRemoval;
         this.gameActions = gameActions;
         this.gameMover = gameMover;
     }
@@ -185,8 +190,7 @@ class GameServiceImpl implements GameService {
     @Override
     public boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
         var ownership = gameOwnershipResolver.resolve(game.getId());
-        List<Long> participantUserIds =
-                List.copyOf(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()));
+        List<Long> athleteUserIds = List.copyOf(gameAthleteUserIdResolver.resolveAthleteUserIds(game.getId()));
         var invitees = gameInviteeResolver.resolve(game.getId());
         return SecurityUtil.canUserPerformAction(
                 permissionService,
@@ -199,7 +203,7 @@ class GameServiceImpl implements GameService {
                                 ownership.ownerId(),
                                 ownership.editorIds(),
                                 game.getVisibility(),
-                                participantUserIds,
+                                athleteUserIds,
                                 invitees.pendingInviteeIds(),
                                 invitees.acceptedInviteeIds(),
                                 game.getOrigin().name(),
@@ -532,6 +536,8 @@ class GameServiceImpl implements GameService {
         requireReadable(locked.game(), principal, false);
         gameActions.require(Set.of(GameQuestion.ofGame(id, Action.DELETE)), locked, principal);
         gameRepository.deleteById(id);
+        gameRepository.flush();
+        fileRemoval.removeAllOf(UploadPurpose.GAME_MEDIA, id);
         return id;
     }
 }

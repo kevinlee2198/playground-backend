@@ -11,7 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegrationTest {
+class GameSidesRefusalIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String MISSING = "999999999";
 
@@ -35,12 +35,12 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
     void aHiddenGame_isRefused_andNothingIsSaved(String call) {
         Places hidden = places("PRIVATE");
         Account stranger = account("participant-refusal-stranger");
-        List<Map<String, Object>> before = savedPlayers();
+        List<Map<String, Object>> before = savedAthletes();
 
         assertRefused(stranger, hidden.in(call, stranger.id()));
         assertRefused(stranger, hidden.in(call, owner.id()));
 
-        assertThat(savedPlayers()).isEqualTo(before);
+        assertThat(savedAthletes()).isEqualTo(before);
     }
 
     @ParameterizedTest
@@ -51,7 +51,7 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
         Account blockerOfOwner = account("participant-refusal-blocker");
         block(owner, blockedByOwner);
         block(blockerOfOwner, owner);
-        List<Map<String, Object>> before = savedPlayers();
+        List<Map<String, Object>> before = savedAthletes();
 
         Map<String, Object> missing = refusalWithoutReference(owner, places.in(call, Long.valueOf(MISSING)));
 
@@ -60,7 +60,7 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
                 .isEqualTo(missing);
         assertThat(refusalWithoutReference(owner, places.in(call, blockerOfOwner.id())))
                 .isEqualTo(missing);
-        assertThat(savedPlayers()).isEqualTo(before);
+        assertThat(savedAthletes()).isEqualTo(before);
     }
 
     private static Stream<String> callsThatAdd() {
@@ -111,8 +111,8 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
         return (String) map(created.get("game")).get("id");
     }
 
-    private List<Map<String, Object>> savedPlayers() {
-        List<Map<String, Object>> saved = new ArrayList<>(rosters.savedSidesPlayersAndScores());
+    private List<Map<String, Object>> savedAthletes() {
+        List<Map<String, Object>> saved = new ArrayList<>(rosters.savedSidesAthletesAndScores());
         saved.addAll(jdbcTemplate.queryForList("SELECT game_id, revision FROM game_revision ORDER BY game_id"));
         return saved;
     }

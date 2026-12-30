@@ -46,30 +46,30 @@ class GameAthleteRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void aSecondPlaceOfAPersonInAGame() {
-            insertPlayer(gameId, sideId, alicePersonId);
+            insertAthlete(gameId, sideId, alicePersonId);
             long otherSideId = insertSide(gameId);
 
-            assertViolates("game_athlete_game_person_uq", () -> insertPlayer(gameId, otherSideId, alicePersonId));
+            assertViolates("game_athlete_game_person_uq", () -> insertAthlete(gameId, otherSideId, alicePersonId));
         }
 
         @Test
         void aSideOfAnotherGame() {
             long sideOfAnotherGameId = insertSide(insertGame());
 
-            assertViolates("fk_game_athlete_side", () -> insertPlayer(gameId, sideOfAnotherGameId, alicePersonId));
+            assertViolates("fk_game_athlete_side", () -> insertAthlete(gameId, sideOfAnotherGameId, alicePersonId));
         }
 
         @Test
         void aRequestThatPlacedSomeoneInTheGame() {
             UUID requestId = UUID.randomUUID();
-            insertPlayer(gameId, sideId, alicePersonId, requestId);
+            insertAthlete(gameId, sideId, alicePersonId, requestId);
 
-            assertViolates("game_athlete_request_uidx", () -> insertPlayer(gameId, sideId, bobPersonId, requestId));
+            assertViolates("game_athlete_request_uidx", () -> insertAthlete(gameId, sideId, bobPersonId, requestId));
         }
 
         @Test
         void deletingAPersonWhoPlays() {
-            insertPlayer(gameId, sideId, alicePersonId);
+            insertAthlete(gameId, sideId, alicePersonId);
 
             assertViolates(
                     "fk_game_athlete_person", () -> jdbc.update("DELETE FROM person WHERE id = ?", alicePersonId));
@@ -85,26 +85,26 @@ class GameAthleteRepositoryTest extends AbstractDataJpaTest {
     @Test
     void theSamePerson_playsInManyGames() {
         long otherGameId = insertGame();
-        insertPlayer(gameId, sideId, alicePersonId);
-        insertPlayer(otherGameId, insertSide(otherGameId), alicePersonId);
+        insertAthlete(gameId, sideId, alicePersonId);
+        insertAthlete(otherGameId, insertSide(otherGameId), alicePersonId);
 
-        assertThat(countPlayers()).isEqualTo(2);
+        assertThat(countAthletes()).isEqualTo(2);
     }
 
     @Test
-    void aDeletedSide_takesItsPlayersWithIt() {
-        insertPlayer(gameId, sideId, alicePersonId);
+    void aDeletedSide_takesItsAthletesWithIt() {
+        insertAthlete(gameId, sideId, alicePersonId);
 
         jdbc.update("DELETE FROM game_side WHERE id = ?", sideId);
 
-        assertThat(countPlayers()).isZero();
+        assertThat(countAthletes()).isZero();
     }
 
     @Test
-    void theAccountsOfAGame_areThoseOfItsPlayers_alsoWhereTheyBeganAsAGuest() {
-        insertPlayer(gameId, sideId, alicePersonId);
-        insertPlayer(gameId, insertSide(gameId), insertGuest("Bo", bobId));
-        insertPlayer(gameId, sideId, insertGuest("Cy", null));
+    void theAccountsOfAGame_areThoseOfItsAthletes_alsoWhereTheyBeganAsAGuest() {
+        insertAthlete(gameId, sideId, alicePersonId);
+        insertAthlete(gameId, insertSide(gameId), insertGuest("Bo", bobId));
+        insertAthlete(gameId, sideId, insertGuest("Cy", null));
 
         assertThat(gameAthleteRepository.findUserIdsByGameId(gameId)).containsExactlyInAnyOrder(aliceId, bobId);
         assertThat(gameAthleteRepository.findUserIdsInGame(gameId, Set.of(bobId, 99L)))
@@ -115,10 +115,10 @@ class GameAthleteRepositoryTest extends AbstractDataJpaTest {
     @Test
     void deletingAccountsFromASide_takesThemOffItOnly_howeverTheyCameThere() {
         long otherGameId = insertGame();
-        insertPlayer(gameId, sideId, alicePersonId);
-        insertPlayer(gameId, sideId, insertGuest("Bo", bobId));
-        insertPlayer(gameId, sideId, insertGuest("Cy", null));
-        insertPlayer(otherGameId, insertSide(otherGameId), alicePersonId);
+        insertAthlete(gameId, sideId, alicePersonId);
+        insertAthlete(gameId, sideId, insertGuest("Bo", bobId));
+        insertAthlete(gameId, sideId, insertGuest("Cy", null));
+        insertAthlete(otherGameId, insertSide(otherGameId), alicePersonId);
 
         gameAthleteRepository.deleteBySideIdAndUserIdIn(sideId, Set.of(aliceId, bobId));
 
@@ -127,7 +127,7 @@ class GameAthleteRepositoryTest extends AbstractDataJpaTest {
         assertThat(gameAthleteRepository.findUserIdsByGameId(otherGameId)).containsExactly(aliceId);
     }
 
-    private long countPlayers() {
+    private long countAthletes() {
         return jdbc.queryForObject("SELECT count(*) FROM game_athlete", Long.class);
     }
 
@@ -170,11 +170,11 @@ class GameAthleteRepositoryTest extends AbstractDataJpaTest {
                 gameId);
     }
 
-    private void insertPlayer(long gameId, long sideId, long personId) {
-        insertPlayer(gameId, sideId, personId, null);
+    private void insertAthlete(long gameId, long sideId, long personId) {
+        insertAthlete(gameId, sideId, personId, null);
     }
 
-    private void insertPlayer(long gameId, long sideId, long personId, UUID requestId) {
+    private void insertAthlete(long gameId, long sideId, long personId, UUID requestId) {
         jdbc.update(
                 "INSERT INTO game_athlete (game_id, side_id, person_id, request_id) VALUES (?, ?, ?, ?)",
                 gameId,

@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-class GameParticipantUserIdResolverTest {
+class GameAthleteUserIdResolverTest {
 
-    private GameParticipantUserIdResolver resolver;
+    private GameAthleteUserIdResolver resolver;
 
     @Mock
     private GameAthleteRepository gameAthleteRepository;
@@ -20,15 +20,15 @@ class GameParticipantUserIdResolverTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        resolver = new GameParticipantUserIdResolver(gameAthleteRepository);
+        resolver = new GameAthleteUserIdResolver(gameAthleteRepository);
     }
 
     @Test
-    void resolveParticipantUserIds_returnsThePlayersOfThatGame() {
+    void resolveAthleteUserIds_returnsTheAccountsOfThatGame() {
         when(gameAthleteRepository.findUserIdsByGameId(1L)).thenReturn(Set.of(1L, 2L));
         when(gameAthleteRepository.findUserIdsByGameId(2L)).thenReturn(Set.of(3L));
 
-        assertEquals(Set.of(1L, 2L), resolver.resolveParticipantUserIds(1L));
-        assertEquals(Set.of(3L), resolver.resolveParticipantUserIds(2L));
+        assertEquals(Set.of(1L, 2L), resolver.resolveAthleteUserIds(1L));
+        assertEquals(Set.of(3L), resolver.resolveAthleteUserIds(2L));
     }
 }

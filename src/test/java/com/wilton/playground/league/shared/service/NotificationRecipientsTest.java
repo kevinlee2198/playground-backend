@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -29,7 +29,7 @@ class NotificationRecipientsTest {
     private static final Long COMMUNITY_ID = 10L;
 
     @Mock
-    private GameParticipantUserIdResolver participants;
+    private GameAthleteUserIdResolver athletes;
 
     @Mock
     private GameSideRepository gameSideRepository;
@@ -49,7 +49,7 @@ class NotificationRecipientsTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         recipients = new NotificationRecipients(
-                participants, gameSideRepository, leagueTeamRepository, membershipRepository, gameMemberRepository);
+                athletes, gameSideRepository, leagueTeamRepository, membershipRepository, gameMemberRepository);
     }
 
     @Nested

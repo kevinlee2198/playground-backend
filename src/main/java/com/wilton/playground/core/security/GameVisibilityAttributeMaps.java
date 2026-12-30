@@ -81,11 +81,11 @@ public final class GameVisibilityAttributeMaps {
                 new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
                     Path<?> gamePath = gamePathFromRoot.apply(root);
                     Subquery<Long> sq = cb.createQuery().subquery(Long.class);
-                    var player = sq.from(GameAthlete.class);
+                    var athlete = sq.from(GameAthlete.class);
                     sq.select(cb.literal(1L));
                     sq.where(
-                            cb.equal(player.get("game").get("id"), gamePath.get("id")),
-                            cb.equal(player.get("person").get("userId"), val));
+                            cb.equal(athlete.get("game").get("id"), gamePath.get("id")),
+                            cb.equal(athlete.get("person").get("userId"), val));
                     return cb.exists(sq);
                 }));
 

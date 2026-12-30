@@ -22,10 +22,10 @@ import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
@@ -71,7 +71,7 @@ class GameMediaServiceImpl implements GameMediaService {
     private final LinkSubmissionRateLimiter linkSubmissionRateLimiter;
     private final ResourceService resourceService;
     private final PermissionService permissionService;
-    private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
+    private final GameAthleteUserIdResolver gameAthleteUserIdResolver;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameService gameService;
     private final GameActions gameActions;
@@ -87,7 +87,7 @@ class GameMediaServiceImpl implements GameMediaService {
             LinkSubmissionRateLimiter linkSubmissionRateLimiter,
             ResourceService resourceService,
             PermissionService permissionService,
-            GameParticipantUserIdResolver gameParticipantUserIdResolver,
+            GameAthleteUserIdResolver gameAthleteUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
             GameService gameService,
             GameActions gameActions,
@@ -100,7 +100,7 @@ class GameMediaServiceImpl implements GameMediaService {
         this.linkSubmissionRateLimiter = linkSubmissionRateLimiter;
         this.resourceService = resourceService;
         this.permissionService = permissionService;
-        this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
+        this.gameAthleteUserIdResolver = gameAthleteUserIdResolver;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameService = gameService;
         this.gameActions = gameActions;
@@ -235,7 +235,7 @@ class GameMediaServiceImpl implements GameMediaService {
 
     private void authorizeDelete(GameMedia gameMedia, PlaygroundPrincipal principal) {
         Game game = gameMedia.getGame();
-        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
+        Set<Long> athleteUserIds = gameAthleteUserIdResolver.resolveAthleteUserIds(game.getId());
         var ownership = gameOwnershipResolver.resolve(game.getId());
 
         canUserPerformActionStrict(
@@ -248,7 +248,7 @@ class GameMediaServiceImpl implements GameMediaService {
                         gameMedia.getCreatedBy(),
                         ownership.ownerId(),
                         ownership.editorIds(),
-                        List.copyOf(participantUserIds)));
+                        List.copyOf(athleteUserIds)));
     }
 
     private Game requireReadableGame(Long gameId, PlaygroundPrincipal principal) {

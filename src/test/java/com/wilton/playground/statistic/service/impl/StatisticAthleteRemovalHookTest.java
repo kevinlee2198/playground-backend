@@ -10,12 +10,12 @@ import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-class StatisticParticipantRemovalHookTest {
+class StatisticAthleteRemovalHookTest {
 
     private static final Long GAME_ID = 42L;
 
     private final GameStatsService gameStatsService = mock(GameStatsService.class);
-    private final StatisticParticipantRemovalHook hook = new StatisticParticipantRemovalHook(gameStatsService);
+    private final StatisticAthleteRemovalHook hook = new StatisticAthleteRemovalHook(gameStatsService);
 
     @Nested
     class OnAccountsRemoved {

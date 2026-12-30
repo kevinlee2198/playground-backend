@@ -40,7 +40,7 @@ import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
-import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
@@ -73,7 +73,7 @@ class UserRosterCommandsImplTest {
     private static final Instant RECORDED_AT = Instant.parse("2026-12-01T18:00:00Z");
 
     @Mock
-    private GameParticipantService gameParticipantService;
+    private GameSideService gameSideService;
 
     @Mock
     private GameRepository gameRepository;
@@ -117,7 +117,7 @@ class UserRosterCommandsImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         commands = new UserRosterCommandsImpl(
-                gameParticipantService,
+                gameSideService,
                 gameWriteGate,
                 gameSideRepository,
                 gameAthleteRepository,
@@ -156,7 +156,7 @@ class UserRosterCommandsImplTest {
                 assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
             }
 
-            verifyNoInteractions(gameWriteGate, playgroundUserRepository, followService, gameParticipantService);
+            verifyNoInteractions(gameWriteGate, playgroundUserRepository, followService, gameSideService);
         }
 
         @Test
@@ -180,7 +180,7 @@ class UserRosterCommandsImplTest {
             for (ThrowingCallable call : bothWithTheOther()) {
                 assertMissing(call, "game");
             }
-            verifyNoInteractions(gameParticipantService);
+            verifyNoInteractions(gameSideService);
         }
     }
 
@@ -200,7 +200,7 @@ class UserRosterCommandsImplTest {
             for (ThrowingCallable call : bothWithTheOther()) {
                 assertMissing(call, "user");
             }
-            verifyNoInteractions(gameParticipantService);
+            verifyNoInteractions(gameSideService);
         }
 
         @Test
@@ -230,7 +230,7 @@ class UserRosterCommandsImplTest {
 
             assertThat(commands.addSide(side(OTHER_ID), principal)).isSameAs(first);
             assertThat(commands.addAthlete(athlete(OTHER_ID), principal)).isSameAs(first);
-            verifyNoInteractions(gameParticipantService, playgroundUserRepository);
+            verifyNoInteractions(gameSideService, playgroundUserRepository);
         }
     }
 
@@ -269,8 +269,8 @@ class UserRosterCommandsImplTest {
 
             commands.addSide(request, principal);
 
-            InOrder order = inOrder(gameParticipantService, gameSideRepository, recordedGameAthletes);
-            order.verify(gameParticipantService).addSide(lockOf(game), eq(request), eq(principal));
+            InOrder order = inOrder(gameSideService, gameSideRepository, recordedGameAthletes);
+            order.verify(gameSideService).addSide(lockOf(game), eq(request), eq(principal));
             order.verify(gameSideRepository).flush();
             order.verify(recordedGameAthletes).rejoined(GAME_ID, CALLER_ID);
             order.verify(recordedGameAthletes).added(GAME_ID, Set.of(CALLER_ID, OTHER_ID), CALLER_ID);
@@ -282,7 +282,7 @@ class UserRosterCommandsImplTest {
 
             commands.addAthlete(guest, principal);
 
-            verify(gameParticipantService).addAthlete(lockOf(game), eq(guest), eq(principal));
+            verify(gameSideService).addAthlete(lockOf(game), eq(guest), eq(principal));
             verify(recordedGameAthletes, never()).rejoined(any(), any());
             verify(recordedGameAthletes).added(GAME_ID, Set.of(), CALLER_ID);
             verifyNoInteractions(playgroundUserRepository, followService);
@@ -326,7 +326,7 @@ class UserRosterCommandsImplTest {
 
     private void assertRefused(ThrowingCallable call, Class<? extends RuntimeException> refusal) {
         assertThatThrownBy(call).isInstanceOf(refusal);
-        verifyNoInteractions(gameParticipantService);
+        verifyNoInteractions(gameSideService);
     }
 
     private record AuthRow(

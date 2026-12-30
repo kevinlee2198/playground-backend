@@ -288,7 +288,7 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void withScores_singles_savesEachParticipantWithItsOwnScore() {
+        void withScores_singles_savesEachSideWithItsOwnScore() {
             SideScoreRequest winner = new Tennis(List.of(new TennisSet(6, null)));
             SideScoreRequest loser = new Tennis(List.of(new TennisSet(4, null)));
 
@@ -306,14 +306,14 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void teamSideNamedWithNoPlayers_isAccepted() {
+        void teamSideNamedWithNoAthletes_isAccepted() {
             service.logGame(request(FIVE_ON_FIVE, side(null, me()), side("Rivals")), caller);
 
             List<GameSide> teams = savedSides();
             assertThat(teams).hasSize(2);
             assertThat(teams.get(1).getName()).isEqualTo("Rivals");
-            assertThat(playersOf(teams.get(0))).extracting(Person::getUserId).containsExactly(CALLER_ID);
-            assertThat(playersOf(teams.get(1))).isEmpty();
+            assertThat(athletesOf(teams.get(0))).extracting(Person::getUserId).containsExactly(CALLER_ID);
+            assertThat(athletesOf(teams.get(1))).isEmpty();
         }
 
         @Test
@@ -325,7 +325,7 @@ class GameRecordingServiceImplTest {
 
             service.logGame(request(FIVE_ON_FIVE, side(null, me()), side(null, guests)), caller);
 
-            assertThat(playersOf(savedSides().get(1))).hasSize(50);
+            assertThat(athletesOf(savedSides().get(1))).hasSize(50);
             verify(personService, times(50)).addGuest(any(), eq(CALLER_ID));
         }
 
@@ -338,7 +338,7 @@ class GameRecordingServiceImplTest {
             assertThat(member.getValue().getUser()).isSameAs(callerReference);
             assertThat(member.getValue().getRole()).isEqualTo(GameRole.OWNER);
             assertThat(savedSides())
-                    .allSatisfy(side -> assertThat(playersOf(side))
+                    .allSatisfy(side -> assertThat(athletesOf(side))
                             .singleElement()
                             .extracting(Person::getUserId)
                             .isNull());
@@ -473,7 +473,7 @@ class GameRecordingServiceImplTest {
             service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller);
 
             assertThat(savedSides())
-                    .flatExtracting(GameRecordingServiceImplTest.this::playersOf)
+                    .flatExtracting(GameRecordingServiceImplTest.this::athletesOf)
                     .extracting(Person::getUserId)
                     .containsExactly(CALLER_ID, FRIEND_ID);
             verify(playgroundUserRepository).findIdsByIdIn(Set.of(FRIEND_ID));
@@ -485,7 +485,7 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void aPlayerWhoCannotHaveAPlace_isRefused_andNobodyIsToldOfTheGame() {
+        void anAthleteWhoCannotHaveAPlace_isRefused_andNobodyIsToldOfTheGame() {
             doThrow(new DuplicateException()).when(gameAthleteAdder).add(any(), any());
 
             assertThatThrownBy(() ->
@@ -593,7 +593,7 @@ class GameRecordingServiceImplTest {
 
             service.logGame(request(FIVE_ON_FIVE, side(null, me()), side(null, ownGuest(3L))), caller);
 
-            assertThat(playersOf(savedSides().get(1))).singleElement().isSameAs(loaded);
+            assertThat(athletesOf(savedSides().get(1))).singleElement().isSameAs(loaded);
             verify(personService, never()).addGuest(any(), any());
         }
 
@@ -700,7 +700,7 @@ class GameRecordingServiceImplTest {
 
             service.logGame(request(SINGLES, side(null, me()), side(null, guest("  Dave 　"))), caller);
 
-            assertThat(playersOf(savedSides().get(1))).containsExactly(dave);
+            assertThat(athletesOf(savedSides().get(1))).containsExactly(dave);
         }
 
         @Test
@@ -864,10 +864,10 @@ class GameRecordingServiceImplTest {
         return sides.getAllValues();
     }
 
-    private Collection<Person> playersOf(GameSide side) {
-        ArgumentCaptor<Collection<Person>> players = ArgumentCaptor.captor();
-        verify(gameAthleteAdder).add(same(side), players.capture());
-        return players.getValue();
+    private Collection<Person> athletesOf(GameSide side) {
+        ArgumentCaptor<Collection<Person>> athletes = ArgumentCaptor.captor();
+        verify(gameAthleteAdder).add(same(side), athletes.capture());
+        return athletes.getValue();
     }
 
     private static LogGameRequest request(

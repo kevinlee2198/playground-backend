@@ -54,9 +54,9 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
         fixtures.reportWithScore(
                 awayCaptain,
                 reportedGameId,
-                fixtures.teamInstanceId(reportedGameId, "Reds"),
+                fixtures.sideId(reportedGameId, "Reds"),
                 90,
-                fixtures.teamInstanceId(reportedGameId, "Blues"),
+                fixtures.sideId(reportedGameId, "Blues"),
                 80);
     }
 
@@ -64,10 +64,10 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
     void removedCaptain_isDeniedReportConfirmDispute() {
         fixtures.removeMember(leagueId, homeId);
 
-        String homeTi = fixtures.teamInstanceId(unreportedGameId, "Reds");
-        String awayTi = fixtures.teamInstanceId(unreportedGameId, "Blues");
+        String homeSideId = fixtures.sideId(unreportedGameId, "Reds");
+        String awaySideId = fixtures.sideId(unreportedGameId, "Blues");
         homeCaptain
-                .document("mutation { " + LeagueTestFixtures.report(unreportedGameId, homeTi, 90, awayTi, 80)
+                .document("mutation { " + LeagueTestFixtures.report(unreportedGameId, homeSideId, 90, awaySideId, 80)
                         + " { __typename } }")
                 .execute()
                 .path("reportGameResult.__typename")
@@ -76,7 +76,7 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from game_result where id = ?", Integer.class, Long.valueOf(unreportedGameId)))
                 .isZero();
-        assertThat(rosters.pointsOfTeams(Long.valueOf(homeTi), Long.valueOf(awayTi)))
+        assertThat(rosters.pointsOfTeams(Long.valueOf(homeSideId), Long.valueOf(awaySideId)))
                 .isEmpty();
         homeCaptain
                 .document("""

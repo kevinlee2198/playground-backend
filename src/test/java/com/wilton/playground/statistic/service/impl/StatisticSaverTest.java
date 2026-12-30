@@ -30,9 +30,9 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
@@ -79,7 +79,7 @@ class StatisticSaverTest {
 
     private final BasketballStatsRepository repository = mock(BasketballStatsRepository.class);
     private final GameService gameService = mock(GameService.class);
-    private final GameParticipantService participants = mock(GameParticipantService.class);
+    private final GameSideService gameSideService = mock(GameSideService.class);
     private final PlaygroundUserRepository users = mock(PlaygroundUserRepository.class);
     private final GameActions gameActions = mock(GameActions.class);
     private final GameWriteGate gameWriteGate = mock(GameWriteGate.class);
@@ -95,7 +95,7 @@ class StatisticSaverTest {
 
     private final StatisticSaver saver = new StatisticSaver(
             gameService,
-            participants,
+            gameSideService,
             users,
             gameActions,
             gameWriteGate,
@@ -111,7 +111,7 @@ class StatisticSaverTest {
         when(gameWriteGate.lockParentsOf(Set.of(GAME_ID))).thenReturn(parentLock);
         when(gameService.getGames(eq(Set.of(GAME_ID)), any(Scrollable.class), any(PlaygroundPrincipal.class)))
                 .thenReturn(Window.from(List.of(game), _ -> ScrollPosition.offset(), false));
-        when(participants.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
+        when(gameSideService.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
                 .thenAnswer(call -> call.<Set<Long>>getArgument(0).stream()
                         .collect(Collectors.toMap(Function.identity(), _ -> true)));
         when(users.getReferenceById(any())).thenAnswer(call -> user(call.getArgument(0)));
@@ -303,7 +303,7 @@ class StatisticSaverTest {
 
     @Test
     void aPlayerOutsideTheGame_isNotAccepted_andNoOtherRowIsSaved() {
-        when(participants.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
+        when(gameSideService.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
                 .thenReturn(Map.of(12L, true, 11L, false));
 
         assertNotAccepted(assists(12L, 1), assists(11L, 1));
@@ -323,7 +323,7 @@ class StatisticSaverTest {
     @Test
     void playerOutsideAnArchivedGame_isReadOnlyFirst() {
         refusesAsReadOnly();
-        when(participants.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
+        when(gameSideService.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
                 .thenReturn(Map.of(10L, false));
 
         assertThatThrownBy(() -> save(assists(10L, 1))).isInstanceOf(GameReadOnlyException.class);

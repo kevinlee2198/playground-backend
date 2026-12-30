@@ -4,7 +4,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
@@ -28,7 +28,7 @@ class CoreEventNotificationListenerTest {
     private CoreEventNotificationListener listener;
 
     @Mock
-    private GameParticipantUserIdResolver participants;
+    private GameAthleteUserIdResolver athletes;
 
     @Mock
     private NotificationPublisher notificationPublisher;
@@ -36,7 +36,7 @@ class CoreEventNotificationListenerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        listener = new CoreEventNotificationListener(participants, notificationPublisher);
+        listener = new CoreEventNotificationListener(athletes, notificationPublisher);
     }
 
     @Nested
@@ -62,7 +62,7 @@ class CoreEventNotificationListenerTest {
 
         @Test
         void tellsThePlayers() {
-            when(participants.resolveParticipantUserIds(5L)).thenReturn(Set.of(2L));
+            when(athletes.resolveAthleteUserIds(5L)).thenReturn(Set.of(2L));
             var event = new GameStartedEvent(5L);
 
             listener.onGameStarted(event);
@@ -78,7 +78,7 @@ class CoreEventNotificationListenerTest {
 
         @Test
         void tellsEachPlayerButTheCanceller() {
-            when(participants.resolveParticipantUserIds(5L)).thenReturn(Set.of(2L, 9L));
+            when(athletes.resolveAthleteUserIds(5L)).thenReturn(Set.of(2L, 9L));
             var event = new GameCancelledEvent(5L, 9L, "rain");
 
             listener.onGameCancelled(event);
@@ -94,7 +94,7 @@ class CoreEventNotificationListenerTest {
 
         @Test
         void tellsEachPlayerButTheMover_andNamesThePreviousStart() {
-            when(participants.resolveParticipantUserIds(5L)).thenReturn(Set.of(2L, 9L));
+            when(athletes.resolveAthleteUserIds(5L)).thenReturn(Set.of(2L, 9L));
             var event = new GameMovedEvent(5L, 9L, Instant.parse("2026-05-01T18:00:00Z"), true);
 
             listener.onGameMoved(event);
@@ -109,8 +109,8 @@ class CoreEventNotificationListenerTest {
 
         @Test
         void withoutAnotherPlayer_orOnceTheGameIsGone_tellsNobody() {
-            when(participants.resolveParticipantUserIds(5L)).thenReturn(Set.of(9L));
-            when(participants.resolveParticipantUserIds(6L)).thenReturn(Set.of());
+            when(athletes.resolveAthleteUserIds(5L)).thenReturn(Set.of(9L));
+            when(athletes.resolveAthleteUserIds(6L)).thenReturn(Set.of());
 
             listener.onGameMoved(new GameMovedEvent(5L, 9L, null, false));
             listener.onGameMoved(new GameMovedEvent(6L, 9L, null, false));

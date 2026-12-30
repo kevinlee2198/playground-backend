@@ -107,7 +107,7 @@ final class LeagueTestFixtures {
                 .get();
     }
 
-    String teamInstanceId(String gameId, String teamName) {
+    String sideId(String gameId, String teamName) {
         return admin.document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_NAMES))
                 .execute()
                 .path("game.sides[?(@.name == '%s')].id".formatted(teamName))
@@ -196,20 +196,20 @@ final class LeagueTestFixtures {
     }
 
     void reportWithScore(
-            HttpGraphQlTester reporter, String gameId, String homeTiId, int home, String awayTiId, int away) {
-        reporter.document("mutation { " + report(gameId, homeTiId, home, awayTiId, away) + " { __typename } }")
+            HttpGraphQlTester reporter, String gameId, String homeSideId, int home, String awaySideId, int away) {
+        reporter.document("mutation { " + report(gameId, homeSideId, home, awaySideId, away) + " { __typename } }")
                 .execute()
                 .path("reportGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
     }
 
-    static String report(Object gameId, Object homeTiId, int home, Object awayTiId, int away) {
+    static String report(Object gameId, Object homeSideId, int home, Object awaySideId, int away) {
         return """
                 reportGameResult(input: {
                   gameId: "%s",
                   totals: [{ sideId: "%s", total: %d }, { sideId: "%s", total: %d }]
-                })""".formatted(gameId, homeTiId, home, awayTiId, away);
+                })""".formatted(gameId, homeSideId, home, awaySideId, away);
     }
 
     String createInviteLinkToken(String ownerField, String ownerId) {
