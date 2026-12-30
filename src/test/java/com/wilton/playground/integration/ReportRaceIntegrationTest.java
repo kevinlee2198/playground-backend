@@ -18,8 +18,6 @@ import com.wilton.playground.report.service.ReportService;
 import com.wilton.playground.report.service.dto.ReportRequest;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.transaction.PlatformTransactionManager;
 
 class ReportRaceIntegrationTest extends AbstractReportIntegrationTest {
@@ -186,11 +183,8 @@ class ReportRaceIntegrationTest extends AbstractReportIntegrationTest {
     void twoDecisionsAtOnce_tellTheReporterOnce() throws Exception {
         assertReported(reporter, report("userId: " + author.id()));
         String caseId = jdbcTemplate.queryForObject("select id from report_case", String.class);
-        HttpGraphQlTester staff = authenticatedTesterWithRoles("report-staff", Map.of(CLIENT_ID, List.of("staff")));
-        Account decider = new Account(staff, getCurrentUserId(staff));
-        Callable<String> decision = () -> mutationTypename(
-                decider,
-                "decideReport(input: { caseId: %s, lastReportNumber: 1, decision: DISMISS })".formatted(caseId));
+        Account staff = staff("report-staff");
+        Callable<String> decision = () -> mutationTypename(staff, dismiss(caseId, 1));
 
         try (GameRowLockGate gate = holdingRow("report_case", caseId)) {
             assertThat(gate.runInQueueOrder(decision, decision))

@@ -33,11 +33,6 @@ class ReportCaseIntegrationTest extends AbstractReportIntegrationTest {
         staff = staff("report-staff");
     }
 
-    private Account staff(String sub) {
-        HttpGraphQlTester tester = authenticatedTesterWithRoles(sub, Map.of(CLIENT_ID, List.of("staff")));
-        return new Account(tester, getCurrentUserId(tester));
-    }
-
     private String reportPerson(Account by, Account person, String reason) {
         String call = "report(input: { requestId: \"%s\", subject: { userId: %d }, reason: %s, note: \"About them\" })"
                 .formatted(UUID.randomUUID(), person.id(), reason);
@@ -56,11 +51,6 @@ class ReportCaseIntegrationTest extends AbstractReportIntegrationTest {
     private static String decisions(String arguments, String fields) {
         return "{ reportDecisions(%s) { edges { cursor node { %s } } pageInfo { hasNextPage } } }"
                 .formatted(arguments, fields);
-    }
-
-    private static String dismiss(Object caseId, int lastReportNumber) {
-        return "decideReport(input: { caseId: %s, lastReportNumber: %d, decision: DISMISS })"
-                .formatted(caseId, lastReportNumber);
     }
 
     private List<Map<String, Object>> waiting() {
