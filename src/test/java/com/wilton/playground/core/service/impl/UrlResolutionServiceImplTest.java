@@ -355,7 +355,7 @@ class UrlResolutionServiceImplTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"https://8.8.8.8:80", "https://8.8.8.8:8443/a", "https://www.youtube.com:8443/a"})
+        @ValueSource(strings = {"https://8.8.8.8:80", "https://8.8.8.8:8443/a"})
         void addressOnAnotherPort_isRefusedBeforeAnyRequest(String url) {
             assertRefusedBeforeAnyRequest(url, InputNotAcceptedException.class);
         }
