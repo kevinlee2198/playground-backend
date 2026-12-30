@@ -218,8 +218,7 @@ class AuthenticationGraphQlInterceptorTest {
             interceptor.intercept(webSocketRequest(sessionInfo), chain).block();
 
             assertThat(context.get().hasKey(SecurityUtil.PRINCIPAL_CONTEXT_KEY)).isFalse();
-            assertThat(context.get().hasKey(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY))
-                    .isFalse();
+            assertThat(context.get().hasKey(SecurityUtil.BLOCKED_CONTEXT_KEY)).isFalse();
             verifyNoInteractions(blockedUserContextFactory);
         }
 

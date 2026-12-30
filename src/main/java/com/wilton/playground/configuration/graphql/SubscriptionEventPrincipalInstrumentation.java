@@ -32,10 +32,8 @@ public class SubscriptionEventPrincipalInstrumentation implements Instrumentatio
         PlaygroundPrincipal principal = SecurityUtil.principalIn(context);
         if (principal != null) {
             principal.attributes().clear();
-            if (context.hasKey(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY)) {
-                context.put(
-                        AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY,
-                        blockedUserContextFactory.create(principal.id()));
+            if (context.hasKey(SecurityUtil.BLOCKED_CONTEXT_KEY)) {
+                context.put(SecurityUtil.BLOCKED_CONTEXT_KEY, blockedUserContextFactory.create(principal.id()));
             }
         }
         execution.getDataLoaderRegistry().getDataLoaders().forEach(DataLoader::clearAll);
