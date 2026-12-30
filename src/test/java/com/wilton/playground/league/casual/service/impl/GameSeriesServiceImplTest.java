@@ -1008,7 +1008,7 @@ class GameSeriesServiceImplTest {
             order.verify(gameSeriesRepository).findGroupIdById(SERIES_ID);
             order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.ADD_SKIP_DATE));
             order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
-            // No managed entity before the lock: a load-then-lock would version-check (spec §3.5).
+            // No managed entity before the lock: a load-then-lock would version-check.
             verify(gameSeriesRepository, never()).findById(any());
         }
 

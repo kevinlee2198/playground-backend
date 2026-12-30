@@ -17,6 +17,6 @@ public interface UploadTargetGuard {
     /** The purposes this guard answers for. Each purpose has exactly one guard. */
     Set<UploadPurpose> purposes();
 
-    /** C2 order: load, read, action, lifecycle. Logs its own denial. Never throws for a denial. */
+    /** In this order: load, read, action, lifecycle. Logs its own denial. Never throws for a denial. */
     UploadTargetDecision check(UploadPurpose purpose, Long targetId, PlaygroundPrincipal principal);
 }

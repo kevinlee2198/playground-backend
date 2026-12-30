@@ -33,7 +33,7 @@ public interface GameSeriesRepository extends JpaRepository<GameSeries, Long> {
     Optional<GameSeries> findByIdForUpdate(@Param("id") Long id);
 
     /**
-     * Scalar read for the pre-lock Cerbos check (PR 10 spec §3.5): loading the entity first would
+     * Scalar read for the pre-lock Cerbos check: loading the entity first would
      * make the following {@link #findByIdForUpdate} a lock upgrade on a managed instance, which
      * Hibernate version-checks — a concurrent write then fails instead of waiting.
      */

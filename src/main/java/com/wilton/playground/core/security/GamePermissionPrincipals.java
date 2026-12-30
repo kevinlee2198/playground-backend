@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * principal it attaches {@value #GROUP_MEMBER_IDS} and {@value #GROUP_ADMIN_IDS}, which the
  * {@code game_group_member} / {@code game_group_admin} derived roles match against the game's
  * {@code game_group_id} — giving members of a casual group read access to the group's PRIVATE
- * games and admins manager rights (PR 9 spec §2.4). It also attaches {@value #LEAGUE_ADMIN_IDS}
+ * games and admins manager rights. It also attaches {@value #LEAGUE_ADMIN_IDS}
  * (leagues the user administers). Principal-side attributes keep query-plan filtering a plain
  * {@code group_id IN (...)} predicate.
  *

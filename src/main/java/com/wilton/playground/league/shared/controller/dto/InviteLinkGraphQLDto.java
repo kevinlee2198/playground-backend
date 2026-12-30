@@ -8,7 +8,7 @@ import java.time.Instant;
  * {@code ownerId} and the {@code *UserId} components are Java-only carriers for the {@code owner} and user field
  * batch mappings; the schema exposes the objects instead.
  *
- * <p>Equality is identity, not the record's value equality (C3): this DTO is a {@code @BatchMapping} key reachable
+ * <p>Equality is identity, not the record's value equality: this DTO is a {@code @BatchMapping} key reachable
  * from {@code notificationEvents}, and two pushes of the same row on one subscription must not share a cached
  * {@code owner}.
  */
