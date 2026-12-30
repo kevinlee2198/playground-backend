@@ -4,6 +4,7 @@ import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.league.shared.domain.Community;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.domain.InviteLink;
@@ -15,10 +16,8 @@ import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.Communities;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.MembershipService;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -27,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class InviteLinkServiceImpl implements InviteLinkService {
 
-    private static final int TOKEN_BYTES = 32;
     private static final Duration GOOD_FOR = Duration.ofDays(30);
 
     private final InviteLinkRepository inviteLinkRepository;
@@ -35,7 +33,6 @@ class InviteLinkServiceImpl implements InviteLinkService {
     private final MembershipService membershipService;
     private final Communities communities;
     private final LeaguePermissionContext permissionContext;
-    private final SecureRandom secureRandom;
 
     @Autowired
     InviteLinkServiceImpl(
@@ -49,7 +46,6 @@ class InviteLinkServiceImpl implements InviteLinkService {
         this.membershipService = membershipService;
         this.communities = communities;
         this.permissionContext = permissionContext;
-        this.secureRandom = new SecureRandom();
     }
 
     @Override
@@ -63,7 +59,7 @@ class InviteLinkServiceImpl implements InviteLinkService {
         Communities.requireNotArchived(community);
         InviteLink link = inviteLinkRepository
                 .findByCommunityIdAndRevokedAtIsNull(communityId)
-                .orElseGet(() -> new InviteLink(communityId, principal.id(), generateToken()));
+                .orElseGet(() -> new InviteLink(communityId, principal.id(), ShareTokens.newToken()));
         link.setExpiresAt(Instant.now().plus(GOOD_FOR));
         return inviteLinkRepository.save(link);
     }
@@ -124,11 +120,5 @@ class InviteLinkServiceImpl implements InviteLinkService {
 
     private static RuntimeException notFound(Long linkId) {
         return new ResourceNotFoundException("Invite link", "id", linkId);
-    }
-
-    private String generateToken() {
-        byte[] bytes = new byte[TOKEN_BYTES];
-        secureRandom.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }
