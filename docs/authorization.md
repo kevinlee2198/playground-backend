@@ -38,6 +38,7 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Blocking Summary Table](#blocking-summary-table)
 - [Resources (File Uploads)](#resources-file-uploads)
 - [Game Invitations](#game-invitations)
+- [Invitations to a League, a Group or an Organization](#invitations-to-a-league-a-group-or-an-organization)
 - [Subscriptions](#subscriptions)
   - [Game Events](#game-events)
   - [Chat Events](#chat-events)
@@ -625,7 +626,7 @@ Any authenticated user can block any other user regardless of current relationsh
 2. **Pending follow requests** in both directions are deleted
 3. **DM creation** with the blocked user is refused as for any two people who do not follow each other (bidirectional). An existing DM still opens and takes no new messages
 4. **Follow attempts** between blocked users are refused with `RefusedError` (bidirectional)
-5. **Game invitations** to/from blocked users are not sent (bidirectional — the person is in `notInvited`, without a reason)
+5. **Invitations** to/from blocked users are not sent, to a game or to a league, a group or an organization (bidirectional — the person is in `notInvited`, without a reason). One that was sent before the block stays open
 6. **Content visibility** changes immediately (see below)
 
 ### Blocking Behavior by Query
@@ -930,6 +931,29 @@ A user can be re-invited after:
 | ------------------- | -------------------------------------------------------------------------------------- |
 | `invitedToMe: true` | Only games where the viewer has a PENDING invitation (needs response)                  |
 | `myGames: true`     | Games where the viewer is a participant, manager, or has a PENDING/ACCEPTED invitation |
+
+---
+
+## Invitations to a League, a Group or an Organization
+
+Nobody with an account becomes a member without their own yes. They accept an invitation, or they join by a link.
+
+| Operation                       | Who Can Do It                                | GraphQL                                 |
+| ------------------------------- | -------------------------------------------- | --------------------------------------- |
+| Invite people                   | Its administrators, while it is not archived | `inviteMembers`                         |
+| Take an invitation back         | Its administrators                           | `revokeInvitation`                      |
+| Accept or decline an invitation | The invitee only                             | `acceptInvitation`, `declineInvitation` |
+| See the open invitations        | Its administrators                           | `openInvitations`                       |
+| See one's own open invitations  | The invitee                                  | `myInvitations`                         |
+| Share the link, or end it       | Administrators of a league or a group        | `shareInviteLink`, `revokeInviteLink`   |
+| See where a link leads          | Anyone who has the link (incl. anonymous)    | `inviteLink(token)`                     |
+| Join by a link                  | Any authenticated user who has the link      | `joinByLink`                            |
+
+An administrator of an organization is one of each of its leagues too. An organization has no link, and whoever accepts an invitation to it is one of its administrators. Everybody else joins as a member.
+
+- **Not invited** — someone who does not exist, is in a block with the sender, or declined and was not a member since gets no invitation and is in `notInvited`, without a reason. Whoever is a member already or has an open invitation is a success, and nobody is notified twice.
+- **A link** works for 30 days after it was last shared, for everybody but those who were removed and not let back in since. For them it is answered like a wrong, an ended or an expired one: `inviteLink` is null and `joinByLink` is refused. Before they join, a person sees only the name, the kind and the sport, and whether the names of members are public.
+- **Archiving** takes back every open invitation and ends the link.
 
 ---
 
