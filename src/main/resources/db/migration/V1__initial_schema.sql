@@ -424,6 +424,7 @@ CREATE TABLE game_athlete
     request_id         UUID,
     answer             TEXT CHECK (answer IN ('IN', 'WAITING', 'OUT')),
     waiting_since      TIMESTAMPTZ,
+    brought_by_athlete_id      BIGINT,
     plays              BOOLEAN NOT NULL GENERATED ALWAYS AS (COALESCE(answer = 'IN', side_id IS NOT NULL)) STORED,
     created_by         BIGINT,
     last_modified_by   BIGINT,
@@ -433,7 +434,11 @@ CREATE TABLE game_athlete
     CONSTRAINT game_athlete_waiting_since_when CHECK
         ((answer IS NOT DISTINCT FROM 'WAITING') = (waiting_since IS NOT NULL)),
     CONSTRAINT game_athlete_waits_without_side CHECK (answer IS DISTINCT FROM 'WAITING' OR side_id IS NULL),
+    CONSTRAINT game_athlete_not_brought_by_themself CHECK (brought_by_athlete_id <> id),
     CONSTRAINT game_athlete_game_person_uq UNIQUE (game_id, person_id),
+    CONSTRAINT game_athlete_id_game_uq UNIQUE (id, game_id),
+    CONSTRAINT fk_game_athlete_brought_by
+        FOREIGN KEY (brought_by_athlete_id, game_id) REFERENCES game_athlete (id, game_id) ON DELETE CASCADE,
     CONSTRAINT fk_game_athlete_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_game_athlete_side
         FOREIGN KEY (side_id, game_id) REFERENCES game_side (id, game_id) ON DELETE CASCADE,
@@ -442,6 +447,7 @@ CREATE TABLE game_athlete
 
 CREATE INDEX game_athlete_person_game_idx ON game_athlete (person_id, game_id) INCLUDE (plays, answer);
 CREATE INDEX game_athlete_side_idx ON game_athlete (side_id);
+CREATE INDEX game_athlete_brought_by_athlete_idx ON game_athlete (brought_by_athlete_id) WHERE brought_by_athlete_id IS NOT NULL;
 CREATE UNIQUE INDEX game_athlete_request_uidx ON game_athlete (game_id, request_id)
     WHERE request_id IS NOT NULL;
 

@@ -198,6 +198,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
             for (Account account : List.of(owner, other, third)) {
                 rosters.putOnTeam(account.id(), Long.valueOf(teams.away()));
             }
+            jdbcTemplate.update("UPDATE game_athlete SET answer = 'IN' WHERE side_id = ?", Long.valueOf(teams.away()));
 
             assertNothingSaved(RosterMutations.ATHLETE_ADDED, owner, teams.in(ADD_USER, third));
         }

@@ -105,6 +105,15 @@ resourcePolicy:
               - expr: "!has(request.resource.attr.game_league_id)"
 
     - actions:
+        - bring_guest
+      effect: EFFECT_ALLOW
+      derivedRoles:
+        - game_participant
+      condition:
+        match:
+          expr: "!has(request.resource.attr.game_league_id)"
+
+    - actions:
         - update
         - start
         - end

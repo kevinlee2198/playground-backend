@@ -31,7 +31,7 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
             + " and p.side.leagueTeamId is not null")
     Set<Long> findLeagueTeamIdsByGameIdAndUserId(@Param("gameId") Long gameId, @Param("userId") Long userId);
 
-    @Query("select new com.wilton.playground.core.repository.SideIdRow(s.game.id, s.id)"
+    @Query("select new com.wilton.playground.core.repository.SideIdRow(s.game.id, s.id, s.leagueTeamId)"
             + " from GameSide s where s.game.id in :gameIds")
     List<SideIdRow> findIdRowsByGameIdIn(@Param("gameIds") Collection<Long> gameIds);
 

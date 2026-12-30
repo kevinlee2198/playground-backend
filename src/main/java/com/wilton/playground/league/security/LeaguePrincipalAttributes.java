@@ -7,6 +7,7 @@ public interface LeaguePrincipalAttributes {
 
     String ATTR_COMMUNITY_ROLES = "league.communityRoles";
     String ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS = "league.captainOfLeagueTeamIds";
+    String ATTR_PLAYS_FOR_LEAGUE_TEAM_IDS = "league.playsForLeagueTeamIds";
 
     String ATTR_READABLE_LEAGUES = "league.readableLeagues";
 
@@ -14,5 +15,5 @@ public interface LeaguePrincipalAttributes {
 
     CommunityRoles communityRoles(PlaygroundPrincipal principal);
 
-    Set<Long> loadCaptainOfLeagueTeamIds(Long userId);
+    Set<Long> captainOfLeagueTeamIds(PlaygroundPrincipal principal);
 }

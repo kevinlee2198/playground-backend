@@ -1,10 +1,15 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
+
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -24,6 +29,7 @@ class SidePermissions {
     record GameAccess(GameAuthScope scope, GameOwnership ownership, GameInvitees invitees) {}
 
     private final GameRepository gameRepository;
+    private final GameAthleteRepository gameAthleteRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
@@ -32,11 +38,13 @@ class SidePermissions {
     @Autowired
     SidePermissions(
             GameRepository gameRepository,
+            GameAthleteRepository gameAthleteRepository,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             PermissionService permissionService) {
         this.gameRepository = gameRepository;
+        this.gameAthleteRepository = gameAthleteRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
@@ -60,33 +68,79 @@ class SidePermissions {
     }
 
     void requireOrganizer(PlaygroundResourceAction action, GameAccess game, PlaygroundPrincipal principal) {
-        require(action, game, List.of(), null, principal);
+        requireOrganizerOrCaptain(action, game, null, principal);
+    }
+
+    boolean isOrganizer(PlaygroundResourceAction action, GameAccess game, PlaygroundPrincipal principal) {
+        return allows(
+                RosterResources.GAME_SIDE,
+                action,
+                side(game, List.of(), null),
+                gamePermissionPrincipals.build(principal));
+    }
+
+    void requireOrganizerOrCaptain(
+            PlaygroundResourceAction action, GameAccess game, Long leagueTeamId, PlaygroundPrincipal principal) {
+        require(
+                RosterResources.GAME_SIDE,
+                action,
+                RosterResources.sideOfLeagueTeam(game.scope(), game.ownership(), game.invitees(), leagueTeamId),
+                leagueTeamId == null
+                        ? gamePermissionPrincipals.build(principal)
+                        : gamePermissionPrincipals.buildWithLeagueTeams(principal));
+    }
+
+    void requireBringingAGuest(GameAccess game, PlaygroundPrincipal principal) {
+        List<Long> playing = List.copyOf(
+                gameAthleteRepository.findUserIdsByGameId(game.scope().gameId()));
+        require(
+                GAME_RESOURCE_NAME,
+                PlaygroundResourceAction.BRING_GUEST,
+                RosterResources.bringingAGuest(game.scope(), game.ownership(), playing),
+                gamePermissionPrincipals.build(principal));
     }
 
     void requireAdding(Long userId, GameAccess game, PlaygroundPrincipal principal) {
-        require(PlaygroundResourceAction.ADD_USER, game, List.of(), userId, principal);
+        require(
+                RosterResources.GAME_SIDE,
+                PlaygroundResourceAction.ADD_USER,
+                side(game, List.of(), userId),
+                gamePermissionPrincipals.build(principal));
     }
 
     void requireLeaving(GameAccess game, PlaygroundPrincipal principal) {
-        require(PlaygroundResourceAction.REMOVE_USER, game, List.of(principal.id()), principal.id(), principal);
+        require(
+                RosterResources.GAME_SIDE,
+                PlaygroundResourceAction.REMOVE_USER,
+                side(game, List.of(principal.id()), principal.id()),
+                gamePermissionPrincipals.build(principal));
+    }
+
+    private static ResourceAttributeEnricher side(GameAccess game, List<Long> memberUserIds, Long targetUserId) {
+        return RosterResources.side(game.scope(), game.ownership(), game.invitees(), memberUserIds, targetUserId);
     }
 
     private void require(
+            String kind,
             PlaygroundResourceAction action,
-            GameAccess game,
-            List<Long> memberUserIds,
-            Long targetUserId,
-            PlaygroundPrincipal principal) {
-        PermissionResource side = PermissionResource.builder()
-                .kind(RosterResources.GAME_SIDE)
-                .attributes(RosterResources.side(
-                                game.scope(), game.ownership(), game.invitees(), memberUserIds, targetUserId)
-                        .enrich())
-                .build();
-        if (!Boolean.TRUE.equals(permissionService
-                .hasPermission(gamePermissionPrincipals.build(principal), new PermissionActionsOnResource(side, action))
-                .get(action))) {
-            throw new AccessDeniedException("User cannot " + action + " on " + RosterResources.GAME_SIDE);
+            ResourceAttributeEnricher attributes,
+            PermissionPrincipal principal) {
+        if (!allows(kind, action, attributes, principal)) {
+            throw new AccessDeniedException("User cannot " + action + " on " + kind);
         }
+    }
+
+    private boolean allows(
+            String kind,
+            PlaygroundResourceAction action,
+            ResourceAttributeEnricher attributes,
+            PermissionPrincipal principal) {
+        PermissionResource resource = PermissionResource.builder()
+                .kind(kind)
+                .attributes(attributes.enrich())
+                .build();
+        return Boolean.TRUE.equals(permissionService
+                .hasPermission(principal, new PermissionActionsOnResource(resource, action))
+                .get(action));
     }
 }

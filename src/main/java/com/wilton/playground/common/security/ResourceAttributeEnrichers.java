@@ -36,6 +36,7 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_PENDING_INVITEE_IDS = "game_pending_invitee_ids";
     static final String GAME_ACCEPTED_INVITEE_IDS = "game_accepted_invitee_ids";
     static final String SIDE_MEMBER_IDS = "side_member_ids";
+    static final String SIDE_LEAGUE_TEAM_ID = "side_league_team_id";
     static final String GAME_STATUS = "game_status";
     static final String RESULT_REPORTED = "game_result_reported";
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
@@ -65,6 +66,17 @@ public final class ResourceAttributeEnrichers {
         return () -> {
             Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
             attrs.put(GAME_LEAGUE_ID, PermissionAttribute.stringValue(leagueId.toString()));
+            return attrs;
+        };
+    }
+
+    public static ResourceAttributeEnricher withSideLeagueTeam(ResourceAttributeEnricher base, Long leagueTeamId) {
+        if (leagueTeamId == null) {
+            return base;
+        }
+        return () -> {
+            Map<String, PermissionAttribute> attrs = new HashMap<>(base.enrich());
+            attrs.put(SIDE_LEAGUE_TEAM_ID, PermissionAttribute.stringValue(leagueTeamId.toString()));
             return attrs;
         };
     }

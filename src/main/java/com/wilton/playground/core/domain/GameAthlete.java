@@ -53,6 +53,10 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
     @Column(name = "waiting_since")
     private Instant waitingSince;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "brought_by_athlete_id", updatable = false)
+    private GameAthlete broughtBy;
+
     @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "plays", insertable = false, updatable = false)
     private boolean plays;
@@ -68,6 +72,12 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
         this.game = game;
         this.person = person;
         this.requestId = requestId;
+    }
+
+    public static GameAthlete guestOf(GameAthlete host, Person guest, UUID requestId) {
+        GameAthlete athlete = new GameAthlete(host.game, guest, requestId);
+        athlete.broughtBy = host;
+        return athlete;
     }
 
     public void moveTo(GameSide otherSide) {
@@ -119,6 +129,10 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
 
     public Instant getWaitingSince() {
         return waitingSince;
+    }
+
+    public Long getBroughtById() {
+        return broughtBy == null ? null : broughtBy.getId();
     }
 
     public boolean isPlays() {

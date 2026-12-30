@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.RosterMutations.ANSWERED;
+import static com.wilton.playground.integration.RosterMutations.addGuestToSingles;
 import static com.wilton.playground.integration.RosterMutations.sayCannot;
 import static com.wilton.playground.integration.RosterMutations.sayIn;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -86,6 +87,67 @@ class AnswerGameRaceIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     @Test
+    void theHostSaysCannot_whileTheirGuestWaitsForTheGame_soTheGuestIsRefused() throws Exception {
+        String gameId = gameWithPlaces(PLACES);
+        assertThat(mutationTypename(ann, sayIn(gameId))).isEqualTo(ANSWERED);
+
+        String added = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "game",
+                () -> {
+                    lockGame(gameId);
+                    rosters.sayOut(ann.id(), Long.valueOf(gameId));
+                },
+                GameLockSql.SINGLE_GAME,
+                () -> mutationTypename(ann, addGuestToSingles(gameId, "Dave")));
+
+        assertThat(added).isEqualTo("RefusedError");
+        assertThat(rosters.guestIdsIn(Long.valueOf(gameId))).isEmpty();
+    }
+
+    @Test
+    void theSecondGuestIsAdded_whileAnotherOneWaitsForTheGame_soTheThirdIsRefused() throws Exception {
+        String gameId = gameWithPlaces(PLACES);
+        assertThat(mutationTypename(ann, sayIn(gameId))).isEqualTo(ANSWERED);
+        bringAGuestOf(ann, gameId);
+
+        String third = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "game",
+                () -> {
+                    lockGame(gameId);
+                    bringAGuestOf(ann, gameId);
+                },
+                GameLockSql.SINGLE_GAME,
+                () -> mutationTypename(ann, addGuestToSingles(gameId, "Finn")));
+
+        assertThat(third).isEqualTo("RefusedError");
+        assertThat(rosters.guestIdsIn(Long.valueOf(gameId))).hasSize(2);
+    }
+
+    @Test
+    void aGuestIsAdded_whileTheHostsCannotWaitsForTheGame_soTheGuestIsGoneToo() throws Exception {
+        String gameId = gameWithPlaces(PLACES);
+        assertThat(mutationTypename(ann, sayIn(gameId))).isEqualTo(ANSWERED);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "game",
+                () -> {
+                    lockGame(gameId);
+                    bringAGuestOf(ann, gameId);
+                },
+                GameLockSql.SINGLE_GAME,
+                () -> mutationTypename(ann, sayCannot(gameId)));
+
+        assertThat(answer).isEqualTo(ANSWERED);
+        assertThat(rosters.guestIdsIn(Long.valueOf(gameId))).isEmpty();
+    }
+
+    @Test
     void fiftyPeopleAtOnce_fillThePlaces_andTheOthersWaitInLine() throws Exception {
         String gameId = gameWithPlaces(PLACES);
         List<Callable<String>> calls = new ArrayList<>();
@@ -129,6 +191,18 @@ class AnswerGameRaceIntegrationTest extends AbstractGameRecordingIntegrationTest
                 "INSERT INTO game_athlete (game_id, person_id, answer) SELECT ?, id, 'IN' FROM person WHERE user_id = ?",
                 Long.valueOf(gameId),
                 person.id());
+    }
+
+    private void bringAGuestOf(Account host, String gameId) {
+        Long guestId = jdbcTemplate.queryForObject(
+                "INSERT INTO person (name, added_by_user_id, source) VALUES ('Dave', ?, 'ORGANIZER') RETURNING id",
+                Long.class,
+                host.id());
+        jdbcTemplate.update(
+                "INSERT INTO game_athlete (game_id, person_id, answer, brought_by_athlete_id) VALUES (?, ?, 'IN', ?)",
+                Long.valueOf(gameId),
+                guestId,
+                rosters.placeOf(gameId, host.id()));
     }
 
     private List<Long> withAnswer(String gameId, String answer) {

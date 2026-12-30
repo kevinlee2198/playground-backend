@@ -81,6 +81,13 @@ final class GameRules {
                                     !state.viewerPlays() && state.hasRoomForSingles() && state.letsTheViewerIn()))),
             rule(GameAction.ANSWER, GameRules::answer, ROSTER, coming().and(when(state -> !state.viewerSaidIn()))),
             rule(
+                    GameAction.BRING_GUEST,
+                    GameRules::bringGuest,
+                    ROSTER,
+                    coming().and(when(state -> state.viewerPlays()
+                            && state.viewerMayHaveAnotherGuest()
+                            && state.attendance().letsAGuestIn()))),
+            rule(
                     GameAction.LEAVE,
                     GameRules::leave,
                     ROSTER,
@@ -92,7 +99,13 @@ final class GameRules {
                     GameSideAction.ANSWER,
                     GameRules::answer,
                     ROSTER,
-                    coming().and(when(state -> !state.inLeague())).and(roomForTheViewer())));
+                    coming().and(when(state -> !state.inLeague())).and(roomForTheViewer())),
+            rule(
+                    GameSideAction.ADD_PARTICIPANTS,
+                    GameRules::changeSide,
+                    ROSTER,
+                    coming().and((question, state) ->
+                            question instanceof OfSide side && state.sideIds().contains(side.sideId()))));
 
     private static final GameRule DECLINING = new GameRule(GameRules::answer, ROSTER, coming());
 
@@ -224,6 +237,30 @@ final class GameRules {
                 GAME,
                 PlaygroundResourceAction.READ_WHOLE_PLACE,
                 RosterResources.side(facts.scope(), facts.ownership(), facts.invitees(), List.of(), state.viewerId()));
+    }
+
+    private static PermissionActionsOnResource bringGuest(GameQuestion question, PolicyFacts facts, GameState state) {
+        return ask(
+                question,
+                GAME,
+                PlaygroundResourceAction.BRING_GUEST,
+                RosterResources.bringingAGuest(facts.scope(), facts.ownership(), state.athleteUserIds()));
+    }
+
+    private static PermissionActionsOnResource changeSide(GameQuestion question, PolicyFacts facts, GameState state) {
+        return ask(
+                question,
+                RosterResources.GAME_SIDE,
+                PlaygroundResourceAction.ADD_USER,
+                RosterResources.sideOfLeagueTeam(
+                        facts.scope(), facts.ownership(), facts.invitees(), leagueTeamAskedAbout(question, state)));
+    }
+
+    static Long leagueTeamAskedAbout(GameQuestion question, GameState state) {
+        return question instanceof OfSide(Long _, Long sideId, GameSideAction action)
+                        && action == GameSideAction.ADD_PARTICIPANTS
+                ? state.leagueTeamIdBySideId().get(sideId)
+                : null;
     }
 
     private static PermissionActionsOnResource createSide(GameQuestion question, PolicyFacts facts, GameState state) {

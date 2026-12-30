@@ -3,6 +3,7 @@ package com.wilton.playground.league.security;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.GameCommunityAccessLookup;
 import com.wilton.playground.core.service.GameGroupMembers;
+import com.wilton.playground.core.service.GameLeagueTeams;
 import com.wilton.playground.core.service.GameParentAdmins;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -19,7 +20,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class LeaguePrincipalAttributeContributor
-        implements LeaguePrincipalAttributes, GameCommunityAccessLookup, GameParentAdmins, GameGroupMembers {
+        implements LeaguePrincipalAttributes,
+                GameCommunityAccessLookup,
+                GameLeagueTeams,
+                GameParentAdmins,
+                GameGroupMembers {
 
     private final MembershipRepository membershipRepository;
     private final LeagueTeamRepository leagueTeamRepository;
@@ -55,8 +60,16 @@ public class LeaguePrincipalAttributeContributor
     }
 
     @Override
-    public Set<Long> loadCaptainOfLeagueTeamIds(Long userId) {
-        return new HashSet<>(leagueTeamRepository.findIdsWhereCaptain(userId));
+    public Set<Long> captainOfLeagueTeamIds(PlaygroundPrincipal principal) {
+        return principal.getAttribute(
+                ATTR_CAPTAIN_OF_LEAGUE_TEAM_IDS,
+                () -> new HashSet<>(leagueTeamRepository.findIdsWhereCaptain(principal.id())));
+    }
+
+    @Override
+    public Set<Long> playsForLeagueTeamIds(PlaygroundPrincipal principal) {
+        return principal.getAttribute(
+                ATTR_PLAYS_FOR_LEAGUE_TEAM_IDS, () -> leagueTeamRepository.findIdsWherePlayer(principal.id()));
     }
 
     @Override

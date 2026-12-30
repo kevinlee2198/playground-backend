@@ -21,5 +21,7 @@ public interface GameAnswerService {
 
     Set<GivenAnswer> findKnownAnswers(Collection<GivenAnswer> answers, PlaygroundPrincipal viewer);
 
+    Set<Long> findOwnPlacesAmong(Set<Long> athleteIds, PlaygroundPrincipal viewer);
+
     Map<Long, Integer> waitingPositions(Collection<GivenAnswer> answers, PlaygroundPrincipal viewer);
 }
