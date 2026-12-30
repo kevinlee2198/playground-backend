@@ -59,11 +59,7 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
         alicePersonId = insertOwnPerson(aliceId);
         bobPersonId = insertOwnPerson(bobId);
         groupId = new CommunityRows(jdbc).group(aliceId, "Plays Test");
-        gameId = jdbc.queryForObject(
-                "INSERT INTO game (sport_type, game_status, start_date, time_zone, group_id)"
-                        + " VALUES ('BASKETBALL', 'SCHEDULED', now(), 'UTC', ?) RETURNING id",
-                Long.class,
-                groupId);
+        gameId = insertGame();
         sideId = insertSide(1);
     }
 
@@ -244,11 +240,24 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
                 Long.class,
                 aliceId);
         insertAthlete(guestId);
-        assertThat(ownedGuestRepository.findOwnedGuests(aliceId, "", 10)).hasSize(1);
-
         sayOut(guestId);
-
         assertThat(ownedGuestRepository.findOwnedGuests(aliceId, "", 10)).isEmpty();
+
+        gameId = insertGame();
+        sideId = insertSide(1);
+        insertAthlete(guestId);
+
+        assertThat(ownedGuestRepository.findOwnedGuests(aliceId, "", 10))
+                .extracting(OwnedGuestRow::getGameCount)
+                .containsExactly(1L);
+    }
+
+    private Long insertGame() {
+        return jdbc.queryForObject(
+                "INSERT INTO game (sport_type, game_status, start_date, time_zone, group_id)"
+                        + " VALUES ('BASKETBALL', 'SCHEDULED', now(), 'UTC', ?) RETURNING id",
+                Long.class,
+                groupId);
     }
 
     private void sayOut(Long personId) {

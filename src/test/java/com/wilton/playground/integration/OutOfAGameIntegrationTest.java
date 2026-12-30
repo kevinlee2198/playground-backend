@@ -83,6 +83,19 @@ class OutOfAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(listed(stranger, DISCOVER)).isEmpty();
     }
 
+    @Test
+    void inTheFeed_aBlockHidesTheGame_fromSomebodyWhoCannotCome() {
+        Account friend = account("out-friend");
+        gameId = startedGame(owner, "basketball", "format: FIVE_ON_FIVE", player, friend);
+        followUser(player.tester(), friend.id());
+        block(owner, player);
+        assertThat(feed(player)).contains(gameId);
+
+        sayOut(player);
+
+        assertThat(feed(player)).doesNotContain(gameId);
+    }
+
     private void sayOut(Account account) {
         rosters.sayOut(account.id(), Long.valueOf(gameId));
     }
