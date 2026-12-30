@@ -8,14 +8,12 @@ import com.wilton.playground.user.service.PersonToShow;
 import com.wilton.playground.user.service.ShownPerson;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -77,19 +75,5 @@ class PersonDisplayImpl implements PersonDisplay {
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("HMAC computation failed");
         }
-    }
-
-    @Override
-    public Optional<Long> accountFor(
-            String hiddenUserId, Long gameId, Collection<Long> candidates, PlaygroundPrincipal viewer) {
-        byte[] wanted = hiddenUserId.getBytes(StandardCharsets.US_ASCII);
-        for (Long candidate : candidates) {
-            if (!candidate.equals(viewer.id())
-                    && MessageDigest.isEqual(
-                            wanted, hiddenUserId(candidate, gameId, viewer).getBytes(StandardCharsets.US_ASCII))) {
-                return Optional.of(candidate);
-            }
-        }
-        return Optional.empty();
     }
 }

@@ -8,4 +8,4 @@ public record GameResultGraphQLDto(
         Instant reportedAt,
         Long confirmedById,
         Instant confirmedAt,
-        Long forfeitWinnerTeamInstanceId) {}
+        Long forfeitWinnerSideId) {}

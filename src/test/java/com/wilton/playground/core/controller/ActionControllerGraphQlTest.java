@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.Action;
@@ -17,7 +16,6 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
@@ -39,8 +37,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Window;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -63,9 +59,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     private static final String TEAM_CAN = """
             query {
               game(id: 1) {
-                participants(first: 10) {
-                  edges { node { ... on TeamInstance { can(action: %s) } } }
-                }
+                sides { can(action: %s) }
               }
             }
             """;
@@ -83,6 +77,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     private GameParticipantService gameParticipantService;
 
     @MockitoBean
+    @SuppressWarnings("unused")
     private ConversionService conversionService;
 
     @MockitoBean
@@ -119,15 +114,11 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setParticipationType(ParticipationType.TEAM);
         GameSide team = new GameSide();
         team.setId(TEAM_ID);
-        TeamInstanceGraphQLDto teamDto = new TeamInstanceGraphQLDto();
-        teamDto.setId(TEAM_ID);
-        teamDto.setGameId(GAME_ID);
+        team.setGame(game);
 
         when(gameService.getGameStrict(eq(GAME_ID), any(), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
-        when(gameParticipantService.getSidesByGameId(eq(GAME_ID), any(Scrollable.class), any()))
-                .thenReturn(Window.from(List.of(team), ScrollPosition::offset, false));
-        when(conversionService.convert(team, TeamInstanceGraphQLDto.class)).thenReturn(teamDto);
+        when(gameParticipantService.getSidesByGameIds(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, List.of(team)));
     }
 
     @Test
@@ -150,13 +141,10 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     void signedIn_joiningATeam_asksAboutThatTeam() {
         PlaygroundPrincipal principal = TestConstants.principal1();
         setAuthentication(principal);
-        GameQuestion join = GameQuestion.ofTeam(GAME_ID, TEAM_ID, Action.JOIN);
+        GameQuestion join = GameQuestion.ofSide(GAME_ID, TEAM_ID, Action.JOIN);
         when(gameActions.can(Set.of(join), principal)).thenReturn(Map.of(join, true));
 
-        teamCan(Action.JOIN)
-                .path("game.participants.edges[0].node.can")
-                .entity(Boolean.class)
-                .isEqualTo(true);
+        teamCan(Action.JOIN).path("game.sides[0].can").entity(Boolean.class).isEqualTo(true);
     }
 
     @Test
@@ -189,10 +177,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
         GraphQlTester.Response game = graphQlTester.document(GAME_CAN).execute();
         game.path("game.canUpdate").entity(Boolean.class).isEqualTo(false);
         game.path("game.canDelete").entity(Boolean.class).isEqualTo(false);
-        teamCan(Action.JOIN)
-                .path("game.participants.edges[0].node.can")
-                .entity(Boolean.class)
-                .isEqualTo(false);
+        teamCan(Action.JOIN).path("game.sides[0].can").entity(Boolean.class).isEqualTo(false);
     }
 
     private static void assertIsAnError(GraphQlTester.Response response) {

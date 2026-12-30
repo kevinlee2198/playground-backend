@@ -2,12 +2,13 @@ package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameOutcome;
@@ -42,6 +43,7 @@ class GameResultSchemaContributor {
     private final LeagueRepository leagueRepository;
     private final LeagueService leagueService;
     private final GameSideRepository gameSideRepository;
+    private final GameParticipantService gameParticipantService;
     private final GameScoreService gameScoreService;
     private final LeaguePrincipalAttributes principalAttributes;
     private final PlaygroundUserService playgroundUserService;
@@ -53,6 +55,7 @@ class GameResultSchemaContributor {
             LeagueRepository leagueRepository,
             LeagueService leagueService,
             GameSideRepository gameSideRepository,
+            GameParticipantService gameParticipantService,
             GameScoreService gameScoreService,
             LeaguePrincipalAttributes principalAttributes,
             PlaygroundUserService playgroundUserService,
@@ -61,6 +64,7 @@ class GameResultSchemaContributor {
         this.leagueRepository = leagueRepository;
         this.leagueService = leagueService;
         this.gameSideRepository = gameSideRepository;
+        this.gameParticipantService = gameParticipantService;
         this.gameScoreService = gameScoreService;
         this.principalAttributes = principalAttributes;
         this.playgroundUserService = playgroundUserService;
@@ -198,11 +202,11 @@ class GameResultSchemaContributor {
                 sources, GameResultGraphQLDto::confirmedById, principal, playgroundUserService, conversionService);
     }
 
-    @BatchMapping(typeName = "GameResult", field = "winnerTeamInstance")
-    public Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> winnerTeamInstance(List<GameResultGraphQLDto> sources) {
+    @BatchMapping(typeName = "GameResult", field = "winnerSide")
+    public Map<GameResultGraphQLDto, GameSideGraphQLDto> winnerSide(List<GameResultGraphQLDto> sources) {
         Set<Long> scoredGameIds = new HashSet<>();
         for (GameResultGraphQLDto source : sources) {
-            if (source.forfeitWinnerTeamInstanceId() == null) {
+            if (source.forfeitWinnerSideId() == null) {
                 scoredGameIds.add(source.id());
             }
         }
@@ -212,7 +216,7 @@ class GameResultSchemaContributor {
         Map<GameResultGraphQLDto, Long> winnerIdBySource = new HashMap<>();
         Set<Long> winnerIds = new HashSet<>();
         for (GameResultGraphQLDto source : sources) {
-            Long winnerId = source.forfeitWinnerTeamInstanceId();
+            Long winnerId = source.forfeitWinnerSideId();
             if (winnerId == null && scoreResults.get(source.id()) instanceof Winner(Long sideId)) {
                 winnerId = sideId;
             }
@@ -222,13 +226,13 @@ class GameResultSchemaContributor {
             }
         }
 
-        Map<Long, TeamInstanceGraphQLDto> byId = new HashMap<>();
+        Map<Long, GameSideGraphQLDto> byId = new HashMap<>();
         if (!winnerIds.isEmpty()) {
-            for (GameSide side : gameSideRepository.findAllById(winnerIds)) {
-                byId.put(side.getId(), conversionService.convert(side, TeamInstanceGraphQLDto.class));
+            for (GameSide side : gameParticipantService.getSidesByIds(winnerIds)) {
+                byId.put(side.getId(), GameSideGraphQLDto.of(side));
             }
         }
-        Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> out = new HashMap<>();
+        Map<GameResultGraphQLDto, GameSideGraphQLDto> out = new HashMap<>();
         for (GameResultGraphQLDto source : sources) {
             Long winnerId = winnerIdBySource.get(source);
             out.put(source, winnerId == null ? null : byId.get(winnerId));

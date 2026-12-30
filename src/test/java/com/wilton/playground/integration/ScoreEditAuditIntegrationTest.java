@@ -196,17 +196,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String addTeam(String forGameId, String name) {
-        return owner.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "%s" }}) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), forGameId, name))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
+        return RosterMutations.sideFrom(owner, RosterMutations.addSide(forGameId, name));
     }
 
     private void saveScore(HttpGraphQlTester editor, int home, int away) {

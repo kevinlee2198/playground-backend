@@ -1,7 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
+import com.wilton.playground.core.controller.dto.GuestGraphQLDto;
 import com.wilton.playground.core.service.GuestService;
 import graphql.relay.Edge;
 import graphql.schema.DataFetchingEnvironment;
@@ -39,7 +39,7 @@ class GuestController {
 
     @PreAuthorize("isAuthenticated()")
     @SchemaMapping(typeName = "CurrentUser", field = "guests")
-    public Window<GuestParticipantGraphQLDto> guests(
+    public Window<GuestGraphQLDto> guests(
             @Argument String search,
             @Argument Integer first,
             @Argument String after,
@@ -57,7 +57,7 @@ class GuestController {
         ScrollPosition position = after == null ? ScrollPosition.keyset() : decode(after);
         return guestService
                 .getOwnedGuests(search, position, limit, principal)
-                .map(guest -> conversionService.convert(guest, GuestParticipantGraphQLDto.class));
+                .map(guest -> conversionService.convert(guest, GuestGraphQLDto.class));
     }
 
     private ScrollPosition decode(String cursor) {
@@ -71,7 +71,7 @@ class GuestController {
     @SchemaMapping(typeName = "OwnedGuestEdge", field = "gameCount")
     public Integer edgeGameCount(DataFetchingEnvironment env) {
         Object source = env.getSource();
-        if (source instanceof Edge<?> edge && edge.getNode() instanceof GuestParticipantGraphQLDto dto) {
+        if (source instanceof Edge<?> edge && edge.getNode() instanceof GuestGraphQLDto dto) {
             return dto.gameCount();
         }
         return null;

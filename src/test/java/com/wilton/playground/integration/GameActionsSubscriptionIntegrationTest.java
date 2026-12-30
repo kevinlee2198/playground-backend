@@ -65,11 +65,8 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
         Account first = account("gas-first-player");
         Account second = account("gas-second-player");
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
-        Disposable subscription = subscribe(
-                authenticatedWsTester(STRANGER_SUB),
-                gameId,
-                "game { participants(first: 10) { edges { node { ... on TeamInstance { can(action: JOIN) } } } } }",
-                pushes);
+        Disposable subscription =
+                subscribe(authenticatedWsTester(STRANGER_SUB), gameId, "game { sides { can(action: JOIN) } }", pushes);
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
@@ -111,7 +108,7 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
         push.path("gameEvents.__typename")
                 .entity(String.class)
                 .isEqualTo("GameChangedEvent")
-                .path("gameEvents.game.participants.edges[0].node.can")
+                .path("gameEvents.game.sides[0].can")
                 .entity(Boolean.class)
                 .isEqualTo(expected);
     }
@@ -127,20 +124,12 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
     }
 
     private String addTeam(String gameId) {
-        Map<String, Object> added = mutation(
-                owner,
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\" } })"
-                        .formatted(UUID.randomUUID(), gameId),
-                "... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }");
-        return (String) map(added.get("participant")).get("id");
+        return RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(gameId, "Home"));
     }
 
     private void addToTeam(String teamId, Account player) {
-        assertThat(mutationTypename(
-                        owner,
-                        "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })"
-                                .formatted(teamId, player.id())))
-                .isEqualTo("AddUserToTeamInstanceResponse");
+        assertThat(mutationTypename(owner, rosters.addToTeam(teamId, player.id())))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
     }
 
     private String scheduleLeagueGame() {

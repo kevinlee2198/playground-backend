@@ -131,36 +131,14 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
                 requestId: "%s", sport: { basketball: { format: FIVE_ON_FIVE } },
                 localStart: "2026-04-01T18:00", timeZone: "UTC", visibility: PUBLIC
                 """.formatted(UUID.randomUUID()));
-        owner.tester()
-                .document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s", gameId: %s, name: "Team", userIds: [%d]
-                          } }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId, player.id()))
-                .execute()
-                .path("addGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameParticipantResponse");
+        RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(gameId, "Team", player.id()));
         return gameId;
     }
 
     private String tennisGameWith(Account... players) {
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
         for (Account player : players) {
-            owner.tester()
-                    .document("""
-                            mutation {
-                              addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename }
-                            }
-                            """.formatted(gameId, player.id()))
-                    .execute()
-                    .path("addGameParticipant.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGameParticipantResponse");
+            RosterMutations.sideFrom(owner.tester(), RosterMutations.addToSingles(gameId, player.id()));
         }
         return gameId;
     }

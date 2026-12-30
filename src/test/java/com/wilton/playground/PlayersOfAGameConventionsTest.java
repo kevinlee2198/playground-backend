@@ -47,14 +47,17 @@ class PlayersOfAGameConventionsTest {
 
     private static final Path SCHEMA_FILES = Path.of("src/main/resources/graphql");
 
-    private static final Set<String> A_PERSON = Set.of("User", "GuestParticipant", "HiddenUser");
+    private static final Set<String> A_PERSON = Set.of("User", "HiddenUser", "Person");
+
+    private static final Map<String, String> FILLED_BY = Map.of(
+            "GameAthlete.person", "GameSide.athletes",
+            "Person.user", "GameSide.athletes");
 
     private static final Set<String> NOT_INSIDE_A_GAME =
             Set.of("User", "League", "Season", "Group", "GameSeries", "GameSeriesOccurrence");
 
     private static final Map<String, String> GIVE_SOMEBODY_ELSE = Map.ofEntries(
             entry("ViewerFollowingUsers.nodes", "whom the viewer follows; nobody follows across a block"),
-            entry("GuestParticipant.addedBy", "who typed the guest in"),
             entry("GameRecording.recordedBy", "who saved the game"),
             entry("GameMember.user", "an owner or editor, for whoever manages the game"),
             entry("GameInvitation.inviter", "who invites"),
@@ -87,11 +90,18 @@ class PlayersOfAGameConventionsTest {
                 .as("GIVE_SOMEBODY_ELSE names only fields inside a Game that give a person")
                 .containsAll(GIVE_SOMEBODY_ELSE.keySet());
         assertThat(personFields)
+                .as("FILLED_BY names only fields inside a Game that give a person")
+                .containsAll(FILLED_BY.keySet());
+        assertThat(personFields)
                 .filteredOn(field -> !GIVE_SOMEBODY_ELSE.containsKey(field))
-                .filteredOn(field -> !resolvers.containsKey(field) || !asksPersonDisplay(resolvers.get(field)))
+                .filteredOn(field -> {
+                    JavaMethod resolver = resolvers.getOrDefault(field, resolvers.get(FILLED_BY.get(field)));
+                    return resolver == null || !asksPersonDisplay(resolver);
+                })
                 .as("Fields inside a Game that give a person without asking"
                         + " com.wilton.playground.user.service.PersonDisplay how the viewer is shown them. If it is a"
-                        + " player, let the resolver ask; otherwise add it with the reason to GIVE_SOMEBODY_ELSE")
+                        + " player, let the resolver ask, or name the resolver that filled the field in FILLED_BY;"
+                        + " otherwise add it with the reason to GIVE_SOMEBODY_ELSE")
                 .isEmpty();
     }
 

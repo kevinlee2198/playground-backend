@@ -106,10 +106,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
         Long teamId = rosters.sideOrNull(playerId, Long.valueOf(gameId));
-        assertTypename(
-                player,
-                "removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, playerId),
-                "RemoveUserFromTeamInstanceResponse");
+        assertTypename(player, rosters.takeOff(teamId, playerId), RosterMutations.ATHLETES_REMOVED);
 
         assertThat(confirm(player, resourceId)).isEqualTo("RefusedError");
 
@@ -316,10 +313,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> first = fixtures.confirmedGameMedia(player, resourceId);
         String mediaId = gameMediaId(gameId);
         Long teamId = rosters.sideOrNull(playerId, Long.valueOf(gameId));
-        assertTypename(
-                player,
-                "removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, playerId),
-                "RemoveUserFromTeamInstanceResponse");
+        assertTypename(player, rosters.takeOff(teamId, playerId), RosterMutations.ATHLETES_REMOVED);
         assertTypename(owner, changeByTheOwner.formatted(gameId, playerId), changed);
 
         Map<String, Object> repeat = fixtures.confirmedGameMedia(player, resourceId);
@@ -461,21 +455,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     private String startedGameWithPlayer() {
         String gameId = createBasketballGame(owner, "PUBLIC");
-        String teamId = owner.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Team A" } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-        assertTypename(
-                owner,
-                "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d })".formatted(teamId, playerId),
-                "AddUserToTeamInstanceResponse");
+        RosterMutations.sideFrom(owner, RosterMutations.addSide(gameId, "Team A", playerId));
         startGame(owner, gameId);
         return gameId;
     }

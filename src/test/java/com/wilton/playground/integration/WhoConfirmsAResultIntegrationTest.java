@@ -85,7 +85,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void reportedByASubstituteOfTheGame_thatTeamsCaptainIsRefused() {
-        addToTeamOfTheGame(member, redsTi);
+        addToTeamOfTheGame(member, gameId, redsTi);
         report(member);
 
         assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
@@ -159,26 +159,21 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("SetLeagueTeamCaptainResponse");
     }
 
-    private void refreshTeamOfTheGame(String teamInstanceId) {
-        owner.document("""
-                        mutation { refreshTeamInstanceFromTeam(input: { teamInstanceId: "%s" }) { __typename } }
-                        """.formatted(teamInstanceId))
+    private void refreshTeamOfTheGame(String sideId) {
+        owner.document("mutation { %s { __typename } }".formatted(RosterMutations.refreshSide(sideId)))
                 .execute()
-                .path("refreshTeamInstanceFromTeam.__typename")
+                .path("refreshSideFromTeam.__typename")
                 .entity(String.class)
-                .isEqualTo("RefreshTeamInstanceResponse");
+                .isEqualTo("RefreshSideResponse");
     }
 
-    private void addToTeamOfTheGame(HttpGraphQlTester person, String teamInstanceId) {
-        owner.document("""
-                        mutation { addUserToTeamInstance(input: { teamInstanceId: "%s", userId: "%d" }) {
-                          __typename
-                        } }
-                        """.formatted(teamInstanceId, getCurrentUserId(person)))
+    private void addToTeamOfTheGame(HttpGraphQlTester person, String gameId, String sideId) {
+        owner.document("mutation { %s { __typename } }"
+                        .formatted(RosterMutations.addToTeam(gameId, sideId, getCurrentUserId(person))))
                 .execute()
-                .path("addUserToTeamInstance.__typename")
+                .path("addAthlete.__typename")
                 .entity(String.class)
-                .isEqualTo("AddUserToTeamInstanceResponse");
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
     }
 
     private String playerId(HttpGraphQlTester person) {

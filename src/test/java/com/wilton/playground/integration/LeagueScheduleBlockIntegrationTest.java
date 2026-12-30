@@ -28,27 +28,21 @@ class LeagueScheduleBlockIntegrationTest extends AbstractIntegrationTest {
 
         String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
 
-        String redsInstanceId = fixtures.teamInstanceId(gameId, "Reds");
-        String redsRoster = "game.participants.edges[?(@.node.id == '%s')].node.roster".formatted(redsInstanceId);
-        player.document("""
-                        query { game(id: "%s") { participants(first: 10) { edges { node {
-                          id ... on TeamInstance { roster { ... on User { id } } }
-                        } } } } }
-                        """.formatted(gameId))
+        String redsAthletes = "game.sides[?(@.name == 'Reds')].athletes[*]";
+        player.document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
-                .path(redsRoster + "[*].id")
+                .path(redsAthletes + ".person.user.id")
                 .entityList(String.class)
                 .containsExactly(playerId.toString());
         leagueOwner
-                .document("""
-                        query { game(id: "%s") { participants(first: 10) { edges { node {
-                          id ... on TeamInstance { roster { __typename ... on User { id } } }
-                        } } } } }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
-                .path(redsRoster + "[*].__typename")
+                .path(redsAthletes + ".id")
                 .entityList(String.class)
-                .containsExactly("HiddenUser");
+                .hasSize(1)
+                .path(redsAthletes + ".person.user.id")
+                .entityList(String.class)
+                .hasSize(0);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

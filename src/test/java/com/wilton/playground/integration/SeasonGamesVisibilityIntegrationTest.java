@@ -149,20 +149,20 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     @Test
     void aGamesTeams_areTheSameAsWhenItIsOpened() {
         String gameId = schedule("PUBLIC", 0);
-        String teams = "participants(first: 5) { edges { node { ... on TeamInstance { id name } } } }";
+        String teams = RosterQueries.TEAM_NAMES;
 
         List<Map<String, Object>> listed = graphQlTester
                 .document(
                         "query { league(idOrSlug: \"%s\") { season(id: %s) { games(first: 5) { edges { node { %s } } } } } }"
                                 .formatted(leagueId, seasonId, teams))
                 .execute()
-                .path("league.season.games.edges[*].node.participants.edges[*].node")
+                .path("league.season.games.edges[*].node.sides[*]")
                 .entityList(MAP)
                 .get();
         List<Map<String, Object>> opened = graphQlTester
                 .document("query { game(id: %s) { %s } }".formatted(gameId, teams))
                 .execute()
-                .path("game.participants.edges[*].node")
+                .path("game.sides[*]")
                 .entityList(MAP)
                 .get();
 
@@ -175,7 +175,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         String privateGame = schedule("PRIVATE", 0);
         change(
                 creator,
-                "forfeitGame(input: { gameId: %s, winnerTeamInstanceId: %s })"
+                "forfeitGame(input: { gameId: %s, winnerSideId: %s })"
                         .formatted(privateGame, leagues.teamInstanceId(privateGame, "Home")));
 
         assertThat(canOpen(graphQlTester, privateGame)).isFalse();

@@ -15,7 +15,7 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
-import com.wilton.playground.core.repository.GamePlayerRepository;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
@@ -59,10 +59,10 @@ class GameCommandsImplTest {
     private GameSideRepository gameSideRepository;
 
     @Mock
-    private GamePlayerRepository gamePlayerRepository;
+    private GameAthleteRepository gameAthleteRepository;
 
     @Mock
-    private GamePlayerAdder gamePlayerAdder;
+    private GameAthleteAdder gameAthleteAdder;
 
     @Mock
     private GameEventPublisher gameEventPublisher;
@@ -84,8 +84,8 @@ class GameCommandsImplTest {
         gameCommands = new GameCommandsImpl(
                 gameRepository,
                 gameSideRepository,
-                gamePlayerRepository,
-                gamePlayerAdder,
+                gameAthleteRepository,
+                gameAthleteAdder,
                 gameEventPublisher,
                 gameWriteGate,
                 new GameMover(placeTimeZones, applicationEventPublisher),
@@ -111,10 +111,10 @@ class GameCommandsImplTest {
             when(gameSideRepository.findWithLockById(SIDE_ID)).thenReturn(Optional.of(side));
             when(gameSideRepository.findRosterRowsByGameId(GAME_ID))
                     .thenReturn(List.of(
-                            new RosterRow(SIDE_ID, GAME_ID, 1L, 20L),
-                            new RosterRow(SIDE_ID, GAME_ID, 2L, 21L),
-                            new RosterRow(SIDE_ID, GAME_ID, 3L, null),
-                            new RosterRow(OTHER_SIDE_ID, GAME_ID, 4L, 30L)));
+                            new RosterRow(SIDE_ID, 1L, 20L),
+                            new RosterRow(SIDE_ID, 2L, 21L),
+                            new RosterRow(SIDE_ID, 3L, null),
+                            new RosterRow(OTHER_SIDE_ID, 4L, 30L)));
         }
 
         @Test
@@ -122,8 +122,8 @@ class GameCommandsImplTest {
             GameSide refreshed = gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 22L));
 
             assertThat(refreshed).isSameAs(side);
-            verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(SIDE_ID, Set.of(21L));
-            verify(gamePlayerAdder).addAccounts(side, Set.of(22L));
+            verify(gameAthleteRepository).deleteBySideIdAndUserIdIn(SIDE_ID, Set.of(21L));
+            verify(gameAthleteAdder).addAccounts(side, Set.of(22L));
             verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
@@ -131,8 +131,8 @@ class GameCommandsImplTest {
         void aPlayerOfTheOtherSide_staysThere_andNothingIsNew() {
             gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L, 30L));
 
-            verify(gamePlayerAdder).addAccounts(side, Set.of());
-            verifyNoInteractions(gamePlayerRepository, gameEventPublisher);
+            verify(gameAthleteAdder).addAccounts(side, Set.of());
+            verifyNoInteractions(gameAthleteRepository, gameEventPublisher);
         }
 
         @ParameterizedTest
@@ -149,7 +149,7 @@ class GameCommandsImplTest {
         void nobodyNamed_leavesOnlyTheGuests() {
             gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of());
 
-            verify(gamePlayerRepository).deleteBySideIdAndUserIdIn(SIDE_ID, Set.of(20L, 21L));
+            verify(gameAthleteRepository).deleteBySideIdAndUserIdIn(SIDE_ID, Set.of(20L, 21L));
             verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }
 
@@ -157,11 +157,10 @@ class GameCommandsImplTest {
         void nothingNew_isNotSaid() {
             gameCommands.refreshSide(locked, SIDE_ID, "Home", "blue", Set.of(20L, 21L));
 
-            verifyNoInteractions(gamePlayerRepository, gameEventPublisher);
+            verifyNoInteractions(gameAthleteRepository, gameEventPublisher);
         }
 
-        private record RosterRow(Long getSideId, Long getGameId, Long getPlayerId, Long getUserId)
-                implements SideRosterRow {}
+        private record RosterRow(Long getSideId, Long getPlayerId, Long getUserId) implements SideRosterRow {}
     }
 
     @Nested

@@ -15,7 +15,6 @@ import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.service.MembershipService;
 import java.time.Duration;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -399,19 +398,7 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void addTeam(String gameId, Long userId) {
-        owner.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s", gameId: %s, name: "Home", userIds: [%d]
-                          } }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId, userId))
-                .execute()
-                .path("addGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameParticipantResponse");
+        RosterMutations.sideFrom(owner, RosterMutations.addSide(gameId, "Home", userId));
     }
 
     private void transition(String mutation, String gameId) {

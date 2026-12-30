@@ -204,21 +204,16 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void startedPrivateGame_gameShownUntilPlayerRemoved_listStillLoads() {
             String gameId = createPrivateGame();
-            String participantId = addPlayer(gameId);
+            String sideId = addPlayer(gameId);
             startGame(gameId);
             awaitNotificationCount(player, 1);
             assertThat(node(notifications(), "GameStartedNotification")).containsEntry("game", Map.of("id", gameId));
 
-            owner.document("""
-                            mutation {
-                              removeGameParticipant(input: { individual: { id: %s } }) {
-                                ... on RemoveGameParticipantResponse { id }
-                              }
-                            }
-                            """.formatted(participantId))
+            owner.document("mutation { %s { __typename } }".formatted(rosters.takeOff(sideId, playerId)))
                     .execute()
-                    .path("removeGameParticipant.id")
-                    .hasValue();
+                    .path("removeAthletes.__typename")
+                    .entity(String.class)
+                    .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
             assertThat(node(notifications(), "GameStartedNotification")).containsEntry("game", null);
         }
@@ -283,17 +278,7 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         }
 
         private String addPlayer(String gameId) {
-            return owner.document("""
-                            mutation {
-                              addGameParticipant(input: { individual: { gameId: %s, userId: %d } }) {
-                                ... on AddGameParticipantResponse { participant { id } }
-                              }
-                            }
-                            """.formatted(gameId, playerId))
-                    .execute()
-                    .path("addGameParticipant.participant.id")
-                    .entity(String.class)
-                    .get();
+            return RosterMutations.sideFrom(owner, RosterMutations.addToSingles(gameId, playerId));
         }
 
         private void startGame(String gameId) {

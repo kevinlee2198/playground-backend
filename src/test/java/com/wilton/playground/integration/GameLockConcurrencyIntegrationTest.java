@@ -291,11 +291,10 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
                         caller,
                         "reportGameResult",
                         ("gameId: \"%s\", totals: ["
-                                        + " { teamInstanceId: \"%s\", total: 5 },"
-                                        + " { teamInstanceId: \"%s\", total: 1 } ]")
+                                        + " { sideId: \"%s\", total: 5 },"
+                                        + " { sideId: \"%s\", total: 1 } ]")
                                 .formatted(gameId, homeTi, awayTi));
-            case ROSTER_REFRESH ->
-                typename(caller, "refreshTeamInstanceFromTeam", "teamInstanceId: %s".formatted(homeTi));
+            case ROSTER_REFRESH -> typename(caller, "refreshSideFromTeam", "sideId: %s".formatted(homeTi));
         };
     }
 

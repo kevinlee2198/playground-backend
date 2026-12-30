@@ -10,15 +10,18 @@ record GameState(
         boolean recorded,
         boolean placeOpen,
         ParticipationRule rule,
-        Map<Long, Set<Long>> playersBySide,
+        Map<Long, SideAthletes> athletesBySide,
         Long viewerId) {
+
+    record SideAthletes(Set<Long> userIds, long count) {}
 
     boolean isSingles() {
         return rule.isSingles();
     }
 
     boolean viewerPlays() {
-        return playersBySide.values().stream().anyMatch(players -> players.contains(viewerId));
+        return athletesBySide.values().stream()
+                .anyMatch(athletes -> athletes.userIds().contains(viewerId));
     }
 
     boolean hasRoomForSingles() {
@@ -29,16 +32,19 @@ record GameState(
         return !isSingles() && hasRoomForASide();
     }
 
-    boolean hasRoomOn(Long teamInstanceId) {
-        Set<Long> players = playersBySide.get(teamInstanceId);
-        return !isSingles() && players != null && rule.allowsTeamOf(players.size() + 1);
+    boolean hasRoomOn(Long sideId) {
+        SideAthletes athletes = athletesBySide.get(sideId);
+        return !isSingles() && athletes != null && rule.allowsTeamOf(athletes.count() + 1);
     }
 
     List<Long> playerIds() {
-        return playersBySide.values().stream().flatMap(Set::stream).distinct().toList();
+        return athletesBySide.values().stream()
+                .flatMap(athletes -> athletes.userIds().stream())
+                .distinct()
+                .toList();
     }
 
     private boolean hasRoomForASide() {
-        return ParticipationRule.allowsSidesOf(playersBySide.size() + 1);
+        return ParticipationRule.allowsSidesOf(athletesBySide.size() + 1);
     }
 }

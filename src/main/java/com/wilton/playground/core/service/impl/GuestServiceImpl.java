@@ -64,9 +64,6 @@ class GuestServiceImpl implements GuestService {
 
     private static OwnedGuest toOwnedGuest(OwnedGuestRow row) {
         return new OwnedGuest(
-                row.getId(),
-                row.getDisplayName(),
-                row.getAddedByUserId(),
-                row.getGameCount().intValue());
+                row.getId(), row.getDisplayName(), row.getGameCount().intValue());
     }
 }

@@ -54,23 +54,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
         followUser(following, followerId);
     }
 
-    private void addIndividualParticipant(HttpGraphQlTester tester, String gameId, String userId) {
-        tester.document("""
-                        mutation {
-                          addGameParticipant(input: {
-                            individual: { gameId: %s, userId: %s }
-                          }) {
-                            ... on AddGameParticipantResponse {
-                              participant { id }
-                            }
-                          }
-                        }
-                        """.formatted(gameId, userId))
-                .execute()
-                .path("addGameParticipant")
-                .hasValue();
-    }
-
     @Nested
     class FollowLifecycle {
 
@@ -897,7 +880,7 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
             String userId = getCurrentUserId(user2).toString();
             String gameId = createTennisSinglesGameAndGetId(user2);
-            addIndividualParticipant(user2, gameId, userId);
+            RosterMutations.sideFrom(user2, RosterMutations.addToSingles(gameId, userId));
 
             user1.document("""
                             query {
@@ -925,7 +908,7 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
             String userId = getCurrentUserId(user3).toString();
             String gameId = createTennisSinglesGameAndGetId(user3);
-            addIndividualParticipant(user3, gameId, userId);
+            RosterMutations.sideFrom(user3, RosterMutations.addToSingles(gameId, userId));
 
             user1.document("""
                             query {

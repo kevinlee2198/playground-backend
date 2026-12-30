@@ -37,11 +37,11 @@ class GuestServiceImplTest {
 
     private GuestService guestService;
 
-    private record Row(Long getId, String getDisplayName, Long getAddedByUserId, String getSortName, Long getGameCount)
+    private record Row(Long getId, String getDisplayName, String getSortName, Long getGameCount)
             implements OwnedGuestRow {}
 
     private static Row row(long id, String displayName) {
-        return new Row(id, displayName, OWNER_ID, displayName.toLowerCase(Locale.ROOT), 1L);
+        return new Row(id, displayName, displayName.toLowerCase(Locale.ROOT), 1L);
     }
 
     @BeforeEach
@@ -94,13 +94,11 @@ class GuestServiceImplTest {
         @Test
         void positions_areSortNameAndId() {
             when(ownedGuestRepository.findOwnedGuests(OWNER_ID, "", 11))
-                    .thenReturn(List.of(
-                            new Row(7L, "Sam", OWNER_ID, "sam-sort", 3L), new Row(9L, "Zoe", OWNER_ID, "zoe", 1L)));
+                    .thenReturn(List.of(new Row(7L, "Sam", "sam-sort", 3L), new Row(9L, "Zoe", "zoe", 1L)));
 
             Window<OwnedGuest> window = guestService.getOwnedGuests(null, ScrollPosition.keyset(), 10, principal);
 
-            assertThat(window.getContent())
-                    .containsExactly(new OwnedGuest(7L, "Sam", OWNER_ID, 3), new OwnedGuest(9L, "Zoe", OWNER_ID, 1));
+            assertThat(window.getContent()).containsExactly(new OwnedGuest(7L, "Sam", 3), new OwnedGuest(9L, "Zoe", 1));
             KeysetScrollPosition first = (KeysetScrollPosition) window.positionAt(0);
             assertThat(first.scrollsForward()).isTrue();
             assertThat(first.getKeys()).isEqualTo(Map.of("name", "sam-sort", "id", 7L));

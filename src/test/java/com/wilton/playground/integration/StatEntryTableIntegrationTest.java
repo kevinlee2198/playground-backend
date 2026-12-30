@@ -192,7 +192,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
             case CANCELLED -> mutate("cancelGame(input: { gameId: %s })".formatted(gameId), "CancelGameResponse");
             case FORFEITED ->
                 mutate(
-                        "forfeitGame(input: { gameId: %s, winnerTeamInstanceId: %s })"
+                        "forfeitGame(input: { gameId: %s, winnerSideId: %s })"
                                 .formatted(gameId, fixtures.teamInstanceId(gameId, "Reds")),
                         "ForfeitGameResponse");
         }

@@ -11,7 +11,7 @@ public interface GameParentArchiveLookup {
     /**
      * Share-locks the row of every league and group asked about, all in one ascending id order, until the caller's
      * transaction ends, and returns the archived ones, read from the locked rows. A missing row is not archived. Call
-     * inside a transaction and before the first game, team-instance or series row lock: an archive locks its parent
+     * inside a transaction and before the first game, side or series row lock: an archive locks its parent
      * row first, then its series (a group) and its games. Re-locking a row this transaction already holds is a no-op.
      */
     ArchivedParents lockArchived(Set<Long> leagueIds, Set<Long> groupIds);

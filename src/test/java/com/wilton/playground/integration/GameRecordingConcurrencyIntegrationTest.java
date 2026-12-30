@@ -112,7 +112,7 @@ class GameRecordingConcurrencyIntegrationTest extends AbstractIntegrationTest {
                             requestId: "%s"
                             sport: { tennis: { format: SINGLES } }
                             start: { date: "%s", timeZone: "UTC" }
-                            sides: [{ players: [{ userId: "%s" }] }, { players: [{ newGuestName: "Dave" }] }]
+                            sides: [{ athletes: [{ userId: "%s" }] }, { athletes: [{ newGuestName: "Dave" }] }]
                             visibility: PRIVATE
                           }) {
                             ... on LogGameResponse { game { id } }

@@ -3,7 +3,6 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -106,16 +105,11 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                           game(id: %s) {
                             gameStatus origin startDay startDate statEntryMode visibility
                             recording { recordedBy { id firstName } recordedAt }
-                            participants(first: 10) {
-                              edges { node {
-                                ... on TeamInstance {
-                                  name
-                                  roster { ... on User { id } }
-                                  guests { displayName addedBy { id } }
-                                  score { ... on PointsScore { points } }
-                                  can(action: JOIN)
-                                }
-                              } }
+                            sides {
+                              name
+                              athletes { person { name user { id } } }
+                              score { ... on PointsScore { points } }
+                              can(action: JOIN)
                             }
                             invite: can(action: INVITE)
                             start: can(action: START)
@@ -146,25 +140,17 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .containsEntry("start", false)
                 .containsEntry("end", false);
 
-        List<Map<String, Object>> teams = nodes(game);
+        List<Map<String, Object>> teams = listOf(game.get("sides"));
         assertThat(teams).hasSize(2).allSatisfy(team -> assertThat(team).containsEntry("can", false));
         Map<String, Object> hoopers = teams.get(0);
         assertThat(hoopers).containsEntry("name", "Hoopers");
-        assertThat(listOfMaps(hoopers.get("roster")))
-                .containsExactly(Map.of("id", logger.id().toString()));
-        assertThat(listOfMaps(hoopers.get("guests")))
-                .containsExactly(Map.of(
-                        "displayName",
-                        "Dave",
-                        "addedBy",
-                        Map.of("id", logger.id().toString())));
+        assertThat(userIdsOf(hoopers)).containsExactly(logger.id().toString());
+        assertThat(guestNamesOf(hoopers)).containsExactly("Dave");
         assertThat(hoopers).containsEntry("score", Map.of("points", 21));
         Map<String, Object> rivals = teams.get(1);
         assertThat(rivals).containsEntry("name", "Rivals");
-        assertThat(listOfMaps(rivals.get("roster"))).isEmpty();
-        assertThat(listOfMaps(rivals.get("guests")))
-                .extracting(guest -> guest.get("displayName"))
-                .containsExactlyInAnyOrder("Ann", "Bo");
+        assertThat(userIdsOf(rivals)).isEmpty();
+        assertThat(guestNamesOf(rivals)).containsExactlyInAnyOrder("Ann", "Bo");
         assertThat(rivals).containsEntry("score", Map.of("points", 15));
     }
 
@@ -185,9 +171,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .document("""
                         query {
                           game(id: %s) {
-                            participants(first: 10) {
-                              edges { node { score { ... on SetsScore { setsWon sets { points } } } } }
-                            }
+                            sides { score { ... on SetsScore { setsWon sets { points } } } }
                           }
                         }
                         """.formatted(gameId))
@@ -195,7 +179,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .path("game")
                 .entity(MAP)
                 .get();
-        assertThat(nodes(game))
+        assertThat(listOf(game.get("sides")))
                 .extracting(side -> map(side.get("score")))
                 .containsExactly(
                         Map.of("setsWon", 1, "sets", List.of(Map.of("points", 25), Map.of("points", 20))),
@@ -224,14 +208,12 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
 
-        List<Map<String, Object>> sides = nodes(readSingles(logger, gameId));
+        List<Map<String, Object>> sides = listOf(readSingles(logger, gameId).get("sides"));
         assertThat(sides).hasSize(2);
-        assertThat(map(sides.get(0).get("participant")))
-                .containsEntry("__typename", "User")
-                .containsEntry("id", logger.id().toString());
-        assertThat(map(sides.get(1).get("participant")))
-                .containsEntry("__typename", "GuestParticipant")
-                .containsEntry("displayName", "Dave");
+        assertThat(userIdsOf(sides.get(0))).containsExactly(logger.id().toString());
+        assertThat(guestNamesOf(sides.get(0))).isEmpty();
+        assertThat(userIdsOf(sides.get(1))).isEmpty();
+        assertThat(guestNamesOf(sides.get(1))).containsExactly("Dave");
         assertThat(sides).allSatisfy(side -> assertThat(side).containsEntry("score", null));
     }
 
@@ -243,11 +225,11 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         Map<String, Object> game = readSingles(logger, gameId);
         assertThat(game).containsEntry("can", true).containsEntry("outcome", "SCORE_ENTERED");
-        assertThat(nodes(game))
-                .extracting(side -> map(side.get("participant")))
-                .extracting(participant -> participant.get("__typename"), participant -> participant.get("displayName"))
-                .containsExactly(tuple("GuestParticipant", "Dave"), tuple("GuestParticipant", "Ann"));
-        assertThat(nodes(game))
+        List<Map<String, Object>> sides = listOf(game.get("sides"));
+        assertThat(sides)
+                .extracting(GameRecordingIntegrationTest::guestNamesOf)
+                .containsExactly(List.of("Dave"), List.of("Ann"));
+        assertThat(sides)
                 .extracting(side -> map(side.get("score")))
                 .containsExactly(
                         Map.of("setsWon", 2, "sets", List.of(Map.of("games", 6), Map.of("games", 6))),
@@ -453,7 +435,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         "{ tennisSets: [{ games: 3 }, { games: 4 }] }"));
 
         assertThat(answer).isEqualTo("SaveGameScoreResponse");
-        assertThat(nodes(readSingles(logger, gameId)))
+        assertThat(listOf(readSingles(logger, gameId).get("sides")))
                 .extracting(side -> map(side.get("score")))
                 .containsExactly(
                         Map.of("setsWon", 2, "sets", List.of(Map.of("games", 6), Map.of("games", 6))),
@@ -466,12 +448,9 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
         removeSecondTeam(logger, gameId);
 
-        String answer = mutationTypename(
-                logger,
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Third\" } })"
-                        .formatted(UUID.randomUUID(), gameId));
+        String answer = mutationTypename(logger, RosterMutations.addSide(gameId, "Third"));
 
-        assertThat(answer).isEqualTo("AddGameParticipantResponse");
+        assertThat(answer).isEqualTo(RosterMutations.SIDE_ADDED);
         assertThat(teamScores(logger, gameId)).containsExactly(null, null);
     }
 
@@ -506,11 +485,11 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         Map<String, Object> game = field(body(reader, """
                         query {
                           game(id: %s) {
-                            participants(first: 10) { edges { node { score { ... on PointsScore { points } } } } }
+                            sides { score { ... on PointsScore { points } } }
                           }
                         }
                         """.formatted(gameId)), "game");
-        return nodes(game).stream().map(side -> side.get("score")).toList();
+        return listOf(game.get("sides")).stream().map(side -> side.get("score")).toList();
     }
 
     private long gamesFor(Account logger, UUID requestId) {
@@ -546,17 +525,9 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                           game(id: %s) {
                             outcome
                             can(action: DELETE)
-                            participants(first: 10) {
-                              edges { node {
-                                ... on IndividualParticipant {
-                                  participant {
-                                    __typename
-                                    ... on User { id }
-                                    ... on GuestParticipant { displayName }
-                                  }
-                                  score { ... on TennisScore { setsWon sets { games } } }
-                                }
-                              } }
+                            sides {
+                              athletes { person { name user { id } } }
+                              score { ... on TennisScore { setsWon sets { games } } }
                             }
                           }
                         }
@@ -587,16 +558,5 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     private long count(String table) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table, Long.class);
-    }
-
-    private static List<Map<String, Object>> nodes(Map<String, Object> game) {
-        return listOfMaps(map(game.get("participants")).get("edges")).stream()
-                .map(edge -> map(edge.get("node")))
-                .toList();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> listOfMaps(Object value) {
-        return (List<Map<String, Object>>) value;
     }
 }

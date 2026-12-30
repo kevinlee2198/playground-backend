@@ -60,7 +60,7 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
                 "SELECT action, reason, snapshot->>'reportedById' AS reported_by, snapshot->>'reportedAt' AS "
                         + "reported_at, jsonb_exists(snapshot, 'confirmedAt') AS has_confirmed, "
                         + "jsonb_exists(snapshot, 'confirmedById') AS has_confirmed_by, "
-                        + "jsonb_exists(snapshot, 'winnerTeamInstanceId') AS has_winner FROM game_result_audit WHERE game_id = ?",
+                        + "jsonb_exists(snapshot, 'winnerSideId') AS has_winner FROM game_result_audit WHERE game_id = ?",
                 gameId);
         assertThat(stored.get("action")).isEqualTo("VOID");
         assertThat(stored.get("reason")).isEqualTo("wrong score");

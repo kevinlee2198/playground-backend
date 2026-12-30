@@ -69,11 +69,8 @@ class PrivateGameSourcesIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(scheduledGames().containsAll(List.of(publicGame, privateGame)))
                 .isTrue();
 
-        assertThat(mutationTypename(
-                        admin,
-                        "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %d })"
-                                .formatted(leagues.teamInstanceId(privateGame, "Home"), player.id())))
-                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+        assertThat(mutationTypename(admin, rosters.takeOff(leagues.teamInstanceId(privateGame, "Home"), player.id())))
+                .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
         List<String> shown = scheduledGames();
         assertThat(shown.contains(publicGame)).isTrue();

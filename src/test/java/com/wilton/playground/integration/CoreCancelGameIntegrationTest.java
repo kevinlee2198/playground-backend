@@ -220,15 +220,9 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester player = provisionedTester("ccg-player");
         String gameId = createGame(owner, "basketball: { format: FIVE_ON_FIVE }", "PUBLIC");
         addTeam(owner, gameId, owner, player);
-        owner.document("""
-                        mutation { addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: "Dave" }) {
-                          __typename
-                        } }
-                        """.formatted(rosters.sidesOf(Long.valueOf(gameId)).getFirst()))
-                .execute()
-                .path("addGuestToTeamInstance.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGuestToTeamInstanceResponse");
+        RosterMutations.sideFrom(
+                owner,
+                rosters.addGuestToTeam(rosters.sidesOf(Long.valueOf(gameId)).getFirst(), "Dave"));
 
         cancel(owner, gameId).path("cancelGame.__typename").entity(String.class).isEqualTo("CancelGameResponse");
 
@@ -307,17 +301,9 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void addTeam(HttpGraphQlTester tester, String gameId, HttpGraphQlTester... players) {
-        List<Long> userIds =
-                Stream.of(players).map(player -> getCurrentUserId(player)).toList();
-        tester.document("""
-                        mutation { addGameParticipant(input: { teamInstance: {
-                          requestId: "%s", gameId: %s, name: "Home", userIds: %s
-                        } }) { __typename } }
-                        """.formatted(UUID.randomUUID(), gameId, userIds))
-                .execute()
-                .path("addGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameParticipantResponse");
+        Object[] userIds =
+                Stream.of(players).map(player -> getCurrentUserId(player)).toArray();
+        RosterMutations.sideFrom(tester, RosterMutations.addSide(gameId, "Home", userIds));
     }
 
     private void assertOnlyThisPlayerHears(HttpGraphQlTester player, String gameId) {

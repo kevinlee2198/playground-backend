@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class RosterTestFixtures {
 
     static final String SIDES = "game_side";
-    static final String TEAM_LOCK = "from " + SIDES;
+    static final Long NO_PLACE = 999_999_999L;
 
     private final JdbcTemplate jdbc;
 
@@ -36,6 +36,14 @@ class RosterTestFixtures {
         return jdbc.queryForList("SELECT id FROM game_side WHERE game_id = ? ORDER BY side_number", Long.class, gameId);
     }
 
+    List<Long> placesOn(Long sideId) {
+        return jdbc.queryForList("SELECT id FROM game_athlete WHERE side_id = ? ORDER BY id", Long.class, sideId);
+    }
+
+    void addSide(Long gameId, int sideNumber, String name) {
+        jdbc.update("INSERT INTO game_side (game_id, side_number, name) VALUES (?, ?, ?)", gameId, sideNumber, name);
+    }
+
     List<String> teamNamesOf(Long gameId) {
         return jdbc.queryForList(
                 "SELECT name FROM game_side WHERE game_id = ? ORDER BY side_number", String.class, gameId);
@@ -53,14 +61,49 @@ class RosterTestFixtures {
 
     Long sideOrNull(Long userId, Long gameId) {
         return DataAccessUtils.singleResult(jdbc.queryForList("""
-                SELECT gp.side_id FROM game_player gp JOIN person p ON p.id = gp.person_id
+                SELECT gp.side_id FROM game_athlete gp JOIN person p ON p.id = gp.person_id
                 WHERE gp.game_id = ? AND p.user_id = ?
                 """, Long.class, gameId, userId));
     }
 
+    /** The call that adds this account to this team, for a test that holds only the team. */
+    String addToTeam(Object teamId, Object userId) {
+        return RosterMutations.addToTeam(gameOfTeam(idOf(teamId)), teamId, userId);
+    }
+
+    String addGuestToTeam(Object teamId, String name) {
+        return RosterMutations.addGuestToTeam(gameOfTeam(idOf(teamId)), teamId, name);
+    }
+
+    /** The call that takes these accounts off this side; one who is not on it is asked for with an id nobody has. */
+    String takeOff(Object sideId, Object... userIds) {
+        return RosterMutations.removeAthletes(
+                gameOfTeam(idOf(sideId)),
+                Arrays.stream(userIds)
+                        .map(userId -> placeOn(idOf(sideId), idOf(userId)))
+                        .toArray());
+    }
+
+    Long placeOn(Long sideId, Long userId) {
+        return jdbc
+                .queryForList(
+                        "SELECT gp.id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
+                                + " WHERE gp.side_id = ? AND p.user_id = ?",
+                        Long.class,
+                        sideId,
+                        userId)
+                .stream()
+                .findFirst()
+                .orElse(NO_PLACE);
+    }
+
+    private static Long idOf(Object id) {
+        return Long.valueOf(id.toString());
+    }
+
     Long singlesSideOfTheGuest(Long gameId) {
         return jdbc.queryForObject("""
-                SELECT gp.side_id FROM game_player gp JOIN person p ON p.id = gp.person_id
+                SELECT gp.side_id FROM game_athlete gp JOIN person p ON p.id = gp.person_id
                 WHERE gp.game_id = ? AND p.user_id IS NULL
                 """, Long.class, gameId);
     }
@@ -73,7 +116,7 @@ class RosterTestFixtures {
         return jdbc.update("""
                 WITH second_side AS (SELECT id FROM game_side WHERE game_id = ? AND side_number = 2),
                      players AS (
-                         UPDATE game_player SET side_id = -side_id
+                         UPDATE game_athlete SET side_id = -side_id
                          WHERE side_id IN (SELECT id FROM second_side))
                 UPDATE game_side SET id = -id WHERE id IN (SELECT id FROM second_side)
                 """, gameId);
@@ -100,7 +143,7 @@ class RosterTestFixtures {
 
     private void putPersonOnTeam(Long personId, Long teamId) {
         jdbc.update(
-                "INSERT INTO game_player (game_id, side_id, person_id) SELECT game_id, id, ? FROM game_side WHERE id = ?",
+                "INSERT INTO game_athlete (game_id, side_id, person_id) SELECT game_id, id, ? FROM game_side WHERE id = ?",
                 personId,
                 teamId);
     }
@@ -122,16 +165,23 @@ class RosterTestFixtures {
         return jdbc.queryForObject("SELECT id FROM person WHERE name = ?", Long.class, name);
     }
 
+    List<Long> guestIdsIn(Long gameId) {
+        return jdbc.queryForList("""
+                SELECT p.id FROM game_athlete gp JOIN person p ON p.id = gp.person_id
+                WHERE gp.game_id = ? AND p.user_id IS NULL ORDER BY gp.id
+                """, Long.class, gameId);
+    }
+
     void takeOffTeam(Long userId, Long teamId) {
         jdbc.update(
-                "DELETE FROM game_player gp USING person p WHERE p.id = gp.person_id AND gp.side_id = ? AND p.user_id = ?",
+                "DELETE FROM game_athlete gp USING person p WHERE p.id = gp.person_id AND gp.side_id = ? AND p.user_id = ?",
                 teamId,
                 userId);
     }
 
     List<Long> membersOfTeam(Long teamId) {
         return jdbc.queryForList(
-                "SELECT p.user_id FROM game_player gp JOIN person p ON p.id = gp.person_id"
+                "SELECT p.user_id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                         + " WHERE gp.side_id = ? AND p.user_id IS NOT NULL ORDER BY p.user_id",
                 Long.class,
                 teamId);
@@ -139,7 +189,7 @@ class RosterTestFixtures {
 
     Map<String, Object> memberRow(Long teamId, Long userId) {
         return jdbc.queryForMap(
-                "SELECT gp.xmin::text AS written_by, gp.* FROM game_player gp JOIN person p ON p.id = gp.person_id"
+                "SELECT gp.xmin::text AS written_by, gp.* FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                         + " WHERE gp.side_id = ? AND p.user_id = ?",
                 teamId,
                 userId);
@@ -147,14 +197,14 @@ class RosterTestFixtures {
 
     List<Map<String, Object>> guestRows(Long teamId) {
         return jdbc.queryForList(
-                "SELECT gp.xmin::text AS written_by, gp.* FROM game_player gp JOIN person p ON p.id = gp.person_id"
+                "SELECT gp.xmin::text AS written_by, gp.* FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                         + " WHERE gp.side_id = ? AND p.user_id IS NULL ORDER BY gp.person_id",
                 teamId);
     }
 
     List<String> guestNamesOnTeam(Long teamId) {
         return jdbc.queryForList("""
-                SELECT p.name FROM game_player gp JOIN person p ON p.id = gp.person_id
+                SELECT p.name FROM game_athlete gp JOIN person p ON p.id = gp.person_id
                 WHERE gp.side_id = ? AND p.user_id IS NULL ORDER BY p.id
                 """, String.class, teamId);
     }
@@ -162,7 +212,7 @@ class RosterTestFixtures {
     List<Long> accountOrNullOnEachSinglesSide(Long gameId) {
         return jdbc.queryForList("""
                 SELECT p.user_id FROM game_side s
-                LEFT JOIN game_player gp ON gp.side_id = s.id
+                LEFT JOIN game_athlete gp ON gp.side_id = s.id
                 LEFT JOIN person p ON p.id = gp.person_id
                 WHERE s.game_id = ? ORDER BY s.side_number
                 """, Long.class, gameId);
@@ -170,7 +220,7 @@ class RosterTestFixtures {
 
     boolean singlesSideHasNoPlayer(Long sideId) {
         return jdbc.queryForObject(
-                "SELECT NOT EXISTS (SELECT 1 FROM game_player gp WHERE gp.side_id = s.id) FROM game_side s WHERE s.id = ?",
+                "SELECT NOT EXISTS (SELECT 1 FROM game_athlete gp WHERE gp.side_id = s.id) FROM game_side s WHERE s.id = ?",
                 Boolean.class,
                 sideId);
     }
@@ -225,7 +275,7 @@ class RosterTestFixtures {
     List<Map<String, Object>> savedSidesPlayersAndScores() {
         return Stream.of(
                         "SELECT * FROM game_side ORDER BY id",
-                        "SELECT * FROM game_player ORDER BY id",
+                        "SELECT * FROM game_athlete ORDER BY id",
                         "SELECT * FROM points_score ORDER BY id",
                         "SELECT * FROM sets_score ORDER BY id",
                         "SELECT * FROM sets_score_set ORDER BY sets_score_id, set_number",
@@ -233,6 +283,10 @@ class RosterTestFixtures {
                         "SELECT * FROM tennis_score_set ORDER BY tennis_score_id, set_number")
                 .flatMap(query -> jdbc.queryForList(query).stream())
                 .toList();
+    }
+
+    void lockGameOf(Long sideId) {
+        jdbc.queryForObject("SELECT id FROM game WHERE id = ? FOR UPDATE", Long.class, gameOfTeam(sideId));
     }
 
     void lockSide(Long sideId) {
@@ -248,7 +302,7 @@ class RosterTestFixtures {
     }
 
     void lockTheOnlyMemberOf(Long teamId) {
-        jdbc.queryForObject("SELECT id FROM game_player WHERE side_id = ? FOR UPDATE", Long.class, teamId);
+        jdbc.queryForObject("SELECT id FROM game_athlete WHERE side_id = ? FOR UPDATE", Long.class, teamId);
     }
 
     List<Long> teamsNobodyIsDeleting(Long gameId) {

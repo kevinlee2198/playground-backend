@@ -30,7 +30,7 @@ final class GameQueryBuilder {
     private GameQueryBuilder() {}
 
     static String playedBy(String userIdParameter) {
-        return "EXISTS (SELECT 1 FROM game_player gp JOIN person p ON p.id = gp.person_id"
+        return "EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                 + " WHERE gp.game_id = g.id AND p.user_id = :" + userIdParameter + ")";
     }
 

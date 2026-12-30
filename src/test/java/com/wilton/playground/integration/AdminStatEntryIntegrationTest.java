@@ -6,7 +6,6 @@ import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -142,29 +141,7 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
 
-        String teamInstanceId = groupOwner
-                .document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Team A" }}) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-        groupOwner
-                .document("""
-                        mutation {
-                          addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) {
-                            ... on AddUserToTeamInstanceResponse { teamInstance { id } }
-                          }
-                        }
-                        """.formatted(teamInstanceId, groupOwnerId))
-                .execute()
-                .path("addUserToTeamInstance.teamInstance.id")
-                .hasValue();
+        RosterMutations.sideFrom(groupOwner, RosterMutations.addSide(gameId, "Team A", groupOwnerId));
         startGame(groupOwner, gameId);
         return new GroupGame(groupOwner, groupOwnerId, groupAdmin, gameId);
     }

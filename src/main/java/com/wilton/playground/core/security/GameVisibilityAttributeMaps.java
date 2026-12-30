@@ -3,10 +3,10 @@ package com.wilton.playground.core.security;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
 import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.GameMember;
-import com.wilton.playground.core.domain.GamePlayer;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -33,7 +33,7 @@ public final class GameVisibilityAttributeMaps {
      *   <li>{@code game_visibility} — path to the {@code visibility} column on the game.</li>
      *   <li>{@code game_owner_id} — subquery on {@code game_member} where role = OWNER.</li>
      *   <li>{@code game_editor_ids} — subquery on {@code game_member} where role = EDITOR.</li>
-     *   <li>{@code game_participant_ids} — subquery on {@code game_player} by the account of the
+     *   <li>{@code game_participant_ids} — subquery on {@code game_athlete} by the account of the
      *       person.</li>
      *   <li>{@code game_pending_invitee_ids} — subquery on {@code game_invitation} with PENDING status.</li>
      *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
@@ -81,7 +81,7 @@ public final class GameVisibilityAttributeMaps {
                 new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
                     Path<?> gamePath = gamePathFromRoot.apply(root);
                     Subquery<Long> sq = cb.createQuery().subquery(Long.class);
-                    var player = sq.from(GamePlayer.class);
+                    var player = sq.from(GameAthlete.class);
                     sq.select(cb.literal(1L));
                     sq.where(
                             cb.equal(player.get("game").get("id"), gamePath.get("id")),

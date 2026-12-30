@@ -1,7 +1,7 @@
 extend type Mutation {
   """
   Schedules a new Game between two LeagueTeams; the home team is the first of
-  `Game.participants`, the away team the second. The teams must belong to the
+  `Game.sides`, the away team the second. The teams must belong to the
   same League and (when `seasonId` is supplied) the same Season. Roster is
   snapshotted from each team's currently-active LeagueTeamRoster (real users
   only — placeholders are excluded). The caller must be a league admin.
@@ -23,8 +23,8 @@ extend type Mutation {
   """
   Admin-forced forfeit. Sets `gameStatus = FORFEITED` and atomically writes a
   GameResult with the admin as both reporter and confirmer (bypassing the
-  participant report → confirm flow). The `winnerTeamInstanceId` must belong
-  to the game; the losing side is the other TeamInstance. Already-forfeited
+  participant report → confirm flow). Refused when `winnerSideId` is not a
+  side of the game; the losing side is the other one. Already-forfeited
   or cancelled games cannot be forfeited again. League admins only.
   Returns LeagueArchivedError once the League is archived.
   """
@@ -32,12 +32,13 @@ extend type Mutation {
 
   """
   Re-copies the current LeagueTeam name + color + active roster onto a Game's
-  TeamInstance. A player who already plays for the other side of that Game
+  side. An athlete who already plays for the other side of that Game
   stays there. Use when a team renames mid-season so freshly-rendered Games
   reflect the change without rewriting historical Games. League admins only.
+  Refused when the side is gone or was not made from a LeagueTeam.
   Returns LeagueArchivedError once the League is archived.
   """
-  refreshTeamInstanceFromTeam(input: RefreshTeamInstanceInput!): RefreshTeamInstanceResult!
+  refreshSideFromTeam(input: RefreshSideInput!): RefreshSideResult!
 }
 
 input CreateScheduledGameInput {
@@ -67,11 +68,11 @@ input CreateScheduledGamesBatchInput {
 
 input ForfeitGameInput {
   gameId: ID!
-  winnerTeamInstanceId: ID!
+  winnerSideId: ID!
 }
 
-input RefreshTeamInstanceInput {
-  teamInstanceId: ID!
+input RefreshSideInput {
+  sideId: ID!
 }
 
 type CreateScheduledGameResponse {
@@ -82,8 +83,8 @@ type ForfeitGameResponse {
   game: Game!
 }
 
-type RefreshTeamInstanceResponse {
-  teamInstance: TeamInstance!
+type RefreshSideResponse {
+  side: GameSide!
 }
 
 """
@@ -120,8 +121,8 @@ type BatchCapExceededError implements Error {
 """
 Input to a league schedule mutation is structurally well-formed but
 semantically inconsistent (e.g. home and away team are the same, season does
-not belong to the supplied league, a team is not part of the season, or a
-TeamInstance does not belong to the supplied game). Carries a human-readable
+not belong to the supplied league, or a team is not part of the season).
+Carries a human-readable
 `message` only; clients should surface it directly rather than parse it.
 """
 type InvalidScheduleInputError implements Error {
@@ -147,15 +148,12 @@ union ForfeitGameResult =
     ForfeitGameResponse
   | GameNotFoundError
   | LeagueArchivedError
-  | TeamInstanceNotFoundError
   | InvalidGameStatusTransitionError
-  | InvalidScheduleInputError
   | InsufficientLeagueRoleError
+  | RefusedError
 
-union RefreshTeamInstanceResult =
-    RefreshTeamInstanceResponse
-  | TeamInstanceNotFoundError
-  | LeagueTeamNotFoundError
+union RefreshSideResult =
+    RefreshSideResponse
   | LeagueArchivedError
-  | InvalidScheduleInputError
   | InsufficientLeagueRoleError
+  | RefusedError

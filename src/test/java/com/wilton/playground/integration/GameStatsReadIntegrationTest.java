@@ -2,7 +2,6 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.GameEventFeed.STARTED;
 import static com.wilton.playground.integration.GameEventFeed.STATS_CHANGED;
-import static com.wilton.playground.integration.RequestThreadResumption.completingFirst;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,7 +21,6 @@ import com.wilton.playground.statistic.service.GameStatsService;
 import java.sql.SQLTransientConnectionException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -56,7 +54,6 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
             + " user { __typename ... on User { id } } } } }";
     private static final String USER =
             "... on User { id username displayName profilePicture { __typename ... on ImageResource { thumbnailUrl } } }";
-    private static final String GUEST = "... on GuestParticipant { __typename id displayName }";
     private static final String GAME_FIELDS = """
             {
               id revision gameStatus visibility shareToken description startDate startDay sportType statEntryMode
@@ -76,14 +73,12 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
               canJoin: can(action: JOIN)
               canLeave: can(action: LEAVE)
               metadata { __typename ... on BasketballGameMetadata { format periods } }
-              participants(first: 50) { edges { node {
-                __typename id
+              sides {
+                __typename id name
                 score { __typename ... on PointsScore { points } }
-                ... on TeamInstance {
-                  name roster { __typename %1$s } guests { %2$s } canJoin: can(action: JOIN)
-                }
-                ... on IndividualParticipant { participant { __typename %1$s %2$s } }
-              } } }
+                athletes { id person { name user { %1$s } } }
+                canJoin: can(action: JOIN)
+              }
               recording { recordedAt recordedBy { %1$s } }
               viewerInvitation { id status inviter { id displayName } }
               court
@@ -93,7 +88,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 coordinates { latitude longitude }
               }
             }
-            """.formatted(USER, GUEST);
+            """.formatted(USER);
     private static final String GAME_PAGE = "... on GameChangedEvent { game " + GAME_FIELDS + " }";
     private static final int STATEMENTS_OF_THE_PAGE_OF_A_LIVE_GAME = 22;
     private static final int POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME = 3;
@@ -176,29 +171,23 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void theGamePage_loadsWhatItsActionsNeedOnce_howeverSoonItsTeamsAreThere() {
+    void theGamePage_loadsWhatItsActionsNeedOnce() {
         addAwayTeamGuestPlaceAndScore();
-
-        assertActionsNeedOneLoad();
-        completingFirst(path -> path.toString().equals("/game/participants"), this::assertActionsNeedOneLoad);
-    }
-
-    private void assertActionsNeedOneLoad() {
         int ofTheGame = 1;
         int ofTheActions = 1;
         int ofTheSides = 1;
-        int ofTheirPlayersAndTheirGuests = 2;
+        int ofTheirAthletes = 1;
         clearInvocations(permissionService);
         Statements page = StatementCounter.preparedStatements(() -> authenticatedTester(OUTSIDER_SUB)
                 .document("query { game(id: %s) %s }".formatted(gameId, GAME_FIELDS))
                 .execute()
-                .path("game.participants.edges[*].node.canJoin")
+                .path("game.sides[*].canJoin")
                 .entityList(Boolean.class)
                 .hasSize(2));
 
         assertReadsOf("game_result", ofTheActions, page);
         assertReadsOf(RosterTestFixtures.SIDES, ofTheActions + ofTheSides, page);
-        assertReadsOf("game_player", ofTheGame + ofTheirPlayersAndTheirGuests, page);
+        assertReadsOf("game_athlete", ofTheGame + ofTheirAthletes, page);
         assertReadsOf("game_member", ofTheGame + ofTheActions, page);
         assertThat(policyCalls()).isEqualTo(POLICY_CALLS_OF_THE_PAGE_OF_A_LIVE_GAME);
     }
@@ -461,17 +450,11 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     private void addAwayTeamGuestPlaceAndScore() {
-        assertThat(mutationTypename(
-                        owner,
-                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Away\", userIds: [%s] } })"
-                                .formatted(UUID.randomUUID(), gameId, owner.id())))
-                .isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(owner, RosterMutations.addSide(gameId, "Away", owner.id())))
+                .isEqualTo(RosterMutations.SIDE_ADDED);
         Sides sides = sidesOf(gameId);
-        assertThat(mutationTypename(
-                        owner,
-                        "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Guest\" })"
-                                .formatted(sides.second())))
-                .isEqualTo("AddGuestToTeamInstanceResponse");
+        assertThat(mutationTypename(owner, RosterMutations.addGuestToTeam(gameId, sides.second(), "Guest")))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
         assertThat(mutationTypename(owner, """
                         updateGame(input: { id: %s, court: "Court 3", place: { own: {
                           name: "A park", address: { street: "12 Example Street", city: "Test City", postalCode: "12345", country: "US" },

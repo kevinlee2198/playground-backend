@@ -39,8 +39,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * before its cascade deletes the child rows, and changes of the owner or the editors, which write no {@code game}
      * row but decide on the members the lock protects. Sending game invitations takes it too, so that two
      * senders never insert invitations to one game at the same time. Roster writers (adds through
-     * {@code UserRosterCommands}, guests added to a team, member removal, deletes of a side, the refresh of a side
-     * from its league team) and score writers take this lock before loading any side. The mutations
+     * {@code UserRosterCommands}, removals of athletes, deletes of a side, the refresh of a side from its league team) and score writers take this lock before loading any side. The mutations
      * of a game's sides, a league's result report and that refresh authorize on scalar rows before taking it, so
      * that a caller without rights does not wait for a game, and again after it, with the caller's roles read again
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
@@ -48,10 +47,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * its score included, authorize only after it. Writers of one game in the core, and the league's refresh of a side,
      * come here through {@code GameWriteGate.lockForWrite}, which locks the parent first, except the three steps of
      * {@code GameLifecycleService} for a confirmed result, a voided one and a forfeit, whose caller holds the league.
-     * The methods of {@code GameParticipantService} that create a side and {@code GameCommands.refreshSide} take the
-     * {@code LockedGame} it returns.
-     * An add to a team takes the parent lock, then the game and then the side, before any admission read; the
-     * service repeats the three in the same transaction. {@code deleteSeason} locks league →
+     * The methods of {@code GameParticipantService} that add a side or an athlete and {@code GameCommands.refreshSide}
+     * take the {@code LockedGame} it returns. An add to a team locks the side after the game, before it counts the
+     * athletes there. {@code deleteSeason} locks league →
      * season → the season's games and the games whose sides name one of its teams (one read, id order), and then the
      * season's {@code league_team} rows and their rosters, which its delete cascades to, and the {@code game_side} rows
      * whose link to such a team it empties. Writing a side of a league game takes {@code FOR KEY SHARE} on its
@@ -68,16 +66,16 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * the stronger lock of an edit, an archive or a change of who belongs to it) → game_series (group side) → season
      * (whoever changes it) → game (ascending id when several) → game_member → game_result → game_side (ascending id) →
      * person ({@code FOR KEY SHARE} of whoever is added; {@code FOR SHARE}, ascending id, of a guest who is used again, so
-     * that nobody is given that guest's account between the comparison by account and the commit) → game_player
+     * that nobody is given that guest's account between the comparison by account and the commit) → game_athlete
      * (ascending id) → score rows ({@code points_score}, {@code sets_score}, {@code tennis_score} and their
      * sets) → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation → game_media →
      * membership of the league or group → chat_room (that of a league or group at commit) →
      * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
      * A score save locks the game's sides (ascending id) before loading them.
      * {@code logGame} locks the guests before it inserts its game, which nobody else can lock before it commits.
-     * A delete of a side locks its {@code game_side} row; its {@code game_player} rows go after it.
+     * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it.
      * {@code deleteGame} locks these rows right after the game, before its cascade loads them: game_side →
-     * game_invitation → game_media, each in ascending id order. The rows of {@code game_player} and of
+     * game_invitation → game_media, each in ascending id order. The rows of {@code game_athlete} and of
      * {@code game_member} go after them, with the cascade. Accepting, declining and cancelling a game
      * invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item locks
      * its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
@@ -161,7 +159,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     @Query(
             value = "SELECT gm.game_id FROM game_member gm WHERE gm.game_id IN (:ids) AND gm.user_id = :userId"
-                    + " UNION SELECT gp.game_id FROM game_player gp JOIN person p ON p.id = gp.person_id"
+                    + " UNION SELECT gp.game_id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
                     + " WHERE gp.game_id IN (:ids) AND p.user_id = :userId",
             nativeQuery = true)
     List<Long> findMemberGameIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);

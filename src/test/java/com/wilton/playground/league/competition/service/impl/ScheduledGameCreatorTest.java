@@ -215,7 +215,7 @@ class ScheduledGameCreatorTest {
             Game result = creator.create(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
 
             assertThat(result.getId()).isEqualTo(GAME_ID);
-            verify(gameParticipantService, times(2)).createTeamInstance(same(lockedGame), any(), any());
+            verify(gameParticipantService, times(2)).addSide(same(lockedGame), any(), any());
             ArgumentCaptor<CreateGameRequest> sent = ArgumentCaptor.forClass(CreateGameRequest.class);
             verify(gameService).createGame(sent.capture(), any());
             assertThat(sent.getValue().getLocalStart()).isEqualTo(LOCAL_START);
@@ -435,7 +435,7 @@ class ScheduledGameCreatorTest {
             order.verify(permissionContext).assertLeagueAdmin(any(), any(), any());
             order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
             verify(gameService, never()).createGame(any(), any());
-            verify(gameParticipantService, never()).createTeamInstance(any(), any(), any());
+            verify(gameParticipantService, never()).addSide(any(), any(), any());
             verify(eventPublisher, never()).publishEvent(any());
         }
     }

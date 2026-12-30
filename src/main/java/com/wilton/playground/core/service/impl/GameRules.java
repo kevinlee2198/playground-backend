@@ -63,11 +63,11 @@ final class GameRules {
             rule(Action.JOIN, GameRules::join, ROSTER, openToTheViewer().and(when(GameState::hasRoomForSingles))),
             rule(Action.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
 
-    static final Map<Action, GameRule> TEAM_RULES = Map.ofEntries(rule(
+    static final Map<Action, GameRule> SIDE_RULES = Map.ofEntries(rule(
             Action.JOIN,
             GameRules::join,
             ROSTER,
-            openToTheViewer().and((question, state) -> state.hasRoomOn(question.teamInstanceId()))));
+            openToTheViewer().and((question, state) -> state.hasRoomOn(question.sideId()))));
 
     private GameRules() {}
 
@@ -79,7 +79,7 @@ final class GameRules {
     record GameRule(PolicyOf policy, GameWriteKind write, BiPredicate<GameQuestion, GameState> possibleNow) {}
 
     static GameRule ruleFor(GameQuestion question) {
-        return (question.teamInstanceId() == null ? GAME_RULES : TEAM_RULES).get(question.action());
+        return (question.sideId() == null ? GAME_RULES : SIDE_RULES).get(question.action());
     }
 
     static List<PermissionActionsOnResource> policiesFor(GameQuestion question, PolicyFacts facts, GameState state) {
@@ -218,6 +218,6 @@ final class GameRules {
 
     private static String resourceId(GameQuestion question) {
         String ofGame = question.action() + ":game-" + question.gameId();
-        return question.teamInstanceId() == null ? ofGame : ofGame + ":team-" + question.teamInstanceId();
+        return question.sideId() == null ? ofGame : ofGame + ":side-" + question.sideId();
     }
 }

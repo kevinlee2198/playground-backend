@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.transaction.PlatformTransactionManager;
 
 class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -84,11 +83,13 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         @Test
         void theGame_showsTheAccount_andNoLongerTheGuest() {
-            assertThat(playersOfTheHomeTeam()).isEqualTo(Map.of("roster", ids(owner), "guests", List.of("Cy")));
+            assertThat(userIdsOf(homeTeam())).containsExactly(idOf(owner));
+            assertThat(guestNamesOf(homeTeam())).containsExactly("Cy");
 
             rosters.giveAnAccount("Cy", claimer.id());
 
-            assertThat(playersOfTheHomeTeam()).isEqualTo(Map.of("roster", ids(owner, claimer), "guests", List.of()));
+            assertThat(userIdsOf(homeTeam())).containsExactlyInAnyOrder(idOf(owner), idOf(claimer));
+            assertThat(guestNamesOf(homeTeam())).isEmpty();
         }
 
         @Test
@@ -97,7 +98,7 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
             List<Map<String, Object>> before = rosters.savedSidesPlayersAndScores();
 
             assertThat(add(owner, sides.second(), claimer)).isEqualTo("InputError");
-            assertThat(add(owner, sides.first(), claimer)).isEqualTo("AddUserToTeamInstanceResponse");
+            assertThat(add(owner, sides.first(), claimer)).isEqualTo(RosterMutations.ATHLETE_ADDED);
 
             assertThat(rosters.savedSidesPlayersAndScores()).isEqualTo(before);
         }
@@ -110,11 +111,8 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
             rosters.giveAnAccount("Flo", claimer.id());
             List<Map<String, Object>> before = rosters.savedSidesPlayersAndScores();
 
-            assertThat(mutationTypename(
-                            owner,
-                            "addGameParticipant(input: { individual: { gameId: %s, userId: %d } })"
-                                    .formatted(singles.gameId(), claimer.id())))
-                    .isEqualTo("AddGameParticipantResponse");
+            assertThat(mutationTypename(owner, RosterMutations.addToSingles(singles.gameId(), claimer.id())))
+                    .isEqualTo(RosterMutations.ATHLETE_ADDED);
 
             assertThat(rosters.savedSidesPlayersAndScores()).isEqualTo(before);
         }
@@ -146,11 +144,8 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         void theAccount_leavesTheGame() {
             rosters.giveAnAccount("Cy", claimer.id());
 
-            assertThat(mutationTypename(
-                            claimer,
-                            "removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d })"
-                                    .formatted(sides.first(), claimer.id())))
-                    .isEqualTo("RemoveUserFromTeamInstanceResponse");
+            assertThat(mutationTypename(claimer, rosters.takeOff(sides.first(), claimer.id())))
+                    .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
             assertThat(rosters.membersOfTeam(sides.first())).containsExactly(owner.id());
             assertThat(gameIds(claimer, "myGames: true")).isEmpty();
@@ -202,7 +197,7 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
             gate.hold();
             assertThat(CompletableFuture.supplyAsync(() -> add(owner, teams.first(), claimer))
                             .get(8, TimeUnit.SECONDS))
-                    .isEqualTo("AddUserToTeamInstanceResponse");
+                    .isEqualTo(RosterMutations.ATHLETE_ADDED);
         }
     }
 
@@ -264,7 +259,7 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
             if (anOrganizerMovedThem) {
                 theirs = sides.second();
                 rosters.takeOffTeam(onBoth.id(), sides.first());
-                assertThat(add(owner, theirs, onBoth)).isEqualTo("AddUserToTeamInstanceResponse");
+                assertThat(add(owner, theirs, onBoth)).isEqualTo(RosterMutations.ATHLETE_ADDED);
             }
             Map<String, Object> place = rosters.memberRow(theirs, onBoth.id());
             Account joining = member("places-joining");
@@ -338,38 +333,27 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
 
         private void refresh(Long side) {
-            assertThat(mutationTypename(
-                            owner, "refreshTeamInstanceFromTeam(input: { teamInstanceId: %d })".formatted(side)))
-                    .isEqualTo("RefreshTeamInstanceResponse");
+            assertThat(mutationTypename(owner, RosterMutations.refreshSide(side)))
+                    .isEqualTo("RefreshSideResponse");
         }
     }
 
-    private Map<String, Object> playersOfTheHomeTeam() {
-        GraphQlTester.Response game = owner.tester()
-                .document("query { games(input: { myGames: true }) { edges { node { participants(first: 2) { edges {"
-                        + " node { ... on TeamInstance { name roster { ... on User { id } } guests { displayName } }"
-                        + " } } } } } } }")
-                .execute();
-        String home = "games.edges[*].node.participants.edges[?(@.node.name == 'Home')].node.";
-        return Map.of(
-                "roster",
-                game.path(home + "roster[*].id").entityList(Long.class).get().stream()
-                        .sorted()
-                        .toList(),
-                "guests",
-                game.path(home + "guests[*].displayName")
-                        .entityList(String.class)
-                        .get());
+    private Map<String, Object> homeTeam() {
+        return owner.tester()
+                .document("query { games(input: { myGames: true }) { edges { node { %s } } } }"
+                        .formatted(RosterQueries.ATHLETES))
+                .execute()
+                .path("games.edges[0].node.sides[0]")
+                .entity(MAP)
+                .get();
     }
 
-    private static List<Long> ids(Account... accounts) {
-        return List.of(accounts).stream().map(Account::id).sorted().toList();
+    private static String idOf(Account account) {
+        return account.id().toString();
     }
 
-    private static String add(Account caller, Long sideId, Account whom) {
-        return mutationTypename(
-                caller,
-                "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(sideId, whom.id()));
+    private String add(Account caller, Long sideId, Account whom) {
+        return mutationTypename(caller, rosters.addToTeam(sideId, whom.id()));
     }
 
     private String basketballWith(LogSide... players) {

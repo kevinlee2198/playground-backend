@@ -214,8 +214,8 @@ class GameActionsImplTest {
                         GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS),
                         GameQuestion.ofGame(GAME_ID, Action.ENTER_OWN_STATS),
                         GameQuestion.ofGame(OTHER_GAME_ID, Action.ENTER_STATS),
-                        GameQuestion.ofTeam(OTHER_GAME_ID, OTHER_TEAM_ID, Action.JOIN),
-                        GameQuestion.ofTeam(OTHER_GAME_ID, 12L, Action.JOIN)),
+                        GameQuestion.ofSide(OTHER_GAME_ID, OTHER_TEAM_ID, Action.JOIN),
+                        GameQuestion.ofSide(OTHER_GAME_ID, 12L, Action.JOIN)),
                 viewer);
 
         assertThat(asked)
@@ -326,7 +326,7 @@ class GameActionsImplTest {
     void aMissingGameOrTeam_isAnsweredFalse() {
         game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null));
         GameQuestion missingGame = GameQuestion.ofGame(999L, Action.UPDATE);
-        GameQuestion missingTeam = GameQuestion.ofTeam(GAME_ID, 998L, Action.JOIN);
+        GameQuestion missingTeam = GameQuestion.ofSide(GAME_ID, 998L, Action.JOIN);
 
         assertThat(gameActions.can(Set.of(missingGame, missingTeam), viewer))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(missingGame, false, missingTeam, false));
@@ -593,7 +593,7 @@ class GameActionsImplTest {
     }
 
     private static GameQuestion joinTeam(Long teamId) {
-        return GameQuestion.ofTeam(GAME_ID, teamId, Action.JOIN);
+        return GameQuestion.ofSide(GAME_ID, teamId, Action.JOIN);
     }
 
     private static SideRosterRow row(Long sideId, Long userId) {

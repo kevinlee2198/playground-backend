@@ -118,15 +118,7 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
                 .get();
 
         for (String team : List.of("Hawks", "Owls")) {
-            admin.document("""
-                            mutation { addGameParticipant(input: { teamInstance: {
-                              requestId: "%s", gameId: "%s", name: "%s"
-                            }}) { __typename } }
-                            """.formatted(UUID.randomUUID(), casualGameId, team))
-                    .execute()
-                    .path("addGameParticipant.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGameParticipantResponse");
+            RosterMutations.sideFrom(admin, RosterMutations.addSide(casualGameId, team));
         }
 
         assertReportRefused(admin, casualGameId, "Hawks", "Owls");

@@ -19,8 +19,8 @@ public interface GameScoreEditHook {
      *
      * @param gameId the edited game
      * @param actorId the user who edited the score
-     * @param scoresBefore team instance id to aggregate score before the edit, only for teams that had a score
-     * @param scoresAfter team instance id to aggregate score after the edit, only for teams that have a score
+     * @param scoresBefore side id to aggregate score before the edit, only for sides that had a score
+     * @param scoresAfter side id to aggregate score after the edit, only for sides that have a score
      */
     void afterTeamScoreEdit(Long gameId, Long actorId, Map<Long, Integer> scoresBefore, Map<Long, Integer> scoresAfter);
 }

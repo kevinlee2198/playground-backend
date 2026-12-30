@@ -19,11 +19,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String CREATE =
-            "addGameParticipant(input: { teamInstance: { requestId: \"$request\", gameId: $game, name: \"New\", userIds: [$users] } })";
-    private static final String ADD_USER = "addUserToTeamInstance(input: { teamInstanceId: $away, userId: $users })";
-    private static final String ADD_TO_HOME = "addUserToTeamInstance(input: { teamInstanceId: $home, userId: $users })";
-    private static final String REMOVE_FROM_HOME =
-            "removeUserFromTeamInstance(input: { teamInstanceId: $home, userId: $users })";
+            "addSide(input: { requestId: \"$request\", gameId: $game, name: \"New\", userIds: [$users] })";
+    private static final String ADD_USER =
+            "addAthlete(input: { requestId: \"$request\", gameId: $game, sideId: $away, athlete: { userId: $users } })";
+    private static final String ADD_TO_HOME =
+            "addAthlete(input: { requestId: \"$request\", gameId: $game, sideId: $home, athlete: { userId: $users } })";
     private static final String CANCEL = "cancelGame(input: { gameId: $game })";
     private static final String FINALIZE = "finalizeGameResults(input: { id: %s })";
 
@@ -99,24 +99,17 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
             List<String> answers = oneAfterTheOtherWaited(
                     gameId,
                     () -> mutationTypename(owner, FINALIZE.formatted(gameId)),
-                    () -> mutationTypename(
-                            player, "removeGameParticipant(input: { individual: { id: %s } })".formatted(place)));
+                    () -> mutationTypename(player, rosters.takeOff(place, player.id())));
 
             assertThat(answers).containsExactly("FinalizeGameResultsResponse", "RefusedError");
         }
 
         private String addSingles(String gameId, Account account) {
-            return "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
-                    .formatted(gameId, account.id());
+            return RosterMutations.addToSingles(gameId, account.id());
         }
 
         private String placeOf(Account caller, String call) {
-            Map<String, Object> added = mutation(
-                    caller,
-                    call,
-                    "... on AddGameParticipantResponse { participant { ... on IndividualParticipant { id } } }");
-            assertThat(added).containsEntry("__typename", "AddGameParticipantResponse");
-            return (String) map(added.get("participant")).get("id");
+            return RosterMutations.sideFrom(caller.tester(), call);
         }
     }
 
@@ -130,10 +123,10 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         List<String> answers = oneAfterTheOtherWaited(
                 gameId,
-                () -> mutationTypename(owner, newTeam(gameId, "Away")),
-                () -> mutationTypename(other, newTeam(gameId, "Late")));
+                () -> mutationTypename(owner, RosterMutations.addSide(gameId, "Away")),
+                () -> mutationTypename(other, RosterMutations.addSide(gameId, "Late")));
 
-        assertThat(answers).containsExactly("AddGameParticipantResponse", "RefusedError");
+        assertThat(answers).containsExactly(RosterMutations.SIDE_ADDED, "RefusedError");
         assertThat(rosters.teamNamesOf(Long.valueOf(gameId))).containsExactly("Home", "Away");
     }
 
@@ -141,10 +134,10 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void theSecondTeamSentAgain_returnsThatTeam() {
         String gameId = plannedGame("DOUBLES");
         addTeam(gameId, "Home");
-        String away = newTeam(gameId, "Away");
+        String away = RosterMutations.addSide(gameId, "Away");
 
-        assertThat(mutationTypename(owner, away)).isEqualTo("AddGameParticipantResponse");
-        assertThat(mutationTypename(owner, away)).isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(owner, away)).isEqualTo(RosterMutations.SIDE_ADDED);
+        assertThat(mutationTypename(owner, away)).isEqualTo(RosterMutations.SIDE_ADDED);
 
         assertThat(rosters.sidesOf(Long.valueOf(gameId))).hasSize(2);
     }
@@ -158,11 +151,8 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         void doublesWithThePlayerOnTheHomeTeam() {
             String gameId = plannedGame("DOUBLES");
             teams = new Teams(gameId, addTeam(gameId, "Home"), addTeam(gameId, "Away"));
-            assertThat(mutationTypename(
-                            player,
-                            "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })"
-                                    .formatted(teams.home(), player.id())))
-                    .isEqualTo("AddUserToTeamInstanceResponse");
+            assertThat(mutationTypename(player, teams.in(ADD_TO_HOME, player)))
+                    .isEqualTo(RosterMutations.ATHLETE_ADDED);
         }
 
         @ParameterizedTest
@@ -173,15 +163,15 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         @Test
         void joiningTheirOwnTeamAgain_works_andNothingIsSaved() {
-            assertNothingSaved("AddUserToTeamInstanceResponse", player, teams.in(ADD_TO_HOME, player));
+            assertNothingSaved(RosterMutations.ATHLETE_ADDED, player, teams.in(ADD_TO_HOME, player));
         }
 
         @Test
         void anOrganizerTakesAPlayerOffACancelledGame() {
             assertThat(mutationTypename(owner, teams.in(CANCEL))).isEqualTo("CancelGameResponse");
 
-            assertThat(mutationTypename(owner, teams.in(REMOVE_FROM_HOME, player)))
-                    .isEqualTo("RemoveUserFromTeamInstanceResponse");
+            assertThat(mutationTypename(owner, rosters.takeOff(teams.home(), player.id())))
+                    .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
             assertThat(rosterOf(teams.home())).isEmpty();
         }
@@ -209,19 +199,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 rosters.putOnTeam(account.id(), Long.valueOf(teams.away()));
             }
 
-            assertNothingSaved("AddUserToTeamInstanceResponse", owner, teams.in(ADD_USER, third));
-        }
-
-        @Test
-        void aGuestTakesNoPlace() {
-            String addGuest =
-                    teams.in("addGuestToTeamInstance(input: { teamInstanceId: $away, displayName: \"Dave\" })");
-            assertThat(mutationTypename(owner, addGuest)).isEqualTo("AddGuestToTeamInstanceResponse");
-
-            fillTheAwayTeam();
-            assertThat(mutationTypename(owner, addGuest)).isEqualTo("AddGuestToTeamInstanceResponse");
-
-            assertThat(rosterOf(teams.away())).containsExactlyInAnyOrder(owner.id(), other.id());
+            assertNothingSaved(RosterMutations.ATHLETE_ADDED, owner, teams.in(ADD_USER, third));
         }
 
         @Test
@@ -253,7 +231,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     () -> mutationTypename(other, teams.in(ADD_TO_HOME, other)),
                     () -> mutationTypename(other, teams.in(ADD_USER, other)));
 
-            assertThat(answers).containsExactly("AddUserToTeamInstanceResponse", "RefusedError");
+            assertThat(answers).containsExactly(RosterMutations.ATHLETE_ADDED, "RefusedError");
             assertThat(rosterOf(teams.home())).containsExactlyInAnyOrder(player.id(), other.id());
             assertThat(rosterOf(teams.away())).isEmpty();
         }
@@ -278,7 +256,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     () -> mutationTypename(other, teams.in(ADD_TO_HOME, other)),
                     () -> mutationTypename(late, teams.in(ADD_TO_HOME, late)));
 
-            assertThat(answers).containsExactly("AddUserToTeamInstanceResponse", "RefusedError");
+            assertThat(answers).containsExactly(RosterMutations.ATHLETE_ADDED, "RefusedError");
             assertThat(rosterOf(teams.home())).containsExactlyInAnyOrder(player.id(), other.id());
         }
 
@@ -289,7 +267,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
             List<String> answers = oneAfterTheOtherWaited(
                     teams.game(),
                     () -> mutationTypename(owner, FINALIZE.formatted(teams.game())),
-                    () -> mutationTypename(player, teams.in(REMOVE_FROM_HOME, player)));
+                    () -> mutationTypename(player, rosters.takeOff(teams.home(), player.id())));
 
             assertThat(answers).containsExactly("FinalizeGameResultsResponse", "RefusedError");
             assertThat(rosterOf(teams.home())).containsExactly(player.id());
@@ -298,7 +276,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         private void fillTheAwayTeam() {
             for (Account account : List.of(owner, other)) {
                 assertThat(mutationTypename(owner, teams.in(ADD_USER, account)))
-                        .isEqualTo("AddUserToTeamInstanceResponse");
+                        .isEqualTo(RosterMutations.ATHLETE_ADDED);
             }
         }
     }
@@ -402,17 +380,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private String addTeam(String gameId, String name) {
-        Map<String, Object> added = mutation(
-                owner,
-                newTeam(gameId, name),
-                "... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }");
-        assertThat(added).containsEntry("__typename", "AddGameParticipantResponse");
-        return (String) map(added.get("participant")).get("id");
-    }
-
-    private static String newTeam(String gameId, String name) {
-        return "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
-                .formatted(UUID.randomUUID(), gameId, name);
+        return RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(gameId, name));
     }
 
     private List<Map<String, Object>> saved() {

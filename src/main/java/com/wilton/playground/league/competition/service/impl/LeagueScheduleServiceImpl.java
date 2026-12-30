@@ -2,7 +2,7 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
-import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
@@ -25,10 +25,8 @@ import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.exception.BatchCapExceededException;
-import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
-import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
@@ -142,13 +140,10 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             throw new InvalidGameStatusTransitionException(game.getGameStatus());
         }
 
-        GameSide winner = gameSideRepository
-                .findById(winnerSideId)
-                .orElseThrow(() -> new TeamInstanceNotFoundException(winnerSideId));
-        if (winner.getGame() == null || !winner.getGame().getId().equals(gameId)) {
-            throw new InvalidScheduleInputException(
-                    "TeamInstance " + winnerSideId + " does not belong to game " + gameId);
-        }
+        gameSideRepository
+                .findGameIdById(winnerSideId)
+                .filter(gameId::equals)
+                .orElseThrow(() -> sideNotFound(winnerSideId));
 
         Game saved = gameLifecycleService.forfeit(gameId);
 
@@ -173,10 +168,8 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
     @Override
     @Transactional
-    public GameSide refreshTeamInstanceFromTeam(Long teamInstanceId, PlaygroundPrincipal principal) {
-        Long gameId = gameSideRepository
-                .findGameIdById(teamInstanceId)
-                .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
+    public GameSide refreshSideFromTeam(Long sideId, PlaygroundPrincipal principal) {
+        Long gameId = gameSideRepository.findGameIdById(sideId).orElseThrow(() -> sideNotFound(sideId));
         gameRepository
                 .findLeagueIdById(gameId)
                 .flatMap(leagueRepository::findAuthRowById)
@@ -187,11 +180,8 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
                         OwnerType.LEAGUE,
                         league.getId(),
                         PlaygroundResourceAction.UPDATE));
-        LockedGame locked =
-                gameWriteGate.lockForWrite(gameId).orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
-        Long leagueTeamId = gameSideRepository
-                .findLeagueTeamIdById(teamInstanceId)
-                .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
+        LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> sideNotFound(sideId));
+        Long leagueTeamId = gameSideRepository.findLeagueTeamIdById(sideId).orElseThrow(() -> sideNotFound(sideId));
 
         Long leagueId = locked.game().getLeagueId();
         League league = leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
@@ -200,12 +190,14 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
             throw new LeagueArchivedException(leagueId);
         }
 
-        LeagueTeam leagueTeam =
-                teamRepository.findById(leagueTeamId).orElseThrow(() -> new LeagueTeamNotFoundException(leagueTeamId));
+        LeagueTeam leagueTeam = teamRepository.findById(leagueTeamId).orElseThrow(() -> sideNotFound(sideId));
         Set<Long> userIds = rosterUsers.realUserIdsForTeam(leagueTeamId);
-        GameSide side =
-                gameCommands.refreshSide(locked, teamInstanceId, leagueTeam.getName(), leagueTeam.getColor(), userIds);
-        log.debug("Refreshed side {} from league team {} ({} members)", teamInstanceId, leagueTeamId, userIds.size());
+        GameSide side = gameCommands.refreshSide(locked, sideId, leagueTeam.getName(), leagueTeam.getColor(), userIds);
+        log.debug("Refreshed side {} from league team {} ({} members)", sideId, leagueTeamId, userIds.size());
         return side;
+    }
+
+    private static ResourceNotFoundException sideNotFound(Long id) {
+        return new ResourceNotFoundException("game-side", "id", id);
     }
 }

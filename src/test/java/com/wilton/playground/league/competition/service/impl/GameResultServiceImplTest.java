@@ -933,7 +933,7 @@ class GameResultServiceImplTest {
             assertThat(audit.getWinnerSideId()).isEqualTo(TEAM_INSTANCE_1_ID);
             assertThat(audit.getSnapshot())
                     .containsEntry("reportedById", OTHER_USER_ID)
-                    .containsEntry("winnerTeamInstanceId", TEAM_INSTANCE_1_ID);
+                    .containsEntry("winnerSideId", TEAM_INSTANCE_1_ID);
             verify(gameResultRepository).delete(reported);
 
             ArgumentCaptor<GameResultDisputedEvent> captor = ArgumentCaptor.forClass(GameResultDisputedEvent.class);
@@ -967,7 +967,7 @@ class GameResultServiceImplTest {
             ArgumentCaptor<GameResultAudit> auditCaptor = ArgumentCaptor.forClass(GameResultAudit.class);
             verify(gameResultAuditRepository).save(auditCaptor.capture());
             assertThat(auditCaptor.getValue().getWinnerSideId()).isNull();
-            assertThat(auditCaptor.getValue().getSnapshot()).doesNotContainKey("winnerTeamInstanceId");
+            assertThat(auditCaptor.getValue().getSnapshot()).doesNotContainKey("winnerSideId");
         }
 
         @Test

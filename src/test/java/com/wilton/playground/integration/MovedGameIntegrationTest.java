@@ -44,11 +44,8 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String groupId = groups.createGroup("Moved Group");
         groups.addGroupMember(groupId, player.id());
         String gameId = gameFromSeries(mover, groups.createSinglesSeries(groupId));
-        assertThat(mutationTypename(
-                        mover,
-                        "addGameParticipant(input: { individual: { gameId: %s, userId: %d } })"
-                                .formatted(gameId, player.id())))
-                .isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(mover, RosterMutations.addToSingles(gameId, player.id())))
+                .isEqualTo(RosterMutations.ATHLETE_ADDED);
         Game before = update(gameId, "description: \"Bring water\"");
         assertThat(before.length()).isEqualTo(Duration.ofMinutes(90));
 
@@ -105,12 +102,10 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private String pickupGameWithMoverPlayerAndGuest() {
         Sides sides = plannedTeams(mover, "basketball", "{ format: FIVE_ON_FIVE }", "PUBLIC");
         for (String onTheTeam : List.of(
-                "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(sides.first(), mover.id()),
-                "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })"
-                        .formatted(sides.second(), player.id()),
-                "addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: \"Dave\" })"
-                        .formatted(sides.second()))) {
-            assertThat(mutationTypename(mover, onTheTeam)).endsWith("Response");
+                RosterMutations.addToTeam(sides.gameId(), sides.first(), mover.id()),
+                RosterMutations.addToTeam(sides.gameId(), sides.second(), player.id()),
+                RosterMutations.addGuestToTeam(sides.gameId(), sides.second(), "Dave"))) {
+            assertThat(mutationTypename(mover, onTheTeam)).isEqualTo(RosterMutations.ATHLETE_ADDED);
         }
         return sides.gameId();
     }

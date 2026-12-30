@@ -10,14 +10,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocketHandshakeException;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
 import org.awaitility.Awaitility;
 import org.dataloader.DataLoaderRegistry;
 import org.junit.jupiter.api.Nested;
@@ -147,7 +144,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void rosterUpdated_blockedJoiner_isHiddenUser_bystanderSeesUser() throws InterruptedException {
+        void someoneInABlockJoins_theirNameIsMissingForTheViewer_andShownToABystander() throws InterruptedException {
             String viewerSub = "ws-roster-viewer";
             String bystanderSub = "ws-roster-bystander";
             HttpGraphQlTester ownerHttp = authenticatedTester("ws-roster-owner");
@@ -170,32 +167,17 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     subscription {
                       gameEvents(gameId: %s) {
                         __typename
-                        ... on GameChangedEvent { game { participants(first: 10) { edges { node { ... on TeamInstance {
-                          roster { __typename ... on User { id } ... on HiddenUser { id } }
-                        } } } } } }
+                        ... on GameChangedEvent { game { %s } }
                       }
                     }
-                    """.formatted(gameId);
-            AtomicReference<Object> eventHandle = new AtomicReference<>();
+                    """.formatted(gameId, RosterQueries.ATHLETES);
             StepVerifier viewerVerifier = StepVerifier.create(authenticatedWsTester(viewerSub)
                             .document(subscription)
                             .executeSubscription()
                             .toFlux()
                             .skip(1))
-                    .assertNext(response -> {
-                        List<Map<String, Object>> roster = roster(response);
-                        assertThat(roster)
-                                .extracting(entry -> entry.get("__typename"))
-                                .as("roster types")
-                                .containsExactly("User", "HiddenUser");
-                        assertThat(ownerId.toString().equals(roster.getFirst().get("id")))
-                                .as("the visible entry is the owner")
-                                .isTrue();
-                        assertThat(joinerId.toString().equals(roster.getLast().get("id")))
-                                .as("hidden entry carries the account id")
-                                .isFalse();
-                        eventHandle.set(roster.getLast().get("id"));
-                    })
+                    .assertNext(response ->
+                            assertThat(accountsOnTheTeam(response)).containsExactly(ownerId.toString(), null))
                     .thenCancel()
                     .verifyLater();
             StepVerifier bystanderVerifier = StepVerifier.create(authenticatedWsTester(bystanderSub)
@@ -203,61 +185,17 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                             .executeSubscription()
                             .toFlux()
                             .skip(1))
-                    .assertNext(response -> {
-                        List<Map<String, Object>> roster = roster(response);
-                        assertThat(roster)
-                                .extracting(entry -> entry.get("__typename"))
-                                .as("roster types")
-                                .containsExactly("User", "User");
-                        Set<Object> ids =
-                                roster.stream().map(entry -> entry.get("id")).collect(Collectors.toSet());
-                        assertThat(ids.equals(Set.of(ownerId.toString(), joinerId.toString())))
-                                .as("the roster is the owner and the joiner")
-                                .isTrue();
-                    })
+                    .assertNext(response -> assertThat(accountsOnTheTeam(response))
+                            .containsExactly(ownerId.toString(), joinerId.toString()))
                     .thenCancel()
                     .verifyLater();
 
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            joinerHttp
-                    .document("""
-                            mutation {
-                              addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename }
-                            }
-                            """.formatted(teamId, joinerId))
-                    .execute()
-                    .path("addUserToTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddUserToTeamInstanceResponse");
+            RosterMutations.sideFrom(joinerHttp, RosterMutations.addToTeam(gameId, teamId, joinerId));
 
             viewerVerifier.verify(VERIFY_TIMEOUT);
             bystanderVerifier.verify(VERIFY_TIMEOUT);
-
-            List<Map<String, Object>> queried = viewerHttp
-                    .document("""
-                            query {
-                              game(id: %s) { participants(first: 10) { edges { node { ... on TeamInstance {
-                                id roster { __typename ... on User { id } ... on HiddenUser { id } }
-                              } } } } }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("game.participants.edges[*].node")
-                    .entityList(MAP)
-                    .get()
-                    .stream()
-                    .filter(team -> teamId.equals(team.get("id")))
-                    .map(team -> entries(team.get("roster")))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(queried)
-                    .extracting(entry -> entry.get("__typename"))
-                    .as("queried roster types")
-                    .containsExactly("User", "HiddenUser");
-            assertThat(queried.getLast().get("id").equals(eventHandle.get()))
-                    .as("the event's handle equals the game read's handle")
-                    .isTrue();
         }
 
         @Test
@@ -283,133 +221,46 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long viewerId = getCurrentUserId(viewerHttp);
             String gameId = createPublicBasketballGameAndGetId(ownerHttp);
             String teamId = addTeam(ownerHttp, gameId, "Home", ownerId);
-            memberHttp
-                    .document("""
-                            mutation {
-                              addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename }
-                            }
-                            """.formatted(teamId, memberId))
-                    .execute()
-                    .path("addUserToTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddUserToTeamInstanceResponse");
+            RosterMutations.sideFrom(memberHttp, RosterMutations.addToTeam(gameId, teamId, memberId));
 
-            List<List<Map<String, Object>>> events = new CopyOnWriteArrayList<>();
-            Disposable subscription =
-                    rosterEvents(viewerSub, gameId, """
-                            roster { __typename ... on User { id } ... on HiddenUser { id } }
-                            """, "roster").subscribe(events::add);
+            List<List<Object>> events = new CopyOnWriteArrayList<>();
+            Disposable subscription = teamEvents(viewerSub, gameId).subscribe(events::add);
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            addGuest(ownerHttp, teamId, "First guest");
-            List<Map<String, Object>> beforeBlock = awaitEvent(events, 1);
+            RosterMutations.sideFrom(ownerHttp, RosterMutations.addGuestToTeam(gameId, teamId, "First guest"));
+            List<Object> beforeBlock = awaitEvent(events, 1);
             block(memberHttp, "blockUser", viewerId, "BlockUserResponse");
-            addGuest(ownerHttp, teamId, "Second guest");
-            List<Map<String, Object>> afterBlock = awaitEvent(events, 2);
+            RosterMutations.sideFrom(ownerHttp, RosterMutations.addGuestToTeam(gameId, teamId, "Second guest"));
+            List<Object> afterBlock = awaitEvent(events, 2);
             block(memberHttp, "unblockUser", viewerId, "UnblockUserResponse");
-            addGuest(ownerHttp, teamId, "Third guest");
-            List<Map<String, Object>> afterUnblock = awaitEvent(events, 3);
+            RosterMutations.sideFrom(ownerHttp, RosterMutations.addGuestToTeam(gameId, teamId, "Third guest"));
+            List<Object> afterUnblock = awaitEvent(events, 3);
             subscription.dispose();
 
-            Set<String> ownerAndMember = Set.of(ownerId.toString(), memberId.toString());
-            assertThat(beforeBlock)
-                    .extracting(entry -> entry.get("__typename"))
-                    .as("roster types before the block")
-                    .containsExactly("User", "User");
-            assertThat(ids(beforeBlock).equals(ownerAndMember))
-                    .as("before the block the roster is the owner and the member")
-                    .isTrue();
-            assertThat(afterBlock)
-                    .extracting(entry -> entry.get("__typename"))
-                    .as("roster types after the block")
-                    .containsExactly("User", "HiddenUser");
-            assertThat(ownerId.toString().equals(afterBlock.getFirst().get("id")))
-                    .as("after the block the visible entry is the owner")
-                    .isTrue();
-            assertThat(afterUnblock)
-                    .extracting(entry -> entry.get("__typename"))
-                    .as("roster types after the unblock")
-                    .containsExactly("User", "User");
-            assertThat(ids(afterUnblock).equals(ownerAndMember))
-                    .as("after the unblock the roster is the owner and the member")
-                    .isTrue();
+            assertThat(beforeBlock).containsExactly(ownerId.toString(), memberId.toString());
+            assertThat(afterBlock).containsExactly(ownerId.toString(), null);
+            assertThat(afterUnblock).containsExactly(ownerId.toString(), memberId.toString());
         }
 
-        @Test
-        void blockMidSubscription_guestAddedByNullOnTheNextEvent() throws InterruptedException {
-            String viewerSub = "ws-mid-guest-viewer";
-            HttpGraphQlTester ownerHttp = authenticatedTester("ws-mid-guest-owner");
-            HttpGraphQlTester viewerHttp = authenticatedTester(viewerSub);
-            Long ownerId = getCurrentUserId(ownerHttp);
-            Long viewerId = getCurrentUserId(viewerHttp);
-            String gameId = createPublicBasketballGameAndGetId(ownerHttp);
-            String teamId = addTeam(ownerHttp, gameId, "Home", ownerId);
-            String guestId = addGuest(ownerHttp, teamId, "Existing guest");
-
-            List<List<Map<String, Object>>> events = new CopyOnWriteArrayList<>();
-            Disposable subscription =
-                    rosterEvents(viewerSub, gameId, """
-                            guests { id displayName addedBy { id } }
-                            """, "guests").subscribe(events::add);
-            Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
-
-            addGuest(ownerHttp, teamId, "Second guest");
-            Map<String, Object> beforeBlock = guest(awaitEvent(events, 1), guestId);
-            block(ownerHttp, "blockUser", viewerId, "BlockUserResponse");
-            addGuest(ownerHttp, teamId, "Third guest");
-            Map<String, Object> afterBlock = guest(awaitEvent(events, 2), guestId);
-            subscription.dispose();
-
-            assertThat(afterBlock.get("displayName")).isEqualTo(beforeBlock.get("displayName"));
-            assertThat(Map.of("id", ownerId.toString()).equals(beforeBlock.get("addedBy")))
-                    .as("before the block the guest's adder is the owner")
-                    .isTrue();
-            assertThat(afterBlock.get("addedBy") == null)
-                    .as("after the block the guest's adder is withheld")
-                    .isTrue();
-        }
-
-        private Flux<List<Map<String, Object>>> rosterEvents(
-                String viewerSub, String gameId, String teamInstanceSelection, String field) {
+        private Flux<List<Object>> teamEvents(String viewerSub, String gameId) {
             return authenticatedWsTester(viewerSub)
                     .document("""
                             subscription {
                               gameEvents(gameId: %s) {
                                 __typename
                                 ... on GameChangedEvent {
-                                  game { participants(first: 10) { edges { node { ... on TeamInstance { %s } } } } }
+                                  game { %s }
                                 }
                               }
                             }
-                            """.formatted(gameId, teamInstanceSelection))
+                            """.formatted(gameId, RosterQueries.ATHLETES))
                     .executeSubscription()
                     .toFlux()
                     .filter(response -> "GameChangedEvent"
                             .equals(response.path("gameEvents.__typename")
                                     .entity(String.class)
                                     .get()))
-                    .map(response -> response.path("gameEvents.game.participants.edges[0].node." + field)
-                            .entityList(MAP)
-                            .get());
-        }
-
-        private String addGuest(HttpGraphQlTester owner, String teamId, String displayName) {
-            List<Map<String, Object>> guests = owner.document("""
-                            mutation {
-                              addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: "%s" }) {
-                                ... on AddGuestToTeamInstanceResponse { teamInstance { guests { id displayName } } }
-                              }
-                            }
-                            """.formatted(teamId, displayName))
-                    .execute()
-                    .path("addGuestToTeamInstance.teamInstance.guests")
-                    .entityList(MAP)
-                    .get();
-            return guests.stream()
-                    .filter(guest -> displayName.equals(guest.get("displayName")))
-                    .map(guest -> (String) guest.get("id"))
-                    .findFirst()
-                    .orElseThrow();
+                    .map(GameEvents::accountsOnTheTeam);
         }
 
         private void block(HttpGraphQlTester tester, String mutation, Long userId, String expectedTypename) {
@@ -425,42 +276,17 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             return events.get(number - 1);
         }
 
-        private static Set<Object> ids(List<Map<String, Object>> entries) {
-            return entries.stream().map(entry -> entry.get("id")).collect(Collectors.toSet());
+        private static String addTeam(HttpGraphQlTester owner, String gameId, String name, Object... userIds) {
+            return RosterMutations.sideFrom(owner, RosterMutations.addSide(gameId, name, userIds));
         }
 
-        private static Map<String, Object> guest(List<Map<String, Object>> guests, String guestId) {
-            return guests.stream()
-                    .filter(guest -> guestId.equals(guest.get("id")))
-                    .findFirst()
-                    .orElseThrow();
-        }
-
-        private String addTeam(HttpGraphQlTester owner, String gameId, String name, Long... playerIds) {
-            return owner.document("""
-                            mutation {
-                              addGameParticipant(input: { teamInstance: {
-                                requestId: "%s", gameId: %s, name: "%s", userIds: %s
-                              } }) {
-                                ... on AddGameParticipantResponse { participant { id } }
-                              }
-                            }
-                            """.formatted(UUID.randomUUID(), gameId, name, Arrays.toString(playerIds)))
-                    .execute()
-                    .path("addGameParticipant.participant.id")
-                    .entity(String.class)
-                    .get();
-        }
-
-        private List<Map<String, Object>> roster(GraphQlTester.Response response) {
-            return response.path("gameEvents.game.participants.edges[0].node.roster")
-                    .entityList(MAP)
-                    .get();
-        }
-
-        @SuppressWarnings("unchecked")
-        private static List<Map<String, Object>> entries(Object roster) {
-            return (List<Map<String, Object>>) roster;
+        /** The account id of each athlete but the guests, or null for one without a name for the reader. */
+        private static List<Object> accountsOnTheTeam(GraphQlTester.Response response) {
+            return response.path("gameEvents.game.sides[0].athletes[*].person").entityList(MAP).get().stream()
+                    .filter(person -> person.get("user") != null || person.get("name") == null)
+                    .map(person -> AbstractGameRecordingIntegrationTest.map(person.get("user")))
+                    .map(user -> user == null ? null : user.get("id"))
+                    .toList();
         }
     }
 

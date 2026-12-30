@@ -13,7 +13,7 @@ public class SaveGameScoreInputGraphQLDtoToSaveGameScoreRequest
         return new SaveGameScoreRequest(
                 source.gameId(),
                 source.sides().stream()
-                        .map(side -> new SideScoreEntry(side.participantId(), score.convert(side.score())))
+                        .map(side -> new SideScoreEntry(side.sideId(), score.convert(side.score())))
                         .toList());
     }
 }

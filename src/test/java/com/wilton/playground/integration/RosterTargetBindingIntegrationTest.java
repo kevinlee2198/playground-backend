@@ -39,8 +39,7 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void stranger_addsSelf_publicGame_succeeds() {
-            assertTypename(
-                    addUser(stranger, teamId, stranger.id()), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            assertAdded(addUser(stranger, teamId, stranger.id()));
             assertThat(roster(gameId)).containsExactly(stranger.id());
         }
 
@@ -56,10 +55,7 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             String privateTeamId = createTeam(privateGameId);
             Account invitee = acceptedInvitee("rtb-invitee", privateGameId);
 
-            assertTypename(
-                    addUser(invitee, privateTeamId, invitee.id()),
-                    "addUserToTeamInstance",
-                    "AddUserToTeamInstanceResponse");
+            assertAdded(addUser(invitee, privateTeamId, invitee.id()));
             assertThat(roster(privateGameId)).containsExactly(invitee.id());
         }
 
@@ -85,8 +81,7 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void owner_addsAnotherAccount_succeeds() {
-            assertTypename(
-                    addUser(owner, teamId, other.id()), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            assertAdded(addUser(owner, teamId, other.id()));
             assertThat(roster(gameId)).containsExactly(other.id());
         }
 
@@ -94,8 +89,7 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         void editor_addsAnotherAccount_succeeds() {
             Account editor = editor("rtb-editor", gameId);
 
-            assertTypename(
-                    addUser(editor, teamId, other.id()), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            assertAdded(addUser(editor, teamId, other.id()));
             assertThat(roster(gameId)).containsExactly(other.id());
         }
     }
@@ -112,8 +106,7 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void stranger_addsSelf_publicGame_succeeds() {
-            assertTypename(
-                    addIndividual(stranger, gameId, stranger.id()), "addGameParticipant", "AddGameParticipantResponse");
+            assertAdded(addIndividual(stranger, gameId, stranger.id()));
             assertThat(individuals(gameId)).containsExactly(stranger.id());
         }
 
@@ -145,10 +138,8 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         void owner_and_editor_addAnotherAccount_succeed() {
             Account editor = editor("rtb-editor", gameId);
 
-            assertTypename(
-                    addIndividual(owner, gameId, other.id()), "addGameParticipant", "AddGameParticipantResponse");
-            assertTypename(
-                    addIndividual(editor, gameId, stranger.id()), "addGameParticipant", "AddGameParticipantResponse");
+            assertAdded(addIndividual(owner, gameId, other.id()));
+            assertAdded(addIndividual(editor, gameId, stranger.id()));
             assertThat(individuals(gameId)).containsExactlyInAnyOrder(other.id(), stranger.id());
         }
     }
@@ -168,53 +159,34 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             member = account("rtb-member");
             teammate = account("rtb-teammate");
             for (Account player : List.of(member, teammate)) {
-                assertTypename(
-                        addUser(owner, teamId, player.id()), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+                assertAdded(addUser(owner, teamId, player.id()));
             }
         }
 
         @Test
         void member_removesSelf_succeeds() {
-            assertTypename(
-                    removeUser(member, teamId, member.id()),
-                    "removeUserFromTeamInstance",
-                    "RemoveUserFromTeamInstanceResponse");
+            assertRemoved(remove(member, teamId, member.id()));
             assertThat(roster(gameId)).containsExactly(teammate.id());
         }
 
         @Test
         void member_removesTeammate_isRefused_rosterUnchanged() {
-            assertRefusedError(removeUser(member, teamId, teammate.id()));
+            assertRefusedError(remove(member, teamId, teammate.id()));
             assertThat(roster(gameId)).containsExactlyInAnyOrder(member.id(), teammate.id());
         }
 
         @Test
-        void member_removeUsersIncludingTeammate_isRefused_nobodyRemoved() {
-            assertRefusedError(removeUsers(member, teamId, member.id(), teammate.id()));
+        void member_removesSelfAndTeammate_isRefused_nobodyRemoved() {
+            assertRefusedError(remove(member, teamId, member.id(), teammate.id()));
             assertThat(roster(gameId)).containsExactlyInAnyOrder(member.id(), teammate.id());
-        }
-
-        @Test
-        void member_removeUsersOnlySelf_succeeds() {
-            assertTypename(
-                    removeUsers(member, teamId, member.id()),
-                    "removeUsersFromTeamInstance",
-                    "RemoveUsersFromTeamInstanceResponse");
-            assertThat(roster(gameId)).containsExactly(teammate.id());
         }
 
         @Test
         void owner_and_editor_removeAnyone_succeed() {
             Account editor = editor("rtb-editor", gameId);
 
-            assertTypename(
-                    removeUser(owner, teamId, member.id()),
-                    "removeUserFromTeamInstance",
-                    "RemoveUserFromTeamInstanceResponse");
-            assertTypename(
-                    removeUser(editor, teamId, teammate.id()),
-                    "removeUserFromTeamInstance",
-                    "RemoveUserFromTeamInstanceResponse");
+            assertRemoved(remove(owner, teamId, member.id()));
+            assertRemoved(remove(editor, teamId, teammate.id()));
             assertThat(roster(gameId)).isEmpty();
         }
 
@@ -227,22 +199,20 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                     .entity(Boolean.class)
                     .isEqualTo(true);
             stranger.tester()
-                    .document("""
-                            query {
-                              game(id: %s) {
-                                participants(first: 10) { edges { node { ... on TeamInstance { can(action: JOIN) } } } }
-                              }
-                            }
-                            """.formatted(gameId))
+                    .document("query { game(id: %s) { sides { can(action: JOIN) } } }".formatted(gameId))
                     .execute()
-                    .path("game.participants.edges[*].node.can")
+                    .path("game.sides[*].can")
                     .entityList(Boolean.class)
                     .containsExactly(true);
         }
     }
 
-    private static void assertTypename(GraphQlTester.Response response, String field, String typename) {
-        response.path(field + ".__typename").entity(String.class).isEqualTo(typename);
+    private static void assertAdded(GraphQlTester.Response response) {
+        response.path("addAthlete.__typename").entity(String.class).isEqualTo(RosterMutations.ATHLETE_ADDED);
+    }
+
+    private static void assertRemoved(GraphQlTester.Response response) {
+        response.path("removeAthletes.__typename").entity(String.class).isEqualTo(RosterMutations.ATHLETES_REMOVED);
     }
 
     private Account account(String sub) {
@@ -331,84 +301,40 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createTeam(String gameId) {
-        return owner.tester()
-                .document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Team" } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
+        return RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(gameId, "Team"));
     }
 
-    private static GraphQlTester.Response addUser(Account caller, String teamId, String userId) {
-        return caller.tester().document("""
-                        mutation {
-                          addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename }
-                        }
-                        """.formatted(teamId, userId)).execute();
+    private GraphQlTester.Response addUser(Account caller, String teamId, String userId) {
+        return called(caller, rosters.addToTeam(teamId, userId));
     }
 
-    private static GraphQlTester.Response removeUser(Account caller, String teamId, String userId) {
-        return caller.tester().document("""
-                        mutation {
-                          removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename }
-                        }
-                        """.formatted(teamId, userId)).execute();
-    }
-
-    private static GraphQlTester.Response removeUsers(Account caller, String teamId, String... userIds) {
-        return caller.tester()
-                .document("""
-                        mutation {
-                          removeUsersFromTeamInstance(input: { teamInstanceId: %s, userIds: [%s] }) { __typename }
-                        }
-                        """.formatted(teamId, String.join(", ", userIds)))
-                .execute();
+    private GraphQlTester.Response remove(Account caller, String teamId, Object... userIds) {
+        return called(caller, rosters.takeOff(teamId, userIds));
     }
 
     private static GraphQlTester.Response addIndividual(Account caller, String gameId, String userId) {
-        return caller.tester().document("""
-                        mutation {
-                          addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename }
-                        }
-                        """.formatted(gameId, userId)).execute();
+        return called(caller, RosterMutations.addToSingles(gameId, userId));
+    }
+
+    private static GraphQlTester.Response called(Account caller, String call) {
+        return caller.tester()
+                .document("mutation { %s { __typename } }".formatted(call))
+                .execute();
     }
 
     private List<String> roster(String gameId) {
-        return owner.tester()
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) {
-                              edges { node { ... on TeamInstance { roster { ... on User { id } } } } }
-                            }
-                          }
-                        }
-                        """.formatted(gameId))
-                .execute()
-                .path("game.participants.edges[0].node.roster[*].id")
-                .entityList(String.class)
-                .get();
+        return accountsOn(gameId, "game.sides[0]");
     }
 
     private List<String> individuals(String gameId) {
+        return accountsOn(gameId, "game.sides[*]");
+    }
+
+    private List<String> accountsOn(String gameId, String sides) {
         return owner.tester()
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) {
-                              edges { node { ... on IndividualParticipant { participant { ... on User { id } } } } }
-                            }
-                          }
-                        }
-                        """.formatted(gameId))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
-                .path("game.participants.edges[*].node.participant.id")
+                .path(sides + ".athletes[*].person.user.id")
                 .entityList(String.class)
                 .get();
     }

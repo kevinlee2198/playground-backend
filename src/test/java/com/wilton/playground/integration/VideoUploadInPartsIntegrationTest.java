@@ -173,12 +173,12 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
     void theUploaderWhoLeftTheGame_isRefusedLikeForAnUnknownUpload_butMayRemoveWhatTheySent() {
         Map<String, Object> upload = requested(player);
         String resourceId = resourceId(upload);
-        Long teamId = rosters.sideOrNull(playerId, Long.valueOf(gameId));
+        Long sideId = rosters.sideOrNull(playerId, Long.valueOf(gameId));
         assertThat(rows.typename(
                         player,
-                        "removeUserFromTeamInstance",
-                        "teamInstanceId: %d, userId: %d".formatted(teamId, playerId)))
-                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+                        "removeAthletes",
+                        "gameId: %s, athleteIds: [%d]".formatted(gameId, rosters.placeOn(sideId, playerId))))
+                .isEqualTo(RosterMutations.ATHLETES_REMOVED);
 
         assertThat(signPart(player, resourceId, 1)).isEqualTo(REFUSED);
         assertThat(signCompletion(player, resourceId)).isEqualTo(REFUSED);
@@ -544,20 +544,7 @@ class VideoUploadInPartsIntegrationTest extends AbstractIntegrationTest {
 
     private String startedGameWithPlayer() {
         String id = createPublicBasketballGameAndGetId(owner);
-        String teamId = owner.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Team A" } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), id))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-        assertThat(rows.typename(
-                        owner, "addUserToTeamInstance", "teamInstanceId: %s, userId: %d".formatted(teamId, playerId)))
-                .isEqualTo("AddUserToTeamInstanceResponse");
+        RosterMutations.sideFrom(owner, RosterMutations.addSide(id, "Team A", playerId));
         assertThat(rows.typename(owner, "startGame", "id: " + id)).isEqualTo("StartGameResponse");
         return id;
     }

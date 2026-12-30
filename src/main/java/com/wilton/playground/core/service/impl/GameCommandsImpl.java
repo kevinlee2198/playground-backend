@@ -5,7 +5,7 @@ import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
-import com.wilton.playground.core.repository.GamePlayerRepository;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
@@ -35,8 +35,8 @@ class GameCommandsImpl implements GameCommands {
 
     private final GameRepository gameRepository;
     private final GameSideRepository gameSideRepository;
-    private final GamePlayerRepository gamePlayerRepository;
-    private final GamePlayerAdder gamePlayerAdder;
+    private final GameAthleteRepository gameAthleteRepository;
+    private final GameAthleteAdder gameAthleteAdder;
     private final GameEventPublisher gameEventPublisher;
     private final GameWriteGate gameWriteGate;
     private final GameMover gameMover;
@@ -46,16 +46,16 @@ class GameCommandsImpl implements GameCommands {
     GameCommandsImpl(
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
-            GamePlayerRepository gamePlayerRepository,
-            GamePlayerAdder gamePlayerAdder,
+            GameAthleteRepository gameAthleteRepository,
+            GameAthleteAdder gameAthleteAdder,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover) {
         this(
                 gameRepository,
                 gameSideRepository,
-                gamePlayerRepository,
-                gamePlayerAdder,
+                gameAthleteRepository,
+                gameAthleteAdder,
                 gameEventPublisher,
                 gameWriteGate,
                 gameMover,
@@ -65,16 +65,16 @@ class GameCommandsImpl implements GameCommands {
     GameCommandsImpl(
             GameRepository gameRepository,
             GameSideRepository gameSideRepository,
-            GamePlayerRepository gamePlayerRepository,
-            GamePlayerAdder gamePlayerAdder,
+            GameAthleteRepository gameAthleteRepository,
+            GameAthleteAdder gameAthleteAdder,
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover,
             Clock clock) {
         this.gameRepository = gameRepository;
         this.gameSideRepository = gameSideRepository;
-        this.gamePlayerRepository = gamePlayerRepository;
-        this.gamePlayerAdder = gamePlayerAdder;
+        this.gameAthleteRepository = gameAthleteRepository;
+        this.gameAthleteAdder = gameAthleteAdder;
         this.gameEventPublisher = gameEventPublisher;
         this.gameWriteGate = gameWriteGate;
         this.gameMover = gameMover;
@@ -145,9 +145,9 @@ class GameCommandsImpl implements GameCommands {
         side.setName(name);
         side.setColor(color);
         if (!leaving.isEmpty()) {
-            gamePlayerRepository.deleteBySideIdAndUserIdIn(sideId, leaving);
+            gameAthleteRepository.deleteBySideIdAndUserIdIn(sideId, leaving);
         }
-        gamePlayerAdder.addAccounts(side, joining);
+        gameAthleteAdder.addAccounts(side, joining);
 
         if (differs) {
             gameEventPublisher.pushGameChanged(gameId);

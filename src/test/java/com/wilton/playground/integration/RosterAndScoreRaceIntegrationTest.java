@@ -11,7 +11,6 @@ import com.wilton.playground.integration.AbstractGameRecordingIntegrationTest.Si
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -97,7 +96,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
                 GameRowLockGate gate = holdingTheGame(game.id())) {
             gate.hold();
 
-            assertThat(withoutWaiting(pool.submit(() -> answer(stranger, write.call.formatted(target))), "the write"))
+            assertThat(withoutWaiting(pool.submit(() -> answer(stranger, write.on(game.id(), target))), "the write"))
                     .isEqualTo(REFUSED);
         }
         assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before);
@@ -113,7 +112,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         long before = gameRevision(admin.tester(), game.id().toString());
 
         List<String> answers = inOrder(
-                game.id(), () -> answer(admin, "remove" + editor), () -> answer(member, write.call.formatted(target)));
+                game.id(), () -> answer(admin, "remove" + editor), () -> answer(member, write.on(game.id(), target)));
 
         assertThat(answers).containsExactly("RemoveGameEditorResponse", REFUSED);
         assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before + 1);
@@ -138,7 +137,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         long before = gameRevision(admin.tester(), team.gameId().toString());
 
         Callable<String> revoke = () -> answer(admin, role.revoke.formatted(ownerId, member.id()));
-        Callable<String> refused = () -> answer(member, write.call.formatted(team.id()));
+        Callable<String> refused = () -> answer(member, write.on(team.gameId(), team.id()));
 
         List<String> answers;
         if (role == AdminRole.ORGANIZATION) {
@@ -167,12 +166,9 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         List<String> answers = inOrder(
                 team.gameId(),
                 () -> takenOffTheTeam(member, team.id()),
-                () -> answer(
-                        admin,
-                        "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })"
-                                .formatted(team.id(), member.id())));
+                () -> answer(admin, RosterMutations.addToTeam(team.gameId(), team.id(), member.id())));
 
-        assertThat(answers).containsExactly("RemoveUserFromTeamInstanceResponse", REFUSED);
+        assertThat(answers).containsExactly(RosterMutations.ATHLETES_REMOVED, REFUSED);
         assertThat(roster(team.id())).isEmpty();
     }
 
@@ -184,10 +180,8 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = holdingTheGame(team.gameId())) {
             gate.hold();
-            Future<String> add = pool.submit(() -> answer(
-                    admin,
-                    "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })"
-                            .formatted(team.id(), admin.id())));
+            Future<String> add =
+                    pool.submit(() -> answer(admin, RosterMutations.addToTeam(team.gameId(), team.id(), admin.id())));
             gate.awaitWaiterOn(GameLockSql.SINGLE_GAME);
             assertThatCode(() -> rosters.lockTeamOrFail(team.id()))
                     .as("team not locked by the waiting add")
@@ -195,7 +189,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(team.id())).containsExactly(member.id());
             gate.release();
 
-            assertThat(add.get(WAITER_SECONDS, TimeUnit.SECONDS)).endsWith("TeamInstanceResponse");
+            assertThat(add.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(RosterMutations.ATHLETE_ADDED);
         }
         assertThat(roster(team.id())).containsExactlyInAnyOrder(member.id(), admin.id());
     }
@@ -222,17 +216,12 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     private String gone(Going going, GroupGame game) {
         return switch (going) {
             case GAME_DELETED -> answer(admin, "deleteGame(input: { id: %d })".formatted(game.id()));
-            case PLAYER_DELETED ->
-                answer(
-                        admin,
-                        "removeGameParticipant(input: { individual: { id: %d } })".formatted(playerId(game, member)));
+            case PLAYER_DELETED -> answer(admin, rosters.takeOff(playerId(game, member), member.id()));
         };
     }
 
     private String takenOffTheTeam(Caller caller, Long teamId) {
-        return answer(
-                caller,
-                "removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, member.id()));
+        return answer(caller, rosters.takeOff(teamId, member.id()));
     }
 
     private String scoreCall(Sport sport, GroupGame game, int admins, int members) {
@@ -292,11 +281,8 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
                 .get();
         if (sport != Sport.BASKETBALL) {
             for (Caller caller : List.of(admin, member)) {
-                assertThat(answer(
-                                admin,
-                                "addGameParticipant(input: { individual: { gameId: %d, userId: %d } })"
-                                        .formatted(gameId, caller.id())))
-                        .isEqualTo("AddGameParticipantResponse");
+                assertThat(answer(admin, RosterMutations.addToSingles(gameId, caller.id())))
+                        .isEqualTo(RosterMutations.ATHLETE_ADDED);
             }
         }
         return new GroupGame(gameId, groupId);
@@ -313,16 +299,8 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long teamWithTheMember(GroupGame game) {
-        return admin.tester()
-                .document("""
-                        mutation { addGameParticipant(input: {
-                          teamInstance: { requestId: "%s", gameId: %d, name: "Home", userIds: [%d] }
-                        }) { ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } } } }
-                        """.formatted(UUID.randomUUID(), game.id(), member.id()))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(Long.class)
-                .get();
+        return Long.valueOf(
+                RosterMutations.sideFrom(admin.tester(), RosterMutations.addSide(game.id(), "Home", member.id())));
     }
 
     private Team leagueTeamWithTheMember() {
@@ -364,13 +342,14 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private enum ManagerWrite {
-        GUEST("addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: \"Guest\" })"),
-        TEAM_REMOVAL("removeGameParticipant(input: { teamInstance: { id: %d } })");
+        GUEST,
+        TEAM_REMOVAL;
 
-        private final String call;
-
-        ManagerWrite(String call) {
-            this.call = call;
+        private String on(Long gameId, Long teamId) {
+            return switch (this) {
+                case GUEST -> RosterMutations.addGuestToTeam(gameId, teamId, "Guest");
+                case TEAM_REMOVAL -> RosterMutations.removeSide(teamId);
+            };
         }
     }
 
@@ -411,7 +390,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
 
     private enum Going {
         GAME_DELETED("DeleteGameResponse"),
-        PLAYER_DELETED("RemoveGameParticipantResponse");
+        PLAYER_DELETED(RosterMutations.ATHLETES_REMOVED);
 
         private final String done;
 

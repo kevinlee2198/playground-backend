@@ -61,30 +61,9 @@ class GameSideRepositoryTest extends AbstractDataJpaTest {
     class RosterRows {
 
         @Test
-        void findRosterRowsByIdIn_oneRowPerPlayer_andOneWithoutAPlayerForAnEmptyTeam() {
-            Long player1Id = placeAccount(gameId, teamId, user1Id);
-            Long guestPlayerId = place(gameId, teamId, insertGuest("Cy", null));
-            Long otherGameId = insertGame();
-            Long emptyTeamId = insertTeam(otherGameId);
-
-            List<SideRosterRow> rows = gameSideRepository.findRosterRowsByIdIn(List.of(teamId, emptyTeamId, 999_999L));
-
-            assertThat(rows)
-                    .extracting(
-                            SideRosterRow::getSideId,
-                            SideRosterRow::getGameId,
-                            SideRosterRow::getPlayerId,
-                            SideRosterRow::getUserId)
-                    .containsExactlyInAnyOrder(
-                            tuple(teamId, gameId, player1Id, user1Id),
-                            tuple(teamId, gameId, guestPlayerId, null),
-                            tuple(emptyTeamId, otherGameId, null, null));
-        }
-
-        @Test
-        void findRosterRowsByGameId_everyTeamOfTheGame() {
-            placeAccount(gameId, teamId, user1Id);
-            placeAccount(gameId, teamId, user2Id);
+        void findRosterRowsByGameId_oneRowPerAthlete_andOneWithoutAnAthleteForAnEmptyTeam() {
+            Long accountPlaceId = placeAccount(gameId, teamId, user1Id);
+            Long guestPlaceId = place(gameId, teamId, insertGuest("Cy", null));
             Long emptyTeamId = insertTeam(gameId);
             Long otherGameId = insertGame();
             placeAccount(otherGameId, insertTeam(otherGameId), user3Id);
@@ -92,11 +71,11 @@ class GameSideRepositoryTest extends AbstractDataJpaTest {
             List<SideRosterRow> rows = gameSideRepository.findRosterRowsByGameId(gameId);
 
             assertThat(rows)
-                    .extracting(SideRosterRow::getSideId, SideRosterRow::getGameId, SideRosterRow::getUserId)
+                    .extracting(SideRosterRow::getSideId, SideRosterRow::getPlayerId, SideRosterRow::getUserId)
                     .containsExactlyInAnyOrder(
-                            tuple(teamId, gameId, user1Id),
-                            tuple(teamId, gameId, user2Id),
-                            tuple(emptyTeamId, gameId, null));
+                            tuple(teamId, accountPlaceId, user1Id),
+                            tuple(teamId, guestPlaceId, null),
+                            tuple(emptyTeamId, null, null));
         }
     }
 
@@ -145,7 +124,7 @@ class GameSideRepositoryTest extends AbstractDataJpaTest {
 
     private Long place(Long gameId, Long teamId, Long personId) {
         return jdbc.queryForObject(
-                "INSERT INTO game_player (game_id, side_id, person_id) VALUES (?, ?, ?) RETURNING id",
+                "INSERT INTO game_athlete (game_id, side_id, person_id) VALUES (?, ?, ?) RETURNING id",
                 Long.class,
                 gameId,
                 teamId,

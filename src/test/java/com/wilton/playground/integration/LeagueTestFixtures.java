@@ -108,13 +108,9 @@ final class LeagueTestFixtures {
     }
 
     String teamInstanceId(String gameId, String teamName) {
-        return admin.document("""
-                        query { game(id: "%s") { participants(first: 10) { edges { node {
-                          id ... on TeamInstance { name }
-                        } } } } }
-                        """.formatted(gameId))
+        return admin.document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_NAMES))
                 .execute()
-                .path("game.participants.edges[?(@.node.name == '%s')].node.id".formatted(teamName))
+                .path("game.sides[?(@.name == '%s')].id".formatted(teamName))
                 .entityList(String.class)
                 .hasSize(1)
                 .get()
@@ -237,7 +233,7 @@ final class LeagueTestFixtures {
         return """
                 reportGameResult(input: {
                   gameId: "%s",
-                  totals: [{ teamInstanceId: "%s", total: %d }, { teamInstanceId: "%s", total: %d }]
+                  totals: [{ sideId: "%s", total: %d }, { sideId: "%s", total: %d }]
                 })""".formatted(gameId, homeTiId, home, awayTiId, away);
     }
 

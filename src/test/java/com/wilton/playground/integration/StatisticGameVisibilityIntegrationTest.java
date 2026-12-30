@@ -37,46 +37,6 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
                 .get();
     }
 
-    private String addTeamAndGetId(HttpGraphQlTester tester, String gameId, String name) {
-        return tester.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: {
-                            requestId: "%s",
-                            gameId: %s,
-                            name: "%s"
-                          }}) {
-                            ... on AddGameParticipantResponse {
-                              participant {
-                                ... on TeamInstance { id }
-                              }
-                            }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId, name))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private void addUserToTeam(HttpGraphQlTester tester, String teamId, String userId) {
-        tester.document("""
-                        mutation {
-                          addUserToTeamInstance(input: {
-                            teamInstanceId: %s,
-                            userId: %s
-                          }) {
-                            ... on AddUserToTeamInstanceResponse {
-                              teamInstance { id }
-                            }
-                          }
-                        }
-                        """.formatted(teamId, userId))
-                .execute()
-                .path("addUserToTeamInstance.teamInstance.id")
-                .hasValue();
-    }
-
     private void startGame(HttpGraphQlTester tester, String gameId) {
         tester.document("""
                         mutation {
@@ -107,8 +67,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
     private String setupPrivateGameWithStats(HttpGraphQlTester ownerTester) {
         String userId = getCurrentUserId(ownerTester).toString();
         String gameId = createBasketballGame(ownerTester, "PRIVATE");
-        String teamId = addTeamAndGetId(ownerTester, gameId, "Team A");
-        addUserToTeam(ownerTester, teamId, userId);
+        RosterMutations.sideFrom(ownerTester, RosterMutations.addSide(gameId, "Team A", userId));
         startGame(ownerTester, gameId);
         saveStats(ownerTester, gameId, userId);
         return gameId;
@@ -179,8 +138,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
             String userId = getCurrentUserId(ownerTester).toString();
 
             String publicGameId = createBasketballGame(ownerTester, null);
-            String publicTeamId = addTeamAndGetId(ownerTester, publicGameId, "Public Team");
-            addUserToTeam(ownerTester, publicTeamId, userId);
+            RosterMutations.sideFrom(ownerTester, RosterMutations.addSide(publicGameId, "Public Team", userId));
             startGame(ownerTester, publicGameId);
             saveStats(ownerTester, publicGameId, userId);
 
@@ -255,8 +213,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
 
         private String plannedWithOwnStats(Account owner) {
             String gameId = createBasketballGame(owner.tester(), null);
-            String teamId = addTeamAndGetId(owner.tester(), gameId, "Team A");
-            addUserToTeam(owner.tester(), teamId, owner.id().toString());
+            RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(gameId, "Team A", owner.id()));
             startGame(owner.tester(), gameId);
             saveStats(owner.tester(), gameId, owner.id().toString());
             return gameId;

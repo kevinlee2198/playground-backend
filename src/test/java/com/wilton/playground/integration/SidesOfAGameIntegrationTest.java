@@ -3,7 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import java.util.UUID;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -29,9 +29,7 @@ class SidesOfAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 "PUBLIC");
         giveLowerIdToTheSecondSide(gameId);
 
-        assertThat(teamNames(gameId, "first: 10")).containsExactly("Home", "Away");
-        assertThat(teamNames(gameId, "first: 1, after: \"%s\"".formatted(cursorOfTheFirstSide(gameId))))
-                .containsExactly("Away");
+        assertThat(teamNames(gameId)).containsExactly("Home", "Away");
         assertThat(http("GET", CalendarFeedUrls.leagueFeedPath(owner.tester(), leagueId))
                         .body())
                 .contains("\r\nSUMMARY:Home vs Away — Basketball\r\n");
@@ -42,59 +40,41 @@ class SidesOfAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = logTennisSingles(owner, me(), guest("Di"), false);
         giveLowerIdToTheSecondSide(gameId);
 
-        List<String> types = owner.tester()
-                .document("""
-                        query { game(id: %s) { participants(first: 10) { edges { node {
-                          ... on IndividualParticipant { participant { __typename } }
-                        } } } } }
-                        """.formatted(gameId))
+        List<Map<String, Object>> sides = owner.tester()
+                .document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
-                .path("game.participants.edges[*].node.participant.__typename")
-                .entityList(String.class)
+                .path("game.sides")
+                .entityList(MAP)
                 .get();
-        assertThat(types).containsExactly("User", "GuestParticipant");
+        assertThat(sides).hasSize(2);
+        assertThat(userIdsOf(sides.getFirst())).containsExactly(owner.id().toString());
+        assertThat(guestNamesOf(sides.getLast())).containsExactly("Di");
     }
 
     @Test
     void plannedTeams_comeInTheOrderTheyWereAdded_andATeamAddedAfterARemovalComesLast() {
         Sides sides = plannedTeams(owner, "basketball", "{ format: FIVE_ON_FIVE }", "PUBLIC");
         giveLowerIdToTheSecondSide(sides.gameId());
-        assertThat(teamNames(sides.gameId(), "first: 10")).containsExactly("Home", "Away");
+        assertThat(teamNames(sides.gameId())).containsExactly("Home", "Away");
 
-        assertThat(mutationTypename(
-                        owner, "removeGameParticipant(input: { teamInstance: { id: %d } })".formatted(sides.first())))
-                .isEqualTo("RemoveGameParticipantResponse");
-        assertThat(mutationTypename(
-                        owner,
-                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Late\" } })"
-                                .formatted(UUID.randomUUID(), sides.gameId())))
-                .isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(owner, RosterMutations.removeSide(sides.first())))
+                .isEqualTo(RosterMutations.SIDE_REMOVED);
+        assertThat(mutationTypename(owner, RosterMutations.addSide(sides.gameId(), "Late")))
+                .isEqualTo(RosterMutations.SIDE_ADDED);
 
-        assertThat(teamNames(sides.gameId(), "first: 10")).containsExactly("Away", "Late");
+        assertThat(teamNames(sides.gameId())).containsExactly("Away", "Late");
     }
 
     private void giveLowerIdToTheSecondSide(String gameId) {
         assertThat(rosters.giveLowerIdToTheSecondSide(Long.valueOf(gameId))).isEqualTo(1);
     }
 
-    private List<String> teamNames(String gameId, String page) {
+    private List<String> teamNames(String gameId) {
         return owner.tester()
-                .document("""
-                        query { game(id: %s) { participants(%s) { edges { node { ... on TeamInstance { name } } } } } }
-                        """.formatted(gameId, page))
+                .document(RosterQueries.ofGame(gameId, RosterQueries.TEAM_NAMES))
                 .execute()
-                .path("game.participants.edges[*].node.name")
+                .path("game.sides[*].name")
                 .entityList(String.class)
-                .get();
-    }
-
-    private String cursorOfTheFirstSide(String gameId) {
-        return owner.tester()
-                .document("query { game(id: %s) { participants(first: 1) { pageInfo { endCursor } } } }"
-                        .formatted(gameId))
-                .execute()
-                .path("game.participants.pageInfo.endCursor")
-                .entity(String.class)
                 .get();
     }
 }

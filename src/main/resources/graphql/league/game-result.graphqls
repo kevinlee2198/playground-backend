@@ -4,9 +4,9 @@ type GameResult implements Node {
   reportedAt: DateTime!
   confirmedBy: User
   confirmedAt: DateTime
-  """The winning team: the forfeit winner for forfeits, otherwise read from the current scores.
-  Null for a tie, and while a team's score is missing. A game with a missing score is left out of the standings."""
-  winnerTeamInstance: TeamInstance
+  """The side that won: the forfeit winner for forfeits, otherwise read from the current scores.
+  Null for a tie, and while a side's score is missing. A game with a missing score is left out of the standings."""
+  winnerSide: GameSide
 }
 
 extend type Game {
@@ -38,7 +38,7 @@ enum GameOutcome {
   Unfinalizing returns the outcome to REPORTED_AWAITING_CONFIRM.
   """
   CONFIRMED
-  """Game.gameStatus = FORFEITED — the winner is GameResult.winnerTeamInstance."""
+  """Game.gameStatus = FORFEITED — the winner is GameResult.winnerSide."""
   FORFEITED
   """Game.gameStatus = CANCELLED — terminal; the game cannot be reported, confirmed, or won."""
   CANCELLED
@@ -81,11 +81,11 @@ extend type Mutation {
 input ReportGameResultInput {
   gameId: ID!
   """The final totals of both teams. Omit to report the score already entered."""
-  totals: [TeamTotalInput!]
+  totals: [SideTotalInput!]
 }
 
-input TeamTotalInput {
-  teamInstanceId: ID!
+input SideTotalInput {
+  sideId: ID!
   """Points, 0 to 999, or sets won, 0 to 25, by the kind of score of the sport."""
   total: Int!
 }

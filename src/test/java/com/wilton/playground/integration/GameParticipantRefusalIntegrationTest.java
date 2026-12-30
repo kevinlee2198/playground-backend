@@ -25,7 +25,7 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
     @ParameterizedTest
     @MethodSource({"callsThatAdd", "otherCalls"})
     void somethingThatDoesNotExist_isRefused(String call) {
-        Places nowhere = new Places(MISSING, MISSING, MISSING, MISSING);
+        Places nowhere = new Places(MISSING, MISSING, MISSING, MISSING, MISSING);
 
         assertRefused(owner, nowhere.in(call, owner.id()));
     }
@@ -65,49 +65,41 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
 
     private static Stream<String> callsThatAdd() {
         return Stream.of(
-                "addGameParticipant(input: { teamInstance: { requestId: \"$request\", gameId: $game, name: \"New\", userIds: [$user] } })",
-                "addGameParticipant(input: { individual: { gameId: $singles, userId: $user } })",
-                "addUserToTeamInstance(input: { teamInstanceId: $team, userId: $user })");
+                "addSide(input: { requestId: \"$request\", gameId: $game, name: \"New\", userIds: [$user] })",
+                "addAthlete(input: { requestId: \"$request\", gameId: $singles, athlete: { userId: $user } })",
+                "addAthlete(input: { requestId: \"$request\", gameId: $game, sideId: $team, athlete: { userId: $user } })");
     }
 
     private static Stream<String> otherCalls() {
         return Stream.of(
-                "removeGameParticipant(input: { teamInstance: { id: $team } })",
-                "removeGameParticipant(input: { individual: { id: $participant } })",
-                "addGuestToTeamInstance(input: { teamInstanceId: $team, displayName: \"Dave\" })",
-                "removeUserFromTeamInstance(input: { teamInstanceId: $team, userId: $user })",
-                "removeUsersFromTeamInstance(input: { teamInstanceId: $team, userIds: [$user] })",
-                "removeHiddenUserFromTeamInstance(input: { teamInstanceId: $team, hiddenUserId: \"nobody\" })");
+                "removeSide(input: { id: $team })",
+                "removeSide(input: { id: $singlesSide })",
+                "addAthlete(input: { requestId: \"$request\", gameId: $game, sideId: $team, athlete: { guestName: \"Dave\" } })",
+                "removeAthletes(input: { gameId: $game, athleteIds: [$athlete] })",
+                "removeAthletes(input: { gameId: $game, athleteIds: [] })");
     }
 
-    private record Places(String game, String singles, String team, String participant) {
+    private record Places(String game, String singles, String team, String singlesSide, String athlete) {
 
         private String in(String call, Long userId) {
             return call.replace("$request", UUID.randomUUID().toString())
                     .replace("$game", game)
+                    .replace("$singlesSide", singlesSide)
                     .replace("$singles", singles)
                     .replace("$team", team)
-                    .replace("$participant", participant)
+                    .replace("$athlete", athlete)
                     .replace("$user", userId.toString());
         }
     }
 
     private Places places(String visibility) {
-        return places(owner, visibility);
-    }
-
-    private static Places places(Account creator, String visibility) {
-        String game = game(creator, "basketball", "FIVE_ON_FIVE", visibility);
-        String singles = game(creator, "tennis", "SINGLES", visibility);
-        String team = added(
-                creator,
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team\", userIds: [%s] } })"
-                        .formatted(UUID.randomUUID(), game, creator.id()));
-        String participant = added(
-                creator,
-                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
-                        .formatted(singles, creator.id()));
-        return new Places(game, singles, team, participant);
+        String game = game(owner, "basketball", "FIVE_ON_FIVE", visibility);
+        String singles = game(owner, "tennis", "SINGLES", visibility);
+        String team = RosterMutations.sideFrom(owner.tester(), RosterMutations.addSide(game, "Team", owner.id()));
+        String singlesSide =
+                RosterMutations.sideFrom(owner.tester(), RosterMutations.addToSingles(singles, owner.id()));
+        String athlete = rosters.placesOn(Long.valueOf(team)).getFirst().toString();
+        return new Places(game, singles, team, singlesSide, athlete);
     }
 
     private static String game(Account creator, String sport, String format, String visibility) {
@@ -117,14 +109,6 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
                         .formatted(sport, format, UUID.randomUUID(), visibility),
                 "... on CreateGameResponse { game { id } }");
         return (String) map(created.get("game")).get("id");
-    }
-
-    private static String added(Account creator, String call) {
-        Map<String, Object> added = mutation(
-                creator,
-                call,
-                "... on AddGameParticipantResponse { participant { ... on TeamInstance { id } ... on IndividualParticipant { id } } }");
-        return (String) map(added.get("participant")).get("id");
     }
 
     private List<Map<String, Object>> savedPlayers() {

@@ -14,8 +14,8 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.controller.converter.OwnedGuestToGuestParticipantGraphQLDto;
-import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
+import com.wilton.playground.core.controller.converter.OwnedGuestToGuestGraphQLDto;
+import com.wilton.playground.core.controller.dto.GuestGraphQLDto;
 import com.wilton.playground.core.service.GuestService;
 import com.wilton.playground.core.service.dto.OwnedGuest;
 import com.wilton.playground.user.controller.TestUserControllerConfiguration;
@@ -69,8 +69,8 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
 
     @BeforeEach
     void stubConversion() {
-        when(conversionService.convert(any(OwnedGuest.class), eq(GuestParticipantGraphQLDto.class)))
-                .thenAnswer(inv -> new OwnedGuestToGuestParticipantGraphQLDto().convert(inv.getArgument(0)));
+        when(conversionService.convert(any(OwnedGuest.class), eq(GuestGraphQLDto.class)))
+                .thenAnswer(inv -> new OwnedGuestToGuestGraphQLDto().convert(inv.getArgument(0)));
     }
 
     private void signIn() {
@@ -92,7 +92,7 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubSamWindow(int gameCount, boolean hasNext) {
         ScrollPosition samPosition = ScrollPosition.forward(Map.of("name", "sam", "id", 7L));
-        stubWindow(Window.from(List.of(new OwnedGuest(7L, "Sam", OWNER_ID, gameCount)), index -> samPosition, hasNext));
+        stubWindow(Window.from(List.of(new OwnedGuest(7L, "Sam", gameCount)), index -> samPosition, hasNext));
     }
 
     private GraphQlTester.Response guests(String search, Integer first, String after) {

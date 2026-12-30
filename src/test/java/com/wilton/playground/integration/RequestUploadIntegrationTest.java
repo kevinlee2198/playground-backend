@@ -338,21 +338,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
     private String gameWithPlayer() {
         String gameId = createBasketballGame(owner, "PUBLIC");
-        String teamId = owner.document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Team A" } }) {
-                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-        assertTypename(
-                owner,
-                "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d })".formatted(teamId, playerId),
-                "AddUserToTeamInstanceResponse");
+        RosterMutations.sideFrom(owner, RosterMutations.addSide(gameId, "Team A", playerId));
         return gameId;
     }
 

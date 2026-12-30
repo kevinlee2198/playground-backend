@@ -1,9 +1,7 @@
 package com.wilton.playground.configuration.graphql;
 
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
-import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
@@ -128,18 +126,6 @@ class GraphQLConfig {
                         .description("Custom Int scalar type for whole numbers above zero")
                         .coercing(new PositiveIntScalar())
                         .build())
-                .type(
-                        "GameParticipant",
-                        typeWiring -> typeWiring.typeResolver(env -> {
-                            Object javaObject = env.getObject();
-                            return switch (javaObject) {
-                                case TeamInstanceGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("TeamInstance");
-                                case IndividualParticipantGraphQLDto ignored ->
-                                    env.getSchema().getObjectType("IndividualParticipant");
-                                case null, default -> null;
-                            };
-                        }))
                 .type(
                         "SideScore",
                         typeWiring -> typeWiring.typeResolver(env -> {

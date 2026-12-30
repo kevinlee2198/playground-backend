@@ -11,13 +11,14 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.GameSideRepository;
+import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameOutcome;
@@ -67,6 +68,9 @@ class GameResultSchemaContributorTest {
     private GameSideRepository gameSideRepository;
 
     @Mock
+    private GameParticipantService gameParticipantService;
+
+    @Mock
     private GameScoreService gameScoreService;
 
     @Mock
@@ -88,6 +92,7 @@ class GameResultSchemaContributorTest {
                 leagueRepository,
                 leagueService,
                 gameSideRepository,
+                gameParticipantService,
                 gameScoreService,
                 principalAttributes,
                 playgroundUserService,
@@ -503,21 +508,24 @@ class GameResultSchemaContributorTest {
     }
 
     @Nested
-    class WinnerTeamInstance {
+    class WinnerSide {
 
         private static final Long OTHER_GAME_ID = 101L;
         private static final Long OTHER_TI_ID = 501L;
 
-        private TeamInstanceGraphQLDto stubTeamInstance(Long id) {
-            GameSide ti = new GameSide();
-            ti.setId(id);
-            ti.setName("Team " + id);
-            TeamInstanceGraphQLDto tiDto = new TeamInstanceGraphQLDto();
-            tiDto.setId(id);
-            tiDto.setName("Team " + id);
-            when(conversionService.convert(ti, TeamInstanceGraphQLDto.class)).thenReturn(tiDto);
-            when(gameSideRepository.findAllById(Set.of(id))).thenReturn(List.of(ti));
-            return tiDto;
+        private static GameSide side(Long id, Long gameId) {
+            Game game = new Game();
+            game.setId(gameId);
+            game.setSportType(SportType.SOCCER);
+            GameSide side = new GameSide();
+            side.setId(id);
+            side.setGame(game);
+            side.setName("Team " + id);
+            return side;
+        }
+
+        private static GameSideGraphQLDto shown(Long id, Long gameId) {
+            return new GameSideGraphQLDto(id, gameId, "Team " + id, null, SportType.SOCCER);
         }
 
         @Test
@@ -525,35 +533,20 @@ class GameResultSchemaContributorTest {
             GameResultGraphQLDto source = new GameResultGraphQLDto(GAME_ID, USER_ID, Instant.now(), null, null, null);
             when(gameScoreService.resultsOf(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, new Tie()));
 
-            Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> result = contributor.winnerTeamInstance(List.of(source));
-
-            assertThat(result).containsEntry(source, null);
+            assertThat(contributor.winnerSide(List.of(source))).containsEntry(source, null);
         }
 
         @Test
         void forfeitWinner_isTheStoredColumn_andScoresAreNotConsulted() {
             GameResultGraphQLDto source = new GameResultGraphQLDto(GAME_ID, USER_ID, Instant.now(), null, null, TI_ID);
-            TeamInstanceGraphQLDto tiDto = stubTeamInstance(TI_ID);
+            when(gameParticipantService.getSidesByIds(Set.of(TI_ID))).thenReturn(List.of(side(TI_ID, GAME_ID)));
 
-            Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> result = contributor.winnerTeamInstance(List.of(source));
-
-            assertThat(result).containsEntry(source, tiDto);
+            assertThat(contributor.winnerSide(List.of(source))).containsEntry(source, shown(TI_ID, GAME_ID));
             verifyNoInteractions(gameScoreService);
         }
 
         @Test
-        void nonForfeit_isDerivedFromCurrentScores() {
-            GameResultGraphQLDto source = new GameResultGraphQLDto(GAME_ID, USER_ID, Instant.now(), null, null, null);
-            TeamInstanceGraphQLDto tiDto = stubTeamInstance(TI_ID);
-            when(gameScoreService.resultsOf(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, new Winner(TI_ID)));
-
-            Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> result = contributor.winnerTeamInstance(List.of(source));
-
-            assertThat(result).containsEntry(source, tiDto);
-        }
-
-        @Test
-        void mixedBatch_derivesOnlyNonForfeitRows_andLoadsTeamInstancesOnce() {
+        void mixedBatch_derivesOnlyNonForfeitRows_andLoadsTheSidesOnce() {
             GameResultGraphQLDto forfeit = new GameResultGraphQLDto(GAME_ID, USER_ID, Instant.now(), null, null, TI_ID);
             GameResultGraphQLDto scored =
                     new GameResultGraphQLDto(OTHER_GAME_ID, USER_ID, Instant.now(), null, null, null);
@@ -561,23 +554,14 @@ class GameResultSchemaContributorTest {
             GameResultGraphQLDto tied = new GameResultGraphQLDto(tiedGameId, USER_ID, Instant.now(), null, null, null);
             when(gameScoreService.resultsOf(Set.of(OTHER_GAME_ID, tiedGameId)))
                     .thenReturn(Map.of(OTHER_GAME_ID, new Winner(OTHER_TI_ID), tiedGameId, new Tie()));
-            GameSide forfeitTi = new GameSide();
-            forfeitTi.setId(TI_ID);
-            GameSide scoredTi = new GameSide();
-            scoredTi.setId(OTHER_TI_ID);
-            TeamInstanceGraphQLDto forfeitDto = new TeamInstanceGraphQLDto();
-            TeamInstanceGraphQLDto scoredDto = new TeamInstanceGraphQLDto();
-            when(gameSideRepository.findAllById(Set.of(TI_ID, OTHER_TI_ID))).thenReturn(List.of(forfeitTi, scoredTi));
-            when(conversionService.convert(forfeitTi, TeamInstanceGraphQLDto.class))
-                    .thenReturn(forfeitDto);
-            when(conversionService.convert(scoredTi, TeamInstanceGraphQLDto.class))
-                    .thenReturn(scoredDto);
+            when(gameParticipantService.getSidesByIds(Set.of(TI_ID, OTHER_TI_ID)))
+                    .thenReturn(List.of(side(TI_ID, GAME_ID), side(OTHER_TI_ID, OTHER_GAME_ID)));
 
-            Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> result =
-                    contributor.winnerTeamInstance(List.of(forfeit, scored, tied));
-
-            assertThat(result).containsEntry(forfeit, forfeitDto).containsEntry(scored, scoredDto);
-            verify(gameSideRepository).findAllById(any());
+            assertThat(contributor.winnerSide(List.of(forfeit, scored, tied)))
+                    .containsEntry(forfeit, shown(TI_ID, GAME_ID))
+                    .containsEntry(scored, shown(OTHER_TI_ID, OTHER_GAME_ID))
+                    .containsEntry(tied, null);
+            verify(gameParticipantService).getSidesByIds(any());
         }
     }
 }

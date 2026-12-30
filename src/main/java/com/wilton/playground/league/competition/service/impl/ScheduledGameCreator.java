@@ -8,8 +8,8 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.dto.AddSideRequest;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
-import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
@@ -130,8 +130,8 @@ class ScheduledGameCreator {
         Set<Long> homePlayers = rosterUsers.realUserIdsForTeam(homeTeam.getId());
         Set<Long> awayPlayers = new HashSet<>(rosterUsers.realUserIdsForTeam(awayTeam.getId()));
         awayPlayers.removeAll(homePlayers);
-        createTeamInstanceFor(locked, homeTeam, homePlayers, principal);
-        createTeamInstanceFor(locked, awayTeam, awayPlayers, principal);
+        addSideFor(locked, homeTeam, homePlayers, principal);
+        addSideFor(locked, awayTeam, awayPlayers, principal);
 
         eventPublisher.publishEvent(new GameScheduledEvent(game.getId(), league.getId(), seasonId, principal.id()));
         return game;
@@ -157,13 +157,9 @@ class ScheduledGameCreator {
         return team;
     }
 
-    private void createTeamInstanceFor(
-            LockedGame locked, LeagueTeam team, Set<Long> userIds, PlaygroundPrincipal principal) {
-        CreateTeamInstanceRequest tiRequest = new CreateTeamInstanceRequest();
-        tiRequest.setName(team.getName());
-        tiRequest.setUserIds(userIds);
-        tiRequest.setLeagueTeamId(team.getId());
-        tiRequest.setColor(team.getColor());
-        gameParticipantService.createTeamInstance(locked, tiRequest, principal);
+    private void addSideFor(LockedGame locked, LeagueTeam team, Set<Long> userIds, PlaygroundPrincipal principal) {
+        AddSideRequest request = new AddSideRequest(
+                null, locked.game().getId(), team.getName(), null, userIds, team.getId(), team.getColor());
+        gameParticipantService.addSide(locked, request, principal);
     }
 }

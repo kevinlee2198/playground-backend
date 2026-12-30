@@ -247,23 +247,15 @@ type TennisSet {
   tiebreakPoints: Int
 }
 
-"""
-A guest: a person without an account, named on a game. Only the account that added it can reuse it in logGame
-(CurrentUser.guests); +1s from group sign-ups cannot be reused.
-"""
-type GuestParticipant implements Node {
+"""One of your guests: a person without an account whom you named on a game."""
+type Guest implements Node {
   id: ID!
   displayName: String!
-  """
-  The account that added the guest. Null if you and that account are in a block (either of you blocked the other).
-  Never null on your own guests (CurrentUser.guests).
-  """
-  addedBy: User
 }
 
 type OwnedGuestEdge implements Edge {
   cursor: String!
-  node: GuestParticipant!
+  node: Guest!
   """The number of games this guest is on, each game counted once. Always at least 1."""
   gameCount: Int!
 }
@@ -275,63 +267,46 @@ type OwnedGuestConnection implements Connection {
 
 extend type CurrentUser {
   """
-  Your guests, to reuse in logGame with GamePlayerInput.guestId, sorted by name ignoring case. Only guests on at least
+  Your guests, to reuse in logGame with LogGameAthleteInput.guestId, sorted by name ignoring case. Only guests on at least
   one game; +1s brought to group games are not included. search matches the start of the name, ignoring case and spaces
   around the search; at most 100 characters. first: 1 to 50, default 10.
   """
   guests(search: String, first: Int, after: String): OwnedGuestConnection!
 }
 
-"""
-A grouping of users in a game. Is game-specific.
-"""
-type TeamInstance implements Node & GameParticipant {
+"""What the sides of a game are."""
+enum ParticipationType {
+  """Teams, each of any number of athletes."""
+  TEAM
+  """Single athletes: at most one on each side."""
+  INDIVIDUAL
+}
+
+"""One side of one game: a team, or a single athlete."""
+type GameSide {
   id: ID!
+  """A team's name. Null on a team without one, and in a singles game."""
   name: String
   description: String
   """
-  The accounts on this team. Someone you are in a block with (either of you blocked the other) is a HiddenUser, listed
-  after everyone you can see. Guests are in guests.
+  Who is on this side, in the order they were added; those without a name come last. Empty for a team nobody is on yet,
+  and where someone removed themselves from a recorded singles game: their side and its score stay (show "Athlete").
   """
-  roster: [GameUser!]!
-  guests: [GuestParticipant!]!
+  athletes: [GameAthlete!]!
   """Null until a score is entered."""
   score: SideScore
+  """
+  Whether the viewer may do this to the side right now. False for a visitor. Only JOIN can be asked about a side, and it
+  is always false in a singles game: ask the game.
+  """
+  can(action: Action!): Boolean!
 }
 
-type IndividualParticipant implements Node & GameParticipant {
+"""One person's place in one game."""
+type GameAthlete {
+  """The place's id, not the person's. It means nothing outside this game."""
   id: ID!
-  """
-  The participant: a registered user, a named guest, or a HiddenUser in place of someone you are in a block with
-  (either of you blocked the other). Null for a former player: someone who removed themselves from this recorded
-  singles game; their side and its score stay (show "Former player").
-  Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
-  """
-  participant: IndividualParticipantWho
-  """Null until a score is entered."""
-  score: SideScore
-}
-
-"""
-The participant: a registered user, a named guest, or a HiddenUser.
-Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
-"""
-union IndividualParticipantWho = User | GuestParticipant | HiddenUser
-
-interface GameParticipant implements Node {
-  id: ID!
-  """Null until a score is entered."""
-  score: SideScore
-}
-
-type GameParticipantEdge implements Edge {
-  cursor: String!
-  node: GameParticipant!
-}
-
-type GameParticipantConnection implements Connection {
-  edges: [GameParticipantEdge!]!
-  pageInfo: PageInfo!
+  person: Person!
 }
 
 """
@@ -419,17 +394,12 @@ type Game implements Node {
   Making the game PRIVATE replaces it: links shared before stop working, also after the game is PUBLIC again.
   """
   shareToken: String
+  participationType: ParticipationType!
   """
-  The sides of the game: either teams or individuals. Relay / Connection pagination.
-  The order is fixed when a side is made: the home team before the away team in a scheduled league game, the order of
+  The sides, by their number: the home team before the away team in a scheduled league game, the order of
   LogGameInput.sides in a logged game, and otherwise the order in which they were added.
   """
-  participants(
-    first: Int
-    after: String
-    last: Int
-    before: String
-  ): GameParticipantConnection!
+  sides: [GameSide!]!
   """
   Media (images, videos, links) attached to this game.
   """
@@ -480,11 +450,6 @@ type ViewerFollowingUsers {
 
 extend type Game {
   """Whether the viewer may do this to the game right now. False for a visitor."""
-  can(action: Action!): Boolean!
-}
-
-extend type TeamInstance {
-  """Whether the viewer may do this to the team right now. False for a visitor. Only JOIN can be asked about a team."""
   can(action: Action!): Boolean!
 }
 
@@ -599,138 +564,61 @@ input GameSortInput {
   direction: SortDirection = ASC
 }
 
-"""
-Add a team instance to a game.
-Use for team sports (5v5 basketball, doubles tennis, football).
-It takes nobody who is already on another team of the game, and no more people than the team size.
-Refused when the game has no room for another team.
-"""
-input AddTeamInstanceInput {
-  """Made by the app when the form opens. Sending it again returns the team that was created the first time."""
+"""A new team, of accounts only. Guests are added with addAthlete."""
+input AddSideInput {
+  """Made by the app when the form opens. Sending it again returns the team that was added the first time."""
   requestId: ID!
   gameId: ID!
   name: String!
   description: String
-  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
+  """At most 100 ids; more is rejected with a BAD_REQUEST error. An id given twice counts once."""
   userIds: [ID!]
 }
 
-"""
-Add an individual participant to a game.
-Use for individual sports (singles tennis, 3v3 basketball).
-Adding someone who is already in the game returns their participant. Refused when the game has no room for another person.
-"""
-input AddIndividualParticipantInput {
+type AddSideResponse {
+  side: GameSide!
+}
+
+input AddAthleteInput {
+  """
+  Made by the app when the form opens, or for one tap. Sending it again returns the athlete's side and adds nobody, for
+  as long as the athlete is in the game.
+  """
+  requestId: ID!
   gameId: ID!
-  userId: ID!
+  """The team. Needed in a team game, refused in a singles game, where the athlete gets a side of their own."""
+  sideId: ID
+  athlete: NewAthleteInput!
 }
 
-"""
-Add a participant to a game.
-The participant type must match the game's format:
-- Team sports (basketball, football, doubles tennis/pball, baseball): use teamInstance
-- Individual sports (singles tennis, singles pball): use individual
-"""
-input AddGameParticipantInput @oneOf {
-  teamInstance: AddTeamInstanceInput
-  individual: AddIndividualParticipantInput
+"""Who is added to a game."""
+input NewAthleteInput @oneOf {
+  userId: ID
+  """A guest, someone without an account, by name: 1 to 50 characters, stored trimmed and not only spaces."""
+  guestName: String
 }
 
-type AddGameParticipantResponse {
-  participant: GameParticipant!
+type AddAthleteResponse {
+  """The side the athlete is on."""
+  side: GameSide!
 }
 
-"""
-Remove a team instance from a game.
-"""
-input RemoveTeamInstanceInput {
+input RemoveAthletesInput {
+  gameId: ID!
+  """GameAthlete.id. At most 100 ids; more is rejected with a BAD_REQUEST error. An id given twice counts once."""
+  athleteIds: [ID!]!
+}
+
+type RemoveAthletesResponse {
+  gameId: ID!
+}
+
+input RemoveSideInput {
   id: ID!
 }
 
-"""
-Remove an individual participant from a game.
-"""
-input RemoveIndividualParticipantInput {
-  id: ID!
-}
-
-"""
-Remove a participant from a game.
-Must specify which type of participant is being removed.
-"""
-input RemoveGameParticipantInput @oneOf {
-  teamInstance: RemoveTeamInstanceInput
-  individual: RemoveIndividualParticipantInput
-}
-
-type RemoveGameParticipantResponse {
-  id: ID!
-}
-
-"""
-Add a user to an existing team instance.
-Refused when the team is full. Nobody who is on another team of the game can be added.
-"""
-input AddUserToTeamInstanceInput {
-  teamInstanceId: ID!
-  userId: ID!
-}
-
-type AddUserToTeamInstanceResponse {
-  teamInstance: TeamInstance!
-}
-
-"""
-Add a named guest (someone without an account) to an existing team instance.
-On a game whose result was entered after it was played, guests count toward the team size and a full team takes no
-guest. On any other game guests do not count, and a full team still takes one.
-"""
-input AddGuestToTeamInstanceInput {
-  teamInstanceId: ID!
-  """1 to 50 characters, not only spaces."""
-  displayName: String!
-}
-
-type AddGuestToTeamInstanceResponse {
-  teamInstance: TeamInstance!
-}
-
-"""
-Remove a user from a team instance.
-"""
-input RemoveUserFromTeamInstanceInput {
-  teamInstanceId: ID!
-  userId: ID!
-}
-
-type RemoveUserFromTeamInstanceResponse {
-  teamInstance: TeamInstance!
-}
-
-"""
-Remove a team member shown to you as a HiddenUser.
-"""
-input RemoveHiddenUserFromTeamInstanceInput {
-  teamInstanceId: ID!
-  """HiddenUser.id as this team's game showed it to you."""
-  hiddenUserId: ID!
-}
-
-type RemoveHiddenUserFromTeamInstanceResponse {
-  teamInstance: TeamInstance!
-}
-
-"""
-Remove multiple users from a team instance.
-"""
-input RemoveUsersFromTeamInstanceInput {
-  teamInstanceId: ID!
-  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
-  userIds: [ID!]!
-}
-
-type RemoveUsersFromTeamInstanceResponse {
-  teamInstance: TeamInstance!
+type RemoveSideResponse {
+  gameId: ID!
 }
 
 input CreateBaseballGameMetadataInput {
@@ -854,11 +742,11 @@ input GameStartInput {
   timeZone: String!
 }
 
-"""One person on a side. Exactly one field."""
-input GamePlayerInput @oneOf {
+"""One athlete on a side. Exactly one field."""
+input LogGameAthleteInput @oneOf {
   """An account: you or someone else. Each account at most once in the whole game. Refused for an unknown id and for an account you cannot add. Accounts other than you are told they were added."""
   userId: ID
-  """An existing guest, by id. Each guest at most once in the whole game. In logGame it must be one of your guests (CurrentUser.guests); any other id is refused."""
+  """One of your guests (CurrentUser.guests), by id; any other id is refused. Each guest at most once in the whole game."""
   guestId: ID
   """A new guest, by name: at most 50 characters, stored trimmed and not only spaces. Anyone who can see the game sees it."""
   newGuestName: String
@@ -867,12 +755,12 @@ input GamePlayerInput @oneOf {
 """One side of a logged game."""
 input LogGameSideInput {
   """
-  Team formats only: at most 50 characters, stored trimmed and not only spaces. A team side needs a name or at least one player.
+  Team formats only: at most 50 characters, stored trimmed and not only spaces. A team side needs a name or at least one athlete.
   Refused on a singles side.
   """
   name: String
   """Singles: exactly 1. Doubles: 1 or 2, guests included. Other team sports: 0 to 50."""
-  players: [GamePlayerInput!]!
+  athletes: [LogGameAthleteInput!]!
   """This side's final score. Give it for both sides or for neither ("Skip, no score")."""
   score: SideScoreInput
 }
@@ -882,7 +770,7 @@ input LogGameInput {
   requestId: ID!
   sport: GameSportInput!
   start: GameStartInput!
-  """Exactly 2, in the order in which Game.participants returns them."""
+  """Exactly 2, in the order in which Game.sides returns them."""
   sides: [LogGameSideInput!]!
   """Caption, at most 1,000 characters."""
   description: String
@@ -952,7 +840,7 @@ input SaveGameScoreInput {
 }
 
 input GameSideScoreInput {
-  participantId: ID!
+  sideId: ID!
   score: SideScoreInput!
 }
 
@@ -1061,13 +949,10 @@ union EndGameResult = EndGameResponse | RefusedError
 union FinalizeGameResultsResult = FinalizeGameResultsResponse | RefusedError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | RefusedError
 union CancelGameResult = CancelGameResponse | RefusedError
-union AddGameParticipantResult = AddGameParticipantResponse | RefusedError | InputError
-union RemoveGameParticipantResult = RemoveGameParticipantResponse | RefusedError
-union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | RefusedError | InputError
-union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | RefusedError | InputError
-union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | RefusedError
-union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | RefusedError
-union RemoveHiddenUserFromTeamInstanceResult = RemoveHiddenUserFromTeamInstanceResponse | RefusedError
+union AddSideResult = AddSideResponse | RefusedError | InputError
+union AddAthleteResult = AddAthleteResponse | RefusedError | InputError
+union RemoveAthletesResult = RemoveAthletesResponse | RefusedError
+union RemoveSideResult = RemoveSideResponse | RefusedError
 
 """
 Add a user as an editor to a game.

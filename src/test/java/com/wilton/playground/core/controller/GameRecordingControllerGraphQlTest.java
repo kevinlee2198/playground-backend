@@ -25,8 +25,8 @@ import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.service.GameRecordingService;
-import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
+import com.wilton.playground.core.service.dto.LogGameAthleteRequest;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -57,7 +57,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final String REQUEST_ID = "0b6f0c4e-8d1a-4c3e-9a57-2f1d6c9e4b11";
     private static final String TWO_SIDES =
-            "[{ players: [{ userId: \"1\" }] }, { players: [{ newGuestName: \"Dave\" }] }]";
+            "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ newGuestName: \"Dave\" }] }]";
     private static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
 
     @MockitoBean
@@ -109,8 +109,8 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         assertThat(sent.metadata()).isEqualTo(new TennisGameMetadataRequest(TennisFormat.SINGLES, null, null));
         assertThat(sent.start()).isEqualTo(new GameStart(LocalDate.of(2026, 6, 14), null, "America/Chicago"));
         assertThat(sent.sides()).hasSize(2);
-        assertThat(sent.sides().get(0).players()).containsExactly(new GamePlayerRequest(1L, null, null));
-        assertThat(sent.sides().get(1).players()).containsExactly(new GamePlayerRequest(null, null, "Dave"));
+        assertThat(sent.sides().get(0).athletes()).containsExactly(new LogGameAthleteRequest(1L, null, null));
+        assertThat(sent.sides().get(1).athletes()).containsExactly(new LogGameAthleteRequest(null, null, "Dave"));
         assertThat(sent.description()).isEqualTo("Sunday hit");
         assertThat(sent.place()).isNull();
         assertThat(sent.visibility()).isEqualTo(GameVisibility.PRIVATE);
@@ -178,8 +178,8 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         expectBadRequest(logGame(
                 REQUEST_ID,
-                "[{ players: [{ userId: \"1\" }] }, { players: [{ newGuestName: \"Dave\" }] },"
-                        + " { players: [{ newGuestName: \"Ann\" }] }]",
+                "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ newGuestName: \"Dave\" }] },"
+                        + " { athletes: [{ newGuestName: \"Ann\" }] }]",
                 ""));
     }
 
@@ -190,7 +190,9 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         graphQlTester
                 .document(logGame(
-                        REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [{ newGuestName: \"   \" }] }]", ""))
+                        REQUEST_ID,
+                        "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ newGuestName: \"   \" }] }]",
+                        ""))
                 .execute()
                 .path("logGame.__typename")
                 .entity(String.class)
@@ -198,8 +200,8 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         ArgumentCaptor<LogGameRequest> request = ArgumentCaptor.forClass(LogGameRequest.class);
         verify(gameRecordingService).logGame(request.capture(), eq(principal));
-        assertThat(request.getValue().sides().get(1).players())
-                .containsExactly(new GamePlayerRequest(null, null, "   "));
+        assertThat(request.getValue().sides().get(1).athletes())
+                .containsExactly(new LogGameAthleteRequest(null, null, "   "));
     }
 
     @Test
@@ -209,7 +211,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         graphQlTester
                 .document(logGame(
-                        REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [{ guestId: \"12\" }] }]", ""))
+                        REQUEST_ID, "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ guestId: \"12\" }] }]", ""))
                 .execute()
                 .path("logGame.__typename")
                 .entity(String.class)
@@ -217,7 +219,8 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         ArgumentCaptor<LogGameRequest> request = ArgumentCaptor.forClass(LogGameRequest.class);
         verify(gameRecordingService).logGame(request.capture(), eq(principal));
-        assertThat(request.getValue().sides().get(1).players()).containsExactly(new GamePlayerRequest(null, 12L, null));
+        assertThat(request.getValue().sides().get(1).athletes())
+                .containsExactly(new LogGameAthleteRequest(null, 12L, null));
     }
 
     @Test
@@ -227,7 +230,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document(logGame(
                         REQUEST_ID,
-                        "[{ players: [{ userId: \"1\" }] }, { players: [{ guestId: \"12\", newGuestName: \"Ann\" }] }]",
+                        "[{ athletes: [{ userId: \"1\" }] }, { athletes: [{ guestId: \"12\", newGuestName: \"Ann\" }] }]",
                         ""))
                 .execute()
                 .errors()
@@ -235,7 +238,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                         && "ValidationError".equals(error.getErrorType().toString())
                         && error.getMessage() != null
                         && error.getMessage()
-                                .contains("Exactly one key must be specified for OneOf type 'GamePlayerInput'."))
+                                .contains("Exactly one key must be specified for OneOf type 'LogGameAthleteInput'."))
                 .verify()
                 .path("logGame")
                 .pathDoesNotExist();
@@ -250,7 +253,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                 .collect(Collectors.joining(", "));
 
         expectBadRequest(
-                logGame(REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [%s] }]".formatted(guests), ""));
+                logGame(REQUEST_ID, "[{ athletes: [{ userId: \"1\" }] }, { athletes: [%s] }]".formatted(guests), ""));
     }
 
     @Test
@@ -272,7 +275,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
 
         expectValidationError(
-                logGame(REQUEST_ID, "[{ players: [{}] }, { players: [{ newGuestName: \"Dave\" }] }]", ""));
+                logGame(REQUEST_ID, "[{ athletes: [{}] }, { athletes: [{ newGuestName: \"Dave\" }] }]", ""));
     }
 
     @Test
@@ -281,7 +284,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         expectValidationError(logGame(
                 REQUEST_ID,
-                "[{ players: [{ userId: \"1\", newGuestName: \"Ann\" }] }, { players: [{ newGuestName: \"Dave\" }] }]",
+                "[{ athletes: [{ userId: \"1\", newGuestName: \"Ann\" }] }, { athletes: [{ newGuestName: \"Dave\" }] }]",
                 ""));
     }
 

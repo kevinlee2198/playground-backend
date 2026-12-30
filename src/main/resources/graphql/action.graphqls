@@ -22,7 +22,7 @@ enum Action {
   ADD_MEDIA
   """Delete media that someone else added."""
   MODERATE_MEDIA
-  """Game: a singles game. TeamInstance: this team. False when it is full."""
+  """Game: a singles game. GameSide: this team. False when it is full."""
   JOIN
   LEAVE
   SEND_MESSAGE

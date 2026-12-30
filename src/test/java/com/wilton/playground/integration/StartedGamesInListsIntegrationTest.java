@@ -162,7 +162,7 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
                 leagues.reportWithScore(owner.tester(), gameId, homeSide, 3, leagues.teamInstanceId(gameId, "Away"), 1);
                 change("confirmGameResult(input: { gameId: %s })".formatted(gameId));
             } else {
-                change("forfeitGame(input: { gameId: %s, winnerTeamInstanceId: %s })".formatted(gameId, homeSide));
+                change("forfeitGame(input: { gameId: %s, winnerSideId: %s })".formatted(gameId, homeSide));
             }
         }
 
@@ -206,7 +206,7 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
                         .formatted(UUID.randomUUID(), TimeZones.clockTimeOf(start, "UTC")),
                 "... on CreateGameResponse { game { id } }");
         String gameId = (String) map(created.get("game")).get("id");
-        change("addGameParticipant(input: { individual: { gameId: %s, userId: %d } })".formatted(gameId, owner.id()));
+        change(RosterMutations.addToSingles(gameId, owner.id()));
         return gameId;
     }
 

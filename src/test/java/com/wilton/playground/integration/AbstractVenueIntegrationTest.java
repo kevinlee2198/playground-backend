@@ -106,9 +106,7 @@ abstract class AbstractVenueIntegrationTest extends AbstractGameRecordingIntegra
     }
 
     void addPlayer(String gameId, Account player) {
-        change(
-                owner,
-                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, player.id()));
+        change(owner, RosterMutations.addToSingles(gameId, player.id()));
     }
 
     static String at(String venueId) {

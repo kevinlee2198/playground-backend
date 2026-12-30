@@ -127,7 +127,6 @@ class OwnedGuestRepositoryTest extends AbstractDataJpaTest {
                 .satisfies(row -> {
                     assertThat(row.getId()).isEqualTo(guestId);
                     assertThat(row.getDisplayName()).isEqualTo("MiXed Case");
-                    assertThat(row.getAddedByUserId()).isEqualTo(ownerId);
                     assertThat(row.getSortName()).isEqualTo("mixed case");
                     assertThat(row.getGameCount()).isEqualTo(1L);
                 });
@@ -267,7 +266,7 @@ class OwnedGuestRepositoryTest extends AbstractDataJpaTest {
 
     private void attachToTeam(long teamInstanceId, long guestId) {
         jdbc.update(
-                "INSERT INTO game_player (game_id, side_id, person_id) SELECT game_id, id, ? FROM game_side WHERE id = ?",
+                "INSERT INTO game_athlete (game_id, side_id, person_id) SELECT game_id, id, ? FROM game_side WHERE id = ?",
                 guestId,
                 teamInstanceId);
     }

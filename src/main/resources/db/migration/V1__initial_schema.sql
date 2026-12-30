@@ -17,7 +17,7 @@ CREATE SEQUENCE follow_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE user_block_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE follow_request_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_side_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE game_player_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE game_athlete_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_media_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE pickleball_stats_seq START WITH 1 INCREMENT BY 50;
@@ -478,9 +478,9 @@ CREATE TABLE game_side
 CREATE UNIQUE INDEX game_side_request_uidx ON game_side (game_id, request_id)
     WHERE request_id IS NOT NULL;
 
-CREATE TABLE game_player
+CREATE TABLE game_athlete
 (
-    id                 BIGINT PRIMARY KEY DEFAULT nextval('game_player_seq'),
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('game_athlete_seq'),
     game_id            BIGINT NOT NULL,
     side_id            BIGINT NOT NULL,
     person_id          BIGINT NOT NULL,
@@ -490,16 +490,16 @@ CREATE TABLE game_player
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT game_player_game_person_uq UNIQUE (game_id, person_id),
-    CONSTRAINT fk_game_player_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT fk_game_player_side
+    CONSTRAINT game_athlete_game_person_uq UNIQUE (game_id, person_id),
+    CONSTRAINT fk_game_athlete_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_athlete_side
         FOREIGN KEY (side_id, game_id) REFERENCES game_side (id, game_id) ON DELETE CASCADE,
-    CONSTRAINT fk_game_player_person FOREIGN KEY (person_id) REFERENCES person (id)
+    CONSTRAINT fk_game_athlete_person FOREIGN KEY (person_id) REFERENCES person (id)
 );
 
-CREATE INDEX game_player_person_game_idx ON game_player (person_id, game_id);
-CREATE INDEX game_player_side_idx ON game_player (side_id);
-CREATE UNIQUE INDEX game_player_request_uidx ON game_player (game_id, request_id)
+CREATE INDEX game_athlete_person_game_idx ON game_athlete (person_id, game_id);
+CREATE INDEX game_athlete_side_idx ON game_athlete (side_id);
+CREATE UNIQUE INDEX game_athlete_request_uidx ON game_athlete (game_id, request_id)
     WHERE request_id IS NOT NULL;
 
 CREATE TABLE game_tag

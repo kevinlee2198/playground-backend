@@ -49,8 +49,8 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
             putOnTheLeagueTeam(staying);
             putOnTheLeagueTeam(leaving);
             Long home = sidesOf(scheduledGame()).first();
-            addToTheSide(home, "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })", substitute.id());
-            addToTheSide(home, "addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: \"%s\" })", "Cy");
+            assertAdded(rosters.addToTeam(home, substitute.id()));
+            assertAdded(rosters.addGuestToTeam(home, "Cy"));
             leagues.removePlayerFromTeam(homeTeamId, leagues.leaguePlayerId(leagueId, leaving.id()));
             putOnTheLeagueTeam(joining);
             Map<String, Object> stayingBefore = rosters.memberRow(home, staying.id());
@@ -76,13 +76,12 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
         }
 
         private void refresh(Long side) {
-            assertThat(mutationTypename(
-                            admin, "refreshTeamInstanceFromTeam(input: { teamInstanceId: %d })".formatted(side)))
-                    .isEqualTo("RefreshTeamInstanceResponse");
+            assertThat(mutationTypename(admin, RosterMutations.refreshSide(side)))
+                    .isEqualTo("RefreshSideResponse");
         }
 
-        private void addToTheSide(Long side, String call, Object whom) {
-            assertThat(mutationTypename(admin, call.formatted(side, whom))).endsWith("Response");
+        private void assertAdded(String call) {
+            assertThat(mutationTypename(admin, call)).isEqualTo(RosterMutations.ATHLETE_ADDED);
         }
 
         private Account memberOfTheLeague(String sub) {
@@ -123,9 +122,7 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
     void theSeasonIsDeletedWhileASideIsRefreshed_oneWaitsForTheOther(boolean refreshIsFirst) throws Exception {
         String gameId = scheduledGameWithoutASeason();
         Callable<String> refresh = () -> mutationTypename(
-                admin,
-                "refreshTeamInstanceFromTeam(input: { teamInstanceId: %d })"
-                        .formatted(sidesOf(gameId).first()));
+                admin, RosterMutations.refreshSide(sidesOf(gameId).first()));
         Callable<String> deletion = () -> mutationTypename(admin, "deleteSeason(seasonId: %s)".formatted(seasonId));
 
         try (GameRowLockGate gate = GameRowLockGate.holding(
@@ -136,10 +133,10 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
                         "SELECT id FROM game WHERE id = ? FOR UPDATE", Long.class, Long.valueOf(gameId)))) {
             if (refreshIsFirst) {
                 assertThat(gate.runInQueueOrder(refresh, deletion))
-                        .containsExactly("RefreshTeamInstanceResponse", "DeleteSeasonResponse");
+                        .containsExactly("RefreshSideResponse", "DeleteSeasonResponse");
             } else {
                 assertThat(gate.runInQueueOrder(deletion, refresh))
-                        .containsExactly("DeleteSeasonResponse", "TeamInstanceNotFoundError");
+                        .containsExactly("DeleteSeasonResponse", "RefusedError");
             }
         }
 

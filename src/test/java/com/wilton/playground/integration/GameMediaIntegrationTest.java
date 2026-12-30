@@ -199,21 +199,8 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                 "SELECT id FROM game_media WHERE game_id = ?", Long.class, Long.parseLong(gameId));
     }
 
-    private void addIndividualParticipant(HttpGraphQlTester tester, String gameId, Long userId) {
-        tester.document("""
-                        mutation {
-                          addGameParticipant(input: {
-                            individual: { gameId: %s, userId: %s }
-                          }) {
-                            ... on AddGameParticipantResponse {
-                              participant { id }
-                            }
-                          }
-                        }
-                        """.formatted(gameId, userId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .hasValue();
+    private static void addToSingles(HttpGraphQlTester tester, String gameId, Long userId) {
+        RosterMutations.sideFrom(tester, RosterMutations.addToSingles(gameId, userId));
     }
 
     @Nested
@@ -428,7 +415,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             startGame(owner, gameId);
 
             Long participantUserId = getCurrentUserId(participant);
-            addIndividualParticipant(owner, gameId, participantUserId);
+            addToSingles(owner, gameId, participantUserId);
 
             String mediaId = addGameMediaLinkAndGetId(participant, gameId, YOUTUBE_URL);
 
@@ -460,7 +447,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             provisionUser(stranger);
             String gameId = createTennisSinglesGameAndGetId(owner);
             startGame(owner, gameId);
-            addIndividualParticipant(owner, gameId, getCurrentUserId(participant));
+            addToSingles(owner, gameId, getCurrentUserId(participant));
             String mediaId = addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL);
 
             assertThat(answer(stranger, DELETE_MEDIA, mediaId)).isEqualTo(REFUSED);
@@ -544,7 +531,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createTennisSinglesGameAndGetId(owner);
             startGame(owner, gameId);
 
-            addIndividualParticipant(owner, gameId, blockedId);
+            addToSingles(owner, gameId, blockedId);
             addGameMediaLinkAndGetId(blocked, gameId, YOUTUBE_URL);
 
             addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL_2);
@@ -589,7 +576,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             Long adderId = getCurrentUserId(adder);
             String gameId = createTennisSinglesGameAndGetId(owner);
             startGame(owner, gameId);
-            addIndividualParticipant(owner, gameId, adderId);
+            addToSingles(owner, gameId, adderId);
             String first = addGameMediaLinkAndGetId(adder, gameId, url);
             HttpGraphQlTester someoneElse = authenticatedTester(USER_ID + "-someone-else-" + callerBlocks);
             provisionUser(someoneElse);

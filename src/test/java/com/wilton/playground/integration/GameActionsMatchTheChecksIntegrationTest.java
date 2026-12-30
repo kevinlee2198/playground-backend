@@ -44,6 +44,9 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.STARTED_YESTERDAY;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TWO_DAYS_AGO;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.TWO_DAYS_AGO_SINGLES;
+import static com.wilton.playground.integration.RosterMutations.addSide;
+import static com.wilton.playground.integration.RosterMutations.addToSingles;
+import static com.wilton.playground.integration.RosterMutations.removeAthletes;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -69,6 +72,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,18 +94,18 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String TRANSFER = "transferGameOwnership(input: { gameId: %1$s, userId: %2$d })";
     private static final String INVITE = "sendGameInvitations(input: { gameId: %1$s, userIds: [%2$d] })";
 
-    private static final String JOIN_TEAM = "addUserToTeamInstance(input: { teamInstanceId: %4$d, userId: %5$d })";
-    private static final String ADD_TO_TEAM = "addUserToTeamInstance(input: { teamInstanceId: %4$d, userId: %2$d })";
-    private static final String JOIN_SINGLES =
-            "addGameParticipant(input: { individual: { gameId: %1$s, userId: %5$d } })";
-    private static final String ADD_TO_SINGLES =
-            "addGameParticipant(input: { individual: { gameId: %1$s, userId: %2$d } })";
-    private static final String ADD_TEAM =
-            "addGameParticipant(input: { teamInstance: { requestId: \"%7$s\", gameId: %1$s, name: \"New\" } })";
-    private static final String REMOVE_TEAM = "removeGameParticipant(input: { teamInstance: { id: %4$d } })";
-    private static final String LEAVE_TEAM =
-            "removeUserFromTeamInstance(input: { teamInstanceId: %4$d, userId: %5$d })";
-    private static final String LEAVE_SINGLES = "removeGameParticipant(input: { individual: { id: %6$d } })";
+    private static final String TO_TEAM =
+            "addAthlete(input: { requestId: \"%7$s\", gameId: %1$s, sideId: %4$d, athlete: ";
+    private static final String TO_SINGLES = "addAthlete(input: { requestId: \"%7$s\", gameId: %1$s, athlete: ";
+    private static final String JOIN_TEAM = TO_TEAM + "{ userId: %5$d } })";
+    private static final String ADD_TO_TEAM = TO_TEAM + "{ userId: %2$d } })";
+    private static final String ADD_GUEST = TO_TEAM + "{ guestName: \"Dave\" } })";
+    private static final String JOIN_SINGLES = TO_SINGLES + "{ userId: %5$d } })";
+    private static final String ADD_TO_SINGLES = TO_SINGLES + "{ userId: %2$d } })";
+    private static final String ADD_TEAM = "addSide(input: { requestId: \"%7$s\", gameId: %1$s, name: \"New\" })";
+    private static final String REMOVE_TEAM = "removeSide(input: { id: %4$d })";
+    private static final String LEAVE = "removeAthletes(input: { gameId: %1$s, athleteIds: [%6$d] })";
+    private static final String TAKE_ANOTHER_OFF = "removeAthletes(input: { gameId: %1$s, athleteIds: [%12$d] })";
 
     private static final String SAVE_OWN_STATS =
             "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }] })";
@@ -113,10 +117,10 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { soloTackles: 2 } }] })";
 
     private static final String SAVE_POINTS = "saveGameScore(input: { gameId: %1$s, sides: ["
-            + "{ participantId: %10$d, score: { points: 21 } }, { participantId: %11$d, score: { points: 15 } }] })";
+            + "{ sideId: %10$d, score: { points: 21 } }, { sideId: %11$d, score: { points: 15 } }] })";
     private static final String SAVE_SETS = "saveGameScore(input: { gameId: %1$s, sides: ["
-            + "{ participantId: %10$d, score: { tennisSets: [{ games: 6 }] } },"
-            + " { participantId: %11$d, score: { tennisSets: [{ games: 3 }] } }] })";
+            + "{ sideId: %10$d, score: { tennisSets: [{ games: 6 }] } },"
+            + " { sideId: %11$d, score: { tennisSets: [{ games: 3 }] } }] })";
 
     private static final String LINK = "https://example.com/clip";
     private static final String ADD_LINK = "addGameMediaLink(input: { gameId: %1$s, url: \"" + LINK + "\" })";
@@ -223,6 +227,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         "joiningSingles",
         "joiningAfterTheGame",
         "addingOthers",
+        "addingGuestsAndTakingOthersOff",
         "leaving",
         "enteringStats",
         "theScore",
@@ -248,12 +253,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                                 scene.otherEditor().id(),
                                 teamId,
                                 person.id(),
-                                rosters.sideOrNull(person.id(), Long.valueOf(gameId)),
+                                placeOf(person, gameId),
                                 UUID.randomUUID(),
                                 uploadFor(gameId),
                                 mediaOf(gameId),
                                 firstOrNull(sides),
-                                firstOrNull(sides.reversed())));
+                                firstOrNull(sides.reversed()),
+                                placeOf(scene.otherEditor(), gameId)));
 
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(offered ? ALLOWED : REFUSED).as("the button").isEqualTo(row.expected());
@@ -267,6 +273,20 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                     .as("what is stored is unchanged")
                     .isEqualTo(row.expected() == REFUSED);
         });
+    }
+
+    @Test
+    void anAdminTakesOthersOffAForfeitedGame_thoughThePageOffersNothing() {
+        Scene scene = scene(row(TAKE_ANOTHER_OFF, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, FORFEITED, ALLOWED));
+        String gameId = scene.gameId();
+        Account admin = scene.people().get(LEAGUE_ADMIN);
+
+        assertThat(offered(admin, gameId, null, Set.of(Action.ADD_PARTICIPANTS)))
+                .isFalse();
+        change(admin, removeAthletes(gameId, placeOf(scene.otherEditor(), gameId)));
+
+        assertThat(placeOf(scene.otherEditor(), gameId)).isNull();
+        assertThat(statusOf(gameId)).isEqualTo(FORFEITED.name());
     }
 
     private static Stream<Row> changingTheGame() {
@@ -346,7 +366,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static Stream<Row> joiningATeam() {
         return Stream.of(
                 row(JOIN_TEAM, JOINING, STRANGER, PICKUP, SCHEDULED, ALLOWED),
-                row(JOIN_TEAM, JOINING, STRANGER, MEMBER_AND_GUEST, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, STRANGER, MEMBER_AND_GUEST, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, INVITED, PROTECTED, SCHEDULED, ALLOWED),
                 row(JOIN_TEAM, JOINING, EDITOR, PICKUP, FINALIZED, ALLOWED),
                 row(JOIN_TEAM, JOINING, EDITOR_BLOCKED_BY_AN_EDITOR, PICKUP, SCHEDULED, ALLOWED),
@@ -414,19 +434,33 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(ADD_TEAM, Action.ADD_TEAM, OWNER, SINGLES, SCHEDULED, REFUSED),
                 row(ADD_TEAM, Action.ADD_TEAM, OWNER, ARCHIVED_ONE_TEAM, SCHEDULED, REFUSED),
                 row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
                 row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED));
+    }
+
+    private static Stream<Row> addingGuestsAndTakingOthersOff() {
+        return Stream.of(ADD_GUEST, TAKE_ANOTHER_OFF)
+                .flatMap(mutation -> Stream.of(
+                        row(mutation, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                        row(mutation, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                        row(mutation, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                        row(mutation, Action.ADD_PARTICIPANTS, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                        row(mutation, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, Action.ADD_PARTICIPANTS, STRANGER, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, Action.ADD_PARTICIPANTS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED)));
     }
 
     private static Stream<Row> leaving() {
         return Stream.of(
-                row(LEAVE_TEAM, LEAVING, PLAYER, PICKUP, SCHEDULED, ALLOWED),
-                row(LEAVE_TEAM, LEAVING, PLAYER, PICKUP, CANCELLED, ALLOWED),
-                row(LEAVE_TEAM, LEAVING, PLAYER, LEAGUE, SCHEDULED, ALLOWED),
-                row(LEAVE_TEAM, LEAVING, PLAYER, PICKUP, FINALIZED, REFUSED),
-                row(LEAVE_TEAM, LEAVING, PLAYER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
-                row(LEAVE_SINGLES, LEAVING, PLAYER, SINGLES, SCHEDULED, ALLOWED),
-                row(LEAVE_SINGLES, LEAVING, PLAYER, SINGLES, FINALIZED, REFUSED),
-                row(LEAVE_SINGLES, LEAVING, PLAYER, ARCHIVED_SINGLES, SCHEDULED, REFUSED));
+                row(LEAVE, LEAVING, PLAYER, PICKUP, SCHEDULED, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, PICKUP, CANCELLED, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, SCHEDULED, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, PICKUP, FINALIZED, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, SINGLES, SCHEDULED, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, SINGLES, FINALIZED, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, ARCHIVED_SINGLES, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> enteringStats() {
@@ -509,15 +543,11 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     private static boolean offeredToJoin(Account person, String gameId, Long teamId) {
         Map<String, Object> game = field(body(person, """
-                        query { game(id: %s) { participants(first: 10) { edges { node {
-                          ... on TeamInstance { id can(action: JOIN) }
-                        } } } } }
+                        query { game(id: %s) { sides { id can(action: JOIN) } } }
                         """.formatted(gameId)), "game");
-        return ((List<?>) map(game.get("participants")).get("edges"))
-                .stream()
-                        .map(edge -> map(map(edge).get("node")))
-                        .filter(team -> teamId.toString().equals(team.get("id")))
-                        .anyMatch(team -> (boolean) team.get("can"));
+        return listOf(game.get("sides")).stream()
+                .filter(team -> teamId.toString().equals(team.get("id")))
+                .anyMatch(team -> (boolean) team.get("can"));
     }
 
     private List<Map<String, Object>> stored(String gameId) {
@@ -563,10 +593,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             case MEMBER_AND_GUEST -> {
                 String gameId = teamGame(owner, "tennis", "DOUBLES", "PUBLIC");
                 change(owner, addTo(teamOf(gameId), account("match-teammate")));
-                change(
-                        owner,
-                        "addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: \"Dave\" })"
-                                .formatted(teamOf(gameId)));
+                change(owner, rosters.addGuestToTeam(teamOf(gameId), "Dave"));
                 yield finished(gameId, row, people);
             }
             case SINGLES -> finished(game(owner, "tennis", "SINGLES", "PUBLIC"), row, people);
@@ -576,11 +603,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 for (int player = 0; player < players; player++) {
                     change(
                             owner,
-                            JOIN_SINGLES.formatted(
+                            addToSingles(
                                     gameId,
-                                    null,
-                                    null,
-                                    null,
                                     account("match-singles-player-" + player).id()));
                 }
                 yield finished(gameId, row, people);
@@ -674,11 +698,11 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             people.put(row.person(), arrived(row.person(), gameId, people));
         }
         switch (row.mutation()) {
-            case SAVE_ANOTHERS_STATS, SAVE_OWN_AND_ANOTHERS_STATS ->
+            case SAVE_ANOTHERS_STATS, SAVE_OWN_AND_ANOTHERS_STATS, TAKE_ANOTHER_OFF ->
                 change(owner, addTo(otherTeamOf(gameId), otherEditor));
             case SAVE_SETS -> {
                 if (row.place() == SINGLES) {
-                    change(owner, JOIN_SINGLES.formatted(gameId, null, null, null, otherEditor.id()));
+                    change(owner, addToSingles(gameId, otherEditor.id()));
                 }
             }
             case CONFIRM_UPLOAD ->
@@ -701,7 +725,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             case STRANGER -> {}
             case PLAYER -> {
                 if (teamOf(gameId) == null) {
-                    change(owner, JOIN_SINGLES.formatted(gameId, null, null, null, arrived.id()));
+                    change(owner, addToSingles(gameId, arrived.id()));
                 } else {
                     change(owner, addTo(teamOf(gameId), arrived));
                 }
@@ -737,7 +761,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                     case FINALIZED -> List.of(START, END, FINALIZE);
                     case CANCELLED -> List.of("cancelGame(input: { gameId: %1$s })");
                     case FORFEITED ->
-                        List.of("forfeitGame(input: { gameId: %1$s, winnerTeamInstanceId: " + teamOf(gameId) + " })");
+                        List.of("forfeitGame(input: { gameId: %1$s, winnerSideId: " + teamOf(gameId) + " })");
                 };
         steps.forEach(step -> change(owner, step.formatted(gameId)));
         assertThat(statusOf(gameId)).isEqualTo(status.name());
@@ -769,14 +793,16 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     }
 
     private static void addTeam(Account owner, String gameId, String name) {
-        change(
-                owner,
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
-                        .formatted(UUID.randomUUID(), gameId, name));
+        change(owner, addSide(gameId, name));
     }
 
-    private static String addTo(Long teamId, Account player) {
-        return "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, player.id());
+    private String addTo(Long teamId, Account player) {
+        return rosters.addToTeam(teamId, player.id());
+    }
+
+    private Long placeOf(Account person, String gameId) {
+        Long side = rosters.sideOrNull(person.id(), Long.valueOf(gameId));
+        return side == null ? null : rosters.placeOn(side, person.id());
     }
 
     private String statusOf(String gameId) {

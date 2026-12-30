@@ -111,7 +111,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
             owner.document("""
-                            mutation { forfeitGame(input: { gameId: "%s", winnerTeamInstanceId: "%s" }) {
+                            mutation { forfeitGame(input: { gameId: "%s", winnerSideId: "%s" }) {
                               __typename
                             } }
                             """.formatted(gameId, homeTi))

@@ -2,12 +2,10 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.ScoreKind;
-import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.SaveGameScoreInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.SaveGameScoreResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.score.PointsScore;
@@ -20,7 +18,6 @@ import jakarta.validation.Valid;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -57,26 +54,15 @@ class GameScoreController {
         return new SaveGameScoreResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
-    @BatchMapping(typeName = "TeamInstance", field = "score")
-    public Map<TeamInstanceGraphQLDto, SideScoreGraphQLDto> teamScore(List<TeamInstanceGraphQLDto> teams) {
-        return scoresOf(teams, TeamInstanceGraphQLDto::getSportType, TeamInstanceGraphQLDto::getId);
-    }
-
-    @BatchMapping(typeName = "IndividualParticipant", field = "score")
-    public Map<IndividualParticipantGraphQLDto, SideScoreGraphQLDto> playerScore(
-            List<IndividualParticipantGraphQLDto> players) {
-        return scoresOf(players, IndividualParticipantGraphQLDto::getSportType, IndividualParticipantGraphQLDto::getId);
-    }
-
-    private <T> Map<T, SideScoreGraphQLDto> scoresOf(
-            List<T> sides, Function<T, SportType> sportType, Function<T, Long> id) {
-        Map<ScoreKind, List<T>> sidesByKind = sides.stream()
-                .collect(Collectors.groupingBy(side -> sportType.apply(side).scoreKind()));
-        Map<T, SideScoreGraphQLDto> result = new HashMap<>();
+    @BatchMapping(typeName = "GameSide", field = "score")
+    public Map<GameSideGraphQLDto, SideScoreGraphQLDto> sideScore(List<GameSideGraphQLDto> sides) {
+        Map<ScoreKind, List<GameSideGraphQLDto>> sidesByKind = sides.stream()
+                .collect(Collectors.groupingBy(side -> side.sportType().scoreKind()));
+        Map<GameSideGraphQLDto, SideScoreGraphQLDto> result = new HashMap<>();
         sidesByKind.forEach((kind, sidesOfKind) -> {
-            Map<Long, SideScore> scores =
-                    gameScoreService.scoresOf(kind, sidesOfKind.stream().map(id).toList());
-            sidesOfKind.forEach(side -> result.put(side, dtoOf(scores.get(id.apply(side)))));
+            Map<Long, SideScore> scores = gameScoreService.scoresOf(
+                    kind, sidesOfKind.stream().map(GameSideGraphQLDto::id).toList());
+            sidesOfKind.forEach(side -> result.put(side, dtoOf(scores.get(side.id()))));
         });
         return result;
     }

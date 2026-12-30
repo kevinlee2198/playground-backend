@@ -6,14 +6,12 @@ import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransitionError;
-import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
+import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.service.MapPlaces;
@@ -24,8 +22,8 @@ import com.wilton.playground.league.competition.controller.dto.CreateScheduledGa
 import com.wilton.playground.league.competition.controller.dto.CreateScheduledGamesBatchResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ForfeitGameInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.ForfeitGameResponseGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RefreshTeamInstanceInputGraphQLDto;
-import com.wilton.playground.league.competition.controller.dto.RefreshTeamInstanceResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.RefreshSideInputGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.RefreshSideResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.ArchivedLeagueTeamError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidScheduleInputError;
@@ -70,13 +68,18 @@ class LeagueScheduleController {
     private final LeagueScheduleService scheduleService;
     private final MapPlaces mapPlaces;
     private final ConversionService conversionService;
+    private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
     LeagueScheduleController(
-            LeagueScheduleService scheduleService, MapPlaces mapPlaces, ConversionService conversionService) {
+            LeagueScheduleService scheduleService,
+            MapPlaces mapPlaces,
+            ConversionService conversionService,
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.scheduleService = scheduleService;
         this.mapPlaces = mapPlaces;
         this.conversionService = conversionService;
+        this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -89,7 +92,7 @@ class LeagueScheduleController {
             Game game = scheduleService.createScheduledGame(
                     request.withPlace(mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id())),
                     principal);
-            return new CreateScheduledGameResponseGraphQLDto(toGameDto(game));
+            return new CreateScheduledGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (LeagueNotFoundException
                 | LeagueArchivedException
                 | SeasonNotFoundException
@@ -145,7 +148,8 @@ class LeagueScheduleController {
         return switch (item) {
             case CreateScheduledGamesServiceResult.Item.Success success ->
                 new CreateScheduledGameRowOutcomeGraphQLDto(
-                        success.rowIndex(), new CreateScheduledGameResponseGraphQLDto(toGameDto(success.game())));
+                        success.rowIndex(),
+                        new CreateScheduledGameResponseGraphQLDto(gameGraphQLDtoFactory.create(success.game())));
             case CreateScheduledGamesServiceResult.Item.Failure failure -> {
                 CreateScheduledGameInputGraphQLDto rowInput = rows.get(failure.rowIndex());
                 yield new CreateScheduledGameRowOutcomeGraphQLDto(
@@ -160,18 +164,16 @@ class LeagueScheduleController {
     public Object forfeitGame(
             @Argument ForfeitGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            Game game = scheduleService.forfeitGame(input.gameId(), input.winnerTeamInstanceId(), principal);
-            return new ForfeitGameResponseGraphQLDto(toGameDto(game));
+            Game game = scheduleService.forfeitGame(input.gameId(), input.winnerSideId(), principal);
+            return new ForfeitGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (TeamInstanceNotFoundException e) {
-            return new TeamInstanceNotFoundError(e.getMessage(), e.getTeamInstanceId());
+        } catch (ResourceNotFoundException e) {
+            return refused("a forfeit", e);
         } catch (InvalidGameStatusTransitionException e) {
             return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
-        } catch (InvalidScheduleInputException e) {
-            return new InvalidGameStatusTransitionError(e.getMessage(), null);
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
@@ -179,31 +181,24 @@ class LeagueScheduleController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
-    public Object refreshTeamInstanceFromTeam(
-            @Argument RefreshTeamInstanceInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public Object refreshSideFromTeam(
+            @Argument RefreshSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            GameSide side = scheduleService.refreshTeamInstanceFromTeam(input.teamInstanceId(), principal);
-            return new RefreshTeamInstanceResponseGraphQLDto(toTeamInstanceDto(side));
-        } catch (TeamInstanceNotFoundException e) {
-            return new TeamInstanceNotFoundError(e.getMessage(), e.getTeamInstanceId());
+            GameSide side = scheduleService.refreshSideFromTeam(input.sideId(), principal);
+            return new RefreshSideResponseGraphQLDto(GameSideGraphQLDto.of(side));
+        } catch (ResourceNotFoundException e) {
+            return refused("a side's refresh", e);
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
-        } catch (LeagueTeamNotFoundException e) {
-            return new LeagueTeamNotFoundError(e.getMessage(), e.getTeamId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
     }
 
-    private GameGraphQLDto toGameDto(Game game) {
-        return conversionService.convert(game, GameGraphQLDto.class);
-    }
-
-    private TeamInstanceGraphQLDto toTeamInstanceDto(GameSide side) {
-        TeamInstanceGraphQLDto dto = conversionService.convert(side, TeamInstanceGraphQLDto.class);
-        dto.setSportType(side.getGame().getSportType());
-        return dto;
+    private static RefusedError refused(String what, ResourceNotFoundException e) {
+        String reference = RequestReference.current();
+        log.info("Refused {}: {}, reference {}", what, e.getMessage(), reference);
+        return new RefusedError(reference);
     }
 
     private Object mapCreateScheduledGameError(Exception e, Long leagueId, Long seasonId) {
@@ -216,11 +211,7 @@ class LeagueScheduleController {
             case InsufficientLeagueRoleException ex ->
                 new InsufficientLeagueRoleError(ex.getMessage(), ex.getLeagueId());
             case InvalidScheduleInputException ex -> new InvalidScheduleInputError(ex.getMessage());
-            case ResourceNotFoundException ex -> {
-                String reference = RequestReference.current();
-                log.info("Refused a scheduled game: {}, reference {}", ex.getMessage(), reference);
-                yield new RefusedError(reference);
-            }
+            case ResourceNotFoundException ex -> refused("a scheduled game", ex);
             default -> {
                 FailureLog.write(log, Level.ERROR, "Mutation.createScheduledGames", RequestReference.current(), e);
                 yield new InvalidScheduleInputError(UNEXPECTED_ROW_FAILURE_MESSAGE);

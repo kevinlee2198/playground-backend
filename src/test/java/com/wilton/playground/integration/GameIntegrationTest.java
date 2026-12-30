@@ -319,9 +319,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                     format
                                   }
                                 }
-                                participants(first: 10) {
-                                  edges { node { id } }
-                                }
+                                sides { id }
                                 media(first: 10) {
                                   edges { node { id } }
                                 }
@@ -348,7 +346,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("game.metadata.format")
                     .entity(String.class)
                     .isEqualTo("FIVE_ON_FIVE")
-                    .path("game.participants.edges")
+                    .path("game.sides")
                     .entityList(Object.class)
                     .hasSize(0)
                     .path("game.media.edges")
@@ -755,14 +753,8 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             finalizeGameResults(ownerTester, gameId);
 
             assertRefusedError(participantTester
-                    .document("""
-                            mutation {
-                              addGameParticipant(input: { individual: {
-                                gameId: %s,
-                                userId: %s
-                              }}) { __typename }
-                            }
-                            """.formatted(gameId, participantUserId))
+                    .document("mutation { %s { __typename } }"
+                            .formatted(RosterMutations.addToSingles(gameId, participantUserId)))
                     .execute());
         }
 
@@ -776,34 +768,16 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
 
-            String participantId = participantTester
-                    .document("""
-                            mutation {
-                              addGameParticipant(input: { individual: {
-                                gameId: %s,
-                                userId: %s
-                              }}) {
-                                ... on AddGameParticipantResponse {
-                                  participant { id }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, participantUserId))
-                    .execute()
-                    .path("addGameParticipant.participant.id")
-                    .entity(String.class)
-                    .get();
+            String sideId = RosterMutations.sideFrom(
+                    participantTester, RosterMutations.addToSingles(gameId, participantUserId));
 
             startGame(ownerTester, gameId);
             endGame(ownerTester, gameId);
             finalizeGameResults(ownerTester, gameId);
 
-            assertRefusedError(
-                    participantTester.document("""
-                            mutation {
-                              removeGameParticipant(input: { individual: { id: %s } }) { __typename }
-                            }
-                            """.formatted(participantId)).execute());
+            assertRefusedError(participantTester
+                    .document("mutation { %s { __typename } }".formatted(rosters.takeOff(sideId, participantUserId)))
+                    .execute());
         }
     }
 
@@ -844,43 +818,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
 
             String gameId = createBasketballGameWithManagerOnlyStatEntry(ownerTester);
 
-            String teamId = ownerTester
-                    .document("""
-                            mutation {
-                              addGameParticipant(input: { teamInstance: {
-                                requestId: "%s",
-                                gameId: %s,
-                                name: "Team A"
-                              }}) {
-                                ... on AddGameParticipantResponse {
-                                  participant {
-                                    ... on TeamInstance { id }
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(UUID.randomUUID(), gameId))
-                    .execute()
-                    .path("addGameParticipant.participant.id")
-                    .entity(String.class)
-                    .get();
-
-            ownerTester
-                    .document("""
-                            mutation {
-                              addUserToTeamInstance(input: {
-                                teamInstanceId: %s,
-                                userId: %s
-                              }) {
-                                ... on AddUserToTeamInstanceResponse {
-                                  teamInstance { id }
-                                }
-                              }
-                            }
-                            """.formatted(teamId, participantUserId))
-                    .execute()
-                    .path("addUserToTeamInstance.teamInstance.id")
-                    .hasValue();
+            RosterMutations.sideFrom(ownerTester, RosterMutations.addSide(gameId, "Team A", participantUserId));
 
             startGame(ownerTester, gameId);
 

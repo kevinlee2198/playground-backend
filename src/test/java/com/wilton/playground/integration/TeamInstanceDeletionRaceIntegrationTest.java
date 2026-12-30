@@ -8,9 +8,11 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
@@ -58,14 +60,22 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @RepeatedTest(ROUNDS)
     void deletingATeamWhileItsMemberIsRemoved_doesNotDeadlock() throws Exception {
-        assertNoDeadlock(() -> gameParticipantService.deleteTeamInstance(homeId, admin));
+        Long gameId = rosters.gameOfTeam(homeId);
+        Set<Long> place = Set.of(rosters.placeOn(homeId, player.id()));
+
+        List<String> outcomes = behindTheMemberRow(
+                () -> gameParticipantService.removeSide(homeId, admin),
+                () -> outcome(() -> gameParticipantService.removeAthletes(gameId, place, admin)));
+
+        assertThat(outcomes).containsExactly(DONE, DONE);
     }
 
     @Test
     void addingSomeoneToATeamWhileItIsDeleted_isRefused() throws Exception {
+        String add = rosters.addToTeam(homeId, admin.id());
+
         List<String> outcomes = behindTheMemberRow(
-                () -> gameParticipantService.deleteTeamInstance(homeId, admin),
-                () -> typename(adminCaller, addUserCall(admin.id())));
+                () -> gameParticipantService.removeSide(homeId, admin), () -> typename(adminCaller, add));
 
         assertThat(outcomes).containsExactly(DONE, "RefusedError");
     }
@@ -78,28 +88,16 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         String answer = waiterBehind(
                 transactionManager,
                 jdbc,
-                "team",
+                "game",
                 () -> {
-                    rosters.lockSide(homeId);
+                    rosters.lockGameOf(homeId);
                     rosters.takeOffTeam(player.id(), homeId);
                 },
-                RosterTestFixtures.TEAM_LOCK,
-                () -> typename(adminCaller, addUserCall(player.id())));
+                GameLockSql.SINGLE_GAME,
+                () -> typename(adminCaller, rosters.addToTeam(homeId, player.id())));
 
         assertThat(answer).isEqualTo("RefusedError");
         assertThat(rosters.membersOfTeam(homeId)).isEmpty();
-    }
-
-    private String addUserCall(Long userId) {
-        return "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(homeId, userId);
-    }
-
-    private void assertNoDeadlock(Runnable delete) throws Exception {
-        List<String> outcomes = behindTheMemberRow(
-                delete,
-                () -> outcome(() -> gameParticipantService.removeUserFromTeamInstance(homeId, player.id(), admin)));
-
-        assertThat(outcomes).containsExactly(DONE, "ResourceNotFoundException");
     }
 
     private List<String> behindTheMemberRow(Runnable delete, Callable<String> second) throws Exception {

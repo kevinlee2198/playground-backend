@@ -6,8 +6,6 @@ public interface OwnedGuestRow {
 
     String getDisplayName();
 
-    Long getAddedByUserId();
-
     String getSortName();
 
     Long getGameCount();

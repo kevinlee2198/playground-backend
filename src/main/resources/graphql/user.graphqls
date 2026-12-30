@@ -97,22 +97,28 @@ type User implements Node {
 }
 
 """
-Someone you are in a block with (you blocked them, or they blocked you), shown in their place on a game: on a team's
-roster or as a singles side. Says nothing about who they are and carries no account id. Show "Hidden player"; it links
-nowhere.
+Someone you are in a block with (you blocked them, or they blocked you), shown in their place on a row of a game's
+statistics. Says nothing about who they are and carries no account id. Show "Athlete"; it links nowhere.
 """
 type HiddenUser {
     """
-    A handle for this person on this game, for you only. Not an account id: it differs on every other game and for
-    every other viewer, and cannot be turned into an account id. The same on every field of this game. A team
-    member's is passed to removeHiddenUserFromTeamInstance; a hidden singles side is removed by its
-    IndividualParticipant.id with removeGameParticipant.
+    A handle for this person in this game's statistics, for you only. Not an account id: it differs on every other game
+    and for every other viewer, and cannot be turned into an account id. The same on every row of this game. It is not a
+    GameAthlete.id, and no mutation takes it.
     """
     id: ID!
 }
 
-"""A person on a game: an account, or a HiddenUser in its place. Use __typename to tell them apart."""
+"""Whose statistics a row holds: an account, or a HiddenUser in its place. Use __typename to tell them apart."""
 union GameUser = User | HiddenUser
+
+"""Somebody who takes part: with an account, or a guest known only by a name."""
+type Person {
+    """The account's displayName, or the name typed in for a guest. Null when it is not shown to you: show "Athlete"."""
+    name: String
+    """Null when there is no account, or when it is not shown to you."""
+    user: User
+}
 
 """
 The current authenticated user with private fields
