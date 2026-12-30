@@ -225,6 +225,27 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
                     .isEqualTo(RosterMutations.ATHLETES_REMOVED);
         }
 
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void theGameIsStartedWhileTheAthleteLeaves_onlyWhoWasFirstLeaves(boolean theStartIsFirst) throws Exception {
+            sides = sidesOf(scheduledGame());
+            Callable<String> start =
+                    () -> mutationTypename(admin, "startGame(input: { id: %s })".formatted(sides.gameId()));
+            Callable<String> leave = () -> mutationTypename(athlete, rosters.takeOff(sides.first(), athlete.id()));
+
+            try (GameRowLockGate gate = GameRowLockGate.holding(
+                    transactionManager, jdbcTemplate, "game", () -> rosters.lockGameOf(sides.first()))) {
+                if (theStartIsFirst) {
+                    assertThat(gate.runInQueueOrder(start, leave)).containsExactly("StartGameResponse", "RefusedError");
+                } else {
+                    assertThat(gate.runInQueueOrder(leave, start))
+                            .containsExactly(RosterMutations.ATHLETES_REMOVED, "StartGameResponse");
+                }
+            }
+
+            assertThat(rosters.membersOfTeam(sides.first())).hasSize(theStartIsFirst ? 1 : 0);
+        }
+
         private boolean mayLeave(Account account) {
             return (boolean) field(
                             body(account, "query { game(id: %s) { can(action: LEAVE) } }".formatted(sides.gameId())),
