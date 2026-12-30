@@ -104,6 +104,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         String otherLeagueId = leagues.createLeague(organizationId, "Other", "PUBLIC");
 
         assertThat(seasonIn(otherLeagueId, seasonId)).isEqualTo(seasonIn(otherLeagueId, "999999999"));
+        assertThat(seasonIn(leagueId, seasonId)).isNotEqualTo(seasonIn(leagueId, "999999999"));
         assertThat(http("GET", CalendarFeedUrls.leagueFeedPath(creator.tester(), otherLeagueId))
                         .body())
                 .doesNotContain("/game/");
