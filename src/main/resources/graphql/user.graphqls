@@ -16,12 +16,8 @@ type User implements Node {
     considered.
     """
     profileVisible: Boolean!
-    """
-    Whether you may do this right now. UPDATE: change this profile, true only for your own. SEND_MESSAGE: start a chat
-    with this user or write in the one you have, never true for yourself. False when you are not signed in. Only these
-    two can be asked about a user.
-    """
-    can(action: Action!): Boolean!
+    """Whether you may do this right now. False when you are not signed in."""
+    can(action: UserAction!): Boolean!
     """
     Whether you may see this user's game list: their profile is visible to you (public, or private and you follow them)
     and their Show game history setting is on. Always true for yourself. When false, games filtered by this user's id
@@ -94,6 +90,14 @@ type User implements Node {
     Null when the profile is private and viewer is not a follower. Always visible to yourself.
     """
     following(first: Int, after: String, last: Int, before: String): FollowConnection
+}
+
+"""What a person may do about a User."""
+enum UserAction {
+    """Change this profile. True only for your own."""
+    UPDATE
+    """Start a chat with this user or write in the one you have. Never true for yourself."""
+    SEND_MESSAGE
 }
 
 """

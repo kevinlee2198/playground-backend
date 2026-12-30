@@ -332,10 +332,12 @@ class SeasonServiceImpl implements SeasonService {
                 deletable.values().stream()
                         .map(season -> new PermissionActionsOnResource(season, PlaygroundResourceAction.DELETE))
                         .toList());
-        return questions.stream().collect(Collectors.toMap(Function.identity(), question -> {
-            PermissionResource season = deletable.get(question.seasonId());
-            return season != null
-                    && answers.getOrDefault(season, Map.of()).getOrDefault(PlaygroundResourceAction.DELETE, false);
+        return questions.stream().collect(Collectors.toMap(Function.identity(), question -> switch (question.action()) {
+            case DELETE -> {
+                PermissionResource season = deletable.get(question.seasonId());
+                yield season != null
+                        && answers.getOrDefault(season, Map.of()).getOrDefault(PlaygroundResourceAction.DELETE, false);
+            }
         }));
     }
 

@@ -157,18 +157,6 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
-    void anActionOfAnotherThing_isAnError() {
-        admin.tester()
-                .document("query { league(idOrSlug: %s) { season(id: %s) { can(action: SEND_MESSAGE) } } }"
-                        .formatted(leagueId, seasonId))
-                .execute()
-                .errors()
-                .satisfy(errors -> assertThat(errors)
-                        .singleElement()
-                        .satisfies(error -> assertThat(error.getPath()).endsWith("can")));
-    }
-
-    @Test
     void theFilesOfItsGamesGo_andThoseOfAnotherSeasonStay() {
         String first = scheduledGame();
         String second = scheduledGame();

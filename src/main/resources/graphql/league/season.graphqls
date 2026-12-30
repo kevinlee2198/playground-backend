@@ -56,12 +56,17 @@ type Season implements Node {
   Bounded by the number of LeagueTeams in the season, so not paginated.
   """
   standings: [StandingRow!]!
+  """Whether the viewer may do this right now."""
+  can(action: SeasonAction!): Boolean!
+}
+
+"""What a person may do about a Season."""
+enum SeasonAction {
   """
-  Whether the viewer may do this right now. DELETE: delete this Season with its Games, for the admins of its League and
-  of that League's Organization. False once one of its Games was started, forfeited or got a score or a result, and once
-  the League is archived. Only this can be asked about a Season.
+  Delete this Season with its Games, for the admins of its League and of that League's Organization. False once one of
+  its Games was started, forfeited or got a score or a result, and once the League is archived.
   """
-  can(action: Action!): Boolean!
+  DELETE
 }
 
 type StandingRow {
