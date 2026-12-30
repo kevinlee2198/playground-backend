@@ -295,11 +295,17 @@ type GameSide {
   athletes: [GameAthlete!]!
   """Null until a score is entered."""
   score: SideScore
+  """Whether the viewer may do this to the side right now. False for a visitor."""
+  can(action: GameSideAction!): Boolean!
+}
+
+"""What a person may do about a GameSide."""
+enum GameSideAction {
   """
-  Whether the viewer may do this to the side right now. False for a visitor. Only JOIN can be asked about a side, and it
-  is always false in a singles game: ask the game.
+  Join this team, with addAthlete, or with moveAthlete for a viewer who is on another team of the game. False when it is
+  full, and always in a singles game: ask the game.
   """
-  can(action: Action!): Boolean!
+  JOIN
 }
 
 """One person's place in one game."""
@@ -450,7 +456,33 @@ type ViewerFollowingUsers {
 
 extend type Game {
   """Whether the viewer may do this to the game right now. False for a visitor."""
-  can(action: Action!): Boolean!
+  can(action: GameAction!): Boolean!
+}
+
+"""What a person may do about a Game."""
+enum GameAction {
+  UPDATE
+  DELETE
+  START
+  END
+  FINALIZE_RESULTS
+  UNFINALIZE_RESULTS
+  MANAGE_EDITORS
+  INVITE
+  """Add, move and remove other people, and remove teams. Stays true when the game is full."""
+  ADD_PARTICIPANTS
+  """Add a team to a team game. False when the game has no room for another team."""
+  ADD_TEAM
+  """The statistics of every player."""
+  ENTER_STATS
+  """The viewer's own statistics."""
+  ENTER_OWN_STATS
+  ADD_MEDIA
+  """Delete media that someone else added."""
+  MODERATE_MEDIA
+  """Join a singles game. False when it is full, and always in a team game: ask the side."""
+  JOIN
+  LEAVE
 }
 
 type GameEdge implements Edge {

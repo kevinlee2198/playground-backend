@@ -44,7 +44,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
@@ -60,6 +59,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.VenueRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.ShareTokens;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameCommands;
@@ -666,7 +666,7 @@ class GameServiceImplTest {
             InOrder order = inOrder(gameWriteGate, gameRepository, permissionService, gameActions);
             order.verify(gameWriteGate).lockForWrite(1L);
             order.verify(permissionService).hasPermission(any(), any(PermissionActionsOnResource.class));
-            verifyRequired(order, Action.UPDATE, locked);
+            verifyRequired(order, GameAction.UPDATE, locked);
             order.verify(gameRepository).save(any());
         }
 
@@ -1277,7 +1277,7 @@ class GameServiceImplTest {
             InOrder order = inOrder(gameWriteGate, gameActions, gameCommands, permissionService);
             order.verify(gameWriteGate).lockForWrite(1L);
             order.verify(permissionService).hasPermission(any(), any(PermissionActionsOnResource.class));
-            verifyRequired(order, Action.DELETE, locked);
+            verifyRequired(order, GameAction.DELETE, locked);
             order.verify(gameCommands).deleteGames(List.of(locked));
         }
 
@@ -1324,7 +1324,7 @@ class GameServiceImplTest {
         return game;
     }
 
-    private void verifyRequired(InOrder order, Action action, LockedGame locked) {
+    private void verifyRequired(InOrder order, GameAction action, LockedGame locked) {
         order.verify(gameActions)
                 .require(eq(Set.of(GameQuestion.ofGame(1L, action))), same(locked), eq(TestConstants.principal(1L)));
     }

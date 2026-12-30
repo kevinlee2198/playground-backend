@@ -9,15 +9,16 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatAction;
 import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatQuestion;
-import com.wilton.playground.notification.service.impl.ChatRules.ChatRule;
+import com.wilton.playground.notification.service.ChatQuestion.OfChat;
+import com.wilton.playground.notification.service.ChatQuestion.OfMember;
 import com.wilton.playground.notification.service.impl.ChatState.Kind;
 import com.wilton.playground.user.service.UserActions;
 import jakarta.persistence.EntityManager;
@@ -83,7 +84,8 @@ class ChatActionsImpl implements ChatActions {
     private record PolicyTarget(Long chatRoomId, String resourceKind) {
 
         static PolicyTarget of(ChatQuestion question) {
-            return new PolicyTarget(question.chatRoomId(), ruleOf(question).resourceKind());
+            return new PolicyTarget(
+                    question.chatRoomId(), ChatRules.ruleFor(question).resourceKind());
         }
     }
 
@@ -122,8 +124,11 @@ class ChatActionsImpl implements ChatActions {
         chatRoomRepository.lock(chatRoomId);
         ChatRoomMember caller = currentMember(chatRoomId, principal.id());
         ChatRoomMember member =
-                question.memberUserId() == null ? null : currentMember(chatRoomId, question.memberUserId());
-        if (question.action() != Action.LEAVE && caller.getRole() != permittedRole) {
+                switch (question) {
+                    case OfChat _ -> null;
+                    case OfMember ofMember -> currentMember(chatRoomId, ofMember.memberUserId());
+                };
+        if (!isLeave(question) && caller.getRole() != permittedRole) {
             throw new WrongStateException();
         }
         List<ChatRoomMember> current = member == null ? List.of(caller) : List.of(caller, member);
@@ -135,12 +140,12 @@ class ChatActionsImpl implements ChatActions {
         return questions.stream().map(ChatQuestion::chatRoomId).collect(Collectors.toSet());
     }
 
-    private static ChatRule ruleOf(ChatQuestion question) {
-        return ChatRules.RULES.get(question.action());
+    private static boolean isLeave(ChatQuestion question) {
+        return question instanceof OfChat ofChat && ofChat.action() == ChatAction.LEAVE;
     }
 
     private static boolean existsIn(ChatRoom room, ChatQuestion question) {
-        return ruleOf(question).kinds().contains(Kind.of(room));
+        return ChatRules.ruleFor(question).kinds().contains(Kind.of(room));
     }
 
     private Chat chatOf(ChatQuestion question) {
@@ -213,7 +218,7 @@ class ChatActionsImpl implements ChatActions {
                         .enrich())
                 .build();
         Set<PlaygroundResourceAction> policyActions = questions.stream()
-                .flatMap(question -> ruleOf(question).policyActions().stream())
+                .flatMap(question -> ChatRules.ruleFor(question).policyActions().stream())
                 .collect(Collectors.toSet());
         return new PermissionActionsOnResource(resource, policyActions);
     }
@@ -223,14 +228,15 @@ class ChatActionsImpl implements ChatActions {
             PermissionActionsOnResource request,
             Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers) {
         Map<PlaygroundResourceAction, Boolean> answer = answers.getOrDefault(request.getResource(), Map.of());
-        return ruleOf(question).policyActions().stream().allMatch(action -> answer.getOrDefault(action, false));
+        return ChatRules.ruleFor(question).policyActions().stream()
+                .allMatch(action -> answer.getOrDefault(action, false));
     }
 
     private Set<ChatQuestion> possibleNow(
             Set<ChatQuestion> questions, Map<Long, Chat> chats, PlaygroundPrincipal principal) {
         Set<Long> mayChatWith = mayChatWith(chats.values(), principal.id());
         return questions.stream()
-                .filter(question -> ruleOf(question)
+                .filter(question -> ChatRules.ruleFor(question)
                         .possibleNow()
                         .test(stateOf(question, chats.get(question.chatRoomId()), mayChatWith, principal.id())))
                 .collect(Collectors.toSet());
@@ -250,6 +256,9 @@ class ChatActionsImpl implements ChatActions {
                 chat.room().getReadOnlyAt() != null,
                 chat.kind() == Kind.DIRECT && chat.othersThan(viewerId).stream().anyMatch(mayChatWith::contains),
                 chat.roleOf(viewerId),
-                chat.roleOf(question.memberUserId()));
+                switch (question) {
+                    case OfChat _ -> null;
+                    case OfMember ofMember -> chat.roleOf(ofMember.memberUserId());
+                });
     }
 }

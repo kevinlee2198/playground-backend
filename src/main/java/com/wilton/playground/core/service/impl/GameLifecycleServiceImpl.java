@@ -11,12 +11,12 @@ import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameFinalizationHook;
@@ -84,7 +84,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game startGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
-        Game game = lockGameFor(Action.START, id, principal);
+        Game game = lockGameFor(GameAction.START, id, principal);
         requireNotInTheFuture(eventTime);
 
         GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.START);
@@ -103,7 +103,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game endGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
-        Game game = lockGameFor(Action.END, id, principal);
+        Game game = lockGameFor(GameAction.END, id, principal);
         requireNotInTheFuture(eventTime);
 
         GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.FINISH);
@@ -126,7 +126,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game finalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
-        Game game = lockGameFor(Action.FINALIZE_RESULTS, gameId, principal);
+        Game game = lockGameFor(GameAction.FINALIZE_RESULTS, gameId, principal);
 
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
         Game saved = gameRepository.save(game);
@@ -138,7 +138,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
-        Game game = lockGameFor(Action.UNFINALIZE_RESULTS, gameId, principal);
+        Game game = lockGameFor(GameAction.UNFINALIZE_RESULTS, gameId, principal);
 
         return unfinalize(game, principal.id());
     }
@@ -149,7 +149,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         }
     }
 
-    private Game lockGameFor(Action action, Long gameId, PlaygroundPrincipal principal) {
+    private Game lockGameFor(GameAction action, Long gameId, PlaygroundPrincipal principal) {
         LockedGame locked = lockGame(gameId);
         gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), locked, principal);
         return locked.game();

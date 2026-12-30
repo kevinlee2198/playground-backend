@@ -6,8 +6,8 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
@@ -188,8 +188,8 @@ class StatisticSaver {
 
     private void requireMayEnter(
             List<Long> userIds, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        GameQuestion anyRow = GameQuestion.ofGame(game.getId(), Action.ENTER_STATS);
-        GameQuestion ownRow = GameQuestion.ofGame(game.getId(), Action.ENTER_OWN_STATS);
+        GameQuestion anyRow = GameQuestion.ofGame(game.getId(), GameAction.ENTER_STATS);
+        GameQuestion ownRow = GameQuestion.ofGame(game.getId(), GameAction.ENTER_OWN_STATS);
         boolean onlyTheOwnRow = userIds.equals(List.of(principal.id()));
         gameActions.require(onlyTheOwnRow ? Set.of(ownRow, anyRow) : Set.of(anyRow), game, parentLock, principal);
     }

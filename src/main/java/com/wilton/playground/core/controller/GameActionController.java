@@ -2,11 +2,12 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSideGraphQLDto;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameSideAction;
 import graphql.schema.DataFetchingEnvironment;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -20,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
 @RestController
-class ActionController {
+class GameActionController {
 
     // graphql-java dispatches a level's loader once for each question of that level. With one loader for both,
     // the later dispatches of the game's level take the sides' questions as they come in, in one batch or more.
@@ -28,7 +29,7 @@ class ActionController {
     private static final String SIDE_ACTIONS_LOADER = "sideActions";
 
     @Autowired
-    ActionController(GameActions gameActions, BatchLoaderRegistry batchLoaderRegistry) {
+    GameActionController(GameActions gameActions, BatchLoaderRegistry batchLoaderRegistry) {
         for (String loader : List.of(GAME_ACTIONS_LOADER, SIDE_ACTIONS_LOADER)) {
             batchLoaderRegistry
                     .<GameQuestion, Boolean>forName(loader)
@@ -40,7 +41,7 @@ class ActionController {
     @SchemaMapping(typeName = "Game", field = "can")
     public CompletableFuture<Boolean> gameCan(
             GameGraphQLDto game,
-            @Argument Action action,
+            @Argument GameAction action,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
         return answer(GAME_ACTIONS_LOADER, GameQuestion.ofGame(game.getId(), action), principal, environment);
@@ -49,7 +50,7 @@ class ActionController {
     @SchemaMapping(typeName = "GameSide", field = "can")
     public CompletableFuture<Boolean> sideCan(
             GameSideGraphQLDto side,
-            @Argument Action action,
+            @Argument GameSideAction action,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
         return answer(

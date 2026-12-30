@@ -1,8 +1,8 @@
 package com.wilton.playground.user.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.user.service.FollowService;
+import com.wilton.playground.user.service.UserAction;
 import com.wilton.playground.user.service.UserActions;
 import com.wilton.playground.user.service.UserQuestion;
 import java.util.HashSet;
@@ -32,15 +32,13 @@ class UserActionsImpl implements UserActions {
         Set<Long> mayMessage = mayMessage(
                 viewerId,
                 questions.stream()
-                        .filter(question -> question.action() == Action.SEND_MESSAGE)
+                        .filter(question -> question.action() == UserAction.SEND_MESSAGE)
                         .map(UserQuestion::userId)
                         .collect(Collectors.toSet()));
-        return questions.stream()
-                .collect(Collectors.toMap(
-                        Function.identity(),
-                        question -> question.action() == Action.UPDATE
-                                ? viewerId.equals(question.userId())
-                                : mayMessage.contains(question.userId())));
+        return questions.stream().collect(Collectors.toMap(Function.identity(), question -> switch (question.action()) {
+            case UPDATE -> viewerId.equals(question.userId());
+            case SEND_MESSAGE -> mayMessage.contains(question.userId());
+        }));
     }
 
     @Override

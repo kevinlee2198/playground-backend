@@ -21,7 +21,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
@@ -32,6 +31,7 @@ import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -72,7 +72,7 @@ import org.springframework.security.access.AccessDeniedException;
 class GameMediaServiceImplTest {
 
     private static final CleanUpload UPLOAD = new CleanUpload(10L, FileFormat.JPEG, 1024L);
-    private static final GameQuestion ADD_MEDIA = GameQuestion.ofGame(1L, Action.ADD_MEDIA);
+    private static final GameQuestion ADD_MEDIA = GameQuestion.ofGame(1L, GameAction.ADD_MEDIA);
 
     private GameMediaService service;
 

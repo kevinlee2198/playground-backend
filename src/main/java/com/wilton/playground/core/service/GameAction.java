@@ -1,6 +1,6 @@
-package com.wilton.playground.common.shared;
+package com.wilton.playground.core.service;
 
-public enum Action {
+public enum GameAction {
     UPDATE,
     DELETE,
     START,
@@ -16,10 +16,5 @@ public enum Action {
     ADD_MEDIA,
     MODERATE_MEDIA,
     JOIN,
-    LEAVE,
-    SEND_MESSAGE,
-    ADD_MEMBER,
-    MODERATE_MESSAGES,
-    REMOVE,
-    CHANGE_ROLE
+    LEAVE
 }

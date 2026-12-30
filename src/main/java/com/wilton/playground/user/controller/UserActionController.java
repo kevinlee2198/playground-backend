@@ -1,8 +1,8 @@
 package com.wilton.playground.user.controller;
 
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.service.UserAction;
 import com.wilton.playground.user.service.UserActions;
 import com.wilton.playground.user.service.UserQuestion;
 import graphql.schema.DataFetchingEnvironment;
@@ -30,7 +30,7 @@ class UserActionController {
 
     @SchemaMapping(typeName = "User", field = "can")
     public CompletableFuture<Boolean> can(
-            UserGraphQLDto user, @Argument Action action, DataFetchingEnvironment environment) {
+            UserGraphQLDto user, @Argument UserAction action, DataFetchingEnvironment environment) {
         DataLoader<UserQuestion, Boolean> loader = environment.getDataLoader(USER_ACTIONS_LOADER);
         return loader.load(new UserQuestion(user.getId(), action));
     }

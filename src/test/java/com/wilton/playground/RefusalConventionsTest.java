@@ -23,8 +23,6 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.exception.MapSearchFailedException;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.league.competition.service.SeasonQuestion;
-import com.wilton.playground.league.shared.service.CommunityQuestion;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
@@ -54,8 +52,6 @@ class RefusalConventionsTest {
 
     private static final Set<String> CONVERTED_CLASSES_ELSEWHERE = Set.of(
             GameStatus.class.getName(),
-            CommunityQuestion.class.getName(),
-            SeasonQuestion.class.getName(),
             "com.wilton.playground.league.casual.service.impl.GroupServiceImpl",
             "com.wilton.playground.league.competition.service.impl.GameResultServiceImpl",
             "com.wilton.playground.league.competition.service.impl.LeagueServiceImpl",
@@ -65,21 +61,6 @@ class RefusalConventionsTest {
             entry(
                     "GameController.games creates IllegalArgumentException",
                     "a query: the app asked for the distance order without a place"),
-            entry(
-                    "GameQuestion.<init> creates IllegalArgumentException",
-                    "a query: a nonsense question is a bug of ours"),
-            entry(
-                    "ChatQuestion.<init> creates IllegalArgumentException",
-                    "a query: a nonsense question is a bug of ours"),
-            entry(
-                    "CommunityQuestion.<init> creates IllegalArgumentException",
-                    "a query: a nonsense question is a bug of ours"),
-            entry(
-                    "SeasonQuestion.<init> creates IllegalArgumentException",
-                    "a query: a nonsense question is a bug of ours"),
-            entry(
-                    "UserQuestion.<init> creates IllegalArgumentException",
-                    "a query: a nonsense question is a bug of ours"),
             entry(
                     "GameActionsImpl.require creates IllegalArgumentException",
                     "a caller asks without the parent lock for an action that an archive refuses"),
@@ -111,9 +92,6 @@ class RefusalConventionsTest {
                     "PersonServiceImpl.getOwnPersons creates IllegalStateException",
                     "an account gets a person of its own when it is created"),
             entry(
-                    "ResourceServiceImpl.generateDownloadUrl creates IllegalStateException",
-                    "the type of a stored file was checked before it was saved"),
-            entry(
                     "ResourceServiceImpl.getCurrentByOwners creates IllegalArgumentException",
                     "a caller asked for the one current file of a purpose that keeps several"),
             entry(
@@ -125,9 +103,6 @@ class RefusalConventionsTest {
             entry(
                     "UploadTargetGuards.forPurpose creates IllegalStateException",
                     "every purpose has a guard, or the server would not have started"),
-            entry(
-                    "UploadVerifier.clean creates IllegalStateException",
-                    "the type of an upload was checked before it was saved"),
             entry(
                     "UploadVerifier.storeCleanPhoto creates UncheckedIOException",
                     "the server could not write its own temporary file: trying again is right"),

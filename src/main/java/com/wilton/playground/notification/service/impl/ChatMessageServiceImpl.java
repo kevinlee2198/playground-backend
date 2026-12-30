@@ -12,7 +12,6 @@ import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.domain.ChatRoomMember;
@@ -23,6 +22,7 @@ import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.repository.LastMessageDateRow;
+import com.wilton.playground.notification.service.ChatAction;
 import com.wilton.playground.notification.service.ChatActions;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
@@ -160,7 +160,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
         }
 
         Long chatRoomId = request.getChatRoomId();
-        chatActions.require(ChatQuestion.ofChat(chatRoomId, Action.SEND_MESSAGE), principal);
+        chatActions.require(ChatQuestion.ofChat(chatRoomId, ChatAction.SEND_MESSAGE), principal);
 
         ChatMessage savedMessage =
                 chatMessageRepository.saveAndFlush(convertSendMessageRequestToChatMessage(request, principal));
@@ -216,7 +216,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
                 textChatMessage,
                 PlaygroundResourceAction.UPDATE,
                 chatMessageEnricher(textChatMessage, chatRoom.getId()));
-        chatActions.require(ChatQuestion.ofChat(chatRoom.getId(), Action.SEND_MESSAGE), principal);
+        chatActions.require(ChatQuestion.ofChat(chatRoom.getId(), ChatAction.SEND_MESSAGE), principal);
 
         if (textChatMessage.getDeletedDate() != null) {
             throw new WrongStateException();
@@ -254,7 +254,7 @@ class ChatMessageServiceImpl implements ChatMessageService {
                     PlaygroundResourceAction.DELETE,
                     chatMessageEnricher(userChatMessage, chatRoom.getId()));
         } else {
-            chatActions.require(ChatQuestion.ofChat(chatRoom.getId(), Action.MODERATE_MESSAGES), principal);
+            chatActions.require(ChatQuestion.ofChat(chatRoom.getId(), ChatAction.MODERATE_MESSAGES), principal);
         }
 
         if (userChatMessage.getDeletedDate() != null) {

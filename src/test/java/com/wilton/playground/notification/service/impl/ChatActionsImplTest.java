@@ -16,7 +16,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.notification.domain.ChatRoom;
@@ -25,7 +24,9 @@ import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.GroupChatRoom;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.service.ChatAction;
 import com.wilton.playground.notification.service.ChatActions;
+import com.wilton.playground.notification.service.ChatMemberAction;
 import com.wilton.playground.notification.service.ChatQuestion;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.UserActions;
@@ -50,9 +51,9 @@ class ChatActionsImplTest {
     private static final Long OTHER_ID = 20L;
 
     private final PlaygroundPrincipal viewer = TestConstants.principal(VIEWER_ID);
-    private final ChatQuestion send = ChatQuestion.ofChat(ROOM_ID, Action.SEND_MESSAGE);
-    private final ChatQuestion add = ChatQuestion.ofChat(ROOM_ID, Action.ADD_MEMBER);
-    private final ChatQuestion changeRole = ChatQuestion.ofMember(ROOM_ID, OTHER_ID, Action.CHANGE_ROLE);
+    private final ChatQuestion send = ChatQuestion.ofChat(ROOM_ID, ChatAction.SEND_MESSAGE);
+    private final ChatQuestion add = ChatQuestion.ofChat(ROOM_ID, ChatAction.ADD_MEMBER);
+    private final ChatQuestion changeRole = ChatQuestion.ofMember(ROOM_ID, OTHER_ID, ChatMemberAction.CHANGE_ROLE);
 
     @Mock
     private ChatRoomRepository chatRoomRepository;
@@ -120,7 +121,7 @@ class ChatActionsImplTest {
     void questionsAskedTogether_areAnsweredEachByItsOwnPolicyActions() {
         room(new GroupChatRoom());
         policyAllowsAllBut(PlaygroundResourceAction.ADD, PlaygroundResourceAction.TRANSFER);
-        ChatQuestion remove = ChatQuestion.ofMember(ROOM_ID, OTHER_ID, Action.REMOVE);
+        ChatQuestion remove = ChatQuestion.ofMember(ROOM_ID, OTHER_ID, ChatMemberAction.REMOVE);
 
         assertThat(chatActions.can(Set.of(send, add, changeRole, remove), viewer))
                 .isEqualTo(Map.of(send, true, add, false, changeRole, false, remove, true));

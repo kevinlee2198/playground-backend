@@ -14,13 +14,13 @@ import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -264,6 +264,6 @@ class GameMediaServiceImpl implements GameMediaService {
     }
 
     private void requireMayAddMedia(Game game, PlaygroundPrincipal principal) {
-        gameActions.require(GameQuestion.ofGame(game.getId(), Action.ADD_MEDIA), game, principal);
+        gameActions.require(GameQuestion.ofGame(game.getId(), GameAction.ADD_MEDIA), game, principal);
     }
 }

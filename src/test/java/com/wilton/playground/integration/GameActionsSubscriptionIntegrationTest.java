@@ -2,8 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.shared.Action;
-import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameAction;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
@@ -11,6 +10,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -83,7 +83,7 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
     @Test
     void anonymousSubscriber_mayDoNothing_viewerLeagueRoleNull() throws InterruptedException {
         String gameId = scheduleLeagueGame();
-        String everyAction = GameQuestion.ACTIONS_ON_A_GAME.stream()
+        String everyAction = Stream.of(GameAction.values())
                 .map(action -> "%s: can(action: %s)".formatted(action, action))
                 .collect(Collectors.joining(" "));
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
@@ -96,7 +96,7 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
 
             GraphQlTester.Response push = nextPush(pushes);
             push.path("gameEvents.game.viewerLeagueRole").valueIsNull();
-            for (Action action : GameQuestion.ACTIONS_ON_A_GAME) {
+            for (GameAction action : GameAction.values()) {
                 push.path("gameEvents.game." + action).entity(Boolean.class).isEqualTo(false);
             }
         } finally {

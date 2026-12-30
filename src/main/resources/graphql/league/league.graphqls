@@ -80,13 +80,8 @@ type League implements Community & Node {
   administrators of its Organization; empty for everyone else.
   """
   members(first: Int, after: String, filter: MemberFilterInput): MemberConnection!
-  """
-  Whether the viewer may do this right now. UPDATE: edit and archive this League, for its admins and the admins of
-  its Organization. False once it is archived. ADD_MEMBER: add somebody without an account, for the same people. False
-  once it is archived. LEAVE: false for who is not a member, and for the only administrator of a League that belongs to
-  no Organization. Only these can be asked about a League.
-  """
-  can(action: Action!): Boolean!
+  """Whether the viewer may do this right now."""
+  can(action: LeagueAction!): Boolean!
   """
   What archiveLeague would do if it ran now. Null unless the viewer may archive this League
   (a league admin or an admin of its Organization) and it is not archived. Advisory and read
@@ -99,6 +94,18 @@ type League implements Community & Node {
   Organization is not a member because of that.
   """
   viewerMember: Member
+}
+
+"""What a person may do about a League."""
+enum LeagueAction {
+  """Edit and archive this League, for its admins and the admins of its Organization. False once it is archived."""
+  UPDATE
+  """
+  Add somebody without an account, for its admins and the admins of its Organization. False once it is archived.
+  """
+  ADD_MEMBER
+  """False for who is not a member, and for the only administrator of a League that belongs to no Organization."""
+  LEAVE
 }
 
 """

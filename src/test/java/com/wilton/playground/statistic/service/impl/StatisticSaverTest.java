@@ -22,13 +22,13 @@ import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
@@ -74,8 +74,8 @@ class StatisticSaverTest {
     private static final long GAME_ID = 1L;
     private static final UUID REQUEST_ID = UUID.randomUUID();
     private static final PlaygroundPrincipal SAVER = TestConstants.principal(1L);
-    private static final GameQuestion OWN_ROW = GameQuestion.ofGame(GAME_ID, Action.ENTER_OWN_STATS);
-    private static final GameQuestion ANY_ROW = GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS);
+    private static final GameQuestion OWN_ROW = GameQuestion.ofGame(GAME_ID, GameAction.ENTER_OWN_STATS);
+    private static final GameQuestion ANY_ROW = GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS);
 
     private final BasketballStatsRepository repository = mock(BasketballStatsRepository.class);
     private final GameService gameService = mock(GameService.class);

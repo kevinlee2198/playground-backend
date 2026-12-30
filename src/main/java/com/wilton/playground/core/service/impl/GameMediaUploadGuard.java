@@ -3,9 +3,9 @@ package com.wilton.playground.core.service.impl;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
@@ -54,7 +54,7 @@ class GameMediaUploadGuard implements UploadTargetGuard {
                     log, principal, GAME_ENTITY_NAME, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
             return new UploadTargetDecision.NotFound();
         }
-        GameQuestion addMedia = GameQuestion.ofGame(targetId, Action.ADD_MEDIA);
+        GameQuestion addMedia = GameQuestion.ofGame(targetId, GameAction.ADD_MEDIA);
         if (!gameActions.can(Set.of(addMedia), principal).get(addMedia)) {
             SecurityUtil.logDenied(
                     log, principal, GAME_ENTITY_NAME, targetId, PlaygroundResourceAction.CREATE, "DENIED");

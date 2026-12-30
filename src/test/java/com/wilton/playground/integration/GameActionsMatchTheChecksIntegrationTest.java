@@ -51,10 +51,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.resource.domain.FileFormat;
@@ -131,9 +131,10 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String CONFIRM_UPLOAD = "confirmGameMediaUpload(input: { resourceId: %8$d })";
     private static final String DELETE_ANOTHERS_MEDIA = "deleteGameMedia(input: { id: %9$d })";
 
-    private static final Set<Action> JOINING = Set.of(Action.JOIN, Action.ADD_PARTICIPANTS);
-    private static final Set<Action> LEAVING = Set.of(Action.LEAVE, Action.ADD_PARTICIPANTS);
-    private static final Set<Action> ENTERING_OWN_STATS = Set.of(Action.ENTER_OWN_STATS, Action.ENTER_STATS);
+    private static final Set<GameAction> JOINING = Set.of(GameAction.JOIN, GameAction.ADD_PARTICIPANTS);
+    private static final Set<GameAction> LEAVING = Set.of(GameAction.LEAVE, GameAction.ADD_PARTICIPANTS);
+    private static final Set<GameAction> ENTERING_OWN_STATS =
+            Set.of(GameAction.ENTER_OWN_STATS, GameAction.ENTER_STATS);
 
     @Autowired
     private S3Client s3Client;
@@ -204,7 +205,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     }
 
     private record Row(
-            String mutation, Set<Action> anyOf, Person person, Place place, GameStatus status, Answer expected) {
+            String mutation, Set<GameAction> anyOf, Person person, Place place, GameStatus status, Answer expected) {
 
         String field() {
             return mutation.substring(0, mutation.indexOf('('));
@@ -281,11 +282,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     @Test
     void anAdminTakesOthersOffAForfeitedGame_thoughThePageOffersNothing() {
-        Scene scene = scene(row(TAKE_ANOTHER_OFF, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, FORFEITED, ALLOWED));
+        Scene scene =
+                scene(row(TAKE_ANOTHER_OFF, GameAction.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, FORFEITED, ALLOWED));
         String gameId = scene.gameId();
         Account admin = scene.people().get(LEAGUE_ADMIN);
 
-        assertThat(offered(admin, gameId, null, Set.of(Action.ADD_PARTICIPANTS)))
+        assertThat(offered(admin, gameId, null, Set.of(GameAction.ADD_PARTICIPANTS)))
                 .isFalse();
         change(admin, removeAthletes(gameId, placeOf(scene.otherEditor(), gameId)));
 
@@ -295,76 +297,76 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     private static Stream<Row> changingTheGame() {
         return Stream.of(
-                row(UPDATE, Action.UPDATE, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                row(UPDATE, Action.UPDATE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
-                row(UPDATE, Action.UPDATE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
-                row(UPDATE, Action.UPDATE, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
-                row(UPDATE, Action.UPDATE, PLAYER, PICKUP, SCHEDULED, REFUSED),
-                row(UPDATE, Action.UPDATE, OWNER, PICKUP, CANCELLED, REFUSED),
-                row(UPDATE, Action.UPDATE, OWNER, LEAGUE, FORFEITED, REFUSED),
-                row(UPDATE, Action.UPDATE, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
-                row(UPDATE, Action.UPDATE, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED),
-                row(DELETE, Action.DELETE, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                row(DELETE, Action.DELETE, OWNER, PICKUP, CANCELLED, ALLOWED),
-                row(DELETE, Action.DELETE, OWNER, LEAGUE, FORFEITED, ALLOWED),
-                row(DELETE, Action.DELETE, OWNER, ARCHIVED_LEAGUE, CANCELLED, ALLOWED),
-                row(DELETE, Action.DELETE, OWNER, ARCHIVED_GROUP, CANCELLED, ALLOWED),
-                row(DELETE, Action.DELETE, EDITOR, PICKUP, SCHEDULED, REFUSED),
-                row(DELETE, Action.DELETE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
-                row(DELETE, Action.DELETE, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
-                row(DELETE, Action.DELETE, OWNER, ARCHIVED_LEAGUE, FORFEITED, REFUSED),
-                row(DELETE, Action.DELETE, OWNER, ARCHIVED_GROUP, SCHEDULED, REFUSED));
+                row(UPDATE, GameAction.UPDATE, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(UPDATE, GameAction.UPDATE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(UPDATE, GameAction.UPDATE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(UPDATE, GameAction.UPDATE, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(UPDATE, GameAction.UPDATE, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(UPDATE, GameAction.UPDATE, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(UPDATE, GameAction.UPDATE, OWNER, LEAGUE, FORFEITED, REFUSED),
+                row(UPDATE, GameAction.UPDATE, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(UPDATE, GameAction.UPDATE, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED),
+                row(DELETE, GameAction.DELETE, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(DELETE, GameAction.DELETE, OWNER, PICKUP, CANCELLED, ALLOWED),
+                row(DELETE, GameAction.DELETE, OWNER, LEAGUE, FORFEITED, ALLOWED),
+                row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_LEAGUE, CANCELLED, ALLOWED),
+                row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_GROUP, CANCELLED, ALLOWED),
+                row(DELETE, GameAction.DELETE, EDITOR, PICKUP, SCHEDULED, REFUSED),
+                row(DELETE, GameAction.DELETE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
+                row(DELETE, GameAction.DELETE, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
+                row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_LEAGUE, FORFEITED, REFUSED),
+                row(DELETE, GameAction.DELETE, OWNER, ARCHIVED_GROUP, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> playingTheGame() {
         return Stream.of(
-                row(START, Action.START, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                row(START, Action.START, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
-                row(START, Action.START, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
-                row(START, Action.START, PLAYER, PICKUP, SCHEDULED, REFUSED),
-                row(START, Action.START, OWNER, PICKUP, IN_PROGRESS, REFUSED),
-                row(START, Action.START, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
-                row(END, Action.END, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
-                row(END, Action.END, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
-                row(END, Action.END, OWNER, PICKUP, SCHEDULED, REFUSED),
-                row(END, Action.END, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
+                row(START, GameAction.START, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(START, GameAction.START, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(START, GameAction.START, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(START, GameAction.START, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(START, GameAction.START, OWNER, PICKUP, IN_PROGRESS, REFUSED),
+                row(START, GameAction.START, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(END, GameAction.END, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(END, GameAction.END, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
+                row(END, GameAction.END, OWNER, PICKUP, SCHEDULED, REFUSED),
+                row(END, GameAction.END, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
     }
 
     private static Stream<Row> theResults() {
         return Stream.of(
-                row(FINALIZE, Action.FINALIZE_RESULTS, EDITOR, PICKUP, COMPLETE, ALLOWED),
-                row(FINALIZE, Action.FINALIZE_RESULTS, PLAYER, PICKUP, COMPLETE, REFUSED),
-                row(FINALIZE, Action.FINALIZE_RESULTS, EDITOR, PICKUP, IN_PROGRESS, REFUSED),
-                row(FINALIZE, Action.FINALIZE_RESULTS, OWNER, LOGGED, COMPLETE, REFUSED),
-                row(FINALIZE, Action.FINALIZE_RESULTS, OWNER, ARCHIVED_LEAGUE, COMPLETE, REFUSED),
-                row(UNFINALIZE, Action.UNFINALIZE_RESULTS, EDITOR, PICKUP, FINALIZED, ALLOWED),
-                row(UNFINALIZE, Action.UNFINALIZE_RESULTS, PLAYER, PICKUP, FINALIZED, REFUSED),
-                row(UNFINALIZE, Action.UNFINALIZE_RESULTS, EDITOR, PICKUP, COMPLETE, REFUSED),
-                row(UNFINALIZE, Action.UNFINALIZE_RESULTS, OWNER, ARCHIVED_LEAGUE, FINALIZED, REFUSED));
+                row(FINALIZE, GameAction.FINALIZE_RESULTS, EDITOR, PICKUP, COMPLETE, ALLOWED),
+                row(FINALIZE, GameAction.FINALIZE_RESULTS, PLAYER, PICKUP, COMPLETE, REFUSED),
+                row(FINALIZE, GameAction.FINALIZE_RESULTS, EDITOR, PICKUP, IN_PROGRESS, REFUSED),
+                row(FINALIZE, GameAction.FINALIZE_RESULTS, OWNER, LOGGED, COMPLETE, REFUSED),
+                row(FINALIZE, GameAction.FINALIZE_RESULTS, OWNER, ARCHIVED_LEAGUE, COMPLETE, REFUSED),
+                row(UNFINALIZE, GameAction.UNFINALIZE_RESULTS, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                row(UNFINALIZE, GameAction.UNFINALIZE_RESULTS, PLAYER, PICKUP, FINALIZED, REFUSED),
+                row(UNFINALIZE, GameAction.UNFINALIZE_RESULTS, EDITOR, PICKUP, COMPLETE, REFUSED),
+                row(UNFINALIZE, GameAction.UNFINALIZE_RESULTS, OWNER, ARCHIVED_LEAGUE, FINALIZED, REFUSED));
     }
 
     private static Stream<Row> theEditors() {
         return Stream.of(ADD_EDITOR, REMOVE_EDITOR, TRANSFER)
                 .flatMap(mutation -> Stream.of(
-                        row(mutation, Action.MANAGE_EDITORS, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                        row(mutation, Action.MANAGE_EDITORS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, ALLOWED),
-                        row(mutation, Action.MANAGE_EDITORS, OWNER, ARCHIVED_GROUP, SCHEDULED, ALLOWED),
-                        row(mutation, Action.MANAGE_EDITORS, EDITOR, PICKUP, SCHEDULED, REFUSED),
-                        row(mutation, Action.MANAGE_EDITORS, STRANGER, PICKUP, SCHEDULED, REFUSED),
-                        row(mutation, Action.MANAGE_EDITORS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
-                        row(mutation, Action.MANAGE_EDITORS, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED)));
+                        row(mutation, GameAction.MANAGE_EDITORS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                        row(mutation, GameAction.MANAGE_EDITORS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, ALLOWED),
+                        row(mutation, GameAction.MANAGE_EDITORS, OWNER, ARCHIVED_GROUP, SCHEDULED, ALLOWED),
+                        row(mutation, GameAction.MANAGE_EDITORS, EDITOR, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, GameAction.MANAGE_EDITORS, STRANGER, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, GameAction.MANAGE_EDITORS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
+                        row(mutation, GameAction.MANAGE_EDITORS, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED)));
     }
 
     private static Stream<Row> invitations() {
         return Stream.of(
-                row(INVITE, Action.INVITE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
-                row(INVITE, Action.INVITE, EDITOR, PICKUP, IN_PROGRESS, ALLOWED),
-                row(INVITE, Action.INVITE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
-                row(INVITE, Action.INVITE, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
-                row(INVITE, Action.INVITE, EDITOR, PICKUP, COMPLETE, REFUSED),
-                row(INVITE, Action.INVITE, EDITOR, PICKUP, CANCELLED, REFUSED),
-                row(INVITE, Action.INVITE, OWNER, LEAGUE, FORFEITED, REFUSED),
-                row(INVITE, Action.INVITE, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED));
+                row(INVITE, GameAction.INVITE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(INVITE, GameAction.INVITE, EDITOR, PICKUP, IN_PROGRESS, ALLOWED),
+                row(INVITE, GameAction.INVITE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
+                row(INVITE, GameAction.INVITE, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
+                row(INVITE, GameAction.INVITE, EDITOR, PICKUP, COMPLETE, REFUSED),
+                row(INVITE, GameAction.INVITE, EDITOR, PICKUP, CANCELLED, REFUSED),
+                row(INVITE, GameAction.INVITE, OWNER, LEAGUE, FORFEITED, REFUSED),
+                row(INVITE, GameAction.INVITE, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> joiningATeam() {
@@ -418,40 +420,40 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, COMPLETE, REFUSED),
                 row(JOIN_SINGLES, JOINING, STRANGER, TWO_DAYS_AGO_SINGLES, SCHEDULED, REFUSED),
                 row(JOIN_SINGLES, JOINING, INVITED, SINGLES, COMPLETE, ALLOWED),
-                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, COMPLETE, ALLOWED),
-                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, TWO_DAYS_AGO, SCHEDULED, ALLOWED),
-                row(ADD_TO_SINGLES, Action.ADD_PARTICIPANTS, OWNER, SINGLES, COMPLETE, ALLOWED));
+                row(ADD_TO_TEAM, GameAction.ADD_PARTICIPANTS, EDITOR, PICKUP, COMPLETE, ALLOWED),
+                row(ADD_TO_TEAM, GameAction.ADD_PARTICIPANTS, EDITOR, TWO_DAYS_AGO, SCHEDULED, ALLOWED),
+                row(ADD_TO_SINGLES, GameAction.ADD_PARTICIPANTS, OWNER, SINGLES, COMPLETE, ALLOWED));
     }
 
     private static Stream<Row> addingOthers() {
         return Stream.of(
-                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, SCHEDULED, ALLOWED),
-                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
-                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
-                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, CANCELLED, REFUSED),
-                row(ADD_TEAM, Action.ADD_TEAM, OWNER, ONE_TEAM, SCHEDULED, ALLOWED),
-                row(ADD_TEAM, Action.ADD_TEAM, EDITOR, ONE_TEAM, SCHEDULED, ALLOWED),
-                row(ADD_TEAM, Action.ADD_TEAM, PLAYER, ONE_TEAM, SCHEDULED, REFUSED),
-                row(ADD_TEAM, Action.ADD_TEAM, OWNER, ONE_TEAM, CANCELLED, REFUSED),
-                row(ADD_TEAM, Action.ADD_TEAM, OWNER, PICKUP, SCHEDULED, REFUSED),
-                row(ADD_TEAM, Action.ADD_TEAM, OWNER, SINGLES, SCHEDULED, REFUSED),
-                row(ADD_TEAM, Action.ADD_TEAM, OWNER, ARCHIVED_ONE_TEAM, SCHEDULED, REFUSED),
-                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
-                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
-                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED));
+                row(ADD_TO_TEAM, GameAction.ADD_PARTICIPANTS, EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(ADD_TO_TEAM, GameAction.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(ADD_TO_TEAM, GameAction.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(ADD_TO_TEAM, GameAction.ADD_PARTICIPANTS, EDITOR, PICKUP, CANCELLED, REFUSED),
+                row(ADD_TEAM, GameAction.ADD_TEAM, OWNER, ONE_TEAM, SCHEDULED, ALLOWED),
+                row(ADD_TEAM, GameAction.ADD_TEAM, EDITOR, ONE_TEAM, SCHEDULED, ALLOWED),
+                row(ADD_TEAM, GameAction.ADD_TEAM, PLAYER, ONE_TEAM, SCHEDULED, REFUSED),
+                row(ADD_TEAM, GameAction.ADD_TEAM, OWNER, ONE_TEAM, CANCELLED, REFUSED),
+                row(ADD_TEAM, GameAction.ADD_TEAM, OWNER, PICKUP, SCHEDULED, REFUSED),
+                row(ADD_TEAM, GameAction.ADD_TEAM, OWNER, SINGLES, SCHEDULED, REFUSED),
+                row(ADD_TEAM, GameAction.ADD_TEAM, OWNER, ARCHIVED_ONE_TEAM, SCHEDULED, REFUSED),
+                row(REMOVE_TEAM, GameAction.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(REMOVE_TEAM, GameAction.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(REMOVE_TEAM, GameAction.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(REMOVE_TEAM, GameAction.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED));
     }
 
     private static Stream<Row> addingGuestsAndTakingOthersOff() {
         return Stream.of(ADD_GUEST, TAKE_ANOTHER_OFF)
                 .flatMap(mutation -> Stream.of(
-                        row(mutation, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                        row(mutation, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, FINALIZED, ALLOWED),
-                        row(mutation, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
-                        row(mutation, Action.ADD_PARTICIPANTS, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
-                        row(mutation, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
-                        row(mutation, Action.ADD_PARTICIPANTS, STRANGER, PICKUP, SCHEDULED, REFUSED),
-                        row(mutation, Action.ADD_PARTICIPANTS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED)));
+                        row(mutation, GameAction.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                        row(mutation, GameAction.ADD_PARTICIPANTS, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                        row(mutation, GameAction.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                        row(mutation, GameAction.ADD_PARTICIPANTS, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                        row(mutation, GameAction.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, GameAction.ADD_PARTICIPANTS, STRANGER, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, GameAction.ADD_PARTICIPANTS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED)));
     }
 
     private static Stream<Row> movingOneself() {
@@ -469,16 +471,16 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     private static Stream<Row> movingOthers() {
         return Stream.of(
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, FINALIZED, ALLOWED),
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, EDITOR, FULL_TEAM, SCHEDULED, ALLOWED),
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, STRANGER, PICKUP, SCHEDULED, REFUSED),
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, OWNER, PICKUP, CANCELLED, REFUSED),
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED),
-                row(MOVE_ANOTHER, Action.ADD_PARTICIPANTS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED));
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, EDITOR, FULL_TEAM, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, STRANGER, PICKUP, SCHEDULED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED),
+                row(MOVE_ANOTHER, GameAction.ADD_PARTICIPANTS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> leaving() {
@@ -503,72 +505,72 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED),
                 row(SAVE_OWN_DEFENSIVE_STATS, ENTERING_OWN_STATS, PLAYER, FOOTBALL, IN_PROGRESS, ALLOWED),
                 row(SAVE_OWN_DEFENSIVE_STATS, ENTERING_OWN_STATS, PLAYER, FOOTBALL, FINALIZED, REFUSED),
-                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
-                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
-                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED),
-                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, EDITOR, PICKUP, CANCELLED, REFUSED),
-                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
-                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
-                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
-                row(SAVE_OWN_AND_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
-                row(SAVE_OWN_AND_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
-                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
-                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, EDITOR, PICKUP, CANCELLED, REFUSED),
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
+                row(SAVE_OWN_AND_ANOTHERS_STATS, GameAction.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_AND_ANOTHERS_STATS, GameAction.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
+                row(SAVE_ANOTHERS_STATS, GameAction.ENTER_STATS, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
     }
 
     private static Stream<Row> theScore() {
         return Stream.of(
-                row(SAVE_POINTS, Action.UPDATE, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
-                row(SAVE_POINTS, Action.UPDATE, EDITOR, PICKUP, COMPLETE, ALLOWED),
-                row(SAVE_POINTS, Action.UPDATE, OWNER, PICKUP, SCHEDULED, ALLOWED),
-                row(SAVE_POINTS, Action.UPDATE, EDITOR, PICKUP, FINALIZED, ALLOWED),
-                row(SAVE_POINTS, Action.UPDATE, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
-                row(SAVE_POINTS, Action.UPDATE, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED),
-                row(SAVE_SETS, Action.UPDATE, OWNER, LOGGED, COMPLETE, ALLOWED),
-                row(SAVE_POINTS, Action.UPDATE, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
-                row(SAVE_SETS, Action.UPDATE, PLAYER, SINGLES, IN_PROGRESS, REFUSED),
-                row(SAVE_POINTS, Action.UPDATE, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
-                row(SAVE_POINTS, Action.UPDATE, OWNER, PICKUP, CANCELLED, REFUSED),
-                row(SAVE_POINTS, Action.UPDATE, OWNER, LEAGUE, FORFEITED, REFUSED),
-                row(SAVE_POINTS, Action.UPDATE, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED),
-                row(SAVE_POINTS, Action.UPDATE, GROUP_ADMIN, ARCHIVED_GROUP, IN_PROGRESS, REFUSED));
+                row(SAVE_POINTS, GameAction.UPDATE, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_POINTS, GameAction.UPDATE, EDITOR, PICKUP, COMPLETE, ALLOWED),
+                row(SAVE_POINTS, GameAction.UPDATE, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(SAVE_POINTS, GameAction.UPDATE, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                row(SAVE_POINTS, GameAction.UPDATE, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(SAVE_POINTS, GameAction.UPDATE, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_SETS, GameAction.UPDATE, OWNER, LOGGED, COMPLETE, ALLOWED),
+                row(SAVE_POINTS, GameAction.UPDATE, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
+                row(SAVE_SETS, GameAction.UPDATE, PLAYER, SINGLES, IN_PROGRESS, REFUSED),
+                row(SAVE_POINTS, GameAction.UPDATE, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
+                row(SAVE_POINTS, GameAction.UPDATE, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(SAVE_POINTS, GameAction.UPDATE, OWNER, LEAGUE, FORFEITED, REFUSED),
+                row(SAVE_POINTS, GameAction.UPDATE, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED),
+                row(SAVE_POINTS, GameAction.UPDATE, GROUP_ADMIN, ARCHIVED_GROUP, IN_PROGRESS, REFUSED));
     }
 
     private static Stream<Row> addingMedia() {
         return Stream.of(ADD_LINK, REQUEST_UPLOAD, CONFIRM_UPLOAD)
                 .flatMap(mutation -> Stream.of(
-                        row(mutation, Action.ADD_MEDIA, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
-                        row(mutation, Action.ADD_MEDIA, PLAYER, ARCHIVED_LEAGUE, FINALIZED, ALLOWED),
-                        row(mutation, Action.ADD_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
-                        row(mutation, Action.ADD_MEDIA, OWNER, PICKUP, SCHEDULED, REFUSED)));
+                        row(mutation, GameAction.ADD_MEDIA, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                        row(mutation, GameAction.ADD_MEDIA, PLAYER, ARCHIVED_LEAGUE, FINALIZED, ALLOWED),
+                        row(mutation, GameAction.ADD_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
+                        row(mutation, GameAction.ADD_MEDIA, OWNER, PICKUP, SCHEDULED, REFUSED)));
     }
 
     private static Stream<Row> deletingAnothersMedia() {
         return Stream.of(
-                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
-                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
-                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
-                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, GROUP_ADMIN, GROUP, IN_PROGRESS, REFUSED));
+                row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
+                row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
+                row(DELETE_ANOTHERS_MEDIA, GameAction.MODERATE_MEDIA, GROUP_ADMIN, GROUP, IN_PROGRESS, REFUSED));
     }
 
     private static Row row(
-            String mutation, Action action, Person person, Place place, GameStatus status, Answer expected) {
+            String mutation, GameAction action, Person person, Place place, GameStatus status, Answer expected) {
         return row(mutation, Set.of(action), person, place, status, expected);
     }
 
     private static Row row(
-            String mutation, Set<Action> anyOf, Person person, Place place, GameStatus status, Answer expected) {
+            String mutation, Set<GameAction> anyOf, Person person, Place place, GameStatus status, Answer expected) {
         return new Row(mutation, anyOf, person, place, status, expected);
     }
 
-    private static boolean offered(Account person, String gameId, Long teamId, Set<Action> actions) {
+    private static boolean offered(Account person, String gameId, Long teamId, Set<GameAction> actions) {
         String ofGame = actions.stream()
                 .map(action -> "%1$s: can(action: %1$s)".formatted(action))
                 .collect(Collectors.joining(" "));
         Map<String, Object> game =
                 field(body(person, "query { game(id: %s) { %s } }".formatted(gameId, ofGame)), "game");
         return game.containsValue(true)
-                || teamId != null && actions.contains(Action.JOIN) && offeredToJoin(person, gameId, teamId);
+                || teamId != null && actions.contains(GameAction.JOIN) && offeredToJoin(person, gameId, teamId);
     }
 
     private static boolean offeredToJoin(Account person, String gameId, Long teamId) {

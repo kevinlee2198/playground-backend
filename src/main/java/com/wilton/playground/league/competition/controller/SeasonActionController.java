@@ -1,8 +1,8 @@
 package com.wilton.playground.league.competition.controller;
 
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.league.competition.controller.dto.SeasonGraphQLDto;
+import com.wilton.playground.league.competition.service.SeasonAction;
 import com.wilton.playground.league.competition.service.SeasonQuestion;
 import com.wilton.playground.league.competition.service.SeasonService;
 import graphql.schema.DataFetchingEnvironment;
@@ -30,7 +30,7 @@ class SeasonActionController {
 
     @SchemaMapping(typeName = "Season", field = "can")
     public CompletableFuture<Boolean> can(
-            SeasonGraphQLDto season, @Argument Action action, DataFetchingEnvironment environment) {
+            SeasonGraphQLDto season, @Argument SeasonAction action, DataFetchingEnvironment environment) {
         DataLoader<SeasonQuestion, Boolean> loader = environment.getDataLoader(SEASON_ACTIONS_LOADER);
         return loader.load(new SeasonQuestion(season.getId(), action));
     }

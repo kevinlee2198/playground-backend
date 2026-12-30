@@ -11,11 +11,11 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameInvitationRepository;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -90,7 +90,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         LockedGame locked = gameWriteGate
                 .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.INVITE)), locked, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, GameAction.INVITE)), locked, principal);
 
         var ownership = gameOwnershipResolver.resolve(gameId);
         Set<Long> athleteUserIds = gameAthleteUserIdResolver.resolveAthleteUserIds(gameId);

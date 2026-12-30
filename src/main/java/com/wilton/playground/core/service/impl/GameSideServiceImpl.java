@@ -7,7 +7,6 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAthlete;
@@ -15,10 +14,12 @@ import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteKind;
@@ -89,7 +90,7 @@ class GameSideServiceImpl implements GameSideService {
     @Transactional(propagation = Propagation.MANDATORY)
     public GameSide addSide(LockedGame locked, AddSideRequest request, PlaygroundPrincipal principal) {
         Game game = locked.game();
-        gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), Action.ADD_TEAM)), locked, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), GameAction.ADD_TEAM)), locked, principal);
 
         GameSide side = newSide(game);
         side.setName(request.name());
@@ -115,8 +116,10 @@ class GameSideServiceImpl implements GameSideService {
     @Transactional(propagation = Propagation.MANDATORY)
     public GameSide addAthlete(LockedGame locked, AddAthleteRequest request, PlaygroundPrincipal principal) {
         Game game = locked.game();
-        requireMayAdd(
-                request.userId(), new GameQuestion(game.getId(), request.sideId(), Action.JOIN), locked, principal);
+        GameQuestion joining = request.sideId() == null
+                ? GameQuestion.ofGame(game.getId(), GameAction.JOIN)
+                : GameQuestion.ofSide(game.getId(), request.sideId(), GameSideAction.JOIN);
+        requireMayAdd(request.userId(), joining, locked, principal);
 
         GameSide side = request.sideId() == null ? singlesSide(game) : sideWithRoom(request.sideId(), game);
         Person person = request.userId() == null
@@ -167,7 +170,10 @@ class GameSideServiceImpl implements GameSideService {
             return side;
         }
         requireMayAdd(
-                athlete.getPerson().getUserId(), GameQuestion.ofSide(gameId, sideId, Action.JOIN), locked, principal);
+                athlete.getPerson().getUserId(),
+                GameQuestion.ofSide(gameId, sideId, GameSideAction.JOIN),
+                locked,
+                principal);
 
         athlete.moveTo(side);
 
@@ -300,15 +306,16 @@ class GameSideServiceImpl implements GameSideService {
     }
 
     private void requireMayAdd(Long userId, GameQuestion joining, LockedGame locked, PlaygroundPrincipal principal) {
-        GameQuestion adding = GameQuestion.ofGame(locked.game().getId(), Action.ADD_PARTICIPANTS);
+        GameQuestion adding = GameQuestion.ofGame(locked.game().getId(), GameAction.ADD_PARTICIPANTS);
         Set<GameQuestion> anyOf = principal.id().equals(userId) ? Set.of(joining, adding) : Set.of(adding);
         gameActions.require(anyOf, locked, principal);
     }
 
     private void requireMayLeave(LockedGame locked, PlaygroundPrincipal principal) {
         Long gameId = locked.game().getId();
-        Set<GameQuestion> anyOf =
-                Set.of(GameQuestion.ofGame(gameId, Action.LEAVE), GameQuestion.ofGame(gameId, Action.ADD_PARTICIPANTS));
+        Set<GameQuestion> anyOf = Set.of(
+                GameQuestion.ofGame(gameId, GameAction.LEAVE),
+                GameQuestion.ofGame(gameId, GameAction.ADD_PARTICIPANTS));
         gameActions.require(anyOf, locked, principal);
     }
 

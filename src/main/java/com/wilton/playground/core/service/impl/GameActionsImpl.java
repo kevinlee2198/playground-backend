@@ -7,7 +7,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
@@ -213,14 +212,14 @@ class GameActionsImpl implements GameActions {
     private Set<GameQuestion> withoutJoinsAcrossABlock(
             Set<GameQuestion> questions, Map<Long, PolicyFacts> facts, Long viewerId) {
         Set<Long> gameIdsWithABlock = questions.stream()
-                .filter(GameActionsImpl::isJoin)
+                .filter(GameRules::isJoin)
                 .map(GameQuestion::gameId)
                 .distinct()
                 .filter(gameId -> selfJoinAcrossABlock.stops(
                         facts.get(gameId).scope(), facts.get(gameId).ownership(), viewerId))
                 .collect(Collectors.toSet());
         return questions.stream()
-                .filter(question -> !(isJoin(question) && gameIdsWithABlock.contains(question.gameId())))
+                .filter(question -> !(GameRules.isJoin(question) && gameIdsWithABlock.contains(question.gameId())))
                 .collect(Collectors.toSet());
     }
 
@@ -247,10 +246,6 @@ class GameActionsImpl implements GameActions {
             Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers) {
         Map<PlaygroundResourceAction, Boolean> answer = answers.getOrDefault(request.getResource(), Map.of());
         return request.getResourceActions().stream().allMatch(action -> answer.getOrDefault(action, false));
-    }
-
-    private static boolean isJoin(GameQuestion question) {
-        return question.action() == Action.JOIN;
     }
 
     private static Set<Long> gameIdsOf(Collection<GameQuestion> questions) {

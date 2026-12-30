@@ -4,9 +4,7 @@ import static com.wilton.playground.integration.StatementCounter.preparedStateme
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.integration.StatementCounter.Statements;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -107,26 +105,6 @@ class UserActionsIntegrationTest extends AbstractFollowIntegrationTest {
             softly.assertThat(search(20, CAN_MESSAGE))
                     .filteredOn(person -> (boolean) person.get("canMessage"))
                     .hasSize(3);
-        });
-    }
-
-    @Test
-    void anyOtherActionAskedOfAPerson_isABadRequest_andNotANo() {
-        assertSoftly(softly -> {
-            for (Action action : EnumSet.complementOf(EnumSet.of(Action.UPDATE, Action.SEND_MESSAGE))) {
-                viewer.tester()
-                        .document("query { user(input: { id: %s }) { can(action: %s) } }".formatted(other.id(), action))
-                        .execute()
-                        .errors()
-                        .satisfy(errors -> softly.assertThat(errors)
-                                .as("%s", action)
-                                .singleElement()
-                                .satisfies(error -> {
-                                    assertThat(error.getPath()).endsWith("can");
-                                    assertThat(String.valueOf(error.getErrorType()))
-                                            .isEqualTo("BAD_REQUEST");
-                                }));
-            }
         });
     }
 

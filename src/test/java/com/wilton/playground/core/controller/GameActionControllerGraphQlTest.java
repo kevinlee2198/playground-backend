@@ -1,6 +1,5 @@
 package com.wilton.playground.core.controller;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -11,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
@@ -22,11 +20,13 @@ import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -43,8 +43,8 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({ActionController.class, GameController.class, GameSideController.class})
-class ActionControllerGraphQlTest extends AbstractGraphQlTest {
+@GraphQlTest({GameActionController.class, GameController.class, GameSideController.class})
+class GameActionControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long GAME_ID = 1L;
     private static final Long TEAM_ID = 10L;
@@ -59,7 +59,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     private static final String TEAM_CAN = """
             query {
               game(id: 1) {
-                sides { can(action: %s) }
+                sides { can(action: JOIN) }
               }
             }
             """;
@@ -125,8 +125,8 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     void signedIn_theQuestionsAboutAGame_areAnsweredTogether() {
         PlaygroundPrincipal principal = TestConstants.principal1();
         setAuthentication(principal);
-        GameQuestion update = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
-        GameQuestion delete = GameQuestion.ofGame(GAME_ID, Action.DELETE);
+        GameQuestion update = GameQuestion.ofGame(GAME_ID, GameAction.UPDATE);
+        GameQuestion delete = GameQuestion.ofGame(GAME_ID, GameAction.DELETE);
         when(gameActions.can(Set.of(update, delete), principal)).thenReturn(Map.of(update, true, delete, false));
 
         GraphQlTester.Response response = graphQlTester.document(GAME_CAN).execute();
@@ -141,10 +141,10 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     void signedIn_joiningATeam_asksAboutThatTeam() {
         PlaygroundPrincipal principal = TestConstants.principal1();
         setAuthentication(principal);
-        GameQuestion join = GameQuestion.ofSide(GAME_ID, TEAM_ID, Action.JOIN);
+        GameQuestion join = GameQuestion.ofSide(GAME_ID, TEAM_ID, GameSideAction.JOIN);
         when(gameActions.can(Set.of(join), principal)).thenReturn(Map.of(join, true));
 
-        teamCan(Action.JOIN).path("game.sides[0].can").entity(Boolean.class).isEqualTo(true);
+        teamCanBeJoined().isEqualTo(true);
     }
 
     @Test
@@ -152,17 +152,6 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
         signOut();
 
         assertEverythingIsFalse();
-
-        verifyNoInteractions(gameActions);
-    }
-
-    @Test
-    void aNonsenseAction_isAnError_signedInAndSignedOut() {
-        signOut();
-        assertIsAnError(teamCan(Action.START));
-
-        setAuthentication(TestConstants.principal1());
-        assertIsAnError(teamCan(Action.START));
 
         verifyNoInteractions(gameActions);
     }
@@ -177,17 +166,14 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
         GraphQlTester.Response game = graphQlTester.document(GAME_CAN).execute();
         game.path("game.canUpdate").entity(Boolean.class).isEqualTo(false);
         game.path("game.canDelete").entity(Boolean.class).isEqualTo(false);
-        teamCan(Action.JOIN).path("game.sides[0].can").entity(Boolean.class).isEqualTo(false);
+        teamCanBeJoined().isEqualTo(false);
     }
 
-    private static void assertIsAnError(GraphQlTester.Response response) {
-        response.errors()
-                .satisfy(errors -> assertThat(errors)
-                        .singleElement()
-                        .satisfies(error -> assertThat(error.getPath()).endsWith("can")));
-    }
-
-    private GraphQlTester.Response teamCan(Action action) {
-        return graphQlTester.document(TEAM_CAN.formatted(action)).execute();
+    private GraphQlTester.Entity<Boolean, ?> teamCanBeJoined() {
+        return graphQlTester
+                .document(TEAM_CAN)
+                .execute()
+                .path("game.sides[0].can")
+                .entity(Boolean.class);
     }
 }
