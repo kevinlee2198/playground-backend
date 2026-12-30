@@ -8,12 +8,12 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.ParticipationType;
+import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
@@ -122,7 +122,7 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setId(900L);
         gameDto.setParticipationType(ParticipationType.TEAM);
         ArgumentCaptor<Scrollable> scrollable = ArgumentCaptor.forClass(Scrollable.class);
-        when(groupService.findGamesForGroup(eq(GROUP_ID), eq(GameStatus.SCHEDULED), scrollable.capture(), any()))
+        when(groupService.findGamesForGroup(eq(GROUP_ID), eq(GamesOfFilter.NONE), scrollable.capture(), any()))
                 .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
         when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(900L, gameDto));
 
@@ -130,7 +130,7 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
                 .document("""
                         query {
                           group(id: "99") {
-                            games(status: SCHEDULED, sort: SCHEDULED_AT_DESC, first: 5) {
+                            games(sort: SCHEDULED_AT_DESC, first: 5) {
                               edges { node { id } }
                             }
                           }

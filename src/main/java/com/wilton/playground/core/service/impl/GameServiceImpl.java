@@ -29,7 +29,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameRole;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.util.TimeZones;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
@@ -59,6 +58,7 @@ import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.PlaceTimeZones;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
+import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -244,11 +244,14 @@ class GameServiceImpl implements GameService {
     @Override
     @Transactional(readOnly = true)
     public Window<Game> getGamesOfSeason(
-            Long seasonId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
-        Specification<Game> ofSeason = (root, query, cb) -> cb.equal(root.get("seasonId"), seasonId);
-        Specification<Game> games =
-                status == null ? ofSeason : ofSeason.and((root, query, cb) -> cb.equal(root.get("gameStatus"), status));
-        return findPage(games.and(readableBy(principal, Set.of())), scrollable);
+            Long seasonId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal) {
+        return findPage(GamesOf.season(seasonId, filter).and(readableBy(principal, Set.of())), scrollable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Game> getGamesOfGroup(Long groupId, GamesOfFilter filter, Scrollable scrollable) {
+        return findPage(GamesOf.group(groupId, filter), scrollable);
     }
 
     @Override

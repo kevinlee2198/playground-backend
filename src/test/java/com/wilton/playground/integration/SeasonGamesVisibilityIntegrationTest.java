@@ -129,8 +129,10 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     @ValueSource(strings = {"SCHEDULED_AT_ASC", "SCHEDULED_AT_DESC", "CREATED_AT_DESC"})
     void privateGamesInBetween_leaveEveryPageFull_withoutAGapOrARepeat(String sort) {
         List<String> readable = new ArrayList<>();
+        String thirdId = leagues.createTeam(seasonId, "Third");
         for (int pair = 0; pair < 5; pair++) {
             schedule("PRIVATE", pair / 2);
+            leagues.scheduleGame(seasonId, awayId, thirdId, "PUBLIC", startOn(pair / 2));
             readable.add(schedule("PUBLIC", pair / 2));
             schedule("PRIVATE", pair / 2);
         }
@@ -138,7 +140,8 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
             readable = readable.reversed();
         }
         HttpGraphQlTester stranger = account("season-games-stranger").tester();
-        String sorted = "status: SCHEDULED, sort: " + sort;
+        String sorted = "filter: { statuses: [SCHEDULED], startAfter: \"%s\", leagueTeamId: %s }, sort: %s"
+                .formatted(FIRST_START, homeId, sort);
 
         Page first = page(stranger, sorted + ", first: 2");
         Page second = page(stranger, sorted + ", first: 2, after: \"%s\"".formatted(first.endCursor()));
@@ -180,12 +183,96 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         String privateGame = schedule("PRIVATE", 1);
         change(creator, "startGame(input: { id: %s })".formatted(privateGame));
 
-        Page page = page(account("season-games-stranger").tester(), "status: IN_PROGRESS, first: 1");
+        String inProgress = "filter: { statuses: [IN_PROGRESS] }, first: 1";
+
+        Page page = page(account("season-games-stranger").tester(), inProgress);
 
         assertThat(page.ids().isEmpty()).isTrue();
         assertThat(page.hasNextPage()).isFalse();
-        assertThat(page(creator.tester(), "status: IN_PROGRESS, first: 1").ids().equals(List.of(privateGame)))
+        assertThat(page(creator.tester(), inProgress).ids().equals(List.of(privateGame)))
                 .isTrue();
+    }
+
+    @Test
+    void severalStatuses_listTheGamesInAnyOfThem_andNoStatusListsAll() {
+        String planned = schedule("PUBLIC", 0);
+        String started = schedule("PUBLIC", 1);
+        String cancelled = schedule("PUBLIC", 2);
+        change(creator, "startGame(input: { id: %s })".formatted(started));
+        change(creator, "cancelGame(input: { gameId: %s })".formatted(cancelled));
+
+        assertThat(filtered("statuses: [CANCELLED, IN_PROGRESS]")).containsExactly(started, cancelled);
+        assertThat(filtered("statuses: [SCHEDULED]")).containsExactly(planned);
+        assertThat(filtered("statuses: []")).containsExactly(planned, started, cancelled);
+        assertThat(filtered("statuses: null")).containsExactly(planned, started, cancelled);
+        assertThat(filtered("")).containsExactly(planned, started, cancelled);
+    }
+
+    @Test
+    void theDates_goByThePlannedStart_andIncludeTheMomentsThemselves() {
+        String first = schedule("PUBLIC", 0);
+        String second = schedule("PUBLIC", 1);
+        String third = schedule("PUBLIC", 2);
+        change(
+                creator,
+                "startGame(input: { id: %s, startedAt: \"%s\" })"
+                        .formatted(third, FIRST_START.minus(4, ChronoUnit.DAYS)));
+
+        assertThat(filtered("startAfter: \"%s\"".formatted(startOn(1)))).containsExactly(second, third);
+        assertThat(filtered("startAfter: \"%s\"".formatted(startOn(1).plusSeconds(1))))
+                .containsExactly(third);
+        assertThat(filtered("startBefore: \"%s\"".formatted(startOn(1)))).containsExactly(first, second);
+        assertThat(filtered("startBefore: \"%s\"".formatted(startOn(1).minusSeconds(1))))
+                .containsExactly(first);
+        assertThat(filtered("startAfter: \"%s\", startBefore: \"%s\"".formatted(startOn(1), startOn(1))))
+                .containsExactly(second);
+    }
+
+    @Test
+    void aTeam_listsItsGamesOnEitherSide_withoutThoseTheViewerCannotOpen() {
+        String thirdId = leagues.createTeam(seasonId, "Third");
+        String atHome = leagues.scheduleGame(seasonId, homeId, awayId, "PUBLIC", startOn(0));
+        String away = leagues.scheduleGame(seasonId, thirdId, homeId, "PUBLIC", startOn(1));
+        String hidden = leagues.scheduleGame(seasonId, homeId, thirdId, "PRIVATE", startOn(2));
+        leagues.scheduleGame(seasonId, thirdId, awayId, "PUBLIC", startOn(3));
+        String ofHome = "filter: { leagueTeamId: %s }, first: 10".formatted(homeId);
+
+        assertThat(page(graphQlTester, ofHome).ids()).containsExactly(atHome, away);
+        assertThat(page(creator.tester(), ofHome).ids()).containsExactly(atHome, away, hidden);
+    }
+
+    @Test
+    void aTeamOfAnotherSeason_hasNoGamesHere_likeATeamThatDoesNotExist() {
+        String otherSeasonId = leagues.createSeason(leagueId, "Other");
+        String otherHomeId = leagues.createTeam(otherSeasonId, "Home");
+        leagues.scheduleGame(
+                otherSeasonId, otherHomeId, leagues.createTeam(otherSeasonId, "Away"), "PUBLIC", startOn(0));
+        String game = schedule("PUBLIC", 0);
+
+        assertThat(filtered("leagueTeamId: " + otherHomeId)).isEmpty();
+        assertThat(filtered("leagueTeamId: 999999999")).isEmpty();
+        assertThat(filtered("leagueTeamId: " + homeId)).containsExactly(game);
+    }
+
+    @Test
+    void aTeamsGames_takeAsManyReadsForOneAsForSeveral() {
+        schedule("PUBLIC", 0);
+        long forOne = readsOfTheHomeTeamsGames(1);
+        schedule("PUBLIC", 1);
+        schedule("PUBLIC", 2);
+
+        assertThat(readsOfTheHomeTeamsGames(3)).isEqualTo(forOne);
+    }
+
+    private long readsOfTheHomeTeamsGames(int expected) {
+        return StatementCounter.preparedStatements(
+                        () -> assertThat(filtered("leagueTeamId: " + homeId)).hasSize(expected))
+                .count();
+    }
+
+    private List<String> filtered(String filter) {
+        return page(creator.tester(), "filter: { %s }, first: 10".formatted(filter))
+                .ids();
     }
 
     @Test
@@ -278,7 +365,11 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     private String schedule(String visibility, int day) {
-        return leagues.scheduleGame(seasonId, homeId, awayId, visibility, FIRST_START.plus(day, ChronoUnit.DAYS));
+        return leagues.scheduleGame(seasonId, homeId, awayId, visibility, startOn(day));
+    }
+
+    private static Instant startOn(int day) {
+        return FIRST_START.plus(day, ChronoUnit.DAYS);
     }
 
     private static boolean canOpen(HttpGraphQlTester reader, String gameId) {
