@@ -15,8 +15,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
 
-    List<LeagueTeam> findBySeasonId(Long seasonId);
-
     List<LeagueTeam> findBySeasonIdAndArchivedAtIsNull(Long seasonId);
 
     Window<LeagueTeam> findBySeasonIdAndArchivedAtIsNull(
