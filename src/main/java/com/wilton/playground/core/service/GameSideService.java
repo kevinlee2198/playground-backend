@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public interface GameParticipantService {
+public interface GameSideService {
     Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
 
     GameSide addSide(LockedGame locked, AddSideRequest request, PlaygroundPrincipal principal);

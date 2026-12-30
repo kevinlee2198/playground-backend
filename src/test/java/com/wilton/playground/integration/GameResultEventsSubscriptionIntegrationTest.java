@@ -25,8 +25,8 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
     private HttpGraphQlTester awayCaptain;
     private LeagueTestFixtures fixtures;
     private String gameId;
-    private String homeTi;
-    private String awayTi;
+    private String homeSideId;
+    private String awaySideId;
 
     @BeforeEach
     void seedCaptainedGame() {
@@ -47,8 +47,8 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeCaptainId), homeCaptainId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayCaptainId), awayCaptainId);
         gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
-        homeTi = fixtures.teamInstanceId(gameId, "Reds");
-        awayTi = fixtures.teamInstanceId(gameId, "Blues");
+        homeSideId = fixtures.sideId(gameId, "Reds");
+        awaySideId = fixtures.sideId(gameId, "Blues");
     }
 
     @Test
@@ -59,7 +59,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+            fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
 
             nextPush(pushes)
                     .path("gameEvents.__typename")
@@ -75,7 +75,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
 
     @Test
     void subscriber_receivesGameChangedEvent_onDispute_withResultNull() throws InterruptedException {
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = subscribe(HOME_CAPTAIN_SUB, "game { result { id } }", pushes);
         try {
@@ -114,7 +114,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
                             mutation { forfeitGame(input: { gameId: "%s", winnerSideId: "%s" }) {
                               __typename
                             } }
-                            """.formatted(gameId, homeTi))
+                            """.formatted(gameId, homeSideId))
                     .execute()
                     .path("forfeitGame.__typename")
                     .entity(String.class)

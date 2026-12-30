@@ -64,13 +64,13 @@ import com.wilton.playground.core.repository.VenueRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -156,7 +156,7 @@ class GameServiceImplTest {
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
-    private GameParticipantUserIdResolver gameParticipantUserIdResolver;
+    private GameAthleteUserIdResolver gameAthleteUserIdResolver;
 
     @Mock
     private GameInviteeResolver gameInviteeResolver;
@@ -203,7 +203,7 @@ class GameServiceImplTest {
                 gameOwnershipResolver,
                 gameMemberRepository,
                 playgroundUserRepository,
-                gameParticipantUserIdResolver,
+                gameAthleteUserIdResolver,
                 gameInviteeResolver,
                 gamePermissionPrincipals,
                 new GameAccessSql(permissionService, gamePermissionPrincipals),
@@ -217,7 +217,7 @@ class GameServiceImplTest {
                 gameActions,
                 new GameMover(placeTimeZones, applicationEventPublisher));
 
-        when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
+        when(gameAthleteUserIdResolver.resolveAthleteUserIds(any())).thenReturn(Set.of());
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
 

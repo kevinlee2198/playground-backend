@@ -8,7 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTest {
+class GameSidesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String REFUSED = "RefusedError";
 
@@ -66,10 +66,10 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
 
             assertThat(mutationTypename(opponent, takeOwnerOff)).isEqualTo(REFUSED);
             assertThat(mutationTypename(opponent, removeOwnersSide)).isEqualTo(REFUSED);
-            assertThat(rosters.singlesSideHasNoPlayer(ownersSide)).isFalse();
+            assertThat(rosters.singlesSideHasNoAthlete(ownersSide)).isFalse();
 
             assertThat(mutationTypename(owner, takeOwnerOff)).isEqualTo(RosterMutations.ATHLETES_REMOVED);
-            assertThat(rosters.singlesSideHasNoPlayer(ownersSide)).isTrue();
+            assertThat(rosters.singlesSideHasNoAthlete(ownersSide)).isTrue();
             assertThat(mutationTypename(opponent, removeOwnersSide)).isEqualTo(REFUSED);
             assertThat(rosters.sidesOf(gameId)).hasSize(2);
 

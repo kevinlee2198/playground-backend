@@ -101,18 +101,18 @@ final class ArchiveRaceSupport {
                 .doesNotThrowAnyException();
     }
 
-    static void assertTeamInstanceRowFree(
-            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, Long teamInstanceId) {
+    static void assertSideRowFree(
+            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, Long sideId) {
         assertThatCode(() -> {
-                    try (GameRowLockGate teamInstance = GameRowLockGate.holding(
+                    try (GameRowLockGate side = GameRowLockGate.holding(
                             transactionManager,
                             jdbcTemplate,
-                            "TeamInstance " + teamInstanceId,
-                            () -> new RosterTestFixtures(jdbcTemplate).lockSide(teamInstanceId))) {
-                        teamInstance.hold();
+                            "GameSide " + sideId,
+                            () -> new RosterTestFixtures(jdbcTemplate).lockSide(sideId))) {
+                        side.hold();
                     }
                 })
-                .as("the waiter holds the team instance row while it waits")
+                .as("the waiter holds the side's row while it waits")
                 .doesNotThrowAnyException();
     }
 

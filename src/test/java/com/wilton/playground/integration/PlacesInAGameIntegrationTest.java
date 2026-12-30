@@ -95,12 +95,12 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         @Test
         void theAccount_isNotAddedToTheOtherTeam_andIsAlreadyOnItsOwn() {
             rosters.giveAnAccount("Cy", claimer.id());
-            List<Map<String, Object>> before = rosters.savedSidesPlayersAndScores();
+            List<Map<String, Object>> before = rosters.savedSidesAthletesAndScores();
 
             assertThat(add(owner, sides.second(), claimer)).isEqualTo("InputError");
             assertThat(add(owner, sides.first(), claimer)).isEqualTo(RosterMutations.ATHLETE_ADDED);
 
-            assertThat(rosters.savedSidesPlayersAndScores()).isEqualTo(before);
+            assertThat(rosters.savedSidesAthletesAndScores()).isEqualTo(before);
         }
 
         @Test
@@ -109,12 +109,12 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
             rosters.takeOffTeam(owner.id(), singles.first());
             rosters.putGuestOnTeam("Flo", owner.id(), singles.first());
             rosters.giveAnAccount("Flo", claimer.id());
-            List<Map<String, Object>> before = rosters.savedSidesPlayersAndScores();
+            List<Map<String, Object>> before = rosters.savedSidesAthletesAndScores();
 
             assertThat(mutationTypename(owner, RosterMutations.addToSingles(singles.gameId(), claimer.id())))
                     .isEqualTo(RosterMutations.ATHLETE_ADDED);
 
-            assertThat(rosters.savedSidesPlayersAndScores()).isEqualTo(before);
+            assertThat(rosters.savedSidesAthletesAndScores()).isEqualTo(before);
         }
 
         @Test

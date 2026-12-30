@@ -4,7 +4,7 @@ public interface SideRosterRow {
 
     Long getSideId();
 
-    Long getPlayerId();
+    Long getAthleteId();
 
     Long getUserId();
 }

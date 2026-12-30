@@ -76,17 +76,17 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     static Stream<Arguments> eachKind() {
         return Stream.concat(
                 Stream.of(Arguments.of(SportType.BASKETBALL, new Points(88), new Points(91), 88, 91)),
-                eachKindForPlayers());
+                eachKindForSingles());
     }
 
     @ParameterizedTest
-    @MethodSource("eachKindForPlayers")
-    void eachKind_players_isStoredAndReadBack(
+    @MethodSource("eachKindForSingles")
+    void eachKind_singles_isStoredAndReadBack(
             SportType sport, SideScoreRequest first, SideScoreRequest second, int firstTotal, int secondTotal) {
-        assertStoredAndReadBack(twoPlayers(sport), first, second, firstTotal, secondTotal);
+        assertStoredAndReadBack(twoAthletes(sport), first, second, firstTotal, secondTotal);
     }
 
-    static Stream<Arguments> eachKindForPlayers() {
+    static Stream<Arguments> eachKindForSingles() {
         return Stream.of(
                 Arguments.of(SportType.PICKLEBALL, sets(11, 9, 12), sets(7, 11, 10), 2, 1),
                 Arguments.of(
@@ -217,18 +217,18 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void severalGames_haveEachTheirOwnResult() {
         Sides teams = twoTeams(SportType.BASKETBALL);
-        Sides players = twoPlayers(SportType.TENNIS);
+        Sides singles = twoAthletes(SportType.TENNIS);
         Game withoutSides = saveGame(SportType.VOLLEYBALL);
         save(teams, new Points(3), new Points(2));
-        save(players, new Tennis(List.of(new TennisSet(4, null))), new Tennis(List.of(new TennisSet(6, null))));
+        save(singles, new Tennis(List.of(new TennisSet(4, null))), new Tennis(List.of(new TennisSet(6, null))));
 
         assertThat(gameScoreService.resultsOf(
-                        List.of(teams.game().getId(), players.game().getId(), withoutSides.getId())))
+                        List.of(teams.game().getId(), singles.game().getId(), withoutSides.getId())))
                 .isEqualTo(Map.of(
                         teams.game().getId(),
                         new Winner(teams.first()),
-                        players.game().getId(),
-                        new Winner(players.second()),
+                        singles.game().getId(),
+                        new Winner(singles.second()),
                         withoutSides.getId(),
                         new NotEntered()));
     }
@@ -303,7 +303,7 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     private Sides twoSides(SportType sport, ParticipationType type) {
         return switch (type) {
             case TEAM -> twoTeams(sport);
-            case INDIVIDUAL -> twoPlayers(sport);
+            case INDIVIDUAL -> twoAthletes(sport);
         };
     }
 
@@ -312,9 +312,9 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
         return new Sides(game, saveTeam(game), saveTeam(game));
     }
 
-    private Sides twoPlayers(SportType sport) {
+    private Sides twoAthletes(SportType sport) {
         Game game = saveGame(sport);
-        return new Sides(game, savePlayer(game, "score-first"), savePlayer(game, "score-second"));
+        return new Sides(game, saveAthlete(game, "score-first"), saveAthlete(game, "score-second"));
     }
 
     private Game saveGame(SportType sport) {
@@ -332,7 +332,7 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
         return gameSideRepository.save(team).getId();
     }
 
-    private Long savePlayer(Game game, String username) {
+    private Long saveAthlete(Game game, String username) {
         Long sideId = saveTeam(game);
         rosters.putOnTeam(getCurrentUserId(authenticatedTester(username)), sideId);
         return sideId;

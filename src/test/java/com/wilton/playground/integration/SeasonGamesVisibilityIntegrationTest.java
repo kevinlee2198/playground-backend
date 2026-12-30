@@ -176,7 +176,7 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
         change(
                 creator,
                 "forfeitGame(input: { gameId: %s, winnerSideId: %s })"
-                        .formatted(privateGame, leagues.teamInstanceId(privateGame, "Home")));
+                        .formatted(privateGame, leagues.sideId(privateGame, "Home")));
 
         assertThat(canOpen(graphQlTester, privateGame)).isFalse();
         graphQlTester

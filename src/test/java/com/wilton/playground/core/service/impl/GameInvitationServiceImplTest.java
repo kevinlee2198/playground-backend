@@ -36,10 +36,10 @@ import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
@@ -82,7 +82,7 @@ class GameInvitationServiceImplTest {
     private GameOwnershipResolver gameOwnershipResolver;
 
     @Mock
-    private GameParticipantUserIdResolver gameParticipantUserIdResolver;
+    private GameAthleteUserIdResolver gameAthleteUserIdResolver;
 
     @Mock
     private FollowService followService;
@@ -107,7 +107,7 @@ class GameInvitationServiceImplTest {
                 playgroundUserRepository,
                 permissionService,
                 gameOwnershipResolver,
-                gameParticipantUserIdResolver,
+                gameAthleteUserIdResolver,
                 followService,
                 applicationEventPublisher,
                 gameWriteGate,
@@ -128,8 +128,7 @@ class GameInvitationServiceImplTest {
 
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of());
 
             PlaygroundUser inviteeUser = createUser(inviteeId);
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(inviteeUser));
@@ -164,8 +163,7 @@ class GameInvitationServiceImplTest {
 
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of());
 
             PlaygroundUser selfUser = createUser(ownerId);
             when(playgroundUserRepository.findById(ownerId)).thenReturn(Optional.of(selfUser));
@@ -182,8 +180,7 @@ class GameInvitationServiceImplTest {
 
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, gameOwnerId);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of());
 
             PlaygroundUser ownerUser = createUser(gameOwnerId);
             when(playgroundUserRepository.findById(gameOwnerId)).thenReturn(Optional.of(ownerUser));
@@ -202,8 +199,7 @@ class GameInvitationServiceImplTest {
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             when(gameOwnershipResolver.resolve(gameId))
                     .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of(editorId)));
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of());
 
             PlaygroundUser editorUser = createUser(editorId);
             when(playgroundUserRepository.findById(editorId)).thenReturn(Optional.of(editorUser));
@@ -220,8 +216,7 @@ class GameInvitationServiceImplTest {
 
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(true);
 
@@ -237,8 +232,7 @@ class GameInvitationServiceImplTest {
 
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of(inviteeId));
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of(inviteeId));
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
@@ -254,8 +248,7 @@ class GameInvitationServiceImplTest {
 
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
@@ -282,8 +275,7 @@ class GameInvitationServiceImplTest {
 
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
@@ -316,8 +308,7 @@ class GameInvitationServiceImplTest {
 
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
@@ -363,8 +354,7 @@ class GameInvitationServiceImplTest {
 
             when(gameWriteGate.lockForWrite(gameId)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(gameId, ownerId);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
-                    .thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of());
 
             when(playgroundUserRepository.findById(successInviteeId))
                     .thenReturn(Optional.of(createUser(successInviteeId)));
@@ -399,7 +389,7 @@ class GameInvitationServiceImplTest {
         void sendMany_databaseFailureForOnePerson_failsTheWholeCall() {
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(createGame(1L))));
             stubOwnershipResolve(1L, 1L);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
             stubInvitable(1L, 1L, 3L);
             when(followService.isEitherUserBlocked(1L, 3L)).thenThrow(new DataIntegrityViolationException("flush"));
@@ -415,7 +405,7 @@ class GameInvitationServiceImplTest {
             Game game = createGame(1L);
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(game)));
             stubOwnershipResolve(1L, 1L);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
 
             gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L));
@@ -434,7 +424,7 @@ class GameInvitationServiceImplTest {
         void sendMany_readOnly_noInvitationWritten_noNotification() {
             readOnlyLeagueGame(1L);
             stubOwnershipResolve(1L, 1L);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
             stubInvitable(1L, 1L, 3L);
 
@@ -455,7 +445,7 @@ class GameInvitationServiceImplTest {
             when(gameWriteGate.lockForWrite(1L)).thenReturn(Optional.of(locked(createGame(1L))));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.CANCEL_INVITATION);
-            when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
+            when(gameAthleteUserIdResolver.resolveAthleteUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
             stubInvitable(1L, 1L, 3L);
         }

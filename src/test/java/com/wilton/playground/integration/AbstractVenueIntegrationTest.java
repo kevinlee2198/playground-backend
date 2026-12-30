@@ -105,8 +105,8 @@ abstract class AbstractVenueIntegrationTest extends AbstractGameRecordingIntegra
         return (String) map(answer.get("game")).get("id");
     }
 
-    void addPlayer(String gameId, Account player) {
-        change(owner, RosterMutations.addToSingles(gameId, player.id()));
+    void addAthlete(String gameId, Account athlete) {
+        change(owner, RosterMutations.addToSingles(gameId, athlete.id()));
     }
 
     static String at(String venueId) {

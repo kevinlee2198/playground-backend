@@ -417,7 +417,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
         assertThat(mutationTypename(friend, removeUserCall(friendRow, friend))).isEqualTo(REMOVED);
 
-        assertThat(rosters.singlesSideHasNoPlayer(friendRow)).isTrue();
+        assertThat(rosters.singlesSideHasNoAthlete(friendRow)).isTrue();
         assertThat(individualUserIds(gameId)).containsExactlyInAnyOrder(owner.id(), null);
         assertThat(taggedBy(gameId, friend)).isEmpty();
         assertThat(countFor("game_self_removal", gameId)).isOne();

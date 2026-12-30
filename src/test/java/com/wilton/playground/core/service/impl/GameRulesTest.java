@@ -39,7 +39,7 @@ class GameRulesTest {
     private static final Long OTHER_TEAM_ID = 11L;
     private static final Long OWNER_ID = 1L;
     private static final Long VIEWER_ID = 7L;
-    private static final Long OTHER_PLAYER_ID = 8L;
+    private static final Long OTHER_ATHLETE_ID = 8L;
 
     private static final Set<GameStatus> EVERY_STATUS = EnumSet.allOf(GameStatus.class);
     private static final Set<GameStatus> NOT_CALLED_OFF =
@@ -65,7 +65,7 @@ class GameRulesTest {
             entry(Action.JOIN, OPEN_TO_JOIN),
             entry(Action.LEAVE, EVERY_STATUS));
 
-    private static final Set<Action> ONLY_FOR_A_PLAYER = EnumSet.of(Action.ENTER_OWN_STATS, Action.LEAVE);
+    private static final Set<Action> ONLY_FOR_AN_ATHLETE = EnumSet.of(Action.ENTER_OWN_STATS, Action.LEAVE);
     private static final Set<Action> NEVER_ON_A_LOGGED_GAME = EnumSet.of(Action.FINALIZE_RESULTS, Action.JOIN);
     private static final Set<Action> ALSO_WHEN_ARCHIVED =
             EnumSet.of(Action.MANAGE_EDITORS, Action.ADD_MEDIA, Action.MODERATE_MEDIA);
@@ -139,23 +139,23 @@ class GameRulesTest {
         @MethodSource("everyActionButJoin")
         void whenOnlyOthersPlay_theViewerCannotLeaveOrEnterTheirOwnStatistics(Action action) {
             GameStatus status = POSSIBLE_WHEN.get(action).iterator().next();
-            GameState othersPlay = teamGame(status, false, null, Map.of(TEAM_ID, Set.of(OTHER_PLAYER_ID)));
+            GameState othersPlay = teamGame(status, false, null, Map.of(TEAM_ID, Set.of(OTHER_ATHLETE_ID)));
 
-            assertThat(possible(action, othersPlay)).isEqualTo(!ONLY_FOR_A_PLAYER.contains(action));
+            assertThat(possible(action, othersPlay)).isEqualTo(!ONLY_FOR_AN_ATHLETE.contains(action));
         }
 
         @ParameterizedTest
         @EnumSource(
                 value = Action.class,
                 names = {"ENTER_OWN_STATS", "LEAVE"})
-        void aSinglesPlayer_leavesAndEntersTheirOwnStatistics(Action action) {
-            assertThat(possible(action, scheduledSinglesGame(OTHER_PLAYER_ID, VIEWER_ID)))
+        void aSinglesAthlete_leavesAndEntersTheirOwnStatistics(Action action) {
+            assertThat(possible(action, scheduledSinglesGame(OTHER_ATHLETE_ID, VIEWER_ID)))
                     .isTrue();
         }
 
         @Test
         void joiningAGame_isForSinglesGames_andForPeopleWhoDoNotPlayYet() {
-            assertThat(possible(Action.JOIN, scheduledSinglesGame(OTHER_PLAYER_ID)))
+            assertThat(possible(Action.JOIN, scheduledSinglesGame(OTHER_ATHLETE_ID)))
                     .isTrue();
             assertThat(possible(Action.JOIN, scheduledSinglesGame(VIEWER_ID))).isFalse();
             assertThat(possible(Action.JOIN, scheduledTeamGame(null, Map.of(TEAM_ID, Set.of()))))
@@ -164,9 +164,9 @@ class GameRulesTest {
 
         @Test
         void joiningASinglesGame_needsAFreeSide_andAGuestTakesOne() {
-            Set<Long> onePlayer = Set.of(OTHER_PLAYER_ID);
-            GameState alone = singlesGame(GameStatus.SCHEDULED, false, Map.of(20L, onePlayer));
-            GameState withAGuest = singlesGame(GameStatus.SCHEDULED, false, Map.of(20L, onePlayer, 21L, Set.of()));
+            Set<Long> oneAthlete = Set.of(OTHER_ATHLETE_ID);
+            GameState alone = singlesGame(GameStatus.SCHEDULED, false, Map.of(20L, oneAthlete));
+            GameState withAGuest = singlesGame(GameStatus.SCHEDULED, false, Map.of(20L, oneAthlete, 21L, Set.of()));
 
             assertThat(possible(Action.JOIN, alone)).isTrue();
             assertThat(possible(Action.JOIN, withAGuest)).isFalse();
@@ -204,11 +204,11 @@ class GameRulesTest {
         @Test
         void aGuest_takesAPlaceOnTheirTeam() {
             ParticipationRule doubles = new ParticipationRule(ParticipationType.TEAM, 2);
-            Set<Long> onePlayer = Set.of(OTHER_PLAYER_ID);
+            Set<Long> oneAthlete = Set.of(OTHER_ATHLETE_ID);
 
-            assertThat(teamCanBeJoined(scheduledGameWith(doubles, new SideAthletes(onePlayer, 1))))
+            assertThat(teamCanBeJoined(scheduledGameWith(doubles, new SideAthletes(oneAthlete, 1))))
                     .isTrue();
-            assertThat(teamCanBeJoined(scheduledGameWith(doubles, new SideAthletes(onePlayer, 2))))
+            assertThat(teamCanBeJoined(scheduledGameWith(doubles, new SideAthletes(oneAthlete, 2))))
                     .isFalse();
         }
 
@@ -272,7 +272,10 @@ class GameRulesTest {
     class Policy {
 
         private static final GameState TEAM_GAME = teamGame(
-                GameStatus.IN_PROGRESS, false, null, Map.of(TEAM_ID, Set.of(OTHER_PLAYER_ID), OTHER_TEAM_ID, Set.of()));
+                GameStatus.IN_PROGRESS,
+                false,
+                null,
+                Map.of(TEAM_ID, Set.of(OTHER_ATHLETE_ID), OTHER_TEAM_ID, Set.of()));
 
         static Stream<Arguments> thePolicyOfEveryAction() {
             return Stream.of(
@@ -430,9 +433,9 @@ class GameRulesTest {
     }
 
     private static GameState teamGame(
-            GameStatus status, boolean recorded, Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
+            GameStatus status, boolean recorded, Integer maxTeamSize, Map<Long, Set<Long>> athletesByTeam) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.TEAM, maxTeamSize);
-        return new GameState(status, recorded, true, rule, withoutGuests(playersByTeam), VIEWER_ID);
+        return new GameState(status, recorded, true, rule, withoutGuests(athletesByTeam), VIEWER_ID);
     }
 
     private static GameState withClosedPlace(GameState state) {
@@ -440,27 +443,27 @@ class GameRulesTest {
                 state.status(), state.recorded(), false, state.rule(), state.athletesBySide(), state.viewerId());
     }
 
-    private static GameState scheduledTeamGame(Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
-        return teamGame(GameStatus.SCHEDULED, false, maxTeamSize, playersByTeam);
+    private static GameState scheduledTeamGame(Integer maxTeamSize, Map<Long, Set<Long>> athletesByTeam) {
+        return teamGame(GameStatus.SCHEDULED, false, maxTeamSize, athletesByTeam);
     }
 
-    private static GameState scheduledSinglesGame(Long... players) {
-        return singlesGame(GameStatus.SCHEDULED, false, Set.of(players));
+    private static GameState scheduledSinglesGame(Long... athletes) {
+        return singlesGame(GameStatus.SCHEDULED, false, Set.of(athletes));
     }
 
-    private static GameState singlesGame(GameStatus status, boolean recorded, Set<Long> players) {
-        Map<Long, Set<Long>> playersBySide =
-                players.stream().collect(Collectors.toMap(player -> 100 + player, Set::of));
-        return singlesGame(status, recorded, playersBySide);
+    private static GameState singlesGame(GameStatus status, boolean recorded, Set<Long> athletes) {
+        Map<Long, Set<Long>> athletesBySide =
+                athletes.stream().collect(Collectors.toMap(athlete -> 100 + athlete, Set::of));
+        return singlesGame(status, recorded, athletesBySide);
     }
 
-    private static GameState singlesGame(GameStatus status, boolean recorded, Map<Long, Set<Long>> playersBySide) {
+    private static GameState singlesGame(GameStatus status, boolean recorded, Map<Long, Set<Long>> athletesBySide) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.INDIVIDUAL, null);
-        return new GameState(status, recorded, true, rule, withoutGuests(playersBySide), VIEWER_ID);
+        return new GameState(status, recorded, true, rule, withoutGuests(athletesBySide), VIEWER_ID);
     }
 
-    private static Map<Long, SideAthletes> withoutGuests(Map<Long, Set<Long>> playersBySide) {
-        return playersBySide.entrySet().stream()
+    private static Map<Long, SideAthletes> withoutGuests(Map<Long, Set<Long>> athletesBySide) {
+        return athletesBySide.entrySet().stream()
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         side -> new SideAthletes(

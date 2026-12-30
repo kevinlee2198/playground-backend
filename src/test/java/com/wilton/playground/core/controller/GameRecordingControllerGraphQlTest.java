@@ -246,7 +246,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void logGame_51PlayersOnASide_isBadRequest() {
+    void logGame_51AthletesOnASide_isBadRequest() {
         setAuthentication(principal);
         String guests = IntStream.range(0, 51)
                 .mapToObj(i -> "{ newGuestName: \"g%d\" }".formatted(i))
@@ -271,7 +271,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void logGame_emptyPlayer_isValidationError() {
+    void logGame_emptyAthlete_isValidationError() {
         setAuthentication(principal);
 
         expectValidationError(
@@ -279,7 +279,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void logGame_playerWithUserIdAndGuestName_isValidationError() {
+    void logGame_athleteWithUserIdAndGuestName_isValidationError() {
         setAuthentication(principal);
 
         expectValidationError(logGame(

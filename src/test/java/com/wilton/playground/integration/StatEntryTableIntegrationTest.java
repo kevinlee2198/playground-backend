@@ -174,12 +174,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
             case SCHEDULED_NO_RESULT -> {}
             case SCHEDULED_RESULT_REPORTED ->
                 fixtures.reportWithScore(
-                        owner,
-                        gameId,
-                        fixtures.teamInstanceId(gameId, "Reds"),
-                        3,
-                        fixtures.teamInstanceId(gameId, "Blues"),
-                        1);
+                        owner, gameId, fixtures.sideId(gameId, "Reds"), 3, fixtures.sideId(gameId, "Blues"), 1);
             case IN_PROGRESS -> mutate("startGame(input: { id: %s })".formatted(gameId), "StartGameResponse");
             case COMPLETE -> {
                 driveTo(Column.IN_PROGRESS);
@@ -193,7 +188,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
             case FORFEITED ->
                 mutate(
                         "forfeitGame(input: { gameId: %s, winnerSideId: %s })"
-                                .formatted(gameId, fixtures.teamInstanceId(gameId, "Reds")),
+                                .formatted(gameId, fixtures.sideId(gameId, "Reds")),
                         "ForfeitGameResponse");
         }
     }

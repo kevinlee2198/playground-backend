@@ -2,7 +2,7 @@ package com.wilton.playground.league.shared.service;
 
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.shared.domain.MembershipRole;
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class NotificationRecipients {
 
-    private final GameParticipantUserIdResolver participants;
+    private final GameAthleteUserIdResolver athletes;
     private final GameSideRepository gameSideRepository;
     private final LeagueTeamRepository leagueTeamRepository;
     private final MembershipRepository membershipRepository;
@@ -25,12 +25,12 @@ public class NotificationRecipients {
 
     @Autowired
     public NotificationRecipients(
-            GameParticipantUserIdResolver participants,
+            GameAthleteUserIdResolver athletes,
             GameSideRepository gameSideRepository,
             LeagueTeamRepository leagueTeamRepository,
             MembershipRepository membershipRepository,
             GameMemberRepository gameMemberRepository) {
-        this.participants = participants;
+        this.athletes = athletes;
         this.gameSideRepository = gameSideRepository;
         this.leagueTeamRepository = leagueTeamRepository;
         this.membershipRepository = membershipRepository;
@@ -38,7 +38,7 @@ public class NotificationRecipients {
     }
 
     public Set<Long> gameRosters(Long gameId) {
-        return participants.resolveParticipantUserIds(gameId);
+        return athletes.resolveAthleteUserIds(gameId);
     }
 
     public Set<Long> gameCaptains(Long gameId) {

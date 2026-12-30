@@ -7,17 +7,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameParticipantUserIdResolver {
+public class GameAthleteUserIdResolver {
 
     private final GameAthleteRepository gameAthleteRepository;
 
     @Autowired
-    public GameParticipantUserIdResolver(GameAthleteRepository gameAthleteRepository) {
+    public GameAthleteUserIdResolver(GameAthleteRepository gameAthleteRepository) {
         this.gameAthleteRepository = gameAthleteRepository;
     }
 
     @Transactional(readOnly = true)
-    public Set<Long> resolveParticipantUserIds(Long gameId) {
+    public Set<Long> resolveAthleteUserIds(Long gameId) {
         return gameAthleteRepository.findUserIdsByGameId(gameId);
     }
 }

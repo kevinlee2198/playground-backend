@@ -68,7 +68,8 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .map(Arguments::of);
     }
 
-    private record Seeded(String leagueId, String gameId, String homeTi, String awayTi, Long participantUserId) {}
+    private record Seeded(
+            String leagueId, String gameId, String homeSideId, String awaySideId, Long participantUserId) {}
 
     private HttpGraphQlTester owner;
     private HttpGraphQlTester coAdmin;
@@ -90,7 +91,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     void confirm_movesLeagueGameToFinalized(String from) {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         driveTo(from, seeded.gameId());
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
 
         confirm(owner, seeded.gameId(), "... on ConfirmGameResultResponse { game { gameStatus outcome } }")
                 .path("confirmGameResult.__typename")
@@ -108,7 +109,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void confirm_answersWithTheSides_andTheOneThatWon() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
 
         confirm(owner, seeded.gameId(), """
                         ... on ConfirmGameResultResponse { game {
@@ -131,14 +132,14 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                           } }
                         }
                         """.formatted(
-                        seeded.homeTi(), seeded.awayTi(), seeded.participantUserId()));
+                        seeded.homeSideId(), seeded.awaySideId(), seeded.participantUserId()));
     }
 
     @ParameterizedTest
     @MethodSource("leagueSports")
     void afterConfirm_ownerScoreEditAllowed_participantDenied(SportScenario sport) {
         Seeded seeded = seed(sport, "PUBLIC");
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
         confirm(owner, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
@@ -153,7 +154,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         startGame(owner, seeded.gameId());
         assertAssistsSaved(saveAssists(participant, seeded.participantUserId(), seeded.gameId(), 3), 3);
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
         confirm(owner, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
@@ -168,13 +169,13 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         fixtures.addMember(seeded.leagueId(), coAdmin, getCurrentUserId(coAdmin));
         fixtures.promoteToAdmin(seeded.leagueId(), getCurrentUserId(coAdmin));
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
         confirm(owner, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        assertThat(savePoints(coAdmin, seeded.gameId(), seeded.homeTi(), 0, seeded.awayTi(), 1))
+        assertThat(savePoints(coAdmin, seeded.gameId(), seeded.homeSideId(), 0, seeded.awaySideId(), 1))
                 .isEqualTo("SaveGameScoreResponse");
     }
 
@@ -183,7 +184,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         fixtures.addMember(seeded.leagueId(), coAdmin, getCurrentUserId(coAdmin));
         fixtures.promoteToAdmin(seeded.leagueId(), getCurrentUserId(coAdmin));
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
         confirm(owner, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
@@ -199,7 +200,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     void confirm_onOwnerFinalizedGame_returnsGameNotReportable() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         driveTo("COMPLETE", seeded.gameId());
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
         finalizeAsOwner(seeded.gameId());
 
         confirm(owner, seeded.gameId(), "... on GameNotReportableError { gameStatus }")
@@ -217,7 +218,8 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(reportAnswer("reportGameResult(input: { gameId: \"%s\" })".formatted(seeded.gameId())))
                 .isEqualTo("RefusedError");
-        assertThat(reportAnswer(LeagueTestFixtures.report(seeded.gameId(), seeded.homeTi(), 1000, seeded.awayTi(), 1)))
+        assertThat(reportAnswer(
+                        LeagueTestFixtures.report(seeded.gameId(), seeded.homeSideId(), 1000, seeded.awaySideId(), 1)))
                 .isEqualTo("InputError");
 
         assertThat(outcome(seeded.gameId())).isEqualTo("NOT_REPORTED");
@@ -226,7 +228,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aTie_isConfirmed() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 2);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 2, seeded.awaySideId(), 2);
 
         confirm(
                         owner,
@@ -250,7 +252,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void confirm_strangerOnUnlistedLeague_getsGameNotFoundError_identicalToNonexistent() {
         Seeded seeded = seed(BASKETBALL, "UNLISTED");
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
         String missingGameId = "999999";
 
         GraphQlTester.Response unreadable =
@@ -280,7 +282,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void confirm_responseCarriesFinalizedGame() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
 
         confirm(
                         owner,
@@ -302,7 +304,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     @Test
     void gameEventsSubscriber_seesFinalizedWithConfirmedOutcome() throws InterruptedException {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
-        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
+        fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeSideId(), 3, seeded.awaySideId(), 1);
 
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = authenticatedWsTester("cf-owner")
@@ -350,11 +352,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, participantId), null);
         String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
         return new Seeded(
-                leagueId,
-                gameId,
-                fixtures.teamInstanceId(gameId, "Reds"),
-                fixtures.teamInstanceId(gameId, "Blues"),
-                participantId);
+                leagueId, gameId, fixtures.sideId(gameId, "Reds"), fixtures.sideId(gameId, "Blues"), participantId);
     }
 
     private void driveTo(String status, String gameId) {
@@ -407,7 +405,12 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
 
     private static String saveHomeWin(HttpGraphQlTester tester, SportScenario sport, Seeded seeded) {
         return ScoreFixtures.save(
-                tester, seeded.gameId(), seeded.homeTi(), sport.higherScore(), seeded.awayTi(), sport.lowerScore());
+                tester,
+                seeded.gameId(),
+                seeded.homeSideId(),
+                sport.higherScore(),
+                seeded.awaySideId(),
+                sport.lowerScore());
     }
 
     private String gameStatus(HttpGraphQlTester tester, String gameId) {

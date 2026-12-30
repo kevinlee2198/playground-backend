@@ -136,7 +136,7 @@ final class GameRules {
                 GAME_MEDIA,
                 action,
                 ResourceAttributeEnrichers.gameContext(
-                        facts.ownership().ownerId(), facts.ownership().editorIds(), state.playerIds()));
+                        facts.ownership().ownerId(), facts.ownership().editorIds(), state.athleteUserIds()));
     }
 
     private static PermissionActionsOnResource readWholePlace(
@@ -194,7 +194,7 @@ final class GameRules {
                         ResourceAttributeEnrichers.statisticContext(
                                 facts.ownership().ownerId(),
                                 facts.ownership().editorIds(),
-                                state.playerIds(),
+                                state.athleteUserIds(),
                                 state.status().name(),
                                 facts.resultReported(),
                                 facts.statEntryMode().name(),

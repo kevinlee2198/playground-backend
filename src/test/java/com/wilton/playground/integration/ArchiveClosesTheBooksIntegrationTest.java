@@ -461,12 +461,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     private void report(Long gameId, int home, int away) {
         String game = gameId.toString();
         leagues.reportWithScore(
-                homeCaptain,
-                game,
-                leagues.teamInstanceId(game, "Home"),
-                home,
-                leagues.teamInstanceId(game, "Away"),
-                away);
+                homeCaptain, game, leagues.sideId(game, "Home"), home, leagues.sideId(game, "Away"), away);
     }
 
     private void reportAndConfirm(Long gameId, int home, int away) {

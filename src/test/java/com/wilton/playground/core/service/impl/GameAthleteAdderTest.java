@@ -59,9 +59,9 @@ class GameAthleteAdderTest {
         ArgumentCaptor<List<GameAthlete>> saved = ArgumentCaptor.captor();
         verify(gameAthleteRepository).saveAll(saved.capture());
         assertThat(saved.getValue()).extracting(GameAthlete::getPerson).containsExactly(account, guest);
-        assertThat(saved.getValue()).allSatisfy(player -> {
-            assertThat(player.getSide()).isSameAs(side);
-            assertThat(player.getGame()).isSameAs(side.getGame());
+        assertThat(saved.getValue()).allSatisfy(athlete -> {
+            assertThat(athlete.getSide()).isSameAs(side);
+            assertThat(athlete.getGame()).isSameAs(side.getGame());
         });
     }
 

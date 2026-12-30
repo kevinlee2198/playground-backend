@@ -22,7 +22,7 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
     private HttpGraphQlTester member;
     private Long memberId;
     private String gameId;
-    private Long teamInstanceId;
+    private Long sideId;
 
     @BeforeEach
     void setUp() {
@@ -37,7 +37,7 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
         leagues.addMember(leagueId, member, memberId);
         leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, memberId));
         gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
-        teamInstanceId = Long.valueOf(leagues.teamInstanceId(gameId, "Home"));
+        sideId = Long.valueOf(leagues.sideId(gameId, "Home"));
     }
 
     @RepeatedTest(3)
@@ -49,8 +49,8 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbc,
                 "game",
                 () -> {
-                    rosters.lockGameOf(teamInstanceId);
-                    rosters.takeOffTeam(memberId, teamInstanceId);
+                    rosters.lockGameOf(sideId);
+                    rosters.takeOffTeam(memberId, sideId);
                 },
                 GameLockSql.SINGLE_GAME,
                 this::leave);
@@ -60,7 +60,7 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String leave() {
-        return member.document("mutation { %s { __typename } }".formatted(rosters.takeOff(teamInstanceId, memberId)))
+        return member.document("mutation { %s { __typename } }".formatted(rosters.takeOff(sideId, memberId)))
                 .execute()
                 .path("removeAthletes.__typename")
                 .entity(String.class)

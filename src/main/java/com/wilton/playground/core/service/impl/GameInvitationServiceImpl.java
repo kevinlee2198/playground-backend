@@ -17,10 +17,10 @@ import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
@@ -53,7 +53,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
     private final GameOwnershipResolver gameOwnershipResolver;
-    private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
+    private final GameAthleteUserIdResolver gameAthleteUserIdResolver;
     private final FollowService followService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final GameWriteGate gameWriteGate;
@@ -66,7 +66,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
             GameOwnershipResolver gameOwnershipResolver,
-            GameParticipantUserIdResolver gameParticipantUserIdResolver,
+            GameAthleteUserIdResolver gameAthleteUserIdResolver,
             FollowService followService,
             ApplicationEventPublisher applicationEventPublisher,
             GameWriteGate gameWriteGate,
@@ -76,7 +76,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
-        this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
+        this.gameAthleteUserIdResolver = gameAthleteUserIdResolver;
         this.followService = followService;
         this.applicationEventPublisher = applicationEventPublisher;
         this.gameWriteGate = gameWriteGate;
@@ -93,7 +93,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.INVITE)), locked, principal);
 
         var ownership = gameOwnershipResolver.resolve(gameId);
-        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
+        Set<Long> athleteUserIds = gameAthleteUserIdResolver.resolveAthleteUserIds(gameId);
 
         List<GameInvitation> invitations = new ArrayList<>();
         List<Long> notInvited = new ArrayList<>();
@@ -107,8 +107,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
                 continue;
             }
             try {
-                invitations.add(
-                        invite(locked.game(), inviteeUserId, existing, principal, ownership, participantUserIds));
+                invitations.add(invite(locked.game(), inviteeUserId, existing, principal, ownership, athleteUserIds));
                 sent = true;
             } catch (ResourceNotFoundException | DuplicateException _) {
                 notInvited.add(inviteeUserId);
@@ -126,7 +125,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
             GameInvitation closedInvitation,
             PlaygroundPrincipal principal,
             GameOwnershipResolver.GameOwnership ownership,
-            Set<Long> participantUserIds) {
+            Set<Long> athleteUserIds) {
         playgroundUserRepository
                 .findById(inviteeUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", inviteeUserId));
@@ -134,7 +133,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         if (inviteeUserId.equals(principal.id())
                 || inviteeUserId.equals(ownership.ownerId())
                 || ownership.editorIds().contains(inviteeUserId)
-                || participantUserIds.contains(inviteeUserId)) {
+                || athleteUserIds.contains(inviteeUserId)) {
             throw new DuplicateException();
         }
 

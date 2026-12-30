@@ -142,7 +142,7 @@ public final class ResourceAttributeEnrichers {
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, side_member_ids,
      * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, target_user_id, and game_recorded attributes.
-     * Used for a side of a game, a team or a single player's place, where authorization may depend on whether
+     * Used for a side of a game, a team or a single athlete, where authorization may depend on whether
      * the acting user is on that side or an invitee, and on whether the account being
      * added or removed is the acting user.
      *

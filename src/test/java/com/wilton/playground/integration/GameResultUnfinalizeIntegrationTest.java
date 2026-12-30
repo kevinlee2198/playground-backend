@@ -39,9 +39,9 @@ class GameResultUnfinalizeIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, awayCaptain, awayCaptainId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayCaptainId), awayCaptainId);
         String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
-        String homeTi = fixtures.teamInstanceId(gameId, "Reds");
-        String awayTi = fixtures.teamInstanceId(gameId, "Blues");
-        fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, awayPoints);
+        String homeSideId = fixtures.sideId(gameId, "Reds");
+        String awaySideId = fixtures.sideId(gameId, "Blues");
+        fixtures.reportWithScore(owner, gameId, homeSideId, 3, awaySideId, awayPoints);
         awayCaptain
                 .document("""
                         mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }

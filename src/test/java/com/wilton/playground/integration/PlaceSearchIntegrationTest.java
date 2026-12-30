@@ -57,7 +57,7 @@ class PlaceSearchIntegrationTest extends AbstractVenueIntegrationTest {
     @ValueSource(strings = {"garage", "side str", "SPRINGFIELD", "springfield garage", "mikes"})
     void aPlaceUsedBefore_isFoundByItsNameStreetOrCity_onlyByTheOwnerOfTheGame(String text) {
         String gameId = created(own("Mike's Garage", "5 Side Street", "Springfield") + ", court: \"Back door\"");
-        addPlayer(gameId, stranger);
+        addAthlete(gameId, stranger);
         change(owner, "addGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, stranger.id()));
 
         assertThat(search(owner.tester(), text)).singleElement().satisfies(suggestion -> {
@@ -92,7 +92,7 @@ class PlaceSearchIntegrationTest extends AbstractVenueIntegrationTest {
         venue("Beach Hall Without Games", LATITUDE, LONGITUDE);
         String gameId = created(at(hall), GameVisibility.PRIVATE);
         Account player = account("venue-player");
-        addPlayer(gameId, player);
+        addAthlete(gameId, player);
 
         assertThat(venuesFor(player.tester(), "beach")).containsExactly(hall);
         assertThat(venuesFor(owner.tester(), "beach")).containsExactly(hall);

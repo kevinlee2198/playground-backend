@@ -4,8 +4,8 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.ParticipationType;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.dto.AddSideRequest;
@@ -46,7 +46,7 @@ class ScheduledGameCreator {
     private final LeagueTeamRosterUsers rosterUsers;
     private final GameService gameService;
     private final GameWriteGate gameWriteGate;
-    private final GameParticipantService gameParticipantService;
+    private final GameSideService gameSideService;
     private final LeaguePermissionContext permissionContext;
     private final OwnerArchiveGate ownerArchiveGate;
     private final ApplicationEventPublisher eventPublisher;
@@ -59,7 +59,7 @@ class ScheduledGameCreator {
             LeagueTeamRosterUsers rosterUsers,
             GameService gameService,
             GameWriteGate gameWriteGate,
-            GameParticipantService gameParticipantService,
+            GameSideService gameSideService,
             LeaguePermissionContext permissionContext,
             OwnerArchiveGate ownerArchiveGate,
             ApplicationEventPublisher eventPublisher) {
@@ -69,7 +69,7 @@ class ScheduledGameCreator {
         this.rosterUsers = rosterUsers;
         this.gameService = gameService;
         this.gameWriteGate = gameWriteGate;
-        this.gameParticipantService = gameParticipantService;
+        this.gameSideService = gameSideService;
         this.permissionContext = permissionContext;
         this.ownerArchiveGate = ownerArchiveGate;
         this.eventPublisher = eventPublisher;
@@ -160,6 +160,6 @@ class ScheduledGameCreator {
     private void addSideFor(LockedGame locked, LeagueTeam team, Set<Long> userIds, PlaygroundPrincipal principal) {
         AddSideRequest request = new AddSideRequest(
                 null, locked.game().getId(), team.getName(), null, userIds, team.getId(), team.getColor());
-        gameParticipantService.addSide(locked, request, principal);
+        gameSideService.addSide(locked, request, principal);
     }
 }

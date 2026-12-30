@@ -28,8 +28,8 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -49,11 +49,11 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({GameParticipantController.class, GameController.class})
-class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
+@GraphQlTest({GameSideController.class, GameController.class})
+class GameSideControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
-    private GameParticipantService gameParticipantService;
+    private GameSideService gameSideService;
 
     @MockitoBean
     private UserRosterCommands userRosterCommands;
@@ -105,17 +105,17 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(TestConstants.principal(7L));
 
         assertTopLevelBadRequest(removeAthletes(101), "removeAthletes");
-        verifyNoInteractions(gameParticipantService);
+        verifyNoInteractions(gameSideService);
     }
 
     @Test
     void removeAthletes_with100Athletes_isNotRefusedByValidation() {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);
-        doThrow(new GameReadOnlyException()).when(gameParticipantService).removeAthletes(eq(7L), any(), eq(principal));
+        doThrow(new GameReadOnlyException()).when(gameSideService).removeAthletes(eq(7L), any(), eq(principal));
 
         assertStoppedByTheService(removeAthletes(100), "removeAthletes");
-        verify(gameParticipantService).removeAthletes(eq(7L), argThat(ids -> ids.size() == 100), eq(principal));
+        verify(gameSideService).removeAthletes(eq(7L), argThat(ids -> ids.size() == 100), eq(principal));
     }
 
     private static String addSide(int userCount) {
@@ -164,7 +164,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("game.selfRemovedUsers")
                 .entityList(Object.class)
                 .hasSize(0);
-        verify(gameParticipantService, never()).getSelfRemovedUserIds(any(), any());
+        verify(gameSideService, never()).getSelfRemovedUserIds(any(), any());
         verifyNoInteractions(playgroundUserService);
     }
 
@@ -174,8 +174,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
         stubBlockedUser(1L, 9L);
         stubGame().setRecording(new GameRecordingGraphQLDto(1L, 1L, Instant.parse("2026-03-10T10:00:00Z")));
-        when(gameParticipantService.getSelfRemovedUserIds(Set.of(1L), principal))
-                .thenReturn(Map.of(1L, List.of(7L, 9L)));
+        when(gameSideService.getSelfRemovedUserIds(Set.of(1L), principal)).thenReturn(Map.of(1L, List.of(7L, 9L)));
         PlaygroundUser kept = stubUser(7L);
         when(playgroundUserService.getUsers(eq(Set.of(7L)), any(Scrollable.class), eq(principal)))
                 .thenReturn(Window.from(List.of(kept), ScrollPosition::offset, false));
@@ -195,8 +194,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
         stubNoBlockedUsers(1L);
         stubGame().setRecording(new GameRecordingGraphQLDto(1L, 1L, Instant.parse("2026-03-10T10:00:00Z")));
-        when(gameParticipantService.getSelfRemovedUserIds(Set.of(1L), principal))
-                .thenReturn(Map.of(1L, List.of(5L, 7L, 9L)));
+        when(gameSideService.getSelfRemovedUserIds(Set.of(1L), principal)).thenReturn(Map.of(1L, List.of(5L, 7L, 9L)));
         List<PlaygroundUser> users = List.of(stubUser(5L), stubUser(7L), stubUser(9L));
         when(playgroundUserService.getUsers(eq(Set.of(5L, 7L, 9L)), any(Scrollable.class), eq(principal)))
                 .thenAnswer(invocation -> {

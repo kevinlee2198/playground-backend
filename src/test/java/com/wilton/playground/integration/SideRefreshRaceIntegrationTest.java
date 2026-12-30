@@ -82,7 +82,7 @@ class SideRefreshRaceIntegrationTest extends AbstractIntegrationTest {
     private void refreshBehind(Side home, Runnable rosterWrite) throws Exception {
         long before = revisionOf(home);
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbc, "team instance", () -> {
+                GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbc, "side", () -> {
                     gameSideRepository.findWithLockById(home.id()).orElseThrow();
                     rosterWrite.run();
                 })) {
@@ -103,7 +103,7 @@ class SideRefreshRaceIntegrationTest extends AbstractIntegrationTest {
     private Side scheduledHomeSide() {
         String gameId =
                 leagues.scheduleGame(leagueId, seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
-        return new Side(gameId, Long.valueOf(leagues.teamInstanceId(gameId, "Home")));
+        return new Side(gameId, Long.valueOf(leagues.sideId(gameId, "Home")));
     }
 
     private String refresh(Side side) {

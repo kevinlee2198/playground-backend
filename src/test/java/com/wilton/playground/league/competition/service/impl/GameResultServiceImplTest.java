@@ -87,9 +87,9 @@ class GameResultServiceImplTest {
     private static final Long LEAGUE_ID = 200L;
     private static final Long OTHER_LEAGUE_ID = 201L;
     private static final Long ORG_ID = 300L;
-    private static final Long TEAM_INSTANCE_1_ID = 401L;
-    private static final Long TEAM_INSTANCE_2_ID = 402L;
-    private static final Map<Long, Integer> TOTALS = Map.of(TEAM_INSTANCE_1_ID, 80, TEAM_INSTANCE_2_ID, 75);
+    private static final Long SIDE_1_ID = 401L;
+    private static final Long SIDE_2_ID = 402L;
+    private static final Map<Long, Integer> TOTALS = Map.of(SIDE_1_ID, 80, SIDE_2_ID, 75);
 
     @Mock
     private GameRepository gameRepository;
@@ -210,21 +210,21 @@ class GameResultServiceImplTest {
         return l;
     }
 
-    private GameSide teamInstance(Long id) {
-        GameSide ti = new GameSide();
-        ti.setId(id);
-        return ti;
+    private GameSide side(Long id) {
+        GameSide side = new GameSide();
+        side.setId(id);
+        return side;
     }
 
-    private List<GameSide> twoTeamInstances() {
-        return List.of(teamInstance(TEAM_INSTANCE_1_ID), teamInstance(TEAM_INSTANCE_2_ID));
+    private List<GameSide> twoSides() {
+        return List.of(side(SIDE_1_ID), side(SIDE_2_ID));
     }
 
     private void stubLeagueGame() {
         Game game = leagueGame();
         when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(game));
         when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
-        when(gameSideRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(twoTeamInstances());
+        when(gameSideRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(twoSides());
     }
 
     private void stubResult(GameScoreResult result) {
@@ -242,7 +242,7 @@ class GameResultServiceImplTest {
         void happyPath_savesResultAndPublishesEvent() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             GameResult result = service.report(GAME_ID, null, principal());
 
@@ -263,7 +263,7 @@ class GameResultServiceImplTest {
         void locksLeagueThenGameThenReadGate() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             service.report(GAME_ID, null, principal());
 
@@ -279,7 +279,7 @@ class GameResultServiceImplTest {
             stubLeagueGame();
             stubArchivedLeagueOfGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             assertThatThrownBy(() -> service.report(GAME_ID, TOTALS, principal()))
                     .isInstanceOfSatisfying(
@@ -355,7 +355,7 @@ class GameResultServiceImplTest {
             stubLeagueGame();
             when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(new GameLeagueLock(OTHER_LEAGUE_ID, false));
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             assertThatThrownBy(() -> service.report(GAME_ID, null, principal()))
                     .isInstanceOf(IllegalStateException.class)
@@ -371,7 +371,7 @@ class GameResultServiceImplTest {
         void report_pushesTheGameChange() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             service.report(GAME_ID, null, principal());
 
@@ -507,7 +507,7 @@ class GameResultServiceImplTest {
             existing.setReportedById(OTHER_USER_ID);
             existing.setReportedAt(Instant.parse("2026-06-01T19:00:00Z"));
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(existing));
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             GameResult result = service.report(GAME_ID, null, principal());
 
@@ -524,7 +524,7 @@ class GameResultServiceImplTest {
             Game locked = leagueGame();
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(locked));
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             GameResult result = service.report(GAME_ID, TOTALS, principal());
 
@@ -539,7 +539,7 @@ class GameResultServiceImplTest {
         void withoutTotals_savesNoScore() {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             GameResult result = service.report(GAME_ID, null, principal());
 
@@ -552,7 +552,7 @@ class GameResultServiceImplTest {
         void totalsOfOtherTeams_areRefused_andNothingIsWritten(Map<Long, Integer> totals) {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             assertThatThrownBy(() -> service.report(GAME_ID, totals, principal()))
                     .isInstanceOf(InvalidRequestException.class);
@@ -562,7 +562,7 @@ class GameResultServiceImplTest {
         }
 
         static Stream<Map<Long, Integer>> totalsOfOtherTeams() {
-            return Stream.of(Map.of(TEAM_INSTANCE_1_ID, 80), Map.of(TEAM_INSTANCE_1_ID, 80, 999L, 75));
+            return Stream.of(Map.of(SIDE_1_ID, 80), Map.of(SIDE_1_ID, 80, 999L, 75));
         }
 
         @Test
@@ -589,7 +589,7 @@ class GameResultServiceImplTest {
 
         @BeforeEach
         void stubWinnerAndFinalize() {
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
             finalizedGame = leagueGame();
             finalizedGame.setGameStatus(GameStatus.FINALIZED);
             when(gameLifecycleService.finalizeForConfirmedResult(GAME_ID)).thenReturn(finalizedGame);
@@ -918,7 +918,7 @@ class GameResultServiceImplTest {
             stubLeagueGame();
             GameResult reported = reportedBy(OTHER_USER_ID);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
-            stubResult(new Winner(TEAM_INSTANCE_1_ID));
+            stubResult(new Winner(SIDE_1_ID));
 
             Game returned = service.dispute(GAME_ID, "bad call", principal());
 
@@ -930,10 +930,10 @@ class GameResultServiceImplTest {
             assertThat(audit.getAction()).isEqualTo(GameResultAuditAction.DISPUTE);
             assertThat(audit.getActorId()).isEqualTo(USER_ID);
             assertThat(audit.getReason()).isEqualTo("bad call");
-            assertThat(audit.getWinnerSideId()).isEqualTo(TEAM_INSTANCE_1_ID);
+            assertThat(audit.getWinnerSideId()).isEqualTo(SIDE_1_ID);
             assertThat(audit.getSnapshot())
                     .containsEntry("reportedById", OTHER_USER_ID)
-                    .containsEntry("winnerSideId", TEAM_INSTANCE_1_ID);
+                    .containsEntry("winnerSideId", SIDE_1_ID);
             verify(gameResultRepository).delete(reported);
 
             ArgumentCaptor<GameResultDisputedEvent> captor = ArgumentCaptor.forClass(GameResultDisputedEvent.class);
@@ -1114,7 +1114,7 @@ class GameResultServiceImplTest {
             stubLeagueGame();
             gameRepository.findWithLockById(GAME_ID).orElseThrow().setGameStatus(GameStatus.FORFEITED);
             GameResult forfeit = confirmedRow();
-            forfeit.setForfeitWinnerSideId(TEAM_INSTANCE_1_ID);
+            forfeit.setForfeitWinnerSideId(SIDE_1_ID);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(forfeit));
 
             assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))

@@ -9,7 +9,7 @@ import com.wilton.playground.core.repository.GameAddNoticeRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
-import com.wilton.playground.core.service.GameParticipantRemovalHook;
+import com.wilton.playground.core.service.GameAthleteRemovalHook;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import java.util.Collection;
 import java.util.Comparator;
@@ -31,7 +31,7 @@ class RecordedGameAthletes {
     private final GameAddNoticeRepository gameAddNoticeRepository;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final GameMemberRepository gameMemberRepository;
-    private final List<GameParticipantRemovalHook> removalHooks;
+    private final List<GameAthleteRemovalHook> removalHooks;
 
     @Autowired
     RecordedGameAthletes(
@@ -40,7 +40,7 @@ class RecordedGameAthletes {
             GameAddNoticeRepository gameAddNoticeRepository,
             ApplicationEventPublisher applicationEventPublisher,
             GameMemberRepository gameMemberRepository,
-            List<GameParticipantRemovalHook> removalHooks) {
+            List<GameAthleteRemovalHook> removalHooks) {
         this.gameTagRepository = gameTagRepository;
         this.gameSelfRemovalRepository = gameSelfRemovalRepository;
         this.gameAddNoticeRepository = gameAddNoticeRepository;
@@ -53,7 +53,7 @@ class RecordedGameAthletes {
         if (userIds.isEmpty()) {
             return;
         }
-        for (GameParticipantRemovalHook hook : removalHooks) {
+        for (GameAthleteRemovalHook hook : removalHooks) {
             hook.onAccountsRemoved(game.getId(), game.getSportType(), userIds);
         }
         gameTagRepository.deleteForGameAndUsers(game.getId(), userIds);

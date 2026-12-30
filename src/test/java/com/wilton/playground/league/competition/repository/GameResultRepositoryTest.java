@@ -185,9 +185,9 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         void forfeitedGameOnly_isIncluded() {
             Long seasonId = insertSeason();
             Long forfeitedGameId = insertGameWithSeason(seasonId, "FORFEITED");
-            Long ti1 = insertSide(forfeitedGameId);
-            Long ti2 = insertSide(forfeitedGameId);
-            insertGameResult(forfeitedGameId, false, ti1);
+            Long winnerSideId = insertSide(forfeitedGameId);
+            insertSide(forfeitedGameId);
+            insertGameResult(forfeitedGameId, false, winnerSideId);
             entityManager.flush();
             entityManager.clear();
 
@@ -195,7 +195,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(rows).hasSize(2);
             assertThat(rows).allMatch(r -> "FORFEITED".equals(r.getGameStatus()));
-            assertThat(rows).extracting(StandingsRawRow::getForfeitWinnerSideId).containsOnly(ti1);
+            assertThat(rows).extracting(StandingsRawRow::getForfeitWinnerSideId).containsOnly(winnerSideId);
         }
 
         @Test
@@ -517,17 +517,17 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
                 .longValue();
     }
 
-    private void insertGameResult(Long aGameId, boolean confirmed, Long forfeitWinnerTiId) {
-        if (forfeitWinnerTiId != null) {
+    private void insertGameResult(Long aGameId, boolean confirmed, Long forfeitWinnerSideId) {
+        if (forfeitWinnerSideId != null) {
             entityManager
                     .createNativeQuery("INSERT INTO game_result "
                             + "(id, reported_by_id, reported_at, confirmed_at, forfeit_winner_side_id) "
                             + "VALUES (:id, :reporterId, NOW(), "
                             + (confirmed ? "NOW()" : "NULL")
-                            + ", :tiId)")
+                            + ", :sideId)")
                     .setParameter("id", aGameId)
                     .setParameter("reporterId", REPORTER_ID)
-                    .setParameter("tiId", forfeitWinnerTiId)
+                    .setParameter("sideId", forfeitWinnerSideId)
                     .executeUpdate();
         } else {
             entityManager

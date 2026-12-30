@@ -1,6 +1,6 @@
 package com.wilton.playground.notification.service.impl;
 
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
@@ -26,13 +26,12 @@ class CoreEventNotificationListener {
 
     private static final Logger log = LoggerFactory.getLogger(CoreEventNotificationListener.class);
 
-    private final GameParticipantUserIdResolver participants;
+    private final GameAthleteUserIdResolver athletes;
     private final NotificationPublisher notificationPublisher;
 
     @Autowired
-    CoreEventNotificationListener(
-            GameParticipantUserIdResolver participants, NotificationPublisher notificationPublisher) {
-        this.participants = participants;
+    CoreEventNotificationListener(GameAthleteUserIdResolver athletes, NotificationPublisher notificationPublisher) {
+        this.athletes = athletes;
         this.notificationPublisher = notificationPublisher;
     }
 
@@ -54,7 +53,7 @@ class CoreEventNotificationListener {
         tell(
                 event.eventId(),
                 NotificationTemplate.GAME_STARTED,
-                participants.resolveParticipantUserIds(event.gameId()),
+                athletes.resolveAthleteUserIds(event.gameId()),
                 Map.of("gameId", event.gameId()));
     }
 
@@ -68,7 +67,7 @@ class CoreEventNotificationListener {
         tell(
                 event.eventId(),
                 NotificationTemplate.GAME_RESCHEDULED,
-                participantsExcept(event.actorId(), event.gameId()),
+                athletesExcept(event.actorId(), event.gameId()),
                 tokens);
     }
 
@@ -77,7 +76,7 @@ class CoreEventNotificationListener {
         tell(
                 event.eventId(),
                 NotificationTemplate.GAME_CANCELLED,
-                participantsExcept(event.actorId(), event.gameId()),
+                athletesExcept(event.actorId(), event.gameId()),
                 Map.of("gameId", event.gameId()));
     }
 
@@ -90,8 +89,8 @@ class CoreEventNotificationListener {
                 Map.of("gameId", event.gameId(), "actorId", event.actorId()));
     }
 
-    private Set<Long> participantsExcept(Long actorId, Long gameId) {
-        Set<Long> others = new HashSet<>(participants.resolveParticipantUserIds(gameId));
+    private Set<Long> athletesExcept(Long actorId, Long gameId) {
+        Set<Long> others = new HashSet<>(athletes.resolveAthleteUserIds(gameId));
         others.remove(actorId);
         return others;
     }

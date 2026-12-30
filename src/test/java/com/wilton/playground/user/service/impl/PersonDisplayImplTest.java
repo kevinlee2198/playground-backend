@@ -89,7 +89,7 @@ class PersonDisplayImplTest {
     }
 
     @Test
-    void playersOfWhomNothingIsShown_comeLast_andTheOthersKeepTheirOrder() {
+    void athletesOfWhomNothingIsShown_comeLast_andTheOthersKeepTheirOrder() {
         assertThat(shownTo(blocksOf(10L, 11L), MEMBER, MEMBER_WITHOUT_A_NAME, CLAIMED_GUEST, GUEST))
                 .containsExactly(
                         Map.entry(MEMBER_WITHOUT_A_NAME, new ShownPerson(null, 12L)),
@@ -98,8 +98,8 @@ class PersonDisplayImplTest {
                         Map.entry(CLAIMED_GUEST, NOTHING));
     }
 
-    private Map<PersonToShow, ShownPerson> shownTo(BlockedUserContext viewersBlocks, PersonToShow... players) {
-        return personDisplay.inGame(List.of(players), Function.identity(), viewersBlocks);
+    private Map<PersonToShow, ShownPerson> shownTo(BlockedUserContext viewersBlocks, PersonToShow... athletes) {
+        return personDisplay.inGame(List.of(athletes), Function.identity(), viewersBlocks);
     }
 
     private BlockedUserContext blocksOf(Long... blockedIds) {

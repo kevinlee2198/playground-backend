@@ -8,8 +8,8 @@ import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.GameSideRepository;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameScoreService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameOutcome;
 import com.wilton.playground.league.competition.domain.GameOutcomes;
@@ -43,7 +43,7 @@ class GameResultSchemaContributor {
     private final LeagueRepository leagueRepository;
     private final LeagueService leagueService;
     private final GameSideRepository gameSideRepository;
-    private final GameParticipantService gameParticipantService;
+    private final GameSideService gameSideService;
     private final GameScoreService gameScoreService;
     private final LeaguePrincipalAttributes principalAttributes;
     private final PlaygroundUserService playgroundUserService;
@@ -55,7 +55,7 @@ class GameResultSchemaContributor {
             LeagueRepository leagueRepository,
             LeagueService leagueService,
             GameSideRepository gameSideRepository,
-            GameParticipantService gameParticipantService,
+            GameSideService gameSideService,
             GameScoreService gameScoreService,
             LeaguePrincipalAttributes principalAttributes,
             PlaygroundUserService playgroundUserService,
@@ -64,7 +64,7 @@ class GameResultSchemaContributor {
         this.leagueRepository = leagueRepository;
         this.leagueService = leagueService;
         this.gameSideRepository = gameSideRepository;
-        this.gameParticipantService = gameParticipantService;
+        this.gameSideService = gameSideService;
         this.gameScoreService = gameScoreService;
         this.principalAttributes = principalAttributes;
         this.playgroundUserService = playgroundUserService;
@@ -228,7 +228,7 @@ class GameResultSchemaContributor {
 
         Map<Long, GameSideGraphQLDto> byId = new HashMap<>();
         if (!winnerIds.isEmpty()) {
-            for (GameSide side : gameParticipantService.getSidesByIds(winnerIds)) {
+            for (GameSide side : gameSideService.getSidesByIds(winnerIds)) {
                 byId.put(side.getId(), GameSideGraphQLDto.of(side));
             }
         }

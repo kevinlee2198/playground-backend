@@ -170,7 +170,7 @@ class GameActionsImpl implements GameActions {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         long count =
-                rowsOfOneSide.stream().filter(row -> row.getPlayerId() != null).count();
+                rowsOfOneSide.stream().filter(row -> row.getAthleteId() != null).count();
         return new SideAthletes(userIds, count);
     }
 

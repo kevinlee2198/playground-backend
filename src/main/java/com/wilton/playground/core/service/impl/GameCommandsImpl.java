@@ -131,10 +131,10 @@ class GameCommandsImpl implements GameCommands {
         Long gameId = locked.game().getId();
         Set<Long> joining = new HashSet<>(userIds);
         Set<Long> leaving = new HashSet<>();
-        for (SideRosterRow player : gameSideRepository.findRosterRowsByGameId(gameId)) {
-            Long userId = player.getUserId();
+        for (SideRosterRow place : gameSideRepository.findRosterRowsByGameId(gameId)) {
+            Long userId = place.getUserId();
             joining.remove(userId);
-            if (userId != null && player.getSideId().equals(sideId) && !userIds.contains(userId)) {
+            if (userId != null && place.getSideId().equals(sideId) && !userIds.contains(userId)) {
                 leaving.add(userId);
             }
         }
