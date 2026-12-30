@@ -98,14 +98,14 @@ class SubscriptionEventPrincipalInstrumentationTest {
             when(userBlockRepository.findCounterpartIdsOf(principal.id())).thenReturn(Set.of());
             GraphQLContext context = GraphQLContext.newContext()
                     .of(SecurityUtil.PRINCIPAL_CONTEXT_KEY, principal)
-                    .of(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY, previous)
+                    .of(SecurityUtil.BLOCKED_CONTEXT_KEY, previous)
                     .build();
             when(executionContext.getGraphQLContext()).thenReturn(context);
 
             new SubscriptionEventPrincipalInstrumentation(new BlockedUserContextFactory(userBlockRepository))
                     .beginSubscribedFieldEvent(parameters, null);
 
-            BlockedUserContext fresh = context.get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY);
+            BlockedUserContext fresh = context.get(SecurityUtil.BLOCKED_CONTEXT_KEY);
             assertThat(fresh).isInstanceOf(BlockedUserContextImpl.class).isNotSameAs(previous);
             verifyNoInteractions(previous, userBlockRepository);
             fresh.getBlockedUserIds();
@@ -121,8 +121,7 @@ class SubscriptionEventPrincipalInstrumentationTest {
 
             instrumentation.beginSubscribedFieldEvent(parameters, null);
 
-            assertThat(context.hasKey(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY))
-                    .isFalse();
+            assertThat(context.hasKey(SecurityUtil.BLOCKED_CONTEXT_KEY)).isFalse();
             verifyNoInteractions(blockedUserContextFactory);
         }
 
