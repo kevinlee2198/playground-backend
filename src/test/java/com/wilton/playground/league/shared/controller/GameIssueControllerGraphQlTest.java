@@ -22,7 +22,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(GameIssueController.class)
@@ -80,7 +79,7 @@ class GameIssueControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void reportGameIssue_missingGame_returnsGameNotFoundError() {
+    void reportGameIssue_hiddenOrMissingGame_returnsGameNotFoundError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
@@ -97,23 +96,6 @@ class GameIssueControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("reportGameIssue.gameId")
                 .entity(String.class)
                 .isEqualTo("200");
-    }
-
-    @Test
-    void reportGameIssue_unreadableGame_returnsGameNotFoundErrorWithoutLeakingExistence() {
-        PlaygroundPrincipal p = TestConstants.principal1();
-        setAuthentication(p);
-        stubNoBlockedUsers(p.id());
-        doThrow(new AccessDeniedException("denied"))
-                .when(gameIssueReportService)
-                .reportGameIssue(any(), any());
-
-        graphQlTester
-                .document(REPORT_MUTATION)
-                .execute()
-                .path("reportGameIssue.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotFoundError");
     }
 
     @Test

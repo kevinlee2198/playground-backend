@@ -410,7 +410,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .get();
 
         List<String> loggedAnswer = strangerReadErrors(stranger, logged);
-        assertThat(loggedAnswer).hasSize(1).first().asString().startsWith("FORBIDDEN: ");
+        assertThat(loggedAnswer).hasSize(1).first().asString().startsWith("NOT_FOUND: ");
         assertThat(loggedAnswer).isEqualTo(strangerReadErrors(stranger, planned));
     }
 

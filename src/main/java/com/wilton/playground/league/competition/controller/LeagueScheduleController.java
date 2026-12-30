@@ -184,7 +184,7 @@ class LeagueScheduleController {
         try {
             GameSide side = scheduleService.refreshSideFromTeam(input.sideId(), principal);
             return new RefreshSideResponseGraphQLDto(GameSideGraphQLDto.of(side));
-        } catch (ResourceNotFoundException | WrongStateException e) {
+        } catch (GameNotFoundException | ResourceNotFoundException | WrongStateException e) {
             return refused("a side's refresh", e);
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());

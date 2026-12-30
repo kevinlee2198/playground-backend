@@ -14,7 +14,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,7 +39,7 @@ class GameIssueController {
             ReportGameIssueRequest request = conversionService.convert(input, ReportGameIssueRequest.class);
             gameIssueReportService.reportGameIssue(request, principal);
             return new ReportGameIssueResponseGraphQLDto(input.gameId());
-        } catch (ResourceNotFoundException | AccessDeniedException e) {
+        } catch (ResourceNotFoundException e) {
             return new GameNotFoundError("Game not found", input.gameId());
         } catch (RateLimitException e) {
             return RateLimitError.from(e);

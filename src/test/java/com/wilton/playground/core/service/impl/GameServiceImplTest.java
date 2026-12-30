@@ -608,8 +608,8 @@ class GameServiceImplTest {
             assertThat(checks.getAllValues())
                     .hasSize(2)
                     .allSatisfy(check -> assertThat(linkAccess(check)).isFalse());
-            assertThat(wrong).isInstanceOf(AccessDeniedException.class);
-            assertThat(missing).isInstanceOf(AccessDeniedException.class);
+            assertThat(wrong).isInstanceOf(ResourceNotFoundException.class);
+            assertThat(missing).isInstanceOf(ResourceNotFoundException.class);
             assertThat(wrong.getMessage()).isEqualTo(missing.getMessage());
         }
 

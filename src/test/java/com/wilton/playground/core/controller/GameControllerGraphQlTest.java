@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
@@ -52,7 +53,6 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -167,7 +167,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(9L);
         setAuthentication(principal);
         when(gameService.getGameStrict(eq(1L), eq(principal), eq("presented-link-token")))
-                .thenThrow(new AccessDeniedException("User cannot READ on game"));
+                .thenThrow(new ResourceNotFoundException("game", "id", 1L));
 
         graphQlTester
                 .document("query { game(id: 1, token: \"presented-link-token\") { id } }")
@@ -175,7 +175,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .errors()
                 .satisfy(errors -> {
                     assertThat(errors).hasSize(1);
-                    assertThat(errors.getFirst().getErrorType()).isEqualTo(ErrorType.FORBIDDEN);
+                    assertThat(errors.getFirst().getErrorType()).isEqualTo(ErrorType.NOT_FOUND);
                     assertThat(errors.getFirst().getMessage()).doesNotContain("presented-link-token");
                 })
                 .path("game")
