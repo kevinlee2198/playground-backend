@@ -18,18 +18,18 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-class PlayerStatsController {
+class AthleteStatsController {
 
     private final GameService gameService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
-    PlayerStatsController(GameService gameService, GameGraphQLDtoFactory gameGraphQLDtoFactory) {
+    AthleteStatsController(GameService gameService, GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
-    @BatchMapping(typeName = "PlayerStats", field = "game")
+    @BatchMapping(typeName = "AthleteStats", field = "game")
     public Map<AbstractStatisticGraphQLDto, GameGraphQLDto> game(
             List<AbstractStatisticGraphQLDto> rows, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Map<Long, List<AbstractStatisticGraphQLDto>> rowsByGameId =

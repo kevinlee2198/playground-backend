@@ -21,13 +21,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 
-class PlayerStatsControllerTest {
+class AthleteStatsControllerTest {
 
     private static final PlaygroundPrincipal VIEWER = TestConstants.principal(1L);
 
     private final GameService gameService = mock(GameService.class);
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory = mock(GameGraphQLDtoFactory.class);
-    private final PlayerStatsController controller = new PlayerStatsController(gameService, gameGraphQLDtoFactory);
+    private final AthleteStatsController controller = new AthleteStatsController(gameService, gameGraphQLDtoFactory);
 
     @Test
     void everyRowOfAGame_getsThatGame() {

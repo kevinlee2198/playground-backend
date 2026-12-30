@@ -1,7 +1,7 @@
 package com.wilton.playground.statistic.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.AthleteStats;
 import com.wilton.playground.core.domain.GameAthlete;
 import jakarta.persistence.Column;
 import jakarta.persistence.FetchType;
@@ -15,7 +15,7 @@ import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 
 @MappedSuperclass
-public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> implements PlayerStats {
+public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> implements AthleteStats {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "statistic_seq_gen")
     @Column(name = "id")

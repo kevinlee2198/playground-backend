@@ -1,6 +1,6 @@
 package com.wilton.playground.core.service;
 
-import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.AthleteStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import java.util.List;
@@ -24,7 +24,7 @@ public interface GameEventPublisher {
      * read when the first subscriber needs it, on that subscriber's thread and outside the transaction; all subscribers
      * get the same list, so nobody may change it. Does not raise the game's revision. Fails without a transaction.
      */
-    void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends PlayerStats>> rows);
+    void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends AthleteStats>> rows);
 
     /**
      * Has every game {@code userId} is subscribed to read again for them, and for nobody else, after the current

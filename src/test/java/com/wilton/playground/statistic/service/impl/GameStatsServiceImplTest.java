@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.AthleteStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.statistic.domain.tennis.TennisStats;
@@ -49,7 +49,7 @@ class GameStatsServiceImplTest {
 
         gameStatsService.pushChanged(GAME_ID, StatCategory.TENNIS);
 
-        ArgumentCaptor<Supplier<List<? extends PlayerStats>>> read = ArgumentCaptor.captor();
+        ArgumentCaptor<Supplier<List<? extends AthleteStats>>> read = ArgumentCaptor.captor();
         verify(gameEventPublisher).pushStatsChanged(eq(GAME_ID), eq(StatCategory.TENNIS), read.capture());
         verifyNoInteractions(tennis);
         assertThat(read.getValue().get()).isSameAs(rows);

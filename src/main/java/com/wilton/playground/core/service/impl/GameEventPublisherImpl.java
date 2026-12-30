@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.live.LiveEvents;
-import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.AthleteStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
@@ -51,7 +51,7 @@ class GameEventPublisherImpl implements GameEventPublisher {
     }
 
     @Override
-    public void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends PlayerStats>> rows) {
+    public void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends AthleteStats>> rows) {
         currentTransactionEvents().add(new GameStatsChangedEvent(gameId, category, SingletonSupplier.of(rows)));
     }
 

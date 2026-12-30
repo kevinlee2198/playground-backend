@@ -338,7 +338,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "ChatEvent",
             "ChatRoomEvent",
             "ChatMessageEvent",
-            "PlayerStats");
+            "AthleteStats");
 
     static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult");
 

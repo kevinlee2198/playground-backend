@@ -34,7 +34,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({BasketballStatsController.class, PlayerStatsController.class})
+@GraphQlTest({BasketballStatsController.class, AthleteStatsController.class})
 class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean

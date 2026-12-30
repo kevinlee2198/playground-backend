@@ -1,3 +1,3 @@
 package com.wilton.playground.common.shared;
 
-public interface PlayerStats {}
+public interface AthleteStats {}

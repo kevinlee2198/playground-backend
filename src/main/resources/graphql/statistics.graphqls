@@ -25,7 +25,7 @@ extend type Game {
 }
 
 """One athlete's numbers in one game, whatever the category."""
-interface PlayerStats implements Node {
+interface AthleteStats implements Node {
     id: ID!
     """
     Whose place in the game these numbers belong to. The person may be without a name and an account: show "Athlete".
@@ -54,7 +54,7 @@ input StatsFilterInput {
 """
 Stats for basketball
 """
-type BasketballStats implements PlayerStats & Node {
+type BasketballStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -175,7 +175,7 @@ union SaveBasketballStatsResult = SaveBasketballStatsResponse | RefusedError
 Football offensive statistics of a single athlete in a game.
 Covers passing, rushing, and receiving.
 """
-type FootballOffensiveStats implements PlayerStats & Node {
+type FootballOffensiveStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -298,7 +298,7 @@ union SaveFootballOffensiveStatsResult = SaveFootballOffensiveStatsResponse | Re
 """
 Football defensive statistics of a single athlete in a game.
 """
-type FootballDefensiveStats implements PlayerStats & Node {
+type FootballDefensiveStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -409,7 +409,7 @@ union SaveFootballDefensiveStatsResult = SaveFootballDefensiveStatsResponse | Re
 Football special teams statistics of a single athlete in a game.
 Covers kicking, punting, and return stats.
 """
-type FootballSpecialTeamsStats implements PlayerStats & Node {
+type FootballSpecialTeamsStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -524,7 +524,7 @@ union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsRespons
 """
 Pickleball stats of a single athlete in a game.
 """
-type PickleballStats implements PlayerStats & Node {
+type PickleballStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -634,7 +634,7 @@ union SavePickleballStatsResult = SavePickleballStatsResponse | RefusedError
 Tennis match stats of a single athlete in a game.
 Covers serving, returning, and general point play.
 """
-type TennisStats implements PlayerStats & Node {
+type TennisStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -780,7 +780,7 @@ union SaveTennisStatsResult = SaveTennisStatsResponse | RefusedError
 """
 Baseball batting statistics of a single athlete in a game.
 """
-type BaseballBattingStats implements PlayerStats & Node {
+type BaseballBattingStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -895,7 +895,7 @@ union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | Refuse
 Baseball pitching statistics of a single athlete in a game.
 inningsPitched uses standard baseball notation: 6.1 = 6⅓ innings, 6.2 = 6⅔ innings.
 """
-type BaseballPitchingStats implements PlayerStats & Node {
+type BaseballPitchingStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -1007,7 +1007,7 @@ union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | Refu
 """
 Baseball fielding statistics of a single athlete in a game.
 """
-type BaseballFieldingStats implements PlayerStats & Node {
+type BaseballFieldingStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -1086,7 +1086,7 @@ union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | Refu
 """
 Volleyball stats of a single athlete in a game.
 """
-type VolleyballStats implements PlayerStats & Node {
+type VolleyballStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!
@@ -1191,7 +1191,7 @@ union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | RefusedError
 """
 Soccer stats of a single athlete in a game.
 """
-type SoccerStats implements PlayerStats & Node {
+type SoccerStats implements AthleteStats & Node {
     id: ID!
     """Whose place in the game these numbers belong to."""
     athlete: GameAthlete!

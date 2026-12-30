@@ -1,6 +1,6 @@
 package com.wilton.playground.statistic.controller;
 
-import com.wilton.playground.common.shared.PlayerStats;
+import com.wilton.playground.common.shared.AthleteStats;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
@@ -70,7 +70,7 @@ class GameStatsController {
         return Map.of(event.category().fieldName(), toDtos(event.category(), event.rows()));
     }
 
-    private List<AbstractStatisticGraphQLDto> toDtos(StatCategory category, List<? extends PlayerStats> rows) {
+    private List<AbstractStatisticGraphQLDto> toDtos(StatCategory category, List<? extends AthleteStats> rows) {
         return rows.stream()
                 .<AbstractStatisticGraphQLDto>map(row -> conversionService.convert(row, rowType(category)))
                 .toList();
