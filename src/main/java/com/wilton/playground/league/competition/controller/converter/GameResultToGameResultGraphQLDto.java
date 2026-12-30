@@ -1,7 +1,7 @@
 package com.wilton.playground.league.competition.controller.converter;
 
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
-import com.wilton.playground.league.competition.domain.GameResult;
 import org.springframework.core.convert.converter.Converter;
 
 public class GameResultToGameResultGraphQLDto implements Converter<GameResult, GameResultGraphQLDto> {

@@ -1,13 +1,13 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.core.domain.GameResult;
 import com.wilton.playground.core.domain.score.GameScoreResult;
 import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.service.GameScoreEditHook;
-import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
-import com.wilton.playground.league.competition.repository.GameResultRepository;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;

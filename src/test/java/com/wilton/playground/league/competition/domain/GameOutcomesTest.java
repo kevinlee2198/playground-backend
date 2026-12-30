@@ -3,6 +3,7 @@ package com.wilton.playground.league.competition.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.GameResult;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
