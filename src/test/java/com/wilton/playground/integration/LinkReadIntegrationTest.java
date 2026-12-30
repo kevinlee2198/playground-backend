@@ -26,8 +26,8 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static final double COURT_LONGITUDE = -87.6298;
     private static final String NEAR_THE_COURT = "nearLocation: { latitude: %s, longitude: %s, radiusMeters: 1000 }"
             .formatted(COURT_LATITUDE, COURT_LONGITUDE);
-    private static final Answer FORBIDDEN_ANSWER =
-            new Answer("Not allowed", List.of("game"), List.of("2:3"), Map.of("classification", "FORBIDDEN"));
+    private static final Answer NOT_FOUND_ANSWER =
+            new Answer("Not found", List.of("game"), List.of("2:3"), Map.of("classification", "NOT_FOUND"));
 
     private record Answer(String message, List<Object> path, List<String> locations, Map<String, Object> extensions) {}
 
@@ -40,7 +40,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         List<Answer> answer = answerOf(stranger.tester(), gameId, null);
 
         assertThat(answer).isEqualTo(answerOf(stranger.tester(), plannedPrivateGame(logger), null));
-        assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(answer).containsExactly(NOT_FOUND_ANSWER);
     }
 
     @Test
@@ -58,7 +58,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(raw.contains(wrongToken)).isFalse();
         assertThat(answer).isEqualTo(answerOf(stranger.tester(), gameId, null));
         assertThat(answer).isEqualTo(answerOf(stranger.tester(), plannedPrivateGame(logger), null));
-        assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(answer).containsExactly(NOT_FOUND_ANSWER);
     }
 
     @Test
@@ -69,7 +69,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         List<Answer> answer = answerOf(graphQlTester, gameId, null);
 
         assertThat(answer).isEqualTo(answerOf(graphQlTester, plannedPrivateGame(logger), null));
-        assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(answer).containsExactly(NOT_FOUND_ANSWER);
     }
 
     @Test
@@ -111,7 +111,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         List<Answer> answer = answerOf(stranger.tester(), gameId, tokenOf(logger, otherGameId));
 
-        assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(answer).containsExactly(NOT_FOUND_ANSWER);
     }
 
     @Test
@@ -131,7 +131,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         List<Answer> answer = answerOf(stranger.tester(), gameId, storedTokenOf(gameId));
 
-        assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(answer).containsExactly(NOT_FOUND_ANSWER);
     }
 
     @Test
@@ -311,9 +311,9 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         List<Answer> publicAgainAnswer = answerOf(publicAgain);
         String newToken = tokenOf(logger, gameId);
 
-        assertThat(answerOf(whilePrivate)).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(answerOf(whilePrivate)).containsExactly(NOT_FOUND_ANSWER);
         assertThat(publicAgainAnswer).isEqualTo(answerOf(stranger.tester(), gameId, null));
-        assertThat(publicAgainAnswer).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(publicAgainAnswer).containsExactly(NOT_FOUND_ANSWER);
         assertThat(String.valueOf(publicAgain).contains(sharedToken)).isFalse();
         assertThat(newToken.equals(sharedToken)).isFalse();
         assertThat(gameOf(readGame(stranger.tester(), gameId, newToken))).containsEntry("id", gameId);

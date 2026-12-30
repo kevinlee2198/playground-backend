@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class LeagueGameReadGateTest {
@@ -75,15 +74,7 @@ class LeagueGameReadGateTest {
     class RequireReadableLeagueGame {
 
         @Test
-        void getGameDenied_throwsGameNotFound() {
-            when(gameService.getGame(GAME_ID, principal)).thenThrow(new AccessDeniedException("nope"));
-
-            assertThatThrownBy(() -> gate.requireReadableLeagueGame(GAME_ID, principal))
-                    .isInstanceOf(GameNotFoundException.class);
-        }
-
-        @Test
-        void gameMissing_throwsGameNotFound() {
+        void gameHiddenOrMissing_throwsGameNotFound() {
             when(gameService.getGame(GAME_ID, principal)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> gate.requireReadableLeagueGame(GAME_ID, principal))

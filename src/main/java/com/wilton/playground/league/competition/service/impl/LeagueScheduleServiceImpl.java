@@ -26,6 +26,7 @@ import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
 import com.wilton.playground.league.exception.BatchCapExceededException;
+import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
@@ -171,15 +172,20 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Transactional
     public GameSide refreshSideFromTeam(Long sideId, PlaygroundPrincipal principal) {
         Long gameId = gameSideRepository.findGameIdById(sideId).orElseThrow(() -> sideNotFound(sideId));
-        gameRepository
-                .findLeagueIdById(gameId)
-                .flatMap(leagueRepository::findAuthRowById)
-                .ifPresent(league -> permissionContext.assertOwnerAdmin(
-                        principal,
-                        permissionContext.leagueResource(league.getId(), league.getVisibility()),
-                        OwnerType.LEAGUE,
-                        league.getId(),
-                        PlaygroundResourceAction.UPDATE));
+        try {
+            gameRepository
+                    .findLeagueIdById(gameId)
+                    .flatMap(leagueRepository::findAuthRowById)
+                    .ifPresent(league -> permissionContext.assertOwnerAdmin(
+                            principal,
+                            permissionContext.leagueResource(league.getId(), league.getVisibility()),
+                            OwnerType.LEAGUE,
+                            league.getId(),
+                            PlaygroundResourceAction.UPDATE));
+        } catch (InsufficientLeagueRoleException e) {
+            leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
+            throw e;
+        }
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> sideNotFound(sideId));
         Long leagueTeamId = gameSideRepository.findLeagueTeamIdById(sideId).orElseThrow(() -> sideNotFound(sideId));
 
