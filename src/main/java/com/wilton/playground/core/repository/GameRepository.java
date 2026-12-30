@@ -75,8 +75,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * chat_room_member → game_revision (last, at commit, ascending id, {@link #raiseRevisions}).
      * A score save and a move of an athlete lock the game's sides (ascending id) before loading them.
      * {@code logGame} locks the guests before it inserts its game, which nobody else can lock before it commits.
-     * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it. The stats rows of
-     * a {@code game_athlete} row go with it, with the database's cascade.
+     * A delete of a side locks its {@code game_side} row; its {@code game_athlete} rows go after it.
      * {@code GameCommands.deleteGames}, for {@code deleteGame} and {@code deleteSeason}, locks these rows of all its
      * games before it deletes the games: game_side → game_invitation → game_media, each in ascending id order. The rows
      * of {@code game_athlete}, of {@code game_member} and of the other tables go after them, with the database's
