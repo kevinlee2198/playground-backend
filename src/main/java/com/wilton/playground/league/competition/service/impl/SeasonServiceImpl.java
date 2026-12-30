@@ -6,12 +6,12 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
+import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
@@ -391,12 +391,12 @@ class SeasonServiceImpl implements SeasonService {
     @Override
     @Transactional(readOnly = true)
     public Window<Game> findGamesForSeason(
-            Long seasonId, Long leagueId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
+            Long seasonId, Long leagueId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal) {
         League league = requireLeague(leagueId);
         if (!permissionContext.isAllowed(principal, resource(seasonId, league), PlaygroundResourceAction.READ)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
         }
-        return gameService.getGamesOfSeason(seasonId, status, scrollable, principal);
+        return gameService.getGamesOfSeason(seasonId, filter, scrollable, principal);
     }
 
     private League requireLeague(Long leagueId) {

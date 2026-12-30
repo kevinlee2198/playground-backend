@@ -4,11 +4,11 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
+import com.wilton.playground.core.service.dto.GamesOfFilter;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import java.time.Instant;
@@ -48,11 +48,15 @@ public interface GameService {
     /**
      * The season's games that {@code principal} may read, filtered before the page is cut. Says nothing about the right
      * to read the season itself.
-     *
-     * @param status only games with this status; null for all
      */
     Window<Game> getGamesOfSeason(
-            Long seasonId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal);
+            Long seasonId, GamesOfFilter filter, Scrollable scrollable, PlaygroundPrincipal principal);
+
+    /**
+     * The group's games, private ones included, filtered before the page is cut. Only for somebody who may read the
+     * group: they may open all of its games.
+     */
+    Window<Game> getGamesOfGroup(Long groupId, GamesOfFilter filter, Scrollable scrollable);
 
     /**
      * The games of these seasons starting from {@code from} to {@code to}, both included, that {@code principal} may
