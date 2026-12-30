@@ -152,8 +152,8 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
         String home = leagues.createTeam(seasonId, "Home");
         String away = leagues.createTeam(seasonId, "Away");
         Instant tenDaysAgo = now.minus(DAY.multipliedBy(10));
-        String played = leagues.scheduleGame(leagueId, seasonId, home, away, "PUBLIC", tenDaysAgo);
-        String neverStarted = leagues.scheduleGame(leagueId, seasonId, home, away, "PUBLIC", tenDaysAgo);
+        String played = leagues.scheduleGame(seasonId, home, away, "PUBLIC", tenDaysAgo);
+        String neverStarted = leagues.scheduleGame(seasonId, home, away, "PUBLIC", tenDaysAgo);
         start(played, tenDaysAgo);
 
         for (String gameId : List.of(played, neverStarted)) {

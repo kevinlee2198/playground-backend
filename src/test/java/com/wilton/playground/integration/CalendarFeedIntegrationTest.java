@@ -167,11 +167,7 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         String leagueId = fixtures.createLeague(orgId, "Feed League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         fixtures.scheduleGame(
-                leagueId,
-                seasonId,
-                fixtures.createTeam(seasonId, "Home"),
-                fixtures.createTeam(seasonId, "Away"),
-                "PUBLIC");
+                seasonId, fixtures.createTeam(seasonId, "Home"), fixtures.createTeam(seasonId, "Away"), "PUBLIC");
         fixtures.addMember(leagueId, member, getCurrentUserId(member));
         calendarFeed(member, leagueId)
                 .path("league.calendarFeed.isPersonal")

@@ -44,8 +44,8 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
-        reportedGameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
-        unreportedGameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        reportedGameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
+        unreportedGameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
 
         fixtures.reportWithScore(
                 awayCaptain,

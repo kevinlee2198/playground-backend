@@ -639,7 +639,6 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 people.put(LEAGUE_MEMBER, member);
                 String seasonId = leagues.createSeason(leagueId);
                 String gameId = leagues.scheduleGame(
-                        leagueId,
                         seasonId,
                         leagues.createTeam(seasonId, "Home"),
                         leagues.createTeam(seasonId, "Away"),

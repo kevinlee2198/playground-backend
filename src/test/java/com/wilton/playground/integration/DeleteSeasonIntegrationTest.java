@@ -77,7 +77,7 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
     void aSeasonIsDeletedWithItsGames_onlyWhileNoneWasPlayed_andThePageIsToldTheSame(GameIs state, boolean deletable) {
         List<String> games = List.of(scheduledGame(), gameThatIs(state));
 
-        assertThat(canDelete(admin.tester(), seasonId)).isEqualTo(deletable);
+        assertThat(canDelete(admin.tester())).isEqualTo(deletable);
         assertThat(deleteSeason(admin)).isEqualTo(deletable ? "DeleteSeasonResponse" : REFUSED);
 
         assertThat(seasonRows()).isEqualTo(deletable ? 0 : 1);
@@ -103,14 +103,14 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
                     case STRANGER -> account("delete-season-stranger");
                 };
 
-        assertThat(canDelete(viewer.tester(), seasonId)).isEqualTo(allowed);
+        assertThat(canDelete(viewer.tester())).isEqualTo(allowed);
         assertThat(deleteSeason(viewer)).isEqualTo(allowed ? "DeleteSeasonResponse" : REFUSED);
         assertThat(seasonRows()).isEqualTo(allowed ? 0 : 1);
     }
 
     @Test
     void aVisitor_isToldNo() {
-        assertThat(canDelete(graphQlTester, seasonId)).isFalse();
+        assertThat(canDelete(graphQlTester)).isFalse();
     }
 
     @Test
@@ -118,7 +118,7 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
         assertThat(mutation(admin, "archiveLeague(leagueId: %s)".formatted(leagueId), ""))
                 .containsEntry("__typename", "ArchiveLeagueResponse");
 
-        assertThat(canDelete(admin.tester(), seasonId)).isFalse();
+        assertThat(canDelete(admin.tester())).isFalse();
         assertThat(deleteSeason(admin)).isEqualTo(REFUSED);
         assertThat(seasonRows()).isOne();
     }
@@ -141,7 +141,6 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
         String second = scheduledGame();
         String otherSeason = leagues.createSeason(leagueId, "Autumn");
         String kept = leagues.scheduleGame(
-                leagueId,
                 otherSeason,
                 leagues.createTeam(otherSeason, "Home"),
                 leagues.createTeam(otherSeason, "Away"),
@@ -242,7 +241,7 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     private String scheduledGame() {
-        return leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC");
+        return leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC");
     }
 
     private String photoOf(String gameId) {
@@ -272,9 +271,9 @@ class DeleteSeasonIntegrationTest extends AbstractFollowIntegrationTest {
                 request != null && request.key().equals(key));
     }
 
-    private boolean canDelete(GraphQlTester viewer, String season) {
+    private boolean canDelete(GraphQlTester viewer) {
         return viewer.document("query { league(idOrSlug: %s) { season(id: %s) { can(action: DELETE) } } }"
-                        .formatted(leagueId, season))
+                        .formatted(leagueId, seasonId))
                 .execute()
                 .path("league.season.can")
                 .entity(Boolean.class)

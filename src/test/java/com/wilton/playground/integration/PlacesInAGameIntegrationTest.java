@@ -294,7 +294,7 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         @Test
         void theAccountOfAGuest_isReminded() {
             Instant start = Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
-            String gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC", start);
+            String gameId = leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC", start);
             rosters.putGuestOnTeam("Cy", owner.id(), sidesOf(gameId).first());
             rosters.giveAnAccount("Cy", claimer.id());
 
@@ -308,7 +308,7 @@ class PlacesInAGameIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
 
         private String schedule() {
-            return leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC");
+            return leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC");
         }
 
         private String row(String home, String away) {

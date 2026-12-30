@@ -111,8 +111,7 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
         Long memberId = getCurrentUserId(member);
         fixtures.addMember(leagueId, member, memberId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, memberId), memberId);
-        String gameId =
-                fixtures.scheduleGame(leagueId, seasonId, redsId, fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
 
         assertThat(forfeit(member, gameId, fixtures.sideId(gameId, "Reds")))
                 .containsEntry("__typename", "InsufficientLeagueRoleError");
@@ -187,7 +186,7 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
         String seasonId = fixtures.createSeason(leagueId);
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");
-        return fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, visibility);
+        return fixtures.scheduleGame(seasonId, redsId, bluesId, visibility);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

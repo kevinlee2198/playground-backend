@@ -120,7 +120,7 @@ class SidesOfALeagueGameIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     private String scheduledGame() {
-        return leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC");
+        return leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC");
     }
 
     private long revisionOf(String gameId) {

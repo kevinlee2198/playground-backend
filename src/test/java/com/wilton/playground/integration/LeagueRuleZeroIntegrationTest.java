@@ -41,13 +41,13 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
         String redsId = fixtures.createTeam(unlistedSeasonId, "Reds");
         String bluesId = fixtures.createTeam(unlistedSeasonId, "Blues");
         fixtures.addMember(unlistedLeagueId, member, memberId);
-        unlistedGameId = fixtures.scheduleGame(unlistedLeagueId, unlistedSeasonId, redsId, bluesId, "PUBLIC");
+        unlistedGameId = fixtures.scheduleGame(unlistedSeasonId, redsId, bluesId, "PUBLIC");
 
         String publicLeagueId = fixtures.createLeague(orgId, "Open", "PUBLIC");
         String publicSeasonId = fixtures.createSeason(publicLeagueId);
         String lionsId = fixtures.createTeam(publicSeasonId, "Lions");
         String tigersId = fixtures.createTeam(publicSeasonId, "Tigers");
-        publicGameId = fixtures.scheduleGame(publicLeagueId, publicSeasonId, lionsId, tigersId, "PUBLIC");
+        publicGameId = fixtures.scheduleGame(publicSeasonId, lionsId, tigersId, "PUBLIC");
     }
 
     @Test
@@ -136,11 +136,7 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
         String seasonId = fixtures.createSeason(leagueId);
         fixtures.addMember(leagueId, member, getCurrentUserId(member));
         String privateGameId = fixtures.scheduleGame(
-                leagueId,
-                seasonId,
-                fixtures.createTeam(seasonId, "Bears"),
-                fixtures.createTeam(seasonId, "Wolves"),
-                "PRIVATE");
+                seasonId, fixtures.createTeam(seasonId, "Bears"), fixtures.createTeam(seasonId, "Wolves"), "PRIVATE");
 
         assertReportRefused(member, privateGameId, "Bears", "Wolves");
     }

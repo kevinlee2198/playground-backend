@@ -580,7 +580,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         leagues.rosterAndCaptain(awayTeamId, leagues.leaguePlayerId(leagueId, awayCaptainId), awayCaptainId);
         leagues.addMember(leagueId, member, memberId);
         String gameId = leagues.scheduleGame(
-                leagueId,
                 seasonId,
                 homeTeamId,
                 awayTeamId,

@@ -77,9 +77,8 @@ final class LeagueTestFixtures {
                 .get();
     }
 
-    String scheduleGame(String leagueId, String seasonId, String homeTeamId, String awayTeamId, String visibility) {
+    String scheduleGame(String seasonId, String homeTeamId, String awayTeamId, String visibility) {
         return scheduleGame(
-                leagueId,
                 seasonId,
                 homeTeamId,
                 awayTeamId,
@@ -87,13 +86,7 @@ final class LeagueTestFixtures {
                 Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
 
-    String scheduleGame(
-            String leagueId,
-            String seasonId,
-            String homeTeamId,
-            String awayTeamId,
-            String visibility,
-            Instant startDate) {
+    String scheduleGame(String seasonId, String homeTeamId, String awayTeamId, String visibility, Instant startDate) {
         return admin.document("""
                         mutation { createScheduledGame(input: {
                           seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s",

@@ -72,7 +72,7 @@ class GameFinalizationHookRollbackIntegrationTest extends AbstractIntegrationTes
         String seasonId = fixtures.createSeason(leagueId);
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         fixtures.reportWithScore(
                 owner, gameId, fixtures.sideId(gameId, "Reds"), 3, fixtures.sideId(gameId, "Blues"), 1);
         owner.document("""

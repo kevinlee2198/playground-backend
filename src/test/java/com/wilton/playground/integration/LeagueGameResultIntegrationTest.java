@@ -193,7 +193,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         String redsSideId = fixtures.sideId(gameId, "Reds");
         String bluesSideId = fixtures.sideId(gameId, "Blues");
 
@@ -281,11 +281,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Score Org"), "Score League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         String gameId = fixtures.scheduleGame(
-                leagueId,
-                seasonId,
-                fixtures.createTeam(seasonId, "Reds"),
-                fixtures.createTeam(seasonId, "Blues"),
-                "PUBLIC");
+                seasonId, fixtures.createTeam(seasonId, "Reds"), fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
         return new LeagueGame(owner, gameId, fixtures.sideId(gameId, "Reds"), fixtures.sideId(gameId, "Blues"));
     }
 
@@ -437,11 +433,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Winner Org"), "Winner League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         String gameId = fixtures.scheduleGame(
-                leagueId,
-                seasonId,
-                fixtures.createTeam(seasonId, "Reds"),
-                fixtures.createTeam(seasonId, "Blues"),
-                "PUBLIC");
+                seasonId, fixtures.createTeam(seasonId, "Reds"), fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
         String homeSideId = fixtures.sideId(gameId, "Reds");
         String awaySideId = fixtures.sideId(gameId, "Blues");
 
@@ -469,7 +461,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, homeCaptain, homeCaptainId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeCaptainId), homeCaptainId);
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
+        String gameId = fixtures.scheduleGame(seasonId, redsId, bluesId, "PUBLIC");
         String homeSideId = fixtures.sideId(gameId, "Reds");
         String awaySideId = fixtures.sideId(gameId, "Blues");
         fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);

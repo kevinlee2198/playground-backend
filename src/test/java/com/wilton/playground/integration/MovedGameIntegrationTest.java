@@ -70,7 +70,7 @@ class MovedGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         leagues.addPlayerToTeam(redsId, leagues.leaguePlayerId(leagueId, mover.id()));
         leagues.addPlayerToTeam(bluesId, leagues.leaguePlayerId(leagueId, player.id()));
         Instant start = Instant.parse("2030-01-01T18:00:00Z");
-        String gameId = leagues.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC", start);
+        String gameId = leagues.scheduleGame(seasonId, redsId, bluesId, "PUBLIC", start);
         leagues.changeRole(leagueId, mover.id(), "ADMIN");
 
         update(gameId, "localStart: \"2030-01-02T13:00\"");

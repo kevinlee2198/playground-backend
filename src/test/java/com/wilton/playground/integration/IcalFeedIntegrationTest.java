@@ -441,7 +441,6 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     private static String scheduleGameIn(LeagueTestFixtures leagues, String leagueId, int days) {
         String seasonId = leagues.createSeason(leagueId);
         return leagues.scheduleGame(
-                leagueId,
                 seasonId,
                 leagues.createTeam(seasonId, "Home"),
                 leagues.createTeam(seasonId, "Away"),

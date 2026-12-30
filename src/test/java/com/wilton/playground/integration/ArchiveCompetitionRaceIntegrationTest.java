@@ -916,7 +916,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         String awayTeamId = leagues.createTeam(seasonId, "Away");
         leagues.addMember(leagueId, homeCaptain.tester(), homeCaptain.id());
         leagues.rosterAndCaptain(homeTeamId, leagues.leaguePlayerId(leagueId, homeCaptain.id()), homeCaptain.id());
-        String gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC", aDayAgo());
+        String gameId = leagues.scheduleGame(seasonId, homeTeamId, awayTeamId, "PUBLIC", aDayAgo());
         return new Competition(
                 Long.parseLong(leagueId),
                 Long.parseLong(seasonId),
@@ -937,7 +937,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private Competition gameBetweenTheTeams(Competition competition, Instant start) {
         String gameId = leagues.scheduleGame(
-                competition.leagueId().toString(),
                 competition.seasonId().toString(),
                 competition.homeTeamId().toString(),
                 competition.awayTeamId().toString(),

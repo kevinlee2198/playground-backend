@@ -48,7 +48,7 @@ import com.wilton.playground.league.competition.service.dto.CreateScheduledGames
 import com.wilton.playground.league.exception.BatchCapExceededException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
-import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
@@ -237,10 +237,10 @@ class LeagueScheduleServiceImplTest {
 
         @Test
         void creatorFailure_propagates() {
-            when(scheduledGameCreator.create(any(), any())).thenThrow(new LeagueNotFoundException(LEAGUE_ID));
+            when(scheduledGameCreator.create(any(), any())).thenThrow(new SeasonNotFoundException(SEASON_ID));
 
             assertThatThrownBy(() -> service.createScheduledGame(anyRequest(), principal()))
-                    .isInstanceOf(LeagueNotFoundException.class);
+                    .isInstanceOf(SeasonNotFoundException.class);
         }
     }
 
@@ -304,7 +304,7 @@ class LeagueScheduleServiceImplTest {
             Game game2 = game(GAME_ID + 2, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
             when(scheduledGameCreator.create(any(), any()))
                     .thenReturn(game0)
-                    .thenThrow(new LeagueNotFoundException(LEAGUE_ID))
+                    .thenThrow(new SeasonNotFoundException(SEASON_ID))
                     .thenReturn(game2);
 
             List<CreateScheduledGameRequest> requests = List.of(anyRequest(), anyRequest(), anyRequest());
@@ -318,7 +318,7 @@ class LeagueScheduleServiceImplTest {
             CreateScheduledGamesServiceResult.Item.Failure failure = (CreateScheduledGamesServiceResult.Item.Failure)
                     result.results().get(1);
             assertThat(failure.rowIndex()).isEqualTo(1);
-            assertThat(failure.error()).isInstanceOf(LeagueNotFoundException.class);
+            assertThat(failure.error()).isInstanceOf(SeasonNotFoundException.class);
         }
     }
 

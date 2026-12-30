@@ -243,7 +243,7 @@ class NamelessAthleteRemovalIntegrationTest extends AbstractGameRecordingIntegra
         leagues.addMember(leagueId, rostered.tester(), rostered.id());
         leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, rostered.id()));
         String gameId = leagues.scheduleGame(
-                leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC", startDate.truncatedTo(ChronoUnit.SECONDS));
+                seasonId, homeTeamId, awayTeamId, "PUBLIC", startDate.truncatedTo(ChronoUnit.SECONDS));
         return new LeagueGame(leagueId, gameId, leagues.sideId(gameId, "Home"));
     }
 

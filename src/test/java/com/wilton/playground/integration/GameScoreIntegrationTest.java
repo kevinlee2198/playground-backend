@@ -120,11 +120,7 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Score Org"), "Score League", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         String gameId = fixtures.scheduleGame(
-                leagueId,
-                seasonId,
-                fixtures.createTeam(seasonId, "Home"),
-                fixtures.createTeam(seasonId, "Away"),
-                "PUBLIC");
+                seasonId, fixtures.createTeam(seasonId, "Home"), fixtures.createTeam(seasonId, "Away"), "PUBLIC");
         Sides sides = sidesOf(gameId);
         save(owner, sides, "{ points: 21 }", "{ points: 15 }");
 

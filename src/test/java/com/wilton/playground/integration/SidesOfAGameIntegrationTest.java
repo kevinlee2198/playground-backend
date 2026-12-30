@@ -22,11 +22,7 @@ class SidesOfAGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String leagueId = leagues.createLeague(leagues.createOrganization("Sides Org"), "Sides", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
         String gameId = leagues.scheduleGame(
-                leagueId,
-                seasonId,
-                leagues.createTeam(seasonId, "Home"),
-                leagues.createTeam(seasonId, "Away"),
-                "PUBLIC");
+                seasonId, leagues.createTeam(seasonId, "Home"), leagues.createTeam(seasonId, "Away"), "PUBLIC");
         giveLowerIdToTheSecondSide(gameId);
 
         assertThat(teamNames(gameId)).containsExactly("Home", "Away");
