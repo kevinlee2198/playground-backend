@@ -1,7 +1,11 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.league.shared.service.InviteLinkService;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,6 +32,9 @@ class InviteLinksIntegrationTest extends AbstractFollowIntegrationTest {
 
     @Autowired
     private LoggingSystem loggingSystem;
+
+    @Autowired
+    private InviteLinkService inviteLinkService;
 
     private Account founder;
     private Account person;
@@ -279,6 +286,26 @@ class InviteLinksIntegrationTest extends AbstractFollowIntegrationTest {
         } finally {
             loggingSystem.setLogLevel(OWN_CODE, null);
         }
+    }
+
+    @Test
+    void whatGoesIntoTheAddress_isInNoExceptionAndNoNotification() {
+        String token = shared();
+        does(person, MemberTestFixtures.joinByLink(token));
+        leagues.removeMember(league, person.id());
+        awaitEventPublicationsDrained();
+
+        Throwable refusal = catchThrowable(() -> inviteLinkService.join(token, TestConstants.principal(person.id())));
+
+        assertThat(refusal).isInstanceOfSatisfying(ResourceNotFoundException.class, refused -> {
+            assertThat(refused.toString().contains(token)).as("in the message").isFalse();
+            assertThat(token.equals(refused.getFieldValue())).as("as the value").isFalse();
+        });
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from notification where position(? in token_map::text) > 0",
+                        Integer.class,
+                        token))
+                .isZero();
     }
 
     private String shared() {

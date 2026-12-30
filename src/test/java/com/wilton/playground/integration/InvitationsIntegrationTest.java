@@ -341,6 +341,24 @@ class InvitationsIntegrationTest extends AbstractFollowIntegrationTest {
         assertThat(statements.getLast()).as("statements %s", statements).isEqualTo(statements.getFirst());
     }
 
+    @Test
+    void openInvitations_costTheSame_howeverManyThereAre() {
+        String league = created(Kind.LEAGUE);
+        List<Long> statements = new ArrayList<>();
+        for (List<Account> invitees : List.of(List.of(invitee), List.of(member, stranger))) {
+            invitees.forEach(person -> invited(Kind.LEAGUE, league, person));
+            awaitEventPublicationsDrained();
+            statements.add(StatementCounter.preparedStatements(() -> founder.tester()
+                            .document("{ league(idOrSlug: \"%s\") { openInvitations { edges { node { %s } } } } }"
+                                    .formatted(league, WHO))
+                            .executeAndVerify())
+                    .count());
+        }
+
+        assertThat(openInvitations(founder.tester(), Kind.LEAGUE, league)).hasSize(3);
+        assertThat(statements.getLast()).as("statements %s", statements).isEqualTo(statements.getFirst());
+    }
+
     private String created(Kind kind) {
         return switch (kind) {
             case LEAGUE -> leagues.createLeague(null, "Hoops", "PUBLIC");
