@@ -1664,7 +1664,7 @@ CREATE TABLE invitation (
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
-    CONSTRAINT invitation_status CHECK (status IN ('SENT', 'ACCEPTED', 'DECLINED', 'REVOKED')),
+    CONSTRAINT invitation_status_known CHECK (status IN ('SENT', 'ACCEPTED', 'DECLINED', 'REVOKED')),
     CONSTRAINT invitation_answered CHECK ((answered_at IS NOT NULL) = (status IN ('ACCEPTED', 'DECLINED')))
 );
 CREATE UNIQUE INDEX invitation_open_uidx ON invitation(community_id, invitee_user_id) WHERE status = 'SENT';
