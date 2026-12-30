@@ -150,7 +150,7 @@ class GameActionsImpl implements GameActions {
     }
 
     private GameState stateOf(Game game, Long viewerId) {
-        Map<Long, SideAthletes> athletesBySide = gameSideRepository.findRosterRowsByGameId(game.getId()).stream()
+        Map<Long, SideAthletes> athletesBySide = gameSideRepository.findPlayingRosterRowsByGameId(game.getId()).stream()
                 .collect(Collectors.groupingBy(
                         SideRosterRow::getSideId,
                         Collectors.collectingAndThen(Collectors.toList(), GameActionsImpl::athletesIn)));

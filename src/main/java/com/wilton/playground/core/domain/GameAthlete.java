@@ -14,6 +14,8 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
 @Entity
 @Table(name = "game_athlete")
@@ -41,6 +43,10 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
 
     @Column(name = "request_id", updatable = false)
     private UUID requestId;
+
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = "plays", insertable = false, updatable = false)
+    private boolean plays;
 
     protected GameAthlete() {}
 
@@ -73,5 +79,9 @@ public class GameAthlete extends AbstractAuditingEntity<Long> {
 
     public Person getPerson() {
         return person;
+    }
+
+    public boolean isPlays() {
+        return plays;
     }
 }

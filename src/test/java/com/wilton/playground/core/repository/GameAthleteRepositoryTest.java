@@ -123,7 +123,7 @@ class GameAthleteRepositoryTest extends AbstractDataJpaTest {
         gameAthleteRepository.deleteBySideIdAndUserIdIn(sideId, Set.of(aliceId, bobId));
 
         assertThat(gameAthleteRepository.findUserIdsByGameId(gameId)).isEmpty();
-        assertThat(gameAthleteRepository.countBySide_Id(sideId)).isEqualTo(1);
+        assertThat(gameAthleteRepository.countBySide_IdAndPlaysTrue(sideId)).isEqualTo(1);
         assertThat(gameAthleteRepository.findUserIdsByGameId(otherGameId)).containsExactly(aliceId);
     }
 

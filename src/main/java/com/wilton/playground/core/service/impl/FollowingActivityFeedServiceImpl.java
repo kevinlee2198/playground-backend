@@ -48,7 +48,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             FROM game g
             WHERE g.id IN (SELECT gp.game_id FROM game_athlete gp
                            JOIN person p ON p.id = gp.person_id
-                           WHERE p.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
+                           WHERE gp.plays AND p.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
             """.formatted(FOLLOWED_WITH_HISTORY_SHOWN, GameQueryBuilder.PLAYED_AT);
 
     private static final String VIEWER_PLAYS_OR_NOT_ACROSS_A_BLOCK =
@@ -56,7 +56,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             AND (
               g.id IN (SELECT gp.game_id FROM game_athlete gp
                        JOIN person p ON p.id = gp.person_id
-                       WHERE p.user_id = :userId)
+                       WHERE gp.plays AND p.user_id = :userId)
               OR (%s
                   AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds)))
             )
@@ -82,7 +82,7 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
                        ROW_NUMBER() OVER (PARTITION BY gp.game_id ORDER BY p.user_id) AS rn
                 FROM game_athlete gp
                 JOIN person p ON p.id = gp.person_id
-                WHERE gp.game_id IN (:gameIds)
+                WHERE gp.plays AND gp.game_id IN (:gameIds)
                   AND p.user_id IN (%s)
             ) sub
             WHERE rn <= 10

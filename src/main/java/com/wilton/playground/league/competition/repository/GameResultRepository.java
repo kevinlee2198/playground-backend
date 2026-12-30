@@ -1,5 +1,6 @@
 package com.wilton.playground.league.competition.repository;
 
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.league.competition.domain.GameResult;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -14,9 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface GameResultRepository extends JpaRepository<GameResult, Long> {
 
-    String UPCOMING = "g.game_status = 'SCHEDULED' and g.start_date > :now";
-
-    String ARCHIVE_CANCELS = UPCOMING;
+    String ARCHIVE_CANCELS = ComingGames.SQL;
 
     List<GameResult> findAllByIdIn(Collection<Long> gameIds);
 
@@ -69,7 +68,7 @@ public interface GameResultRepository extends JpaRepository<GameResult, Long> {
                     + "count(*) filter (where r.id is not null and r.confirmed_at is null "
                     + "  and g.game_status <> 'CANCELLED' "
                     + "  and not (" + ARCHIVE_CANCELS + ")) as unconfirmedResults, "
-                    + "count(*) filter (where r.id is null and not (" + UPCOMING + ") "
+                    + "count(*) filter (where r.id is null and not (" + ComingGames.SQL + ") "
                     + "  and g.game_status in ('SCHEDULED', 'IN_PROGRESS', 'COMPLETE', 'FINALIZED')) "
                     + "  as unreportedPastGames "
                     + "from game g left join game_result r on r.id = g.id "

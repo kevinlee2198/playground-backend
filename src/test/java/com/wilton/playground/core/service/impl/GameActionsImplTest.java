@@ -185,7 +185,7 @@ class GameActionsImplTest {
         answers(GameAction.UPDATE);
 
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer)).containsEntry(joinTeam(TEAM_ID), true);
-        verify(gameSideRepository, times(1)).findRosterRowsByGameId(GAME_ID);
+        verify(gameSideRepository, times(1)).findPlayingRosterRowsByGameId(GAME_ID);
         verify(gameOwnershipResolver, times(1)).resolve(GAME_ID);
 
         game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
@@ -203,7 +203,7 @@ class GameActionsImplTest {
         gameActions.can(Set.of(update), viewer);
         gameActions.can(Set.of(update), viewer.withEmptyAttributes());
 
-        verify(gameSideRepository, times(2)).findRosterRowsByGameId(GAME_ID);
+        verify(gameSideRepository, times(2)).findPlayingRosterRowsByGameId(GAME_ID);
     }
 
     @Test
@@ -599,7 +599,7 @@ class GameActionsImplTest {
         Game game = TestConstants.game(id, SportType.BASKETBALL, status);
         game.setStartDate(Instant.now());
         gamesById.put(id, game);
-        when(gameSideRepository.findRosterRowsByGameId(id)).thenReturn(List.of(rosterRows));
+        when(gameSideRepository.findPlayingRosterRowsByGameId(id)).thenReturn(List.of(rosterRows));
     }
 
     private void archive(Long... gameIds) {

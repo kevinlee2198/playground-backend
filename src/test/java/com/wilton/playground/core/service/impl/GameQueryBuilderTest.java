@@ -223,7 +223,7 @@ class GameQueryBuilderTest {
 
             assertThat(result.sql())
                     .contains("EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
-                            + " WHERE gp.game_id = g.id AND p.user_id = :userId)");
+                            + " WHERE gp.game_id = g.id AND p.user_id = :userId AND gp.plays)");
             assertThat(result.parameters()).containsEntry("userId", 42L);
         }
 
@@ -255,7 +255,7 @@ class GameQueryBuilderTest {
 
             assertThat(result.sql())
                     .contains(
-                            "EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id WHERE gp.game_id = g.id AND p.user_id = :viewerUserId)");
+                            "EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id WHERE gp.game_id = g.id AND p.user_id = :viewerUserId AND gp.answer IS DISTINCT FROM 'OUT')");
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)");
