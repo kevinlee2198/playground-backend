@@ -131,14 +131,21 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void report_memberOnNeitherRoster_privateGame_isRefused() {
+    void report_privateGame_isOpenToAMemberOnNeitherRoster_asForAPublicOne_andRefusedToAStranger() {
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Uptown"), "Closed Games", "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
         fixtures.addMember(leagueId, member, getCurrentUserId(member));
         String privateGameId = fixtures.scheduleGame(
                 seasonId, fixtures.createTeam(seasonId, "Bears"), fixtures.createTeam(seasonId, "Wolves"), "PRIVATE");
 
-        assertReportRefused(member, privateGameId, "Bears", "Wolves");
+        assertReportRefused(stranger, privateGameId, "Bears", "Wolves");
+        String report = LeagueTestFixtures.report(
+                privateGameId,
+                fixtures.sideId(privateGameId, "Bears"),
+                90,
+                fixtures.sideId(privateGameId, "Wolves"),
+                80);
+        assertThat(typename(member, report)).isEqualTo("ReportGameResultResponse");
     }
 
     private void assertReportRefused(HttpGraphQlTester caller, String gameId, String homeTeam, String awayTeam) {
