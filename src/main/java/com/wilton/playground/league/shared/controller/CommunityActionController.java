@@ -5,6 +5,7 @@ import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.OrganizationGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.CommunityGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.MemberGraphQLDto;
 import com.wilton.playground.league.shared.domain.CommunityKind;
 import com.wilton.playground.league.shared.service.CommunityActions;
@@ -42,19 +43,19 @@ class CommunityActionController {
     @SchemaMapping(typeName = "League", field = "can")
     public CompletableFuture<Boolean> leagueCan(
             LeagueGraphQLDto league, @Argument Action action, DataFetchingEnvironment environment) {
-        return answer(new CommunityQuestion(CommunityKind.LEAGUE, league.getId(), action), environment);
+        return answer(CommunityKind.LEAGUE, league, action, environment);
     }
 
     @SchemaMapping(typeName = "Group", field = "can")
     public CompletableFuture<Boolean> groupCan(
             GroupGraphQLDto group, @Argument Action action, DataFetchingEnvironment environment) {
-        return answer(new CommunityQuestion(CommunityKind.GROUP, group.getId(), action), environment);
+        return answer(CommunityKind.GROUP, group, action, environment);
     }
 
     @SchemaMapping(typeName = "Organization", field = "can")
     public CompletableFuture<Boolean> organizationCan(
             OrganizationGraphQLDto organization, @Argument Action action, DataFetchingEnvironment environment) {
-        return answer(new CommunityQuestion(CommunityKind.ORGANIZATION, organization.getId(), action), environment);
+        return answer(CommunityKind.ORGANIZATION, organization, action, environment);
     }
 
     @SchemaMapping(typeName = "Member", field = "can")
@@ -64,9 +65,10 @@ class CommunityActionController {
         return loader.load(new MemberQuestion(member.id(), action));
     }
 
-    private static CompletableFuture<Boolean> answer(CommunityQuestion question, DataFetchingEnvironment environment) {
-        DataLoader<CommunityQuestion, Boolean> loader = environment.getDataLoader(loaderOf(question.kind()));
-        return loader.load(question);
+    private static CompletableFuture<Boolean> answer(
+            CommunityKind kind, CommunityGraphQLDto community, Action action, DataFetchingEnvironment environment) {
+        DataLoader<CommunityQuestion, Boolean> loader = environment.getDataLoader(loaderOf(kind));
+        return loader.load(new CommunityQuestion(community.getId(), action));
     }
 
     // One loader for each type: with one for all, the questions of a deeper level can arrive while it is being

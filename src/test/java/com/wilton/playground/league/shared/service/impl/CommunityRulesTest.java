@@ -27,12 +27,10 @@ class CommunityRulesTest {
         @ParameterizedTest
         @EnumSource(Action.class)
         void exactlyWhatHasARule_canBeAskedOfACommunity(Action action) {
-            for (CommunityKind kind : CommunityKind.values()) {
-                if (CommunityRules.OF_A_COMMUNITY.containsKey(action)) {
-                    assertThat(new CommunityQuestion(kind, ID, action).action()).isEqualTo(action);
-                } else {
-                    assertThatIllegalArgumentException().isThrownBy(() -> new CommunityQuestion(kind, ID, action));
-                }
+            if (CommunityRules.OF_A_COMMUNITY.containsKey(action)) {
+                assertThat(new CommunityQuestion(ID, action).action()).isEqualTo(action);
+            } else {
+                assertThatIllegalArgumentException().isThrownBy(() -> new CommunityQuestion(ID, action));
             }
         }
 
