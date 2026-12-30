@@ -23,7 +23,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.test.TestConstants;
@@ -38,6 +37,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -45,6 +45,7 @@ import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
@@ -78,7 +79,7 @@ class GameSideServiceImplTest {
     private static final Long OWNER_ID = 1L;
     private static final Long ATHLETE_USER_ID = 9L;
     private static final Long ATHLETE_ID = 90L;
-    private static final GameQuestion ADDING = GameQuestion.ofGame(GAME_ID, Action.ADD_PARTICIPANTS);
+    private static final GameQuestion ADDING = GameQuestion.ofGame(GAME_ID, GameAction.ADD_PARTICIPANTS);
     private static final PlaygroundPrincipal OWNER = TestConstants.principal(OWNER_ID);
     private static final PlaygroundPrincipal ATHLETE = TestConstants.principal(ATHLETE_USER_ID);
 
@@ -210,7 +211,7 @@ class GameSideServiceImplTest {
             assertThat(saved.getRequestId()).isEqualTo(REQUEST_ID);
             InOrder order = inOrder(gameActions, gameSideRepository, gameAthleteAdder, gameEventPublisher);
             order.verify(gameActions)
-                    .require(eq(Set.of(GameQuestion.ofGame(GAME_ID, Action.ADD_TEAM))), lockOf(game), eq(OWNER));
+                    .require(eq(Set.of(GameQuestion.ofGame(GAME_ID, GameAction.ADD_TEAM))), lockOf(game), eq(OWNER));
             order.verify(gameSideRepository).save(saved);
             order.verify(gameAthleteAdder).addAccounts(saved, Set.of(5L));
             order.verify(gameEventPublisher).pushGameChanged(GAME_ID);
@@ -227,7 +228,7 @@ class GameSideServiceImplTest {
             InOrder order = inOrder(gameActions);
             order.verify(gameActions)
                     .require(
-                            eq(Set.of(GameQuestion.ofSide(GAME_ID, SIDE_ID, Action.JOIN), ADDING)),
+                            eq(Set.of(GameQuestion.ofSide(GAME_ID, SIDE_ID, GameSideAction.JOIN), ADDING)),
                             lockOf(game),
                             eq(ATHLETE));
             order.verify(gameActions, times(2)).require(eq(Set.of(ADDING)), lockOf(game), eq(ATHLETE));
@@ -278,7 +279,7 @@ class GameSideServiceImplTest {
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(gameActions)
                     .require(
-                            eq(Set.of(GameQuestion.ofSide(GAME_ID, SIDE_ID, Action.JOIN), ADDING)),
+                            eq(Set.of(GameQuestion.ofSide(GAME_ID, SIDE_ID, GameSideAction.JOIN), ADDING)),
                             lockOf(game),
                             eq(ATHLETE));
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
@@ -348,7 +349,10 @@ class GameSideServiceImplTest {
             InOrder order = inOrder(gameWriteGate, gameActions, gameAthleteRepository, gameEventPublisher);
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(gameActions)
-                    .require(eq(Set.of(GameQuestion.ofGame(GAME_ID, Action.LEAVE), ADDING)), lockOf(game), eq(ATHLETE));
+                    .require(
+                            eq(Set.of(GameQuestion.ofGame(GAME_ID, GameAction.LEAVE), ADDING)),
+                            lockOf(game),
+                            eq(ATHLETE));
             order.verify(gameAthleteRepository).deleteAllByIdInBatch(Set.of(ATHLETE_ID));
             order.verify(gameEventPublisher).pushGameChanged(GAME_ID);
         }

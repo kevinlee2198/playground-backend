@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
@@ -26,6 +25,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMemberRepository;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMemberService;
@@ -165,7 +165,7 @@ class GameMemberServiceImplTest {
             order.verify(gameWriteGate).lockForWrite(1L);
             order.verify(gameActions)
                     .require(
-                            eq(Set.of(GameQuestion.ofGame(1L, Action.MANAGE_EDITORS))),
+                            eq(Set.of(GameQuestion.ofGame(1L, GameAction.MANAGE_EDITORS))),
                             lockOf(game),
                             eq(TestConstants.principal(OWNER_1_ID)));
             order.verify(gameMemberRepository, atLeastOnce()).findByGame_IdAndUser_Id(any(), any());

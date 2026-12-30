@@ -25,7 +25,6 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
@@ -38,6 +37,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -46,6 +46,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
+import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.LockedGame;
@@ -166,7 +167,7 @@ class GameActionsImplTest {
         game(OTHER_GAME_ID, GameStatus.IN_PROGRESS);
         Set<GameQuestion> questions = Stream.concat(
                         Stream.of(GAME_ID, OTHER_GAME_ID)
-                                .flatMap(gameId -> GameQuestion.ACTIONS_ON_A_GAME.stream()
+                                .flatMap(gameId -> Stream.of(GameAction.values())
                                         .map(action -> GameQuestion.ofGame(gameId, action))),
                         Stream.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID)))
                 .collect(Collectors.toSet());
@@ -180,7 +181,7 @@ class GameActionsImplTest {
     @Test
     void aSecondCall_loadsAGameAgainOnlyWhenItsRevisionWentUp() {
         game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null));
-        answers(Action.UPDATE);
+        answers(GameAction.UPDATE);
 
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer)).containsEntry(joinTeam(TEAM_ID), true);
         verify(gameSideRepository, times(1)).findRosterRowsByGameId(GAME_ID);
@@ -196,7 +197,7 @@ class GameActionsImplTest {
     @Test
     void anotherRequest_loadsAgain() {
         game(GAME_ID, GameStatus.SCHEDULED);
-        GameQuestion update = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
+        GameQuestion update = GameQuestion.ofGame(GAME_ID, GameAction.UPDATE);
 
         gameActions.can(Set.of(update), viewer);
         gameActions.can(Set.of(update), viewer.withEmptyAttributes());
@@ -211,11 +212,11 @@ class GameActionsImplTest {
 
         gameActions.can(
                 Set.of(
-                        GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS),
-                        GameQuestion.ofGame(GAME_ID, Action.ENTER_OWN_STATS),
-                        GameQuestion.ofGame(OTHER_GAME_ID, Action.ENTER_STATS),
-                        GameQuestion.ofSide(OTHER_GAME_ID, OTHER_TEAM_ID, Action.JOIN),
-                        GameQuestion.ofSide(OTHER_GAME_ID, 12L, Action.JOIN)),
+                        GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS),
+                        GameQuestion.ofGame(GAME_ID, GameAction.ENTER_OWN_STATS),
+                        GameQuestion.ofGame(OTHER_GAME_ID, GameAction.ENTER_STATS),
+                        GameQuestion.ofSide(OTHER_GAME_ID, OTHER_TEAM_ID, GameSideAction.JOIN),
+                        GameQuestion.ofSide(OTHER_GAME_ID, 12L, GameSideAction.JOIN)),
                 viewer);
 
         assertThat(asked)
@@ -229,8 +230,8 @@ class GameActionsImplTest {
         game(GAME_ID, GameStatus.SCHEDULED);
         denied.add(PlaygroundResourceAction.DELETE);
 
-        assertThat(answers(Action.UPDATE, Action.DELETE))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(Action.UPDATE, true, Action.DELETE, false));
+        assertThat(answers(GameAction.UPDATE, GameAction.DELETE))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(GameAction.UPDATE, true, GameAction.DELETE, false));
     }
 
     @Test
@@ -249,7 +250,12 @@ class GameActionsImplTest {
     void nothingPossible_noCall() {
         game(GAME_ID, GameStatus.FINALIZED, row(TEAM_ID, OWNER_ID));
 
-        assertThat(answers(Action.START, Action.END, Action.INVITE, Action.LEAVE, Action.ENTER_OWN_STATS))
+        assertThat(answers(
+                        GameAction.START,
+                        GameAction.END,
+                        GameAction.INVITE,
+                        GameAction.LEAVE,
+                        GameAction.ENTER_OWN_STATS))
                 .hasSize(5)
                 .doesNotContainValue(true);
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer))
@@ -262,13 +268,18 @@ class GameActionsImplTest {
         game(GAME_ID, GameStatus.COMPLETE);
         archive(GAME_ID);
 
-        assertThat(answers(Action.UPDATE, Action.DELETE, Action.ENTER_STATS, Action.MANAGE_EDITORS, Action.ADD_MEDIA))
+        assertThat(answers(
+                        GameAction.UPDATE,
+                        GameAction.DELETE,
+                        GameAction.ENTER_STATS,
+                        GameAction.MANAGE_EDITORS,
+                        GameAction.ADD_MEDIA))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        Action.UPDATE, false,
-                        Action.DELETE, false,
-                        Action.ENTER_STATS, false,
-                        Action.MANAGE_EDITORS, true,
-                        Action.ADD_MEDIA, true));
+                        GameAction.UPDATE, false,
+                        GameAction.DELETE, false,
+                        GameAction.ENTER_STATS, false,
+                        GameAction.MANAGE_EDITORS, true,
+                        GameAction.ADD_MEDIA, true));
         assertThat(asked).hasSize(2);
     }
 
@@ -277,8 +288,8 @@ class GameActionsImplTest {
         game(GAME_ID, GameStatus.CANCELLED);
         game(OTHER_GAME_ID, GameStatus.FORFEITED);
         archive(GAME_ID, OTHER_GAME_ID);
-        GameQuestion cancelled = GameQuestion.ofGame(GAME_ID, Action.DELETE);
-        GameQuestion forfeited = GameQuestion.ofGame(OTHER_GAME_ID, Action.DELETE);
+        GameQuestion cancelled = GameQuestion.ofGame(GAME_ID, GameAction.DELETE);
+        GameQuestion forfeited = GameQuestion.ofGame(OTHER_GAME_ID, GameAction.DELETE);
 
         assertThat(gameActions.can(Set.of(cancelled, forfeited), viewer))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(cancelled, true, forfeited, false));
@@ -289,8 +300,8 @@ class GameActionsImplTest {
         game(GAME_ID, GameStatus.SCHEDULED);
         game(OTHER_GAME_ID, GameStatus.SCHEDULED);
         archive(OTHER_GAME_ID);
-        GameQuestion open = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
-        GameQuestion frozen = GameQuestion.ofGame(OTHER_GAME_ID, Action.UPDATE);
+        GameQuestion open = GameQuestion.ofGame(GAME_ID, GameAction.UPDATE);
+        GameQuestion frozen = GameQuestion.ofGame(OTHER_GAME_ID, GameAction.UPDATE);
 
         assertThat(gameActions.can(Set.of(open, frozen), viewer))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(open, true, frozen, false));
@@ -301,7 +312,7 @@ class GameActionsImplTest {
         game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
         denied.add(PlaygroundResourceAction.ADD_USER);
 
-        assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID), GameQuestion.ofGame(GAME_ID, Action.UPDATE)), viewer))
+        assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID), GameQuestion.ofGame(GAME_ID, GameAction.UPDATE)), viewer))
                 .containsEntry(joinTeam(TEAM_ID), false);
         verifyNoInteractions(selfJoinAcrossABlock);
 
@@ -315,7 +326,7 @@ class GameActionsImplTest {
     void aBlock_stopsJoiningEveryTeam_andNothingElse() {
         game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
         when(selfJoinAcrossABlock.stops(any(), any(), eq(VIEWER_ID))).thenReturn(true);
-        GameQuestion update = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
+        GameQuestion update = GameQuestion.ofGame(GAME_ID, GameAction.UPDATE);
 
         assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID), update), viewer))
                 .containsExactlyInAnyOrderEntriesOf(
@@ -325,8 +336,8 @@ class GameActionsImplTest {
     @Test
     void aMissingGameOrTeam_isAnsweredFalse() {
         game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null));
-        GameQuestion missingGame = GameQuestion.ofGame(999L, Action.UPDATE);
-        GameQuestion missingTeam = GameQuestion.ofSide(GAME_ID, 998L, Action.JOIN);
+        GameQuestion missingGame = GameQuestion.ofGame(999L, GameAction.UPDATE);
+        GameQuestion missingTeam = GameQuestion.ofSide(GAME_ID, 998L, GameSideAction.JOIN);
 
         assertThat(gameActions.can(Set.of(missingGame, missingTeam), viewer))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(missingGame, false, missingTeam, false));
@@ -339,8 +350,8 @@ class GameActionsImplTest {
         game(OTHER_GAME_ID, GameStatus.SCHEDULED);
         when(gameResultPresence.gameIdsWithResult(anyCollection())).thenReturn(Set.of(OTHER_GAME_ID));
 
-        answers(Action.ENTER_STATS);
-        gameActions.can(Set.of(GameQuestion.ofGame(OTHER_GAME_ID, Action.ENTER_STATS)), viewer);
+        answers(GameAction.ENTER_STATS);
+        gameActions.can(Set.of(GameQuestion.ofGame(OTHER_GAME_ID, GameAction.ENTER_STATS)), viewer);
 
         assertThat(asked)
                 .extracting(request -> request.getResource()
@@ -360,8 +371,8 @@ class GameActionsImplTest {
         when(gameMetadataService.getGameMetadata(gamesById.get(GAME_ID))).thenReturn(doubles);
         game(OTHER_GAME_ID, GameStatus.COMPLETE, row(13L, VIEWER_ID));
         gamesById.get(OTHER_GAME_ID).setResultRecordedAt(Instant.EPOCH);
-        GameQuestion finalizeLogged = GameQuestion.ofGame(OTHER_GAME_ID, Action.FINALIZE_RESULTS);
-        GameQuestion leaveAsSinglesAthlete = GameQuestion.ofGame(OTHER_GAME_ID, Action.LEAVE);
+        GameQuestion finalizeLogged = GameQuestion.ofGame(OTHER_GAME_ID, GameAction.FINALIZE_RESULTS);
+        GameQuestion leaveAsSinglesAthlete = GameQuestion.ofGame(OTHER_GAME_ID, GameAction.LEAVE);
 
         assertThat(gameActions.can(
                         Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID), finalizeLogged, leaveAsSinglesAthlete),
@@ -387,9 +398,9 @@ class GameActionsImplTest {
 
         gameActions.can(
                 Set.of(
-                        GameQuestion.ofGame(GAME_ID, Action.UPDATE),
-                        GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS),
-                        GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA),
+                        GameQuestion.ofGame(GAME_ID, GameAction.UPDATE),
+                        GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS),
+                        GameQuestion.ofGame(GAME_ID, GameAction.ADD_MEDIA),
                         joinTeam(TEAM_ID)),
                 viewer);
 
@@ -420,8 +431,8 @@ class GameActionsImplTest {
     @Nested
     class Require {
 
-        private final GameQuestion start = GameQuestion.ofGame(GAME_ID, Action.START);
-        private final GameQuestion update = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
+        private final GameQuestion start = GameQuestion.ofGame(GAME_ID, GameAction.START);
+        private final GameQuestion update = GameQuestion.ofGame(GAME_ID, GameAction.UPDATE);
 
         @Test
         void refusesByPolicyFirst_thenByTheArchive_thenByTheState() {
@@ -440,7 +451,7 @@ class GameActionsImplTest {
             game(GAME_ID, GameStatus.IN_PROGRESS);
             denied.add(PlaygroundResourceAction.DELETE);
 
-            assertThatCode(() -> require(open(), GameQuestion.ofGame(GAME_ID, Action.DELETE), start, update))
+            assertThatCode(() -> require(open(), GameQuestion.ofGame(GAME_ID, GameAction.DELETE), start, update))
                     .doesNotThrowAnyException();
         }
 
@@ -454,7 +465,7 @@ class GameActionsImplTest {
 
         @Test
         void archived_aCancelledGameMayBeDeleted_aForfeitedOneNot() {
-            GameQuestion delete = GameQuestion.ofGame(GAME_ID, Action.DELETE);
+            GameQuestion delete = GameQuestion.ofGame(GAME_ID, GameAction.DELETE);
 
             game(GAME_ID, GameStatus.CANCELLED);
             assertThatCode(() -> require(archived(), delete)).doesNotThrowAnyException();
@@ -494,7 +505,7 @@ class GameActionsImplTest {
             game(GAME_ID, GameStatus.SCHEDULED);
             when(gameResultPresence.gameIdsWithResult(Set.of(GAME_ID))).thenReturn(Set.of(GAME_ID));
 
-            require(open(), GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS));
+            require(open(), GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS));
 
             assertThat(asked)
                     .singleElement()
@@ -531,8 +542,8 @@ class GameActionsImplTest {
     @Nested
     class RequireWithoutAParentLock {
 
-        private final GameQuestion enterStats = GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS);
-        private final GameQuestion addMedia = GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA);
+        private final GameQuestion enterStats = GameQuestion.ofGame(GAME_ID, GameAction.ENTER_STATS);
+        private final GameQuestion addMedia = GameQuestion.ofGame(GAME_ID, GameAction.ADD_MEDIA);
 
         @Test
         void anActionThatAnArchiveRefuses_isNotTaken() {
@@ -573,12 +584,12 @@ class GameActionsImplTest {
         }));
     }
 
-    private Map<Action, Boolean> answers(Action... actions) {
-        Set<GameQuestion> questions = Stream.of(actions)
-                .map(action -> GameQuestion.ofGame(GAME_ID, action))
-                .collect(Collectors.toSet());
-        return gameActions.can(questions, viewer).entrySet().stream()
-                .collect(Collectors.toMap(answer -> answer.getKey().action(), Map.Entry::getValue));
+    private Map<GameAction, Boolean> answers(GameAction... actions) {
+        Map<GameAction, GameQuestion> questions = Stream.of(actions)
+                .collect(Collectors.toMap(action -> action, action -> GameQuestion.ofGame(GAME_ID, action)));
+        Map<GameQuestion, Boolean> answers = gameActions.can(Set.copyOf(questions.values()), viewer);
+        return questions.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, question -> answers.get(question.getValue())));
     }
 
     private void game(Long id, GameStatus status, SideRosterRow... rosterRows) {
@@ -593,7 +604,7 @@ class GameActionsImplTest {
     }
 
     private static GameQuestion joinTeam(Long teamId) {
-        return GameQuestion.ofSide(GAME_ID, teamId, Action.JOIN);
+        return GameQuestion.ofSide(GAME_ID, teamId, GameSideAction.JOIN);
     }
 
     private static SideRosterRow row(Long sideId, Long userId) {

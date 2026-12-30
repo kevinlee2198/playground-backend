@@ -30,7 +30,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -39,6 +38,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameCommunityAccessLookup.CommunityAccess;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -394,7 +394,7 @@ class GameLifecycleServiceImplTest {
 
             lifecycleService.startGame(1L, Instant.now(), TestConstants.principal(1L));
 
-            verifyRequiredAfterTheLocks(Action.START, game);
+            verifyRequiredAfterTheLocks(GameAction.START, game);
         }
 
         @Test
@@ -491,7 +491,7 @@ class GameLifecycleServiceImplTest {
 
             lifecycleService.endGame(1L, Instant.parse("2025-06-01T14:00:00Z"), TestConstants.principal(1L));
 
-            verifyRequiredAfterTheLocks(Action.END, game);
+            verifyRequiredAfterTheLocks(GameAction.END, game);
         }
 
         @Test
@@ -549,7 +549,7 @@ class GameLifecycleServiceImplTest {
 
             lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L));
 
-            verifyRequiredAfterTheLocks(Action.FINALIZE_RESULTS, game);
+            verifyRequiredAfterTheLocks(GameAction.FINALIZE_RESULTS, game);
         }
 
         @Test
@@ -619,7 +619,7 @@ class GameLifecycleServiceImplTest {
 
             lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L));
 
-            verifyRequiredAfterTheLocks(Action.UNFINALIZE_RESULTS, game)
+            verifyRequiredAfterTheLocks(GameAction.UNFINALIZE_RESULTS, game)
                     .verify(hookA)
                     .beforeUnfinalize(1L, 1L);
         }
@@ -793,7 +793,7 @@ class GameLifecycleServiceImplTest {
         return game;
     }
 
-    private InOrder verifyRequiredAfterTheLocks(Action action, Game game) {
+    private InOrder verifyRequiredAfterTheLocks(GameAction action, Game game) {
         InOrder order = inOrder(gameWriteGate, gameActions, hookA);
         order.verify(gameWriteGate).lockForWrite(1L);
         order.verify(gameActions)

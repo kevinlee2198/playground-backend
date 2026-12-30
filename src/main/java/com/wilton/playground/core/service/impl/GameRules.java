@@ -21,9 +21,12 @@ import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameQuestion.OfGame;
+import com.wilton.playground.core.service.GameQuestion.OfSide;
+import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.GameWriteKind;
 import java.util.List;
 import java.util.Map;
@@ -37,43 +40,52 @@ final class GameRules {
     private static final String GAME_MEDIA = "game_media";
     private static final String PLAYER_STATS = "player_stats";
 
-    static final Map<Action, GameRule> GAME_RULES = Map.ofEntries(
-            rule(Action.UPDATE, game(PlaygroundResourceAction.UPDATE), EDIT, notCalledOff()),
-            rule(Action.DELETE, game(PlaygroundResourceAction.DELETE), DELETE, always()),
-            rule(Action.START, game(PlaygroundResourceAction.START), START, during(SCHEDULED)),
-            rule(Action.END, game(PlaygroundResourceAction.END), END, during(IN_PROGRESS)),
+    static final Map<GameAction, GameRule> GAME_RULES = Map.ofEntries(
+            rule(GameAction.UPDATE, game(PlaygroundResourceAction.UPDATE), EDIT, notCalledOff()),
+            rule(GameAction.DELETE, game(PlaygroundResourceAction.DELETE), DELETE, always()),
+            rule(GameAction.START, game(PlaygroundResourceAction.START), START, during(SCHEDULED)),
+            rule(GameAction.END, game(PlaygroundResourceAction.END), END, during(IN_PROGRESS)),
             rule(
-                    Action.FINALIZE_RESULTS,
+                    GameAction.FINALIZE_RESULTS,
                     game(PlaygroundResourceAction.UPDATE),
                     FINALIZE,
                     during(COMPLETE).and(notLogged())),
-            rule(Action.UNFINALIZE_RESULTS, game(PlaygroundResourceAction.UPDATE), UNFINALIZE, during(FINALIZED)),
-            rule(Action.MANAGE_EDITORS, game(PlaygroundResourceAction.MANAGE_EDITORS), EDITORS, always()),
-            rule(Action.INVITE, game(PlaygroundResourceAction.SEND_INVITATION), INVITE, during(SCHEDULED, IN_PROGRESS)),
-            rule(Action.ADD_PARTICIPANTS, GameRules::createSide, ROSTER, notCalledOff()),
-            rule(Action.ADD_TEAM, GameRules::createSide, ROSTER, notCalledOff().and(when(GameState::hasRoomForATeam))),
-            rule(Action.ENTER_STATS, GameRules::enterAnyStats, STATS, always()),
-            rule(Action.ENTER_OWN_STATS, GameRules::enterOwnStats, STATS, when(GameState::viewerPlays)),
+            rule(GameAction.UNFINALIZE_RESULTS, game(PlaygroundResourceAction.UPDATE), UNFINALIZE, during(FINALIZED)),
+            rule(GameAction.MANAGE_EDITORS, game(PlaygroundResourceAction.MANAGE_EDITORS), EDITORS, always()),
             rule(
-                    Action.ADD_MEDIA,
+                    GameAction.INVITE,
+                    game(PlaygroundResourceAction.SEND_INVITATION),
+                    INVITE,
+                    during(SCHEDULED, IN_PROGRESS)),
+            rule(GameAction.ADD_PARTICIPANTS, GameRules::createSide, ROSTER, notCalledOff()),
+            rule(
+                    GameAction.ADD_TEAM,
+                    GameRules::createSide,
+                    ROSTER,
+                    notCalledOff().and(when(GameState::hasRoomForATeam))),
+            rule(GameAction.ENTER_STATS, GameRules::enterAnyStats, STATS, always()),
+            rule(GameAction.ENTER_OWN_STATS, GameRules::enterOwnStats, STATS, when(GameState::viewerPlays)),
+            rule(
+                    GameAction.ADD_MEDIA,
                     media(PlaygroundResourceAction.CREATE),
                     MEDIA,
                     during(IN_PROGRESS, COMPLETE, FINALIZED)),
-            rule(Action.MODERATE_MEDIA, media(PlaygroundResourceAction.DELETE), MEDIA, always()),
+            rule(GameAction.MODERATE_MEDIA, media(PlaygroundResourceAction.DELETE), MEDIA, always()),
             rule(
-                    Action.JOIN,
+                    GameAction.JOIN,
                     GameRules::join,
                     ROSTER,
                     openForJoining().and(when(state -> !state.viewerPlays() && state.hasRoomForSingles()))),
-            rule(Action.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
+            rule(GameAction.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
 
-    static final Map<Action, GameRule> SIDE_RULES = Map.ofEntries(rule(
-            Action.JOIN,
+    static final Map<GameSideAction, GameRule> SIDE_RULES = Map.ofEntries(rule(
+            GameSideAction.JOIN,
             GameRules::join,
             ROSTER,
             openForJoining()
-                    .and((question, state) ->
-                            !state.viewerPlaysOn(question.sideId()) && state.hasRoomOn(question.sideId()))));
+                    .and((question, state) -> question instanceof OfSide side
+                            && !state.viewerPlaysOn(side.sideId())
+                            && state.hasRoomOn(side.sideId()))));
 
     private GameRules() {}
 
@@ -85,18 +97,28 @@ final class GameRules {
     record GameRule(PolicyOf policy, GameWriteKind write, BiPredicate<GameQuestion, GameState> possibleNow) {}
 
     static GameRule ruleFor(GameQuestion question) {
-        return (question.sideId() == null ? GAME_RULES : SIDE_RULES).get(question.action());
+        return switch (question) {
+            case OfGame ofGame -> GAME_RULES.get(ofGame.action());
+            case OfSide ofSide -> SIDE_RULES.get(ofSide.action());
+        };
+    }
+
+    static boolean isJoin(GameQuestion question) {
+        return switch (question) {
+            case OfGame ofGame -> ofGame.action() == GameAction.JOIN;
+            case OfSide ofSide -> ofSide.action() == GameSideAction.JOIN;
+        };
     }
 
     static List<PermissionActionsOnResource> policiesFor(GameQuestion question, PolicyFacts facts, GameState state) {
         PermissionActionsOnResource policy = ruleFor(question).policy().of(question, facts, state);
-        return question.action() == Action.JOIN && !state.placeOpen() && !state.viewerPlays()
+        return isJoin(question) && !state.placeOpen() && !state.viewerPlays()
                 ? List.of(policy, readWholePlace(question, facts, state))
                 : List.of(policy);
     }
 
-    private static Map.Entry<Action, GameRule> rule(
-            Action action, PolicyOf policy, GameWriteKind write, BiPredicate<GameQuestion, GameState> possibleNow) {
+    private static <A extends Enum<A>> Map.Entry<A, GameRule> rule(
+            A action, PolicyOf policy, GameWriteKind write, BiPredicate<GameQuestion, GameState> possibleNow) {
         return Map.entry(action, new GameRule(policy, write, possibleNow));
     }
 
@@ -223,7 +245,10 @@ final class GameRules {
     }
 
     private static String resourceId(GameQuestion question) {
-        String ofGame = question.action() + ":game-" + question.gameId();
-        return question.sideId() == null ? ofGame : ofGame + ":side-" + question.sideId();
+        return switch (question) {
+            case OfGame(Long gameId, GameAction action) -> action + ":game-" + gameId;
+            case OfSide(Long gameId, Long sideId, GameSideAction action) ->
+                action + ":game-" + gameId + ":side-" + sideId;
+        };
     }
 }

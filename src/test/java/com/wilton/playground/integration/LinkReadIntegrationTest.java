@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.security.ShareTokens;
-import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameAction;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
@@ -152,8 +153,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         Map<String, Object> game = gameOf(readGame(stranger.tester(), gameId, tokenOf(logger, gameId)));
 
-        assertThat(GameQuestion.ACTIONS_ON_A_GAME)
-                .allSatisfy(action -> assertThat(game).containsEntry(action.name(), false));
+        assertThat(GameAction.values()).allSatisfy(action -> assertThat(game).containsEntry(action.name(), false));
     }
 
     @Test
@@ -458,7 +458,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             %s
                           }
                         }
-                        """.formatted(GameQuestion.ACTIONS_ON_A_GAME.stream()
+                        """.formatted(Stream.of(GameAction.values())
                         .map(action -> "%s: can(action: %s)".formatted(action, action))
                         .collect(Collectors.joining(" "))))
                 .variable("id", id)

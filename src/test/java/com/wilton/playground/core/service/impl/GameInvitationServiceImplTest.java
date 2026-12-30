@@ -25,7 +25,6 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -35,6 +34,7 @@ import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameInvitationRepository;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -414,7 +414,7 @@ class GameInvitationServiceImplTest {
             order.verify(gameWriteGate).lockForWrite(1L);
             order.verify(gameActions)
                     .require(
-                            eq(Set.of(GameQuestion.ofGame(1L, Action.INVITE))),
+                            eq(Set.of(GameQuestion.ofGame(1L, GameAction.INVITE))),
                             lockOf(game),
                             eq(TestConstants.principal(1L)));
             order.verify(gameInvitationRepository).save(any(GameInvitation.class));

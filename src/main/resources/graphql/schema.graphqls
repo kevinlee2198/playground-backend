@@ -481,7 +481,8 @@ type Mutation {
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResult!
   """
-  Add a team to a team game. Only the Game's owner, an editor, or an admin of its League or Group may (Action.ADD_TEAM).
+  Add a team to a team game. Only the Game's owner, an editor, or an admin of its League or Group may
+  (GameAction.ADD_TEAM).
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
   Refused when the Game is gone, cancelled, forfeited, a singles game or has no room for another team, the caller may
@@ -493,7 +494,8 @@ type Mutation {
   """
   Add one athlete to a game, an account or a guest. In a singles game the athlete gets a side of their own.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the
-  Game lets them join (Action.JOIN; for everybody else, guests included, Action.ADD_PARTICIPANTS).
+  Game lets them join (GameAction.JOIN, or GameSideAction.JOIN on a team; for everybody else, guests included,
+  GameAction.ADD_PARTICIPANTS).
   Everybody on a team counts toward its size, guests included.
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
@@ -510,7 +512,7 @@ type Mutation {
   Put an athlete of a team game on another team of that game. They keep their place, so GameAthlete.id and their stats
   stay, and nobody counts as having left or been added.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may move only themselves, where the
-  team lets them join (Action.JOIN on the GameSide; for everybody else, guests included, Action.ADD_PARTICIPANTS).
+  team lets them join (GameSideAction.JOIN; for everybody else, guests included, GameAction.ADD_PARTICIPANTS).
   Only a caller who may move just themselves needs room on the team: with the other right a full team takes one more, so
   that two partners can be exchanged.
   Refused when the athlete or the team is gone, they are not of one Game, the Game is a singles game, cancelled or
@@ -521,7 +523,7 @@ type Mutation {
   """
   Take athletes off a game, all of them or none. In a singles game the side and its score go with the athlete.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may take off only themselves
-  (Action.LEAVE; for everybody else Action.ADD_PARTICIPANTS).
+  (GameAction.LEAVE; for everybody else GameAction.ADD_PARTICIPANTS).
   On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
   takes itself off cannot be added back by others, and in singles its side and score stay.
   Refused when the Game is gone, the caller may not take off one of the athletes, or the Game's League or Group is
@@ -531,7 +533,7 @@ type Mutation {
   removeAthletes(input: RemoveAthletesInput!): RemoveAthletesResult!
   """
   Remove a side of any game with its athletes and its score: a team, a singles side, or one that nobody is on.
-  Only the Game's owner, an editor, or an admin of its League or Group may (Action.ADD_PARTICIPANTS).
+  Only the Game's owner, an editor, or an admin of its League or Group may (GameAction.ADD_PARTICIPANTS).
   On a game whose result was entered after it was played, the accounts on the side lose their stats for that game.
   Refused when the side is gone, the caller may not remove it, the Game is forfeited, or its League or Group is archived.
   """

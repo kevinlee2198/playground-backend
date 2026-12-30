@@ -6,11 +6,11 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMemberService;
@@ -127,7 +127,7 @@ class GameMemberServiceImpl implements GameMemberService {
         LockedGame locked = gameWriteGate
                 .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.MANAGE_EDITORS)), locked, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, GameAction.MANAGE_EDITORS)), locked, principal);
         return locked.game();
     }
 

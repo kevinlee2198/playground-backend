@@ -4,7 +4,6 @@ import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.ScoreKind;
 import com.wilton.playground.common.shared.SportType;
@@ -22,6 +21,7 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.score.PointsScoreRepository;
 import com.wilton.playground.core.repository.score.SetsScoreRepository;
 import com.wilton.playground.core.repository.score.TennisScoreRepository;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameQuestion;
@@ -101,7 +101,7 @@ class GameScoreServiceImpl implements GameScoreService {
         LockedGame locked = gameWriteGate
                 .lockForWrite(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.UPDATE)), locked, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, GameAction.UPDATE)), locked, principal);
         Game game = locked.game();
 
         Set<Long> sideIds = request.sides().stream().map(SideScoreEntry::sideId).collect(Collectors.toSet());

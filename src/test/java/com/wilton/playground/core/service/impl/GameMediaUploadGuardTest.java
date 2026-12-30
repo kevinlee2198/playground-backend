@@ -9,10 +9,10 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
@@ -32,7 +32,7 @@ import org.slf4j.LoggerFactory;
 class GameMediaUploadGuardTest {
 
     private static final Long GAME_ID = 7L;
-    private static final GameQuestion ADD_MEDIA = GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA);
+    private static final GameQuestion ADD_MEDIA = GameQuestion.ofGame(GAME_ID, GameAction.ADD_MEDIA);
 
     private final PlaygroundPrincipal principal = TestConstants.principal(1L);
 

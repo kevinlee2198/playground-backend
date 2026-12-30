@@ -26,7 +26,6 @@ import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
@@ -42,6 +41,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.security.ShareTokens;
+import com.wilton.playground.core.service.GameAction;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameCommands;
@@ -438,7 +438,7 @@ class GameServiceImpl implements GameService {
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", request.getId()));
         Game game = locked.game();
         requireReadable(game, principal, false);
-        gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), Action.UPDATE)), locked, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), GameAction.UPDATE)), locked, principal);
         if (game.isRecorded()) {
             requireRecordedGameEditable(game, request);
         }
@@ -518,7 +518,7 @@ class GameServiceImpl implements GameService {
                 .lockForWrite(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
         requireReadable(locked.game(), principal, false);
-        gameActions.require(Set.of(GameQuestion.ofGame(id, Action.DELETE)), locked, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(id, GameAction.DELETE)), locked, principal);
         gameCommands.deleteGames(List.of(locked));
         return id;
     }
