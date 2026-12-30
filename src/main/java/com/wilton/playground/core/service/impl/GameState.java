@@ -37,7 +37,7 @@ record GameState(
         return !isSingles() && athletes != null && rule.allowsTeamOf(athletes.count() + 1);
     }
 
-    List<Long> playerIds() {
+    List<Long> athleteUserIds() {
         return athletesBySide.values().stream()
                 .flatMap(athletes -> athletes.userIds().stream())
                 .distinct()

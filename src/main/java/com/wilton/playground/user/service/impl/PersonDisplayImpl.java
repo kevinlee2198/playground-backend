@@ -42,12 +42,12 @@ class PersonDisplayImpl implements PersonDisplay {
 
     @Override
     public <T> Map<T, ShownPerson> inGame(
-            Collection<T> players, Function<T, PersonToShow> person, BlockedUserContext viewersBlocks) {
+            Collection<T> athletes, Function<T, PersonToShow> person, BlockedUserContext viewersBlocks) {
         Map<T, ShownPerson> shown = new LinkedHashMap<>();
         Map<T, ShownPerson> notShown = new LinkedHashMap<>();
-        for (T player : players) {
-            ShownPerson answer = show(person.apply(player), viewersBlocks);
-            (answer.equals(NOTHING) ? notShown : shown).put(player, answer);
+        for (T athlete : athletes) {
+            ShownPerson answer = show(person.apply(athlete), viewersBlocks);
+            (answer.equals(NOTHING) ? notShown : shown).put(athlete, answer);
         }
         shown.putAll(notShown);
         return shown;

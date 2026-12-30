@@ -25,9 +25,9 @@ import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
@@ -43,7 +43,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({ActionController.class, GameController.class, GameParticipantController.class})
+@GraphQlTest({ActionController.class, GameController.class, GameSideController.class})
 class ActionControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long GAME_ID = 1L;
@@ -74,7 +74,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
-    private GameParticipantService gameParticipantService;
+    private GameSideService gameSideService;
 
     @MockitoBean
     @SuppressWarnings("unused")
@@ -118,7 +118,7 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(gameService.getGameStrict(eq(GAME_ID), any(), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
-        when(gameParticipantService.getSidesByGameIds(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, List.of(team)));
+        when(gameSideService.getSidesByGameIds(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, List.of(team)));
     }
 
     @Test

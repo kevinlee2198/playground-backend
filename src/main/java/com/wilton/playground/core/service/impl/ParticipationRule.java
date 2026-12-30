@@ -20,8 +20,8 @@ record ParticipationRule(ParticipationType type, Integer maxTeamSize) {
         return type == ParticipationType.INDIVIDUAL;
     }
 
-    boolean allowsTeamOf(long players) {
-        return maxTeamSize == null || players <= maxTeamSize;
+    boolean allowsTeamOf(long athletes) {
+        return maxTeamSize == null || athletes <= maxTeamSize;
     }
 
     static boolean allowsSidesOf(long sides) {

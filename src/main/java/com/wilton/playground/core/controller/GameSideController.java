@@ -16,7 +16,7 @@ import com.wilton.playground.core.controller.dto.RemoveSideInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveSideResponseGraphQLDto;
 import com.wilton.playground.core.domain.GameAthlete;
 import com.wilton.playground.core.domain.GameSide;
-import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.AddAthleteRequest;
 import com.wilton.playground.core.service.dto.AddSideRequest;
@@ -47,21 +47,21 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-class GameParticipantController {
-    private final GameParticipantService gameParticipantService;
+class GameSideController {
+    private final GameSideService gameSideService;
     private final UserRosterCommands userRosterCommands;
     private final ConversionService conversionService;
     private final PlaygroundUserService playgroundUserService;
     private final PersonDisplay personDisplay;
 
     @Autowired
-    GameParticipantController(
-            GameParticipantService gameParticipantService,
+    GameSideController(
+            GameSideService gameSideService,
             UserRosterCommands userRosterCommands,
             ConversionService conversionService,
             PlaygroundUserService playgroundUserService,
             PersonDisplay personDisplay) {
-        this.gameParticipantService = gameParticipantService;
+        this.gameSideService = gameSideService;
         this.userRosterCommands = userRosterCommands;
         this.conversionService = conversionService;
         this.playgroundUserService = playgroundUserService;
@@ -71,7 +71,7 @@ class GameParticipantController {
     @BatchMapping(typeName = "Game", field = "sides")
     public Map<GameGraphQLDto, List<GameSideGraphQLDto>> sides(List<GameGraphQLDto> games) {
         Set<Long> gameIds = games.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet());
-        Map<Long, List<GameSide>> sidesByGameId = gameParticipantService.getSidesByGameIds(gameIds);
+        Map<Long, List<GameSide>> sidesByGameId = gameSideService.getSidesByGameIds(gameIds);
 
         Map<GameGraphQLDto, List<GameSideGraphQLDto>> result = new HashMap<>();
         for (GameGraphQLDto game : games) {
@@ -90,7 +90,7 @@ class GameParticipantController {
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> sideIds = sides.stream().map(GameSideGraphQLDto::id).collect(Collectors.toSet());
-        Map<Long, List<GameAthlete>> athletesBySideId = gameParticipantService.getAthletesBySideId(sideIds);
+        Map<Long, List<GameAthlete>> athletesBySideId = gameSideService.getAthletesBySideId(sideIds);
         List<Long> accountIds = athletesBySideId.values().stream()
                 .flatMap(List::stream)
                 .map(athlete -> athlete.getPerson().getUserId())
@@ -153,7 +153,7 @@ class GameParticipantController {
     public Object removeAthletes(
             @Argument @Valid RemoveAthletesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        gameParticipantService.removeAthletes(input.gameId(), input.athleteIds(), principal);
+        gameSideService.removeAthletes(input.gameId(), input.athleteIds(), principal);
         return new RemoveAthletesResponseGraphQLDto(input.gameId());
     }
 
@@ -161,7 +161,7 @@ class GameParticipantController {
     @MutationMapping
     public Object removeSide(
             @Argument RemoveSideInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return new RemoveSideResponseGraphQLDto(gameParticipantService.removeSide(input.id(), principal));
+        return new RemoveSideResponseGraphQLDto(gameSideService.removeSide(input.id(), principal));
     }
 
     @BatchMapping(typeName = "Game", field = "selfRemovedUsers")
@@ -180,8 +180,7 @@ class GameParticipantController {
         if (recordedGameIds.isEmpty()) {
             return result;
         }
-        Map<Long, List<Long>> userIdsByGameId =
-                gameParticipantService.getSelfRemovedUserIds(recordedGameIds, principal);
+        Map<Long, List<Long>> userIdsByGameId = gameSideService.getSelfRemovedUserIds(recordedGameIds, principal);
         if (userIdsByGameId.isEmpty()) {
             return result;
         }

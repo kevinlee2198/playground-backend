@@ -12,7 +12,7 @@ import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.core.service.UserRosterCommands;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class UserRosterCommandsImpl implements UserRosterCommands {
 
-    private final GameParticipantService gameParticipantService;
+    private final GameSideService gameSideService;
     private final GameWriteGate gameWriteGate;
     private final GameSideRepository gameSideRepository;
     private final GameAthleteRepository gameAthleteRepository;
@@ -46,7 +46,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
 
     @Autowired
     UserRosterCommandsImpl(
-            GameParticipantService gameParticipantService,
+            GameSideService gameSideService,
             GameWriteGate gameWriteGate,
             GameSideRepository gameSideRepository,
             GameAthleteRepository gameAthleteRepository,
@@ -55,7 +55,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             RecordedGameAthletes recordedGameAthletes,
             GameMetadataService gameMetadataService,
             PlaygroundUserRepository playgroundUserRepository) {
-        this.gameParticipantService = gameParticipantService;
+        this.gameSideService = gameSideService;
         this.gameWriteGate = gameWriteGate;
         this.gameSideRepository = gameSideRepository;
         this.gameAthleteRepository = gameAthleteRepository;
@@ -80,7 +80,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         refuseMissingOrBlocked(userIds, principal);
         refuseSecondSideOrTooMany(locked.game(), userIds);
         refuseSelfRemoved(locked.game(), userIds, principal);
-        return joining(locked.game(), () -> gameParticipantService.addSide(locked, request, principal), principal);
+        return joining(locked.game(), () -> gameSideService.addSide(locked, request, principal), principal);
     }
 
     @Override
@@ -107,7 +107,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
             }
             refuseSelfRemoved(locked.game(), Set.of(request.userId()), principal);
         }
-        return joining(locked.game(), () -> gameParticipantService.addAthlete(locked, request, principal), principal);
+        return joining(locked.game(), () -> gameSideService.addAthlete(locked, request, principal), principal);
     }
 
     private GameSide joining(Game game, Supplier<GameSide> write, PlaygroundPrincipal principal) {

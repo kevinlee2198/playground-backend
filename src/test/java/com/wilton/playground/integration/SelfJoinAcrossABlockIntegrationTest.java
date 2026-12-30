@@ -5,7 +5,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -40,7 +40,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private GameParticipantService gameParticipantService;
+    private GameSideService gameSideService;
 
     private Account owner;
     private Account joiner;
@@ -312,7 +312,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                         transactionManager,
                         jdbcTemplate,
                         "owner removes the athlete",
-                        () -> gameParticipantService.removeAthletes(Long.valueOf(gameId), nameless, removing))) {
+                        () -> gameSideService.removeAthletes(Long.valueOf(gameId), nameless, removing))) {
             gate.hold();
             Future<Map<String, Object>> selfAdd = pool.submit(() -> selfJoin(joiner, teamId));
             gate.awaitWaiters(1);

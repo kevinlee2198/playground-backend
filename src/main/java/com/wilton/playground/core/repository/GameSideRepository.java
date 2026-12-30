@@ -36,12 +36,12 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
             + " where p.game.id = :gameId and p.person.userId = :userId and p.side.leagueTeamId is not null")
     Set<Long> findLeagueTeamIdsByGameIdAndUserId(@Param("gameId") Long gameId, @Param("userId") Long userId);
 
-    @Query("select s.id as sideId, p.id as playerId, person.userId as userId"
+    @Query("select s.id as sideId, p.id as athleteId, person.userId as userId"
             + " from GameSide s left join GameAthlete p on p.side = s left join p.person person"
             + " where s.game.id = :gameId")
     List<SideRosterRow> findRosterRowsByGameId(@Param("gameId") Long gameId);
 
-    /** Locks the side. Read its players afterwards: read before, they can be older than a change the lock waited for. */
+    /** Locks the side. Read its athletes afterwards: read before, they can be older than a change the lock waited for. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameSide> findWithLockById(Long id);
 
@@ -49,7 +49,7 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameSide> findWithLockByIdAndGame_Id(Long id, Long gameId);
 
-    /** Locks all sides of a game like {@link #findWithLockById}, in ascending id order. Read their players afterwards. */
+    /** Locks all sides of a game like {@link #findWithLockById}, in ascending id order. Read their athletes afterwards. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameSide> findWithLockByGame_IdOrderByIdAsc(Long gameId);
 

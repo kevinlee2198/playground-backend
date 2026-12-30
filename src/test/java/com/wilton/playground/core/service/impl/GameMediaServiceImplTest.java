@@ -33,10 +33,10 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameAthleteUserIdResolver;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
@@ -101,7 +101,7 @@ class GameMediaServiceImplTest {
     private PermissionService permissionService;
 
     @Mock
-    private GameParticipantUserIdResolver gameParticipantUserIdResolver;
+    private GameAthleteUserIdResolver gameAthleteUserIdResolver;
 
     @Mock
     private GameOwnershipResolver gameOwnershipResolver;
@@ -137,7 +137,7 @@ class GameMediaServiceImplTest {
                 linkSubmissionRateLimiter,
                 resourceService,
                 permissionService,
-                gameParticipantUserIdResolver,
+                gameAthleteUserIdResolver,
                 gameOwnershipResolver,
                 gameService,
                 gameActions,
@@ -669,7 +669,7 @@ class GameMediaServiceImplTest {
     }
 
     private void stubParticipantsAndOwnership(Long gameId) {
-        when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId)).thenReturn(Set.of(1L));
+        when(gameAthleteUserIdResolver.resolveAthleteUserIds(gameId)).thenReturn(Set.of(1L));
         when(gameOwnershipResolver.resolve(gameId)).thenReturn(new GameOwnershipResolver.GameOwnership(1L, List.of()));
     }
 

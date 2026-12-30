@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameSideService;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
@@ -37,7 +37,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
     private LeagueScheduleService leagueScheduleService;
 
     @MockitoSpyBean
-    private GameParticipantService gameParticipantService;
+    private GameSideService gameSideService;
 
     @Test
     void createScheduledGames_rowFailsAfterItsGameIsInserted_rollsBackThatRowOnly() {
@@ -119,7 +119,7 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
         HttpGraphQlTester homePlayer = rosteredMember(fixtures, leagueId, homeTeamId, prefix + "-home-player");
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(_ -> doThrow(new IllegalStateException("side insert failed"))
-                        .when(gameParticipantService)
+                        .when(gameSideService)
                         .addSide(
                                 any(),
                                 argThat(request -> Long.valueOf(brokenTeamId).equals(request.leagueTeamId())),

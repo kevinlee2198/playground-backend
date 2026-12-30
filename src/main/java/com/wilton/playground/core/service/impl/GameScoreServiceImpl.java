@@ -109,7 +109,7 @@ class GameScoreServiceImpl implements GameScoreService {
                 .map(GameSide::getId)
                 .collect(Collectors.toSet());
         if (!lockedSideIds.containsAll(sideIds)) {
-            throw new ResourceNotFoundException("game-participant", "game-id", gameId);
+            throw new ResourceNotFoundException("game-side", "game-id", gameId);
         }
 
         ScoreKind kind = game.getSportType().scoreKind();

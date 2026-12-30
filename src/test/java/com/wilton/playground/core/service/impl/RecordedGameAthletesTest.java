@@ -24,7 +24,7 @@ import com.wilton.playground.core.repository.GameAddNoticeRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
-import com.wilton.playground.core.service.GameParticipantRemovalHook;
+import com.wilton.playground.core.service.GameAthleteRemovalHook;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import java.util.List;
 import java.util.Set;
@@ -58,10 +58,10 @@ class RecordedGameAthletesTest {
     private GameMemberRepository gameMemberRepository;
 
     @Mock
-    private GameParticipantRemovalHook firstHook;
+    private GameAthleteRemovalHook firstHook;
 
     @Mock
-    private GameParticipantRemovalHook secondHook;
+    private GameAthleteRemovalHook secondHook;
 
     @Captor
     private ArgumentCaptor<List<GameTag>> tags;
@@ -69,12 +69,12 @@ class RecordedGameAthletesTest {
     @Captor
     private ArgumentCaptor<List<GameAddNotice>> notices;
 
-    private RecordedGameAthletes players;
+    private RecordedGameAthletes athletes;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        players = new RecordedGameAthletes(
+        athletes = new RecordedGameAthletes(
                 gameTagRepository,
                 gameSelfRemovalRepository,
                 gameAddNoticeRepository,
@@ -90,7 +90,7 @@ class RecordedGameAthletesTest {
         void left_runsEveryHookWithTheSport_deletesTags_recordsTheActorOnly() {
             Set<Long> leaving = Set.of(5L, 9L);
 
-            players.left(basketballGame(), leaving, 9L);
+            athletes.left(basketballGame(), leaving, 9L);
 
             InOrder order = inOrder(firstHook, secondHook, gameTagRepository, gameSelfRemovalRepository);
             order.verify(firstHook).onAccountsRemoved(GAME_ID, SportType.BASKETBALL, leaving);
@@ -107,7 +107,7 @@ class RecordedGameAthletesTest {
 
         @Test
         void left_actorNotAmongThem_recordsNothing() {
-            players.left(basketballGame(), Set.of(5L, 9L), 1L);
+            athletes.left(basketballGame(), Set.of(5L, 9L), 1L);
 
             verify(firstHook).onAccountsRemoved(GAME_ID, SportType.BASKETBALL, Set.of(5L, 9L));
             verify(gameTagRepository).deleteForGameAndUsers(GAME_ID, Set.of(5L, 9L));
@@ -119,7 +119,7 @@ class RecordedGameAthletesTest {
             when(gameSelfRemovalRepository.existsById(new GameUserId(GAME_ID, 9L)))
                     .thenReturn(true);
 
-            players.left(basketballGame(), Set.of(9L), 9L);
+            athletes.left(basketballGame(), Set.of(9L), 9L);
 
             verify(gameSelfRemovalRepository).existsById(new GameUserId(GAME_ID, 9L));
             verify(gameSelfRemovalRepository, never()).save(any());
@@ -127,7 +127,7 @@ class RecordedGameAthletesTest {
 
         @Test
         void left_empty_doesNothing() {
-            players.left(basketballGame(), Set.of(), 9L);
+            athletes.left(basketballGame(), Set.of(), 9L);
 
             verifyNoInteractions(firstHook, secondHook, gameTagRepository, gameSelfRemovalRepository);
         }
@@ -138,7 +138,7 @@ class RecordedGameAthletesTest {
 
         @Test
         void rejoined_deletesThatRow() {
-            players.rejoined(GAME_ID, 9L);
+            athletes.rejoined(GAME_ID, 9L);
 
             verify(gameSelfRemovalRepository).deleteForGameAndUser(GAME_ID, 9L);
             verifyNoInteractions(firstHook, secondHook, gameTagRepository);
@@ -150,7 +150,7 @@ class RecordedGameAthletesTest {
 
         @Test
         void selfRemoved_empty_runsNoQuery() {
-            assertThat(players.selfRemoved(GAME_ID, Set.of())).isEmpty();
+            assertThat(athletes.selfRemoved(GAME_ID, Set.of())).isEmpty();
 
             verifyNoInteractions(gameSelfRemovalRepository);
         }
@@ -160,7 +160,7 @@ class RecordedGameAthletesTest {
             when(gameSelfRemovalRepository.findUserIdsInGame(GAME_ID, Set.of(5L, 9L)))
                     .thenReturn(Set.of(9L));
 
-            assertThat(players.selfRemoved(GAME_ID, Set.of(5L, 9L))).containsExactly(9L);
+            assertThat(athletes.selfRemoved(GAME_ID, Set.of(5L, 9L))).containsExactly(9L);
         }
     }
 
@@ -174,7 +174,7 @@ class RecordedGameAthletesTest {
             when(gameAddNoticeRepository.findUserIdsInGame(GAME_ID, Set.of(5L, 9L, 12L)))
                     .thenReturn(Set.of(9L));
 
-            players.added(GAME_ID, Set.of(12L, 9L, 5L), ACTOR_ID);
+            athletes.added(GAME_ID, Set.of(12L, 9L, 5L), ACTOR_ID);
 
             InOrder order = inOrder(gameTagRepository, gameAddNoticeRepository, applicationEventPublisher);
             order.verify(gameTagRepository).saveAll(tags.capture());
@@ -198,7 +198,7 @@ class RecordedGameAthletesTest {
         void added_recipientAlreadyNoticed_tagOnly_noNoticeNoEvent() {
             when(gameAddNoticeRepository.findUserIdsInGame(GAME_ID, Set.of(9L))).thenReturn(Set.of(9L));
 
-            players.added(GAME_ID, Set.of(9L), ACTOR_ID);
+            athletes.added(GAME_ID, Set.of(9L), ACTOR_ID);
 
             verify(gameTagRepository).saveAll(tags.capture());
             assertThat(tags.getValue()).extracting(GameTag::getId).containsExactly(new GameUserId(GAME_ID, 9L));
@@ -208,11 +208,11 @@ class RecordedGameAthletesTest {
 
         @Test
         void added_actorAmongThem_isNeverTaggedOrNoticed() {
-            players.added(GAME_ID, Set.of(ACTOR_ID), ACTOR_ID);
+            athletes.added(GAME_ID, Set.of(ACTOR_ID), ACTOR_ID);
 
             verifyNoInteractions(gameTagRepository, gameAddNoticeRepository, applicationEventPublisher);
 
-            players.added(GAME_ID, Set.of(ACTOR_ID, 9L), ACTOR_ID);
+            athletes.added(GAME_ID, Set.of(ACTOR_ID, 9L), ACTOR_ID);
 
             verify(gameTagRepository).saveAll(tags.capture());
             assertThat(tags.getValue()).extracting(GameTag::getId).containsExactly(new GameUserId(GAME_ID, 9L));
@@ -227,7 +227,7 @@ class RecordedGameAthletesTest {
 
         @Test
         void added_empty_savesAndPublishesNothing() {
-            players.added(GAME_ID, Set.of(), ACTOR_ID);
+            athletes.added(GAME_ID, Set.of(), ACTOR_ID);
 
             verifyNoInteractions(gameTagRepository, gameAddNoticeRepository, applicationEventPublisher);
         }
@@ -246,7 +246,7 @@ class RecordedGameAthletesTest {
                     .thenReturn(List.of(
                             new GameSelfRemoval(1L, 12L), new GameSelfRemoval(2L, 7L), new GameSelfRemoval(1L, 9L)));
 
-            assertThat(players.selfRemovedVisibleTo(Set.of(1L, 2L, 5L), VIEWER_ID))
+            assertThat(athletes.selfRemovedVisibleTo(Set.of(1L, 2L, 5L), VIEWER_ID))
                     .containsOnly(entry(1L, List.of(9L, 12L)), entry(2L, List.of(7L)));
             verify(gameSelfRemovalRepository).findById_GameIdIn(Set.of(1L, 2L));
         }
@@ -256,13 +256,13 @@ class RecordedGameAthletesTest {
             when(gameMemberRepository.findByGame_IdInAndUser_Id(Set.of(5L), VIEWER_ID))
                     .thenReturn(List.of());
 
-            assertThat(players.selfRemovedVisibleTo(Set.of(5L), VIEWER_ID)).isEmpty();
+            assertThat(athletes.selfRemovedVisibleTo(Set.of(5L), VIEWER_ID)).isEmpty();
             verifyNoInteractions(gameSelfRemovalRepository);
         }
 
         @Test
         void selfRemovedVisibleTo_nobodySignedIn_empty_noQuery() {
-            assertThat(players.selfRemovedVisibleTo(Set.of(1L), null)).isEmpty();
+            assertThat(athletes.selfRemovedVisibleTo(Set.of(1L), null)).isEmpty();
 
             verifyNoInteractions(gameMemberRepository, gameSelfRemovalRepository);
         }
