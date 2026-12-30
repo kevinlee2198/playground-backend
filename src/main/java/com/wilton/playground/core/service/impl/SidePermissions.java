@@ -1,10 +1,13 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -23,7 +26,10 @@ class SidePermissions {
 
     record GameAccess(GameAuthScope scope, GameOwnership ownership, GameInvitees invitees) {}
 
+    private static final String GAME = "game";
+
     private final GameRepository gameRepository;
+    private final GameAthleteRepository gameAthleteRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
@@ -32,11 +38,13 @@ class SidePermissions {
     @Autowired
     SidePermissions(
             GameRepository gameRepository,
+            GameAthleteRepository gameAthleteRepository,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             PermissionService permissionService) {
         this.gameRepository = gameRepository;
+        this.gameAthleteRepository = gameAthleteRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
@@ -60,7 +68,41 @@ class SidePermissions {
     }
 
     void requireOrganizer(PlaygroundResourceAction action, GameAccess game, PlaygroundPrincipal principal) {
-        require(action, game, List.of(), null, principal);
+        requireOrganizerOrCaptain(action, game, null, principal);
+    }
+
+    boolean isOrganizer(PlaygroundResourceAction action, GameAccess game, PlaygroundPrincipal principal) {
+        return isOrganizerOrCaptain(action, game, null, principal);
+    }
+
+    void requireOrganizerOrCaptain(
+            PlaygroundResourceAction action, GameAccess game, Long leagueTeamId, PlaygroundPrincipal principal) {
+        if (!isOrganizerOrCaptain(action, game, leagueTeamId, principal)) {
+            throw denied(action, RosterResources.GAME_SIDE);
+        }
+    }
+
+    private boolean isOrganizerOrCaptain(
+            PlaygroundResourceAction action, GameAccess game, Long leagueTeamId, PlaygroundPrincipal principal) {
+        return allows(
+                RosterResources.GAME_SIDE,
+                action,
+                RosterResources.sideOfLeagueTeam(game.scope(), game.ownership(), game.invitees(), leagueTeamId),
+                leagueTeamId == null
+                        ? gamePermissionPrincipals.build(principal)
+                        : gamePermissionPrincipals.buildWithLeagueTeams(principal));
+    }
+
+    void requireBringingAGuest(GameAccess game, PlaygroundPrincipal principal) {
+        List<Long> playing = List.copyOf(
+                gameAthleteRepository.findUserIdsByGameId(game.scope().gameId()));
+        if (!allows(
+                GAME,
+                PlaygroundResourceAction.BRING_GUEST,
+                RosterResources.bringingAGuest(game.scope(), game.ownership(), playing),
+                gamePermissionPrincipals.build(principal))) {
+            throw denied(PlaygroundResourceAction.BRING_GUEST, GAME);
+        }
     }
 
     void requireAdding(Long userId, GameAccess game, PlaygroundPrincipal principal) {
@@ -77,16 +119,30 @@ class SidePermissions {
             List<Long> memberUserIds,
             Long targetUserId,
             PlaygroundPrincipal principal) {
-        PermissionResource side = PermissionResource.builder()
-                .kind(RosterResources.GAME_SIDE)
-                .attributes(RosterResources.side(
-                                game.scope(), game.ownership(), game.invitees(), memberUserIds, targetUserId)
-                        .enrich())
-                .build();
-        if (!Boolean.TRUE.equals(permissionService
-                .hasPermission(gamePermissionPrincipals.build(principal), new PermissionActionsOnResource(side, action))
-                .get(action))) {
-            throw new AccessDeniedException("User cannot " + action + " on " + RosterResources.GAME_SIDE);
+        if (!allows(
+                RosterResources.GAME_SIDE,
+                action,
+                RosterResources.side(game.scope(), game.ownership(), game.invitees(), memberUserIds, targetUserId),
+                gamePermissionPrincipals.build(principal))) {
+            throw denied(action, RosterResources.GAME_SIDE);
         }
+    }
+
+    private boolean allows(
+            String kind,
+            PlaygroundResourceAction action,
+            ResourceAttributeEnricher attributes,
+            PermissionPrincipal principal) {
+        PermissionResource resource = PermissionResource.builder()
+                .kind(kind)
+                .attributes(attributes.enrich())
+                .build();
+        return Boolean.TRUE.equals(permissionService
+                .hasPermission(principal, new PermissionActionsOnResource(resource, action))
+                .get(action));
+    }
+
+    private static AccessDeniedException denied(PlaygroundResourceAction action, String kind) {
+        return new AccessDeniedException("User cannot " + action + " on " + kind);
     }
 }

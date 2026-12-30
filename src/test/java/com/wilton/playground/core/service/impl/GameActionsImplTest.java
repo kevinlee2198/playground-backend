@@ -657,14 +657,14 @@ class GameActionsImplTest {
         sides.put(
                 id,
                 Stream.of(rosterRows)
-                        .map(row -> new SideIdRow(id, row.sideId()))
+                        .map(row -> new SideIdRow(id, row.sideId(), null))
                         .distinct()
                         .toList());
         athletes.put(
                 id,
                 Stream.of(rosterRows)
                         .filter(row -> row.userId() != null)
-                        .map(row -> new AthletePlaceRow(id, row.sideId(), row.userId(), null, true))
+                        .map(row -> new AthletePlaceRow(id, row.sideId(), row.userId(), null, true, null))
                         .toList());
     }
 

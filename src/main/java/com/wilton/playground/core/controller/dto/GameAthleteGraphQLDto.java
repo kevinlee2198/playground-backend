@@ -7,14 +7,17 @@ import com.wilton.playground.core.service.dto.GivenAnswer;
  * {@code givenAnswer} is as it is stored: the schema does not have it, and {@code GameAnswerService.findKnownAnswers}
  * says whether the viewer may know it.
  */
-public record GameAthleteGraphQLDto(Long id, String typedName, Long accountId, GivenAnswer givenAnswer) {
+public record GameAthleteGraphQLDto(
+        Long id, String typedName, Long accountId, Long broughtById, GivenAnswer givenAnswer) {
 
     public static GameAthleteGraphQLDto of(GameAthlete athlete) {
         Long accountId = athlete.getPerson().getUserId();
+        Long sideId = athlete.getSide() == null ? null : athlete.getSide().getId();
         return new GameAthleteGraphQLDto(
                 athlete.getId(),
                 athlete.getPerson().getName(),
                 accountId,
-                new GivenAnswer(athlete.getId(), athlete.getGame().getId(), accountId, athlete.getAnswer()));
+                athlete.getBroughtById(),
+                new GivenAnswer(athlete.getId(), athlete.getGame().getId(), sideId, accountId, athlete.getAnswer()));
     }
 }

@@ -43,6 +43,12 @@ public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
     List<Long> findIdsWhereCaptain(@Param("userId") Long userId);
 
     @Query("""
+            select lt.id from LeagueTeam lt, LeagueTeamRoster r
+            where r.person.userId = :userId and r.removedAt is null
+              and lt.id = r.teamId and lt.archivedAt is null""")
+    Set<Long> findIdsWherePlayer(@Param("userId") Long userId);
+
+    @Query("""
             select lt.id from LeagueTeam lt
             where lt.id in :teamIds and (lt.captainUserId = :userId or exists (
               select 1 from LeagueTeamRoster r

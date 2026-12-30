@@ -75,6 +75,8 @@ Derived roles are computed per-request based on the relationship between the aut
 | `game_editor`           | The user has a `GameMember` record with role `EDITOR` for the game (`principal.id in game_editor_ids`) |
 | `game_participant`      | The user plays in the game (`principal.id in game_participant_ids`)                                    |
 | `game_place_holder`     | The user has a place in the game, whatever they answered (`principal.id in game_place_user_ids`)       |
+| `game_side_captain`     | The user captains the league team this side was made from (`side_league_team_id in principal.captainOfLeagueTeamIds`) |
+| `game_side_player`      | The user is on the roster of the league team this side was made from (`side_league_team_id in principal.playsForLeagueTeamIds`) |
 | `game_pending_invitee`  | The user has a PENDING invitation to the game (`principal.id in game_pending_invitee_ids`)             |
 | `game_accepted_invitee` | The user has an ACCEPTED invitation to the game (`principal.id in game_accepted_invitee_ids`)          |
 | `invitation_invitee`\*  | The user is the invitee on a specific game invitation (`principal.id == invitee_id`)                   |
@@ -169,6 +171,8 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `JOIN` on `GameSide` | Whoever may add themselves to this team, by the same section; the team has room and the viewer is not on it. `false` on a singles game | `addAthlete` with the `sideId`, for oneself; `moveAthlete` when the viewer is on another team of the game |
 | `ANSWER` on `Game` | Whoever may answer, see [Answers](#answers); the game is still ahead and the viewer has not said that they are in. Stays `true` when no place is free | `answerGame` |
 | `ANSWER` on `GameSide` | Whoever may answer, by the same section; also the team has room, a place is free and the viewer is not on it. `false` on a singles game and in a league | `answerGame` with the `sideId` |
+| `BRING_GUEST` | The viewer plays and has brought fewer than two guests; the game is still ahead, a place is free and nobody waits. `false` in a league. Whoever has `ADD_PARTICIPANTS` adds guests without it | `addAthlete` with a guest |
+| `ADD_PARTICIPANTS` on `GameSide` | Owner, editor or admin, and in a league game the captain of this side's team; the game is still ahead. Stays `true` when the side is full | `addAthlete` for somebody of the side who has not answered; `removeAthletes` for the people of the side |
 | `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. In a league game, for everybody, only until the game begins. Allowed on a cancelled game | `removeAthletes`, for oneself |
 
 Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
@@ -253,7 +257,7 @@ The game owner is the user whose `GameMember` record has role `OWNER`. Ownership
 
 ## Game Participants
 
-A game has sides, `Game.sides`, and each side has athletes, `GameSide.athletes`. In a team game a side is a team; in a singles game it is one athlete. One policy file, `cerbos/policies/game_side.yaml`, holds the rules for both. `create` and `delete` make and remove a whole side, and only the owner, editors and admins may do that. `add_user` and `remove_user` put a person on a side and take one off. The person concerned is the target: whoever is the target themselves joins or leaves, and to leave they must also be on the side. A guest has no account and so no target, which leaves guests to the owner, editors and admins. When somebody left a singles game that was logged after it was played, their empty side stays, and removing it is `delete`.
+A game has sides, `Game.sides`, and each side has athletes, `GameSide.athletes`. In a team game a side is a team; in a singles game it is one athlete. One policy file, `cerbos/policies/game_side.yaml`, holds the rules for both. `create` and `delete` make and remove a whole side, and only the owner, editors and admins may do that. `add_user` and `remove_user` put a person on a side and take one off. The person concerned is the target: whoever is the target themselves joins or leaves, and to leave they must also be on the side. A guest has no account and so no target. The owner, editors and admins add and remove any guest; whoever plays may bring guests of their own (`bring_guest` in `cerbos/policies/game.yaml`), see [Guests](#guests). The captain of a league team has `add_user` and `remove_user` on the side made from that team, and only there. When somebody left a singles game that was logged after it was played, their empty side stays, and removing it is `delete`.
 
 ### Sides
 
@@ -274,10 +278,14 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 | Add somebody else, or a guest   | Game owner, editor or admin | Game is not cancelled or forfeited; there is room                      | `addAthlete`     |
 | Add oneself                     | Any authenticated user      | Game visibility is `PUBLIC`; not a league game; there is room          | `addAthlete`     |
 | Add oneself                     | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE`; not a league game; there is room | `addAthlete` |
+| Bring a guest                   | Whoever plays in the game   | Not a league game; it is still ahead; at most two each; a place is free and nobody waits | `addAthlete` |
+| Put in somebody of a side who has not answered | The captain of the side's league team, or an organizer | The game is still ahead | `addAthlete` |
 | Move anybody, guests included   | Game owner, editor or admin | A team game, not cancelled or forfeited; also into a full team         | `moveAthlete`    |
 | Move oneself                    | The athlete themselves      | A team game, and they may add themselves to the other team             | `moveAthlete`    |
 | Remove anybody, guests included | Game owner, editor or admin | Any status                                                             | `removeAthletes` |
 | Remove oneself                  | The athlete themselves      | Game is not finalized; a league game has not begun, or is cancelled    | `removeAthletes` |
+| Remove a guest                  | Whoever brought them        | As for removing oneself                                                | `removeAthletes` |
+| Remove somebody of a side       | The captain of the side's league team | The game is still ahead                                      | `removeAthletes` |
 | Copy a league team's players again | League admin             | The side was made from a league team; nobody in the game has a number  | `refreshSideFromTeam` |
 
 A league game has begun when its start time has passed, or when it was started, finalized or forfeited before that. A cancelled game never counts as begun. The athletes of a game that has begun cannot leave, so that nobody takes their statistics out of the season with them. A result that was reported and then disputed changes nothing about that. When an organizer moves the start of a game that is still `SCHEDULED` to a later time, it has not begun any more, and its athletes can leave again. The owner, editors and admins can still take anybody off, themselves included; for themselves not in a forfeited game, where another of them has to do it.
@@ -290,6 +298,12 @@ A league game has begun when its start time has passed, or when it was started, 
 
 **Joining a game yourself** follows the rule of `GameAction.JOIN` in singles and of `GameSideAction.JOIN` for a team: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team or the singles game has room, and no block stands between you and one of its organizers, unless you are a member of the game's group. From the moment a place of the game's own closes to everyone else ([The place after a game](#visibility-based-access)), and at the same moment for a game at a venue, only the people involved can still add themselves; the organizers can add anybody else. Being on that team already counts as success. Whoever is on another team of the game changes teams with `moveAthlete`; `addAthlete` refuses them. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are. A league game's sides are filled by the league: nobody but these people can put themselves on one, whatever the game's visibility, and an accepted invitation does not change that.
 
+### Guests
+
+A guest whom a player brought (`game_athlete.brought_by_athlete_id`) takes a place like everybody else and never waits: without a free place the guest is refused. When the player's place ends or they can no longer come, for whatever reason, their guests' places are deleted with it, before and after the start. A guest whom an organizer added was brought by nobody: they belong to the game, there is no limit to them, they stay when that organizer drops out, and any organizer can take them off. An organizer who plays adds guests in this second way.
+
+`GameAthlete.broughtByViewer` tells a player which guests are theirs. Nobody is told who brought somebody else's guest.
+
 ### Answers
 
 Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A place in a game (`GameAthlete`) keeps the answer, and may be on no side yet. Whoever has not said `OUT` and does not wait plays. `OUT` from somebody who has no place and whom the game does not expect (no member of its group, and no league game) succeeds and leaves no place, so it gives no right to read the game.
@@ -300,13 +314,16 @@ Until a game starts, a person answers it with `answerGame`: `IN` or `OUT`. A pla
 | Answer a league game | Whoever has a place in it, and invitees | `answerGame` |
 | See how many are in and how many wait | Whoever may read the game | `Game.answers`, `GameSide.answers` |
 | See who waits, who can't come and who has not answered, with their numbers | Owner, editors, members and admins of its group, admins of its league | `Game.answers` |
-| See what an athlete answered | Whoever may read the game; in a league game only the people of the row above. One's own answer always | `GameAthlete.answer` |
+| See who of one side can't come and has not answered, with their numbers | The people of the row above; in a league game also the captain and the players of that side's team | `GameSide.answers`, `GameSide.cannot` |
+| See what an athlete answered | Whoever may read the game; in a league game only the people of the two rows above. One's own answer always | `GameAthlete.answer` |
 
-`null` says that a list or a number is not for the viewer.
+`null` says that a list or a number is not for the viewer. The people of a league team get nothing about the other team or the whole game but how many are in. `AnswerReaders` decides this for the lists and for each athlete.
 
 **Places.** `Game.places` limits how many can be in; a league game has no such number. Whoever says `IN` while no place is free, or while others wait, waits. When a place comes free or there are more places, the first in line is in. On the last day before the start nobody moves up: a free place goes to whoever says `IN` first. Fewer places put nobody out. The game's row lock decides who gets the last place.
 
 **Organizers** put somebody in with `addAthlete`, past those who wait, while a place is free. They cannot put in somebody who said `OUT`; only that person can. Whoever takes themselves off a game that is still ahead keeps a place with `OUT`. When an organizer takes an account off, it keeps one only if the game expects it: a member of the game's group, or anybody in a league game. Everybody else loses the place, also one with `OUT`, and with it the right to read a `PRIVATE` game, unless an invitation or a role gives it to them; the organizers can add them again. Once the game has started, `answerGame` is refused, places no longer count and the organizers correct who played.
+
+**Captains** do the same for the side made from their league team until the game starts: they put in a player who has not answered and take one off, who then has the answer `OUT`. They add nobody who is not on the side.
 
 **A block** with one of the game's organizers stops `IN` as it stops joining, but not for a member of the game's group, nor for somebody a league put on a side. Nobody is stopped from saying `OUT`.
 
@@ -1095,6 +1112,7 @@ An admin of the game's league or group may do what an editor may do here, except
 | Self-join (PROTECTED/PRIVATE)           |           |               | Yes   | Yes    |             | Yes              |                 |
 | Answer (PUBLIC)                         |           | Yes           | Yes   | Yes    | Yes         | Yes              | Yes             |
 | Answer (PROTECTED/PRIVATE)              |           |               | Yes   | Yes    | Yes         | Yes              | Yes             |
+| Bring a guest (not in a league game)    |           |               | Yes   | Yes    | Yes         |                  |                 |
 | Self-remove from game                   |           |               |       |        | Yes         |                  |                 |
 | Finalize results (requires COMPLETE)    |           |               | Yes   | Yes    |             |                  |                 |
 | Unfinalize results (requires FINALIZED) |           |               | Yes   | Yes    |             |                  |                 |

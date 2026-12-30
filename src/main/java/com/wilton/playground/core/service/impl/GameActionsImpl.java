@@ -157,9 +157,8 @@ class GameActionsImpl implements GameActions {
 
     private Map<Long, GameState> statesOf(List<Game> games, Long viewerId) {
         Set<Long> gameIds = games.stream().map(Game::getId).collect(Collectors.toSet());
-        Map<Long, Set<Long>> sideIds = gameSideRepository.findIdRowsByGameIdIn(gameIds).stream()
-                .collect(Collectors.groupingBy(
-                        SideIdRow::gameId, Collectors.mapping(SideIdRow::sideId, Collectors.toSet())));
+        Map<Long, List<SideIdRow>> sides = gameSideRepository.findIdRowsByGameIdIn(gameIds).stream()
+                .collect(Collectors.groupingBy(SideIdRow::gameId));
         Map<Long, List<AthletePlaceRow>> athletes = gameAthleteRepository.findPlaceRowsByGameIdIn(gameIds).stream()
                 .collect(Collectors.groupingBy(AthletePlaceRow::gameId));
         Instant now = Instant.now();
@@ -168,14 +167,14 @@ class GameActionsImpl implements GameActions {
                         Game::getId,
                         game -> stateOf(
                                 game,
-                                sideIds.getOrDefault(game.getId(), Set.of()),
+                                sides.getOrDefault(game.getId(), List.of()),
                                 athletes.getOrDefault(game.getId(), List.of()),
                                 viewerId,
                                 now)));
     }
 
     private GameState stateOf(
-            Game game, Set<Long> sideIds, List<AthletePlaceRow> athletes, Long viewerId, Instant now) {
+            Game game, List<SideIdRow> sides, List<AthletePlaceRow> athletes, Long viewerId, Instant now) {
         long playing = athletes.stream().filter(AthletePlaceRow::plays).count();
         long waiting = athletes.stream()
                 .filter(athlete -> athlete.answer() == GameAnswer.WAITING)
@@ -188,7 +187,10 @@ class GameActionsImpl implements GameActions {
                 OpenPlaces.isOpen(game, now),
                 gameSides.ruleOf(game),
                 Attendance.of(game, now, playing, waiting),
-                sideIds,
+                sides.stream().map(SideIdRow::sideId).collect(Collectors.toSet()),
+                sides.stream()
+                        .filter(side -> side.leagueTeamId() != null)
+                        .collect(Collectors.toMap(SideIdRow::sideId, SideIdRow::leagueTeamId)),
                 athletes,
                 viewerId);
     }
@@ -221,8 +223,12 @@ class GameActionsImpl implements GameActions {
             Long gameId = question.gameId();
             requests.put(question, GameRules.policiesFor(question, facts.get(gameId), states.get(gameId)));
         }
+        boolean asksAboutALeagueTeam = questions.stream()
+                .anyMatch(question -> GameRules.leagueTeamAskedAbout(question, states.get(question.gameId())) != null);
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionService.hasPermission(
-                gamePermissionPrincipals.build(principal),
+                asksAboutALeagueTeam
+                        ? gamePermissionPrincipals.buildWithLeagueTeams(principal)
+                        : gamePermissionPrincipals.build(principal),
                 requests.values().stream().flatMap(List::stream).toList());
         return questions.stream()
                 .filter(question -> requests.get(question).stream().allMatch(request -> isPermitted(request, answers)))

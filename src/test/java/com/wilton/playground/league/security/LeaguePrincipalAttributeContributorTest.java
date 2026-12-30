@@ -122,6 +122,20 @@ class LeaguePrincipalAttributeContributorTest {
         }
     }
 
+    @Test
+    void leagueTeams_areThoseTheyLeadAndThoseTheyPlayFor_andAreAskedOnce() {
+        when(leagueTeamRepository.findIdsWhereCaptain(USER_ID)).thenReturn(List.of(60L));
+        when(leagueTeamRepository.findIdsWherePlayer(USER_ID)).thenReturn(Set.of(60L, 61L));
+
+        for (int time = 0; time < 2; time++) {
+            assertThat(contributor.captainOfLeagueTeamIds(principal)).containsExactly(60L);
+            assertThat(contributor.playsForLeagueTeamIds(principal)).containsExactlyInAnyOrder(60L, 61L);
+        }
+
+        verify(leagueTeamRepository, times(1)).findIdsWhereCaptain(USER_ID);
+        verify(leagueTeamRepository, times(1)).findIdsWherePlayer(USER_ID);
+    }
+
     @Nested
     class GameParentAdminIds {
 

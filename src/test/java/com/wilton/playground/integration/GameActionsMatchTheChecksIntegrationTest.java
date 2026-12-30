@@ -103,6 +103,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String JOIN_TEAM = TO_TEAM + "{ userId: %5$d } })";
     private static final String ADD_TO_TEAM = TO_TEAM + "{ userId: %2$d } })";
     private static final String ADD_GUEST = TO_TEAM + "{ guestName: \"Dave\" } })";
+    private static final String BRING_GUEST = TO_TEAM + "{ guestName: \"Ed\" } })";
+    private static final String BRING_GUEST_TO_SINGLES = TO_SINGLES + "{ guestName: \"Ed\" } })";
     private static final String JOIN_SINGLES = TO_SINGLES + "{ userId: %5$d } })";
     private static final String ADD_TO_SINGLES = TO_SINGLES + "{ userId: %2$d } })";
     private static final String ADD_TEAM = "addSide(input: { requestId: \"%7$s\", gameId: %1$s, name: \"New\" })";
@@ -237,6 +239,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         "joiningAfterTheGame",
         "addingOthers",
         "addingGuestsAndTakingOthersOff",
+        "bringingAGuest",
         "movingOneself",
         "movingOthers",
         "leaving",
@@ -463,6 +466,18 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         row(mutation, GameAction.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
                         row(mutation, GameAction.ADD_PARTICIPANTS, STRANGER, PICKUP, SCHEDULED, REFUSED),
                         row(mutation, GameAction.ADD_PARTICIPANTS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED)));
+    }
+
+    private static Stream<Row> bringingAGuest() {
+        return Stream.of(
+                row(BRING_GUEST, GameAction.BRING_GUEST, PLAYER, PICKUP, SCHEDULED, ALLOWED),
+                row(BRING_GUEST, GameAction.BRING_GUEST, STRANGER, PICKUP, SCHEDULED, REFUSED),
+                row(BRING_GUEST, GameAction.BRING_GUEST, INVITED, PROTECTED, SCHEDULED, REFUSED),
+                row(BRING_GUEST, GameAction.BRING_GUEST, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
+                row(BRING_GUEST, GameAction.BRING_GUEST, PLAYER, LEAGUE, SCHEDULED, REFUSED),
+                row(BRING_GUEST_TO_SINGLES, GameAction.BRING_GUEST, PLAYER, SINGLES, SCHEDULED, ALLOWED),
+                row(BRING_GUEST_TO_SINGLES, GameAction.BRING_GUEST, PLAYER, SINGLES, IN_PROGRESS, REFUSED),
+                row(BRING_GUEST_TO_SINGLES, GameAction.BRING_GUEST, PLAYER, ARCHIVED_SINGLES, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> movingOneself() {
@@ -793,7 +808,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             default -> {}
         }
         bringTo(row.status(), owner, gameId);
-        if (row.field().equals("answerGame") && row.status() != IN_PROGRESS) {
+        boolean needsAGameAhead =
+                row.field().equals("answerGame") || row.anyOf().contains(GameAction.BRING_GUEST);
+        if (needsAGameAhead && row.status() != IN_PROGRESS) {
             moveStart(gameId, Instant.now().plus(2, ChronoUnit.DAYS));
         }
         return new Scene(gameId, people, otherEditor, account("match-newcomer"));

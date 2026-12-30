@@ -68,3 +68,23 @@ derivedRoles:
               - expr: has(request.principal.attr.leagueAdminIds)
               - expr: size(request.principal.attr.leagueAdminIds) > 0
               - expr: request.resource.attr.game_league_id in request.principal.attr.leagueAdminIds
+
+    - name: game_side_captain
+      parentRoles: ["user"]
+      condition:
+        match:
+          all:
+            of:
+              - expr: has(request.resource.attr.side_league_team_id)
+              - expr: has(request.principal.attr.captainOfLeagueTeamIds)
+              - expr: request.resource.attr.side_league_team_id in request.principal.attr.captainOfLeagueTeamIds
+
+    - name: game_side_player
+      parentRoles: ["user"]
+      condition:
+        match:
+          all:
+            of:
+              - expr: has(request.resource.attr.side_league_team_id)
+              - expr: has(request.principal.attr.playsForLeagueTeamIds)
+              - expr: request.resource.attr.side_league_team_id in request.principal.attr.playsForLeagueTeamIds

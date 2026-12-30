@@ -169,9 +169,9 @@ class GameAthletePlaysTest extends AbstractDataJpaTest {
 
             assertThat(gameAthleteRepository.findPlaceRowsByGameIdIn(List.of(gameId)))
                     .containsExactlyInAnyOrder(
-                            new AthletePlaceRow(gameId, sideId, aliceId, GameAnswer.OUT, false),
-                            new AthletePlaceRow(gameId, sideId, bobId, null, true),
-                            new AthletePlaceRow(gameId, null, null, GameAnswer.IN, true));
+                            new AthletePlaceRow(gameId, sideId, aliceId, GameAnswer.OUT, false, null),
+                            new AthletePlaceRow(gameId, sideId, bobId, null, true, null),
+                            new AthletePlaceRow(gameId, null, null, GameAnswer.IN, true, null));
         }
 
         @Test

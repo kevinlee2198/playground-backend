@@ -32,8 +32,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -112,6 +114,11 @@ class GameSideServiceImpl implements GameSideService {
     @Transactional(propagation = Propagation.MANDATORY)
     public GameSide addAthlete(LockedGame locked, AddAthleteRequest request, PlaygroundPrincipal principal) {
         Game game = locked.game();
+        if (request.userId() == null
+                && !sidePermissions.isOrganizer(
+                        PlaygroundResourceAction.ADD_USER, sidePermissions.behindTheLock(locked), principal)) {
+            return bringGuest(locked, request, principal);
+        }
         GameQuestion joining = request.sideId() == null
                 ? GameQuestion.ofGame(game.getId(), GameAction.JOIN)
                 : GameQuestion.ofSide(game.getId(), request.sideId(), GameSideAction.JOIN);
@@ -119,11 +126,52 @@ class GameSideServiceImpl implements GameSideService {
 
         GameSide side = sideFor(request.sideId(), game);
         Person person = request.userId() == null
-                ? personService.addGuest(request.guestName(), principal.id())
+                ? guestOf(request, principal)
                 : personService.getOwnPersons(List.of(request.userId())).getFirst();
         gameAnswers.putIn(locked, side, List.of(person), request.requestId(), principal.id());
 
         gameEventPublisher.pushGameChanged(game.getId());
+        return side;
+    }
+
+    private GameSide bringGuest(LockedGame locked, AddAthleteRequest request, PlaygroundPrincipal principal) {
+        Game game = locked.game();
+        gameActions.require(Set.of(GameQuestion.ofGame(game.getId(), GameAction.BRING_GUEST)), locked, principal);
+
+        GameSide side = request.sideId() == null ? null : gameSides.lockSideWithRoom(request.sideId(), game);
+        GameAthlete guest =
+                gameAnswers.bring(locked, side, guestOf(request, principal), request.requestId(), principal.id());
+
+        gameEventPublisher.pushGameChanged(game.getId());
+        return guest.getSide();
+    }
+
+    private Person guestOf(AddAthleteRequest request, PlaygroundPrincipal principal) {
+        Long guestId = request.guestId();
+        if (guestId == null) {
+            return personService.addGuest(request.guestName(), principal.id());
+        }
+        return personService.lockOwnGuests(List.of(guestId), principal.id()).stream()
+                .filter(guest -> guest.getUserId() == null)
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("guest", "id", guestId));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public GameSide putIn(LockedGame locked, GameAthlete athlete, PlaygroundPrincipal principal) {
+        Long gameId = locked.game().getId();
+        GameSide side = athlete.getSide();
+        gameActions.require(
+                Set.of(
+                        GameQuestion.ofGame(gameId, GameAction.ADD_PARTICIPANTS),
+                        GameQuestion.ofSide(gameId, side.getId(), GameSideAction.ADD_PARTICIPANTS)),
+                locked,
+                principal);
+
+        gameAnswers.putIn(locked, side, List.of(athlete.getPerson()), null, principal.id());
+
+        gameEventPublisher.pushGameChanged(gameId);
         return side;
     }
 
@@ -181,10 +229,15 @@ class GameSideServiceImpl implements GameSideService {
     @Transactional
     public void removeAthletes(Long gameId, Set<Long> athleteIds, PlaygroundPrincipal principal) {
         GameAccess unlocked = sidePermissions.beforeTheLock(gameId).orElseThrow(() -> gameNotFound(gameId));
-        if (areOwnPlaces(gameAthleteRepository.findRosterRowsInGame(gameId, athleteIds), athleteIds, principal)) {
+        List<SideRosterRow> asked = gameAthleteRepository.findRosterRowsInGame(gameId, athleteIds);
+        if (areOwnPlaces(asked, athleteIds, principal)) {
             sidePermissions.requireLeaving(unlocked, principal);
         } else {
-            sidePermissions.requireOrganizer(PlaygroundResourceAction.REMOVE_USER, unlocked, principal);
+            sidePermissions.requireOrganizerOrCaptain(
+                    PlaygroundResourceAction.REMOVE_USER,
+                    unlocked,
+                    theOnlyOne(SideRosterRow::getLeagueTeamId, asked, athleteIds),
+                    principal);
         }
 
         LockedGame locked = gameWriteGate.lockForWrite(gameId).orElseThrow(() -> gameNotFound(gameId));
@@ -193,9 +246,7 @@ class GameSideServiceImpl implements GameSideService {
         if (areOwnPlaces(places, athleteIds, principal)) {
             requireMayLeave(locked, principal);
         } else {
-            sidePermissions.requireOrganizer(
-                    PlaygroundResourceAction.REMOVE_USER, sidePermissions.behindTheLock(locked), principal);
-            locked.requireWritable(GameWriteKind.ROSTER);
+            requireMayTakeOff(theOnlyOne(SideRosterRow::getSideId, places, athleteIds), locked, principal);
         }
         if (places.isEmpty()) {
             return;
@@ -218,13 +269,42 @@ class GameSideServiceImpl implements GameSideService {
             List<SideRosterRow> places, Set<Long> athleteIds, PlaygroundPrincipal principal) {
         return !places.isEmpty()
                 && places.size() == athleteIds.size()
-                && places.stream().allMatch(place -> principal.id().equals(place.getUserId()));
+                && places.stream()
+                        .allMatch(place -> principal.id().equals(place.getUserId())
+                                || principal.id().equals(place.getBroughtByUserId()));
+    }
+
+    private static Long theOnlyOne(
+            Function<SideRosterRow, Long> idOf, List<SideRosterRow> places, Set<Long> athleteIds) {
+        Set<Long> ids = places.stream().map(idOf).collect(Collectors.toSet());
+        return places.size() == athleteIds.size() && ids.size() == 1
+                ? ids.iterator().next()
+                : null;
+    }
+
+    private void requireMayTakeOff(Long theirSideId, LockedGame locked, PlaygroundPrincipal principal) {
+        if (sidePermissions.isOrganizer(
+                PlaygroundResourceAction.REMOVE_USER, sidePermissions.behindTheLock(locked), principal)) {
+            locked.requireWritable(GameWriteKind.ROSTER);
+            return;
+        }
+        if (theirSideId == null) {
+            throw new AccessDeniedException("Only an organizer may take off athletes of more than one side");
+        }
+        gameActions.require(
+                Set.of(GameQuestion.ofSide(locked.game().getId(), theirSideId, GameSideAction.ADD_PARTICIPANTS)),
+                locked,
+                principal);
     }
 
     private void remove(List<SideRosterRow> places, Game game, PlaygroundPrincipal principal) {
         boolean singles = gameSides.ruleOf(game).isSingles();
         Set<Long> sideIds = new HashSet<>();
         Set<Long> athleteIds = new HashSet<>();
+        if (singles) {
+            sideIds.addAll(gameAthleteRepository.findSideIdsOfGuestsOf(
+                    places.stream().map(SideRosterRow::getAthleteId).toList()));
+        }
         for (SideRosterRow place : places) {
             boolean leavesRecordedGame = game.isRecorded() && principal.id().equals(place.getUserId());
             if (singles && !leavesRecordedGame && place.getSideId() != null) {
@@ -257,6 +337,9 @@ class GameSideServiceImpl implements GameSideService {
             gameAnswers.takeSideAway(locked, side, principal.id());
         } else {
             Set<Long> before = accountsBefore(game);
+            if (gameSides.ruleOf(game).isSingles()) {
+                gameSideRepository.deleteAllByIdInBatch(gameAthleteRepository.findSideIdsOfGuestsOfSide(id));
+            }
             gameSideRepository.delete(side);
             recordLeaves(game, before, principal);
         }
