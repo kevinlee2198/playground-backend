@@ -1,6 +1,7 @@
 package com.wilton.playground.league.competition.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
+import com.wilton.playground.core.domain.GameResult;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

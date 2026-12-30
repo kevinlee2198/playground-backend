@@ -18,6 +18,7 @@ import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificat
 import com.wilton.playground.notification.controller.dto.MemberJoinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.ReportDecidedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.SeasonStatusChangedNotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.domain.NotificationTemplate;
@@ -26,6 +27,8 @@ import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class NotificationToNotificationGraphQLDtoTest {
 
@@ -38,6 +41,14 @@ class NotificationToNotificationGraphQLDtoTest {
         assertThat(dto.getInvitationId()).isEqualTo(5L);
         assertThat(dto.getCommunityId()).isEqualTo(9L);
         assertThat(dto.getInviterId()).isEqualTo(1L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void reportDecided_saysWhetherSomethingWasDone(boolean actionTaken) {
+        NotificationGraphQLDto dto = convert(NotificationTemplate.REPORT_DECIDED, Map.of("actionTaken", actionTaken));
+
+        assertThat(((ReportDecidedNotificationGraphQLDto) dto).isActionTaken()).isEqualTo(actionTaken);
     }
 
     @Nested

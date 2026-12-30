@@ -214,6 +214,22 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
         }
 
         @Test
+        void ofAMessageInTheChatOfAGroup_namesTheGroup() {
+            GroupTestFixtures groups = new GroupTestFixtures(author.tester());
+            String group = groups.createGroup("Sunday Runners");
+            groups.addMember(group, reporter.tester(), reporter.id());
+            awaitEventPublicationsDrained();
+            String chat = jdbcTemplate.queryForObject(
+                    "select id from chat_room where community_id = ?", String.class, Long.valueOf(group));
+
+            assertReported(reporter, report("chatMessageId: " + sendText(author, chat, "Hi")));
+
+            assertThat(lines())
+                    .extracting(line -> line.get("part"), line -> line.get("text"))
+                    .containsExactly(tuple("MESSAGE", "Hi"), tuple("CHAT_NAME", "Sunday Runners"));
+        }
+
+        @Test
         void ofAMessage_countsNoDeletedMessageAndNoJoinedLineAmongTheFive() {
             String chat = createChat("Friday", reporter);
             for (String text : List.of("One", "Two", "Three")) {

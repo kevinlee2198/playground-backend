@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.util.StringUtils;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -35,6 +36,16 @@ abstract class AbstractReportIntegrationTest extends AbstractGameRecordingIntegr
         fixtures.stubObjectPresent();
         author = account("report-author");
         reporter = account("report-reporter");
+    }
+
+    Account staff(String sub) {
+        HttpGraphQlTester tester = authenticatedTesterWithRoles(sub, Map.of(CLIENT_ID, List.of("staff")));
+        return new Account(tester, getCurrentUserId(tester));
+    }
+
+    static String dismiss(Object caseId, int lastReportNumber) {
+        return "decideReport(input: { caseId: %s, lastReportNumber: %d, decision: DISMISS })"
+                .formatted(caseId, lastReportNumber);
     }
 
     static String report(String subject) {

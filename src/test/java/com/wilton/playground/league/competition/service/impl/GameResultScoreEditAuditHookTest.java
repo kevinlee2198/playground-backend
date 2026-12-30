@@ -6,11 +6,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.league.competition.domain.GameResult;
+import com.wilton.playground.core.domain.GameResult;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
-import com.wilton.playground.league.competition.repository.GameResultRepository;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;

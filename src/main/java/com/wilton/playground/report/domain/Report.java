@@ -56,6 +56,9 @@ public class Report {
     @Column(name = "file_type")
     private String fileType;
 
+    @Column(name = "action_id")
+    private Long actionId;
+
     @Column(name = "created_date")
     private Instant createdDate;
 
@@ -86,5 +89,45 @@ public class Report {
             this.fileKey = thing.file().key();
             this.fileType = thing.file().mimeType();
         }
+    }
+
+    public Long getCaseId() {
+        return caseId;
+    }
+
+    public int getNumber() {
+        return number;
+    }
+
+    public Long getReporterId() {
+        return reporterId;
+    }
+
+    public ReportReason getReason() {
+        return reason;
+    }
+
+    public String getNote() {
+        return note;
+    }
+
+    public String getFileKey() {
+        return fileKey;
+    }
+
+    public String getFileType() {
+        return fileType;
+    }
+
+    public Instant getCreatedDate() {
+        return createdDate;
+    }
+
+    public List<ReportLine> getLines() {
+        return List.copyOf(lines);
+    }
+
+    public void decidedBy(ReportAction action) {
+        this.actionId = action.getId();
     }
 }

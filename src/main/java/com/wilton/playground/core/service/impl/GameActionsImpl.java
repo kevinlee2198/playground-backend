@@ -14,6 +14,7 @@ import com.wilton.playground.core.domain.GameAnswer;
 import com.wilton.playground.core.repository.AthletePlaceRow;
 import com.wilton.playground.core.repository.GameAthleteRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameResultRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideIdRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
@@ -21,7 +22,6 @@ import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
-import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.LockedGame;
@@ -51,7 +51,7 @@ class GameActionsImpl implements GameActions {
     private final GameSides gameSides;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
-    private final GameResultPresence gameResultPresence;
+    private final GameResultRepository gameResultRepository;
     private final GameWriteGate gameWriteGate;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final PermissionService permissionService;
@@ -65,7 +65,7 @@ class GameActionsImpl implements GameActions {
             GameSides gameSides,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
-            GameResultPresence gameResultPresence,
+            GameResultRepository gameResultRepository,
             GameWriteGate gameWriteGate,
             GamePermissionPrincipals gamePermissionPrincipals,
             PermissionService permissionService,
@@ -76,7 +76,7 @@ class GameActionsImpl implements GameActions {
         this.gameSides = gameSides;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
-        this.gameResultPresence = gameResultPresence;
+        this.gameResultRepository = gameResultRepository;
         this.gameWriteGate = gameWriteGate;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.permissionService = permissionService;
@@ -253,7 +253,7 @@ class GameActionsImpl implements GameActions {
     }
 
     private Map<Long, PolicyFacts> policyFactsOf(List<Game> games) {
-        Set<Long> gameIdsWithResult = gameResultPresence.gameIdsWithResult(
+        Set<Long> gameIdsWithResult = gameResultRepository.findIdsByIdIn(
                 games.stream().map(Game::getId).collect(Collectors.toSet()));
         Map<Long, PolicyFacts> facts = new HashMap<>();
         for (Game game : games) {

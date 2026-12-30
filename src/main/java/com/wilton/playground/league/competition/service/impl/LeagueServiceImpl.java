@@ -16,9 +16,9 @@ import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.repository.ArchivePreviewCountsRow;
-import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.repository.SeasonGameRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
@@ -84,7 +84,7 @@ class LeagueServiceImpl implements LeagueService {
     private final LeaguePermissionContext permissionContext;
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
-    private final GameResultRepository gameResultRepository;
+    private final SeasonGameRepository seasonGameRepository;
     private final GameCommands gameCommands;
     private final GameEventPublisher gameEventPublisher;
     private final SeasonRepository seasonRepository;
@@ -102,7 +102,7 @@ class LeagueServiceImpl implements LeagueService {
             LeaguePermissionContext permissionContext,
             ChatRoomService chatRoomService,
             ApplicationEventPublisher eventPublisher,
-            GameResultRepository gameResultRepository,
+            SeasonGameRepository seasonGameRepository,
             GameCommands gameCommands,
             GameEventPublisher gameEventPublisher,
             SeasonRepository seasonRepository,
@@ -117,7 +117,7 @@ class LeagueServiceImpl implements LeagueService {
         this.permissionContext = permissionContext;
         this.chatRoomService = chatRoomService;
         this.eventPublisher = eventPublisher;
-        this.gameResultRepository = gameResultRepository;
+        this.seasonGameRepository = seasonGameRepository;
         this.gameCommands = gameCommands;
         this.gameEventPublisher = gameEventPublisher;
         this.seasonRepository = seasonRepository;
@@ -234,7 +234,7 @@ class LeagueServiceImpl implements LeagueService {
         invitationRepository.revokeOpen(leagueId, now, principal.id());
         inviteLinkRepository.revokeAll(leagueId, now, principal.id());
         List<Long> cancelled =
-                gameCommands.cancelForOwnerArchive(gameResultRepository.findIdsToCancelAtArchive(leagueId, now), now);
+                gameCommands.cancelForOwnerArchive(seasonGameRepository.findIdsToCancelAtArchive(leagueId, now), now);
         completeActiveSeasons(leagueId);
         eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id(), cancelled.size()));
         return new ArchivedLeague(saved, cancelled.size());
@@ -333,7 +333,7 @@ class LeagueServiceImpl implements LeagueService {
             return Map.of();
         }
         Map<Long, ArchivePreviewCountsRow> countsByLeagueId = new HashMap<>();
-        for (ArchivePreviewCountsRow row : gameResultRepository.countArchivePreview(allowed, Instant.now())) {
+        for (ArchivePreviewCountsRow row : seasonGameRepository.countArchivePreview(allowed, Instant.now())) {
             countsByLeagueId.put(row.getLeagueId(), row);
         }
         Map<Long, Integer> activeSeasonsByLeagueId = new HashMap<>();

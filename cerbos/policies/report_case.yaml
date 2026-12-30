@@ -1,0 +1,11 @@
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: "default"
+  resource: "report_case"
+  rules:
+    - actions:
+        - decide
+      effect: EFFECT_ALLOW
+      roles:
+        - staff

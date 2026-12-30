@@ -3,6 +3,7 @@ package com.wilton.playground.resource.service;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
@@ -92,6 +93,13 @@ public interface ResourceService {
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no PERMANENT resource exists with this ID
      */
     String generateDownloadUrl(Long resourceId);
+
+    /**
+     * Opens a file that {@link HeldFiles} keeps, for a short time, also when its row is gone. <b>Nothing is checked
+     * here:</b> the caller must have found out that this person may see it. Whoever has the URL can open the file, so
+     * it is never logged.
+     */
+    String heldFileUrl(String key, FileFormat format);
 
     void deleteResource(Long resourceId, PlaygroundPrincipal principal);
 

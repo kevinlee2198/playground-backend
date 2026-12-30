@@ -41,9 +41,9 @@ import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.repository.ArchivePreviewCountsRow;
-import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.repository.SeasonGameRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
@@ -116,7 +116,7 @@ class LeagueServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private GameResultRepository gameResultRepository;
+    private SeasonGameRepository seasonGameRepository;
 
     @Mock
     private GameCommands gameCommands;
@@ -150,7 +150,7 @@ class LeagueServiceImplTest {
                 permissionContext,
                 chatRoomService,
                 eventPublisher,
-                gameResultRepository,
+                seasonGameRepository,
                 gameCommands,
                 gameEventPublisher,
                 seasonRepository,
@@ -476,7 +476,7 @@ class LeagueServiceImplTest {
         }
 
         private void stubUpcomingIds() {
-            when(gameResultRepository.findIdsToCancelAtArchive(eq(LEAGUE_ID), any()))
+            when(seasonGameRepository.findIdsToCancelAtArchive(eq(LEAGUE_ID), any()))
                     .thenReturn(UPCOMING_IDS);
         }
 
@@ -491,11 +491,11 @@ class LeagueServiceImplTest {
             assertThat(result.league().isArchived()).isTrue();
             ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
             InOrder order = inOrder(
-                    leagueRepository, invitationRepository, inviteLinkRepository, gameResultRepository, gameCommands);
+                    leagueRepository, invitationRepository, inviteLinkRepository, seasonGameRepository, gameCommands);
             order.verify(leagueRepository).saveAndFlush(league);
             order.verify(invitationRepository).revokeOpen(eq(LEAGUE_ID), now.capture(), eq(CREATOR_ID));
             order.verify(inviteLinkRepository).revokeAll(eq(LEAGUE_ID), now.capture(), eq(CREATOR_ID));
-            order.verify(gameResultRepository).findIdsToCancelAtArchive(eq(LEAGUE_ID), now.capture());
+            order.verify(seasonGameRepository).findIdsToCancelAtArchive(eq(LEAGUE_ID), now.capture());
             order.verify(gameCommands).cancelForOwnerArchive(eq(UPCOMING_IDS), now.capture());
             assertThat(now.getAllValues()).hasSize(4).containsOnly(now.getValue());
             assertThat(now.getValue()).isAfterOrEqualTo(before);
@@ -532,7 +532,7 @@ class LeagueServiceImplTest {
             service.archiveLeague(LEAGUE_ID, principal());
 
             ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
-            verify(gameResultRepository).findIdsToCancelAtArchive(eq(LEAGUE_ID), now.capture());
+            verify(seasonGameRepository).findIdsToCancelAtArchive(eq(LEAGUE_ID), now.capture());
             verify(gameCommands).cancelForOwnerArchive(List.of(3L, 4L), now.getValue());
         }
 
@@ -544,7 +544,7 @@ class LeagueServiceImplTest {
 
             assertThat(result.league().isArchived()).isTrue();
             assertThat(result.cancelledGameCount()).isZero();
-            verifyNoInteractions(invitationRepository, inviteLinkRepository, gameResultRepository, gameCommands);
+            verifyNoInteractions(invitationRepository, inviteLinkRepository, seasonGameRepository, gameCommands);
             verify(leagueRepository, never()).saveAndFlush(any());
             verify(eventPublisher, never()).publishEvent(any());
         }
@@ -561,7 +561,7 @@ class LeagueServiceImplTest {
 
             verify(leagueRepository, never()).saveAndFlush(any());
             verifyNoInteractions(
-                    invitationRepository, inviteLinkRepository, gameResultRepository, gameCommands, eventPublisher);
+                    invitationRepository, inviteLinkRepository, seasonGameRepository, gameCommands, eventPublisher);
         }
 
         @Test
@@ -841,7 +841,7 @@ class LeagueServiceImplTest {
         void admin_activeLeague_returnsTheCounts() {
             stubLeagues(leagueWithStatus(1L, LeagueStatus.ACTIVE));
             when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of(1L)));
-            when(gameResultRepository.countArchivePreview(eq(Set.of(1L)), any()))
+            when(seasonGameRepository.countArchivePreview(eq(Set.of(1L)), any()))
                     .thenReturn(List.of(countsRow(1L, 1, 2, 3)));
             when(seasonRepository.findByLeagueIdInAndStatus(Set.of(1L), SeasonStatus.ACTIVE))
                     .thenReturn(List.of(activeSeason(1L)));
@@ -866,7 +866,7 @@ class LeagueServiceImplTest {
 
             assertThat(service.archivePreviews(Set.of(1L), principal)).isEmpty();
 
-            verifyNoInteractions(gameResultRepository, seasonRepository);
+            verifyNoInteractions(seasonGameRepository, seasonRepository);
         }
 
         @Test
@@ -887,7 +887,7 @@ class LeagueServiceImplTest {
         void anonymous_returnsNothing_noCerbos() {
             assertThat(service.archivePreviews(Set.of(1L), null)).isEmpty();
 
-            verifyNoInteractions(leagueRepository, permissionContext, gameResultRepository, seasonRepository);
+            verifyNoInteractions(leagueRepository, permissionContext, seasonGameRepository, seasonRepository);
         }
 
         @Test
@@ -898,7 +898,7 @@ class LeagueServiceImplTest {
                     leagueWithStatus(2L, LeagueStatus.ACTIVE),
                     leagueWithStatus(3L, LeagueStatus.ACTIVE));
             when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(ids));
-            when(gameResultRepository.countArchivePreview(eq(ids), any()))
+            when(seasonGameRepository.countArchivePreview(eq(ids), any()))
                     .thenReturn(List.of(countsRow(1L, 1, 0, 0), countsRow(3L, 0, 0, 2)));
             when(seasonRepository.findByLeagueIdInAndStatus(ids, SeasonStatus.ACTIVE))
                     .thenReturn(List.of(activeSeason(2L), activeSeason(2L)));
@@ -910,7 +910,7 @@ class LeagueServiceImplTest {
                             3L, new LeagueArchivePreview(0, 0, 2, 0)));
             verify(leagueRepository, times(1)).findByIdIn(ids);
             verify(permissionContext, times(1)).isAllowedMany(eq(principal), anyList());
-            verify(gameResultRepository, times(1)).countArchivePreview(eq(ids), any());
+            verify(seasonGameRepository, times(1)).countArchivePreview(eq(ids), any());
             verify(seasonRepository, times(1)).findByLeagueIdInAndStatus(ids, SeasonStatus.ACTIVE);
         }
 
