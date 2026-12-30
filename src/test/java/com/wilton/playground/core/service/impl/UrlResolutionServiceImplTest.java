@@ -32,6 +32,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
@@ -257,6 +258,91 @@ class UrlResolutionServiceImplTest {
                 })
         void privateOrUnknownHost_isRefusedBeforeAnyRequest(String host) {
             assertRefusedBeforeAnyRequest("https://" + host, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0.1.2.3", "192.88.99.1", "224.0.0.1"})
+        void specialPurposeIpv4Address_isRefusedBeforeAnyRequest(String host) {
+            assertRefusedBeforeAnyRequest("https://" + host, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "[fc00::1]",
+                    "[fd12:3456:789a::1]",
+                    "[fe80::1]",
+                    "[fec0::1]",
+                    "[ff02::1]",
+                    "[::]",
+                    "[64:ff9b:1::1]",
+                    "[2001:db8::1]",
+                    "[3fff::1]"
+                })
+        void ipv6AddressThatIsNotPublic_isRefusedBeforeAnyRequest(String host) {
+            assertRefusedBeforeAnyRequest("https://" + host, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "[::ffff:a00:1]",
+                    "[::ffff:7f00:1]",
+                    "[::ffff:a9fe:101]",
+                    "[::a00:1]",
+                    "[::7f00:1]",
+                    "[::a9fe:101]",
+                    "[::808:808]",
+                    "[2002:a00:1::1]",
+                    "[2002:7f00:1::1]",
+                    "[2002:a9fe:101::1]",
+                    "[2002:808:808::1]",
+                    "[64:ff9b::a00:1]",
+                    "[64:ff9b::7f00:1]",
+                    "[64:ff9b::a9fe:101]",
+                    "[64:ff9b::808:808]",
+                    "[2001:0:808:808::f5ff:fffe]",
+                    "[2001:0:808:808::80ff:fffe]",
+                    "[2001:0:808:808::5601:fefe]",
+                    "[2001:0:808:808::f7f7:f7f7]"
+                })
+        void ipv6AddressThatCarriesAnIpv4Address_isRefusedBeforeAnyRequest(String host) {
+            assertRefusedBeforeAnyRequest("https://" + host, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "1.1.1.1",
+                    "100.63.0.1",
+                    "100.128.0.1",
+                    "172.32.0.1",
+                    "[::ffff:808:808]",
+                    "[2001:4860:4860::8888]",
+                    "[2606:4700:4700::1111]",
+                    "[2a00:1450:4001::1]"
+                })
+        void publicAddress_isAccepted(String host) {
+            String url = "https://" + host;
+            server.expect(method(HttpMethod.HEAD)).andRespond(withSuccess());
+            server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
+
+            assertThat(service.resolve(url).resolvedUrl()).isEqualTo(url);
+        }
+
+        @Test
+        void redirectToAnInternalAddress_isRefusedWhenTheClientConnects() {
+            RestClient.Builder redirecting = RestClient.builder().requestInterceptor((request, body, execution) -> {
+                if (request.getMethod() != HttpMethod.HEAD) {
+                    return execution.execute(request, body);
+                }
+                var redirect = new MockClientHttpResponse(new byte[0], HttpStatus.FOUND);
+                redirect.getHeaders().setLocation(URI.create("https://127.0.0.1"));
+                return redirect;
+            });
+            service = new UrlResolutionServiceImpl(redirecting, "");
+
+            assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test

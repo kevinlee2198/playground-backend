@@ -7,7 +7,6 @@ import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import java.io.IOException;
-import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -37,6 +36,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.http.client.InetAddressFilter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpResponse;
@@ -53,6 +53,13 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
     private static final int MAX_REDIRECTS = 3;
     private static final int MAX_HEAD_BYTES = 100_000;
     private static final Duration OEMBED_CACHE_TTL = Duration.ofMinutes(5);
+
+    private static final String ALL_IPV4 = "0.0.0.0/0";
+    private static final String GLOBAL_UNICAST_IPV6 = "2000::/3";
+    private static final String DOCUMENTATION_IPV6 = "3fff::/20";
+    private static final InetAddressFilter PUBLIC_ADDRESSES = InetAddressFilter.externalAddresses()
+            .and(InetAddressFilter.of(ALL_IPV4, GLOBAL_UNICAST_IPV6))
+            .andNot(DOCUMENTATION_IPV6);
 
     private static final Set<String> TRACKING_PARAMS = Set.of(
             "utm_source",
@@ -305,76 +312,9 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
     }
 
     private void validateNotPrivateIp(InetAddress address) {
-        if (address.isLoopbackAddress()
-                || address.isSiteLocalAddress()
-                || address.isLinkLocalAddress()
-                || address.isAnyLocalAddress()
-                || address.isMulticastAddress()
-                || isCarrierGradeNat(address)
-                || isBenchmarkOrReserved(address)) {
+        if (!PUBLIC_ADDRESSES.matches(address)) {
             throw new InputNotAcceptedException();
         }
-
-        if (address instanceof Inet6Address inet6) {
-            byte[] ipv4Bytes = extractMappedIpv4(inet6);
-            if (ipv4Bytes != null) {
-                try {
-                    validateNotPrivateIp(InetAddress.getByAddress(ipv4Bytes));
-                } catch (UnknownHostException e) {
-                    log.warn("Unexpected error extracting IPv4-mapped address from IPv6", e);
-                }
-            }
-        }
-    }
-
-    private static byte[] extractMappedIpv4(Inet6Address inet6) {
-        byte[] bytes = inet6.getAddress();
-        for (int i = 0; i < 10; i++) {
-            if (bytes[i] != 0) {
-                return null;
-            }
-        }
-        if ((bytes[10] & 0xFF) != 0xFF || (bytes[11] & 0xFF) != 0xFF) {
-            return null;
-        }
-        return new byte[] {bytes[12], bytes[13], bytes[14], bytes[15]};
-    }
-
-    private boolean isCarrierGradeNat(InetAddress address) {
-        byte[] bytes = address.getAddress();
-        if (bytes.length == 4) {
-            int first = bytes[0] & 0xFF;
-            int second = bytes[1] & 0xFF;
-            return first == 100 && (second >= 64 && second <= 127);
-        }
-        return false;
-    }
-
-    private boolean isBenchmarkOrReserved(InetAddress address) {
-        byte[] bytes = address.getAddress();
-        if (bytes.length != 4) {
-            return false;
-        }
-        int first = bytes[0] & 0xFF;
-        int second = bytes[1] & 0xFF;
-        int third = bytes[2] & 0xFF;
-
-        if (first == 198 && (second == 18 || second == 19)) {
-            return true;
-        }
-        if (first == 192 && second == 0 && third == 0) {
-            return true;
-        }
-        if (first == 192 && second == 0 && third == 2) {
-            return true;
-        }
-        if (first == 198 && second == 51 && third == 100) {
-            return true;
-        }
-        if (first == 203 && second == 0 && third == 113) {
-            return true;
-        }
-        return first >= 240;
     }
 
     private String followRedirects(String url) {
