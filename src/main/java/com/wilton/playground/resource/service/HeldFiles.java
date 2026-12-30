@@ -3,10 +3,7 @@ package com.wilton.playground.resource.service;
 import java.util.Collection;
 import java.util.Set;
 
-/**
- * Knows which files stay in storage although their owner deleted them, because somebody reported what they show. Every
- * removal of a confirmed file asks it.
- */
+/** Knows which files stay in storage although their owner deleted them, because somebody reported what they show. */
 public interface HeldFiles {
 
     /**
