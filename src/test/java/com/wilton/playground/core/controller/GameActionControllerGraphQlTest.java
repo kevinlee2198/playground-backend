@@ -43,8 +43,8 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({ActionController.class, GameController.class, GameSideController.class})
-class ActionControllerGraphQlTest extends AbstractGraphQlTest {
+@GraphQlTest({GameActionController.class, GameController.class, GameSideController.class})
+class GameActionControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long GAME_ID = 1L;
     private static final Long TEAM_ID = 10L;

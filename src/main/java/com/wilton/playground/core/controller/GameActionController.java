@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
 @RestController
-class ActionController {
+class GameActionController {
 
     // graphql-java dispatches a level's loader once for each question of that level. With one loader for both,
     // the later dispatches of the game's level take the sides' questions as they come in, in one batch or more.
@@ -29,7 +29,7 @@ class ActionController {
     private static final String SIDE_ACTIONS_LOADER = "sideActions";
 
     @Autowired
-    ActionController(GameActions gameActions, BatchLoaderRegistry batchLoaderRegistry) {
+    GameActionController(GameActions gameActions, BatchLoaderRegistry batchLoaderRegistry) {
         for (String loader : List.of(GAME_ACTIONS_LOADER, SIDE_ACTIONS_LOADER)) {
             batchLoaderRegistry
                     .<GameQuestion, Boolean>forName(loader)
