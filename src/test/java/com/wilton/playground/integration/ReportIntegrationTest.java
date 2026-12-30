@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.shared.GameVisibility;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,14 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
                     .containsEntry("kind", "CHAT_MESSAGE")
                     .containsEntry("chat_message_id", Long.valueOf(message))
                     .containsEntry("responsible_id", author.id());
+        }
+
+        @Test
+        void aMessage_ofSomebodyInABlockWithTheReporter() {
+            String message = sendText(author, createChat("Friday", reporter), "Hi");
+            block(reporter, author);
+
+            assertReported(reporter, report("chatMessageId: " + message));
         }
 
         @Test
@@ -202,6 +211,31 @@ class ReportIntegrationTest extends AbstractReportIntegrationTest {
                     .filteredOn(line -> !"CHAT_NAME".equals(line.get("part")))
                     .allSatisfy(line -> assertThat(line.get("written_at")).isNotNull());
             assertThat(onlyFileKey()).isNull();
+        }
+
+        @Test
+        void ofAMessage_countsNoDeletedMessageAndNoJoinedLineAmongTheFive() {
+            String chat = createChat("Friday", reporter);
+            for (String text : List.of("One", "Two", "Three")) {
+                sendText(author, chat, text);
+            }
+            deleteAsAuthor("deleteChatMessage", sendText(author, chat, "Slip"));
+            Account joining = account("report-joining");
+            makeMutualFollows(author.tester(), author.id(), joining.tester(), joining.id());
+            assertThat(mutationTypename(
+                            author,
+                            "addChatRoomMembers(input: { chatRoomId: %s, userIds: [%d] })"
+                                    .formatted(chat, joining.id())))
+                    .isEqualTo("AddChatRoomMembersResponse");
+            for (String text : List.of("Four", "Five")) {
+                sendText(author, chat, text);
+            }
+
+            assertReported(reporter, report("chatMessageId: " + sendText(author, chat, "Six")));
+
+            assertThat(lines())
+                    .extracting(line -> line.get("text"))
+                    .containsExactly("Six", "One", "Two", "Three", "Four", "Five", "Friday");
         }
 
         @Test
