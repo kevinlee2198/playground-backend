@@ -482,6 +482,10 @@ enum GameAction {
   MODERATE_MEDIA
   """Join a singles game. False when it is full, and always in a team game: ask the side."""
   JOIN
+  """
+  Take oneself off the game. False in a league game from the moment it begins, by its start time or because somebody
+  started it, unless it is cancelled. Whoever may ADD_PARTICIPANTS can still take themselves off then.
+  """
   LEAVE
 }
 

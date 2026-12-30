@@ -50,6 +50,7 @@ import com.wilton.playground.core.service.GameSideAction;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.LockedGame;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,6 +65,9 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.security.access.AccessDeniedException;
@@ -387,6 +391,30 @@ class GameActionsImplTest {
                         false,
                         leaveAsSinglesAthlete,
                         true));
+    }
+
+    static Stream<Arguments> leagueGamesBeforeAndAfterTheirStart() {
+        Set<GameStatus> leftBeforeTheStart = Set.of(GameStatus.SCHEDULED, GameStatus.CANCELLED);
+        return Stream.of(GameStatus.values())
+                .flatMap(status -> Stream.of(
+                        Arguments.of(status, Duration.ofDays(1), leftBeforeTheStart.contains(status)),
+                        Arguments.of(status, Duration.ofMinutes(-1), status == GameStatus.CANCELLED)));
+    }
+
+    @ParameterizedTest(name = "{0}, starting in {1}: {2}")
+    @MethodSource("leagueGamesBeforeAndAfterTheirStart")
+    void anAthleteOfALeagueGame_leavesUntilItBegins_andACancelledOneAlways(
+            GameStatus status, Duration untilTheStart, boolean leaves) {
+        for (Long gameId : List.of(GAME_ID, OTHER_GAME_ID)) {
+            game(gameId, status, row(TEAM_ID, VIEWER_ID));
+            gamesById.get(gameId).setStartDate(Instant.now().plus(untilTheStart));
+        }
+        gamesById.get(GAME_ID).setLeagueId(20L);
+        GameQuestion leagueGame = GameQuestion.ofGame(GAME_ID, GameAction.LEAVE);
+        GameQuestion withoutALeague = GameQuestion.ofGame(OTHER_GAME_ID, GameAction.LEAVE);
+
+        assertThat(gameActions.can(Set.of(leagueGame, withoutALeague), viewer))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(leagueGame, leaves, withoutALeague, true));
     }
 
     @Test

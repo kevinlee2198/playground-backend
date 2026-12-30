@@ -8,6 +8,8 @@ import java.util.Set;
 record GameState(
         GameStatus status,
         boolean recorded,
+        boolean inLeague,
+        boolean begun,
         boolean placeOpen,
         ParticipationRule rule,
         Map<Long, SideAthletes> athletesBySide,

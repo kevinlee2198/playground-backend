@@ -31,6 +31,7 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.HALF_FULL_SINGLES;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LEAGUE;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LEAGUE_TOMORROW;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LOGGED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MANAGER_ONLY;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MEMBER_AND_GUEST;
@@ -192,6 +193,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         STARTED_YESTERDAY,
         LOGGED,
         LEAGUE,
+        LEAGUE_TOMORROW,
         ARCHIVED_LEAGUE,
         GROUP,
         PUBLIC_GROUP,
@@ -488,7 +490,16 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         return Stream.of(
                 row(LEAVE, LEAVING, PLAYER, PICKUP, SCHEDULED, ALLOWED),
                 row(LEAVE, LEAVING, PLAYER, PICKUP, CANCELLED, ALLOWED),
-                row(LEAVE, LEAVING, PLAYER, LEAGUE, SCHEDULED, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, PICKUP, COMPLETE, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, GROUP, COMPLETE, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE_TOMORROW, SCHEDULED, ALLOWED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE_TOMORROW, IN_PROGRESS, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, SCHEDULED, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, IN_PROGRESS, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, COMPLETE, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, FORFEITED, REFUSED),
+                row(LEAVE, LEAVING, PLAYER, LEAGUE, CANCELLED, ALLOWED),
                 row(LEAVE, LEAVING, PLAYER, PICKUP, FINALIZED, REFUSED),
                 row(LEAVE, LEAVING, PLAYER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
                 row(LEAVE, LEAVING, PLAYER, SINGLES, SCHEDULED, ALLOWED),
@@ -661,7 +672,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 yield finished(gameId, row, people);
             }
             case LOGGED -> finished(logTennisSingles(owner, me(), guest("Dave"), false), row, people);
-            case LEAGUE, ARCHIVED_LEAGUE -> {
+            case LEAGUE, LEAGUE_TOMORROW, ARCHIVED_LEAGUE -> {
                 LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
                 String leagueId = leagues.createLeague(leagues.createOrganization("Match Org"), "Match", "PUBLIC");
                 Account admin = account("match-league-admin");
@@ -677,7 +688,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         leagues.createTeam(seasonId, "Home"),
                         leagues.createTeam(seasonId, "Away"),
                         "PUBLIC",
-                        lessThanADayAgo());
+                        place == LEAGUE_TOMORROW ? lessThanADayAgo().plus(2, ChronoUnit.DAYS) : lessThanADayAgo());
                 Scene scene = finished(gameId, row, people);
                 if (place == ARCHIVED_LEAGUE) {
                     change(owner, "archiveLeague(leagueId: %s)".formatted(leagueId));

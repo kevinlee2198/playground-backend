@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -133,6 +134,22 @@ class GameRulesTest {
                     .isTrue();
         }
 
+        @ParameterizedTest
+        @CsvSource({"false, false, true", "false, true, true", "true, false, true", "true, true, false"})
+        void anAthlete_leavesAnyGame_butALeagueGameThatHasBegun(boolean inLeague, boolean begun, boolean expected) {
+            GameState state = new GameState(
+                    GameStatus.SCHEDULED,
+                    false,
+                    inLeague,
+                    begun,
+                    true,
+                    new ParticipationRule(ParticipationType.TEAM, null),
+                    withoutGuests(Map.of(TEAM_ID, Set.of(VIEWER_ID))),
+                    VIEWER_ID);
+
+            assertThat(possible(GameAction.LEAVE, state)).isEqualTo(expected);
+        }
+
         @Test
         void joiningAGame_isForSinglesGames_andForPeopleWhoDoNotPlayYet() {
             assertThat(possible(GameAction.JOIN, scheduledSinglesGame(OTHER_ATHLETE_ID)))
@@ -194,7 +211,8 @@ class GameRulesTest {
         }
 
         private static GameState scheduledGameWith(ParticipationRule rule, SideAthletes team) {
-            return new GameState(GameStatus.SCHEDULED, false, true, rule, Map.of(TEAM_ID, team), VIEWER_ID);
+            return new GameState(
+                    GameStatus.SCHEDULED, false, false, false, true, rule, Map.of(TEAM_ID, team), VIEWER_ID);
         }
 
         @Test
@@ -435,12 +453,19 @@ class GameRulesTest {
     private static GameState teamGame(
             GameStatus status, boolean recorded, Integer maxTeamSize, Map<Long, Set<Long>> athletesByTeam) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.TEAM, maxTeamSize);
-        return new GameState(status, recorded, true, rule, withoutGuests(athletesByTeam), VIEWER_ID);
+        return new GameState(status, recorded, false, false, true, rule, withoutGuests(athletesByTeam), VIEWER_ID);
     }
 
     private static GameState withClosedPlace(GameState state) {
         return new GameState(
-                state.status(), state.recorded(), false, state.rule(), state.athletesBySide(), state.viewerId());
+                state.status(),
+                state.recorded(),
+                state.inLeague(),
+                state.begun(),
+                false,
+                state.rule(),
+                state.athletesBySide(),
+                state.viewerId());
     }
 
     private static GameState scheduledTeamGame(Integer maxTeamSize, Map<Long, Set<Long>> athletesByTeam) {
@@ -459,7 +484,7 @@ class GameRulesTest {
 
     private static GameState singlesGame(GameStatus status, boolean recorded, Map<Long, Set<Long>> athletesBySide) {
         ParticipationRule rule = new ParticipationRule(ParticipationType.INDIVIDUAL, null);
-        return new GameState(status, recorded, true, rule, withoutGuests(athletesBySide), VIEWER_ID);
+        return new GameState(status, recorded, false, false, true, rule, withoutGuests(athletesBySide), VIEWER_ID);
     }
 
     private static Map<Long, SideAthletes> withoutGuests(Map<Long, Set<Long>> athletesBySide) {

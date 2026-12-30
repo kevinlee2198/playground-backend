@@ -8,7 +8,9 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
+import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
@@ -29,8 +31,11 @@ import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -656,13 +661,18 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("300");
     }
 
-    @Test
-    void refreshSideFromTeam_sideNotFound_isRefused() {
+    static Stream<RefusedException> refusalsOfARefresh() {
+        return Stream.of(new ResourceNotFoundException("game-side", "id", SIDE_ID), new WrongStateException());
+    }
+
+    @ParameterizedTest
+    @MethodSource("refusalsOfARefresh")
+    void refreshSideFromTeam_theSideIsGoneOrTheGameHasNumbers_isRefused(RefusedException refusal) {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         when(scheduleService.refreshSideFromTeam(eq(SIDE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ResourceNotFoundException("game-side", "id", SIDE_ID));
+                .thenThrow(refusal);
 
         graphQlTester
                 .document("""

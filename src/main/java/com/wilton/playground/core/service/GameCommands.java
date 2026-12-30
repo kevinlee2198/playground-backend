@@ -46,7 +46,8 @@ public interface GameCommands {
      * Gives a side this name, this color and these members. Whoever is not in {@code userIds} is taken off, whoever is
      * new to the game is added; somebody who plays for the other side stays there. The place of a member who stays and
      * the side's guests without an account are not touched. Tells the open pages of the game after commit if anything
-     * changed.
+     * changed. Refused with a {@code WrongStateException} when anybody in the game, on either side, has a number,
+     * because the numbers of whoever is taken off would go with them.
      *
      * <p>Precondition: the side is one of the locked game, and the caller has not loaded it in this transaction. The
      * caller has refused an archived league or group.

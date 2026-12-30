@@ -76,7 +76,11 @@ final class GameRules {
                     GameRules::join,
                     ROSTER,
                     openForJoining().and(when(state -> !state.viewerPlays() && state.hasRoomForSingles()))),
-            rule(GameAction.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
+            rule(
+                    GameAction.LEAVE,
+                    GameRules::leave,
+                    ROSTER,
+                    when(state -> state.viewerPlays() && !(state.inLeague() && state.begun()))));
 
     static final Map<GameSideAction, GameRule> SIDE_RULES = Map.ofEntries(rule(
             GameSideAction.JOIN,

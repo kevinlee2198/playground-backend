@@ -7,6 +7,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSideRepository;
@@ -154,10 +155,13 @@ class GameActionsImpl implements GameActions {
                 .collect(Collectors.groupingBy(
                         SideRosterRow::getSideId,
                         Collectors.collectingAndThen(Collectors.toList(), GameActionsImpl::athletesIn)));
+        Instant now = Instant.now();
         return new GameState(
                 game.getGameStatus(),
                 game.isRecorded(),
-                OpenPlaces.isOpen(game, Instant.now()),
+                game.getLeagueId() != null,
+                ComingGames.hasBegun(game, now),
+                OpenPlaces.isOpen(game, now),
                 ParticipationRule.of(gameMetadataService.getGameMetadata(game)),
                 athletesBySide,
                 viewerId);

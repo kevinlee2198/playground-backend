@@ -165,7 +165,7 @@ A DM that exists still opens when `SEND_MESSAGE` is `false`.
 | `MODERATE_MEDIA` | Owner or editor, for media that other people added | `deleteGameMedia`, which checks each item |
 | `JOIN` on `Game` | A singles game: whoever may add themselves, see [Game Participants](#game-participants); a side is free and the viewer does not play yet. `false` on a team game | `addAthlete`, for oneself |
 | `JOIN` on `GameSide` | Whoever may add themselves to this team, by the same section; the team has room and the viewer is not on it. `false` on a singles game | `addAthlete` with the `sideId`, for oneself; `moveAthlete` when the viewer is on another team of the game |
-| `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. Allowed on a cancelled game | `removeAthletes`, for oneself |
+| `LEAVE` | The viewer plays; the game is not finalized, unless the viewer is owner, editor or admin. In a league game, for everybody, only until the game begins. Allowed on a cancelled game | `removeAthletes`, for oneself |
 
 Every rule is also refused when the game's league or group is archived, except `MANAGE_EDITORS`, `ADD_MEDIA` and `MODERATE_MEDIA`, and except `DELETE` of a cancelled game. A team's room counts everybody on it, guests included. How many sides a game has room for is decided in `ParticipationRule`. The rules are in `GameRules`. `cancelGame` and the league result mutations have no action and keep their own checks.
 
@@ -273,7 +273,12 @@ Nobody can add or remove a side, or add, move or remove an athlete, when the gam
 | Move anybody, guests included   | Game owner, editor or admin | A team game, not cancelled or forfeited; also into a full team         | `moveAthlete`    |
 | Move oneself                    | The athlete themselves      | A team game, and they may add themselves to the other team             | `moveAthlete`    |
 | Remove anybody, guests included | Game owner, editor or admin | Any status                                                             | `removeAthletes` |
-| Remove oneself                  | The athlete themselves      | Game is not finalized                                                  | `removeAthletes` |
+| Remove oneself                  | The athlete themselves      | Game is not finalized; a league game has not begun, or is cancelled    | `removeAthletes` |
+| Copy a league team's players again | League admin             | The side was made from a league team; nobody in the game has a number  | `refreshSideFromTeam` |
+
+A league game has begun when its start time has passed or somebody started it, whatever became of it later, unless it is cancelled. From then on its athletes cannot leave, so that nobody takes their statistics out of the season with them. A result that was reported and then disputed changes nothing about that. The owner, editors and admins can still take anybody off, themselves included; for themselves not in a forfeited game, where another of them has to do it.
+
+`refreshSideFromTeam` takes off whoever is no longer on the league team, and their statistics would go with them. It is refused as soon as anybody in the game, on either side, has a number, also somebody who does not play any more. A row whose numbers were all cleared does not count.
 
 `removeAthletes` removes everybody it is given or nobody. A place that is not in the game already counts as removed for somebody who may remove others, and the answer does not say whether it is gone or in another game. The statistics of a place go with it, however it goes, in every game. Somebody who is added again starts without any.
 
@@ -330,7 +335,7 @@ Attempting to finalize a game that is not `COMPLETE` (or unfinalize a game that 
 When results are finalized (`gameStatus == FINALIZED`), the game is closed to its athletes:
 
 - **Statistics**: Only the game owner, editors and admins can change them, under the rules above
-- **Sides and athletes**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and an athlete cannot leave
+- **Sides and athletes**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and an athlete cannot leave. An athlete of a league game cannot leave from the moment it begins ([Athletes](#athletes))
 - **Reads**: Participants and viewers can still read all data
 - **Reversible**: The game owner, an editor or an admin can unfinalize at any time with `unfinalizeGameResults` to make corrections
 

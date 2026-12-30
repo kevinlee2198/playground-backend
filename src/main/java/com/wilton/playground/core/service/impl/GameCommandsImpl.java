@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.domain.geo.Place;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
@@ -13,6 +14,7 @@ import com.wilton.playground.core.repository.GameSideRepository;
 import com.wilton.playground.core.repository.SideRosterRow;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameStatsPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.LockedGame;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -46,6 +48,7 @@ class GameCommandsImpl implements GameCommands {
     private final GameEventPublisher gameEventPublisher;
     private final GameWriteGate gameWriteGate;
     private final GameMover gameMover;
+    private final GameStatsPresence gameStatsPresence;
     private final FileRemoval fileRemoval;
     private final Clock clock;
 
@@ -60,6 +63,7 @@ class GameCommandsImpl implements GameCommands {
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover,
+            GameStatsPresence gameStatsPresence,
             FileRemoval fileRemoval) {
         this(
                 gameRepository,
@@ -71,6 +75,7 @@ class GameCommandsImpl implements GameCommands {
                 gameEventPublisher,
                 gameWriteGate,
                 gameMover,
+                gameStatsPresence,
                 fileRemoval,
                 Clock.systemUTC());
     }
@@ -85,6 +90,7 @@ class GameCommandsImpl implements GameCommands {
             GameEventPublisher gameEventPublisher,
             GameWriteGate gameWriteGate,
             GameMover gameMover,
+            GameStatsPresence gameStatsPresence,
             FileRemoval fileRemoval,
             Clock clock) {
         this.gameRepository = gameRepository;
@@ -96,6 +102,7 @@ class GameCommandsImpl implements GameCommands {
         this.gameEventPublisher = gameEventPublisher;
         this.gameWriteGate = gameWriteGate;
         this.gameMover = gameMover;
+        this.gameStatsPresence = gameStatsPresence;
         this.fileRemoval = fileRemoval;
         this.clock = clock;
     }
@@ -145,8 +152,11 @@ class GameCommandsImpl implements GameCommands {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public GameSide refreshSide(LockedGame locked, Long sideId, String name, String color, Set<Long> userIds) {
-        GameSide side = gameSideRepository.findWithLockById(sideId).orElseThrow();
         Long gameId = locked.game().getId();
+        if (gameStatsPresence.hasNumbers(gameId)) {
+            throw new WrongStateException();
+        }
+        GameSide side = gameSideRepository.findWithLockById(sideId).orElseThrow();
         Set<Long> joining = new HashSet<>(userIds);
         Set<Long> leaving = new HashSet<>();
         for (SideRosterRow place : gameSideRepository.findRosterRowsByGameId(gameId)) {
