@@ -253,13 +253,11 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     void joinTeam_archived_stranger_publicGame_isRefused_rosterUnchanged_andTheLeagueStaysHidden() {
         Competition competition = competition("UNLISTED");
         Long strangerId = getCurrentUserId(stranger);
-        List<Long> rosterBefore = roster(competition.homeTeamInstanceId());
+        List<Long> rosterBefore = roster(competition.homeSideId());
         archive(competition.leagueId());
 
-        assertRefused(stranger, rosters.addToTeam(competition.homeTeamInstanceId(), strangerId), "addAthlete");
-        assertThat(roster(competition.homeTeamInstanceId()))
-                .isEqualTo(rosterBefore)
-                .doesNotContain(strangerId);
+        assertRefused(stranger, rosters.addToTeam(competition.homeSideId(), strangerId), "addAthlete");
+        assertThat(roster(competition.homeSideId())).isEqualTo(rosterBefore).doesNotContain(strangerId);
         assertThat(gameSeenBy(stranger, competition.gameId()))
                 .containsEntry("id", competition.gameId().toString())
                 .containsEntry("league", null);
@@ -268,11 +266,11 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     @Test
     void leaveTeam_archived_rosteredCaptain_isRefused_stillRostered() {
         Competition competition = competition("UNLISTED");
-        assertThat(roster(competition.homeTeamInstanceId())).contains(homeCaptainId);
+        assertThat(roster(competition.homeSideId())).contains(homeCaptainId);
         archive(competition.leagueId());
 
-        assertRefused(homeCaptain, rosters.takeOff(competition.homeTeamInstanceId(), homeCaptainId), "removeAthletes");
-        assertThat(roster(competition.homeTeamInstanceId())).contains(homeCaptainId);
+        assertRefused(homeCaptain, rosters.takeOff(competition.homeSideId(), homeCaptainId), "removeAthletes");
+        assertThat(roster(competition.homeSideId())).contains(homeCaptainId);
     }
 
     @Test
@@ -280,19 +278,19 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertRefused(admin, rosters.takeOff(competition.homeTeamInstanceId(), homeCaptainId), "removeAthletes");
-        assertThat(roster(competition.homeTeamInstanceId())).containsExactly(homeCaptainId);
+        assertRefused(admin, rosters.takeOff(competition.homeSideId(), homeCaptainId), "removeAthletes");
+        assertThat(roster(competition.homeSideId())).containsExactly(homeCaptainId);
     }
 
     @Test
     void addSide_archived_admin_isRefused_noSideAdded() {
         Competition competition = competition("UNLISTED");
-        assertThat(typename(admin, RosterMutations.removeSide(competition.awayTeamInstanceId()), "removeSide"))
+        assertThat(typename(admin, RosterMutations.removeSide(competition.awaySideId()), "removeSide"))
                 .isEqualTo(RosterMutations.SIDE_REMOVED);
         archive(competition.leagueId());
 
         assertRefused(admin, RosterMutations.addSide(competition.gameId(), "Third"), "addSide");
-        assertThat(teamInstanceNames(competition.gameId())).containsExactly("Home");
+        assertThat(sideNames(competition.gameId())).containsExactly("Home");
     }
 
     @Test
@@ -300,8 +298,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertRefused(admin, RosterMutations.removeSide(competition.awayTeamInstanceId()), "removeSide");
-        assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
+        assertRefused(admin, RosterMutations.removeSide(competition.awaySideId()), "removeSide");
+        assertThat(sideNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
     }
 
     @Test
@@ -313,18 +311,18 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Long strangerId = getCurrentUserId(stranger);
         archive(archived.leagueId());
 
-        assertRefused(stranger, rosters.addToTeam(archived.homeTeamInstanceId(), strangerId), "addAthlete");
-        assertRefused(stranger, rosters.addToTeam(active.homeTeamInstanceId(), strangerId), "addAthlete");
-        assertThat(roster(archived.homeTeamInstanceId())).doesNotContain(strangerId);
+        assertRefused(stranger, rosters.addToTeam(archived.homeSideId(), strangerId), "addAthlete");
+        assertRefused(stranger, rosters.addToTeam(active.homeSideId(), strangerId), "addAthlete");
+        assertThat(roster(archived.homeSideId())).doesNotContain(strangerId);
     }
 
     @Test
-    void createScheduledGame_activeLeague_stillCreatesBothTeamInstances() {
+    void createScheduledGame_activeLeague_stillCreatesBothSides() {
         Competition competition = competition("UNLISTED");
 
-        assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
-        assertThat(roster(competition.homeTeamInstanceId())).containsExactly(homeCaptainId);
-        assertThat(roster(competition.awayTeamInstanceId())).containsExactly(awayCaptainId);
+        assertThat(sideNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
+        assertThat(roster(competition.homeSideId())).containsExactly(homeCaptainId);
+        assertThat(roster(competition.awaySideId())).containsExactly(awayCaptainId);
     }
 
     @Test
@@ -434,11 +432,11 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     @Test
     void joinTeam_groupGame_archivedGroup_isRefused() {
         GroupGame groupGame = groupGame();
-        Long teamInstanceId = addTeam(member, groupGame.gameId(), "Home");
+        Long sideId = addTeam(member, groupGame.gameId(), "Home");
         archiveGroup(groupGame.groupId());
 
-        assertRefused(member, rosters.addToTeam(teamInstanceId, memberId), "addAthlete");
-        assertThat(roster(teamInstanceId)).isEmpty();
+        assertRefused(member, rosters.addToTeam(sideId, memberId), "addAthlete");
+        assertThat(roster(sideId)).isEmpty();
     }
 
     @Test
@@ -503,8 +501,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
             Long homeTeamId,
             Long awayTeamId,
             Long gameId,
-            Long homeTeamInstanceId,
-            Long awayTeamInstanceId) {}
+            Long homeSideId,
+            Long awaySideId) {}
 
     private Competition competition(String visibility) {
         String name = "Game Freeze " + ++competitions;
@@ -530,8 +528,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(homeTeamId),
                 Long.parseLong(awayTeamId),
                 Long.parseLong(gameId),
-                Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
-                Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
+                Long.parseLong(leagues.sideId(gameId, "Home")),
+                Long.parseLong(leagues.sideId(gameId, "Away")));
     }
 
     private void inProgress(Competition competition) {
@@ -548,9 +546,9 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         leagues.reportWithScore(
                 homeCaptain,
                 competition.gameId().toString(),
-                competition.homeTeamInstanceId().toString(),
+                competition.homeSideId().toString(),
                 90,
-                competition.awayTeamInstanceId().toString(),
+                competition.awaySideId().toString(),
                 80);
         assertThat(typename(
                         awayCaptain,
@@ -659,9 +657,9 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return savePoints(
                 caller,
                 competition.gameId().toString(),
-                competition.homeTeamInstanceId().toString(),
+                competition.homeSideId().toString(),
                 home,
-                competition.awayTeamInstanceId().toString(),
+                competition.awaySideId().toString(),
                 away);
     }
 
@@ -732,15 +730,15 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private List<Integer> points(Competition competition) {
-        return rosters.pointsOfTeams(competition.homeTeamInstanceId(), competition.awayTeamInstanceId());
+        return rosters.pointsOfTeams(competition.homeSideId(), competition.awaySideId());
     }
 
-    private List<String> teamInstanceNames(Long gameId) {
+    private List<String> sideNames(Long gameId) {
         return rosters.sidesOf(gameId).stream().map(rosters::nameOfTeam).toList();
     }
 
-    private List<Long> roster(Long teamInstanceId) {
-        return rosters.membersOfTeam(teamInstanceId);
+    private List<Long> roster(Long sideId) {
+        return rosters.membersOfTeam(sideId);
     }
 
     private int statsRows(Long gameId) {

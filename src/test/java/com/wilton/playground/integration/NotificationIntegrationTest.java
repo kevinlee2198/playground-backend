@@ -204,7 +204,7 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void startedPrivateGame_gameShownUntilPlayerRemoved_listStillLoads() {
             String gameId = createPrivateGame();
-            String sideId = addPlayer(gameId);
+            String sideId = addAthlete(gameId);
             startGame(gameId);
             awaitNotificationCount(player, 1);
             assertThat(node(notifications(), "GameStartedNotification")).containsEntry("game", Map.of("id", gameId));
@@ -222,7 +222,7 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         void gameDeleted_listLoads_everyGameNull() {
             String gameId = createPrivateGame();
             invite(gameId);
-            addPlayer(gameId);
+            addAthlete(gameId);
             startGame(gameId);
             awaitNotificationCount(player, 2);
 
@@ -277,7 +277,7 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                     .get();
         }
 
-        private String addPlayer(String gameId) {
+        private String addAthlete(String gameId) {
             return RosterMutations.sideFrom(owner, RosterMutations.addToSingles(gameId, playerId));
         }
 

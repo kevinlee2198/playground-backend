@@ -213,7 +213,7 @@ class GameQueryBuilderTest {
         }
 
         @Test
-        void userId_addsThePlayerSubquery() {
+        void userId_addsTheAthleteSubquery() {
             QueryGameRequest request = emptyRequest();
             request.setUserId(42L);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();

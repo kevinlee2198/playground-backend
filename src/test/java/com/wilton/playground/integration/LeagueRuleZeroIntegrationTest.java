@@ -145,8 +145,8 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void assertReportRefused(HttpGraphQlTester caller, String gameId, String homeTeam, String awayTeam) {
-        String homeId = fixtures.teamInstanceId(gameId, homeTeam);
-        String awayId = fixtures.teamInstanceId(gameId, awayTeam);
+        String homeId = fixtures.sideId(gameId, homeTeam);
+        String awayId = fixtures.sideId(gameId, awayTeam);
 
         caller.document("mutation { " + LeagueTestFixtures.report(gameId, homeId, 90, awayId, 80) + " { __typename } }")
                 .execute()

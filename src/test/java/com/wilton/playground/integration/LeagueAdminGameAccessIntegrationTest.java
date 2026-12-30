@@ -274,12 +274,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         String gameId = scheduleGame("PRIVATE");
 
         fixtures.reportWithScore(
-                orgAdmin,
-                gameId,
-                fixtures.teamInstanceId(gameId, "Reds"),
-                90,
-                fixtures.teamInstanceId(gameId, "Blues"),
-                80);
+                orgAdmin, gameId, fixtures.sideId(gameId, "Reds"), 90, fixtures.sideId(gameId, "Blues"), 80);
     }
 
     private String scheduleGame(String visibility) {
@@ -287,13 +282,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String saveScore(HttpGraphQlTester tester, String gameId) {
-        return savePoints(
-                tester,
-                gameId,
-                fixtures.teamInstanceId(gameId, "Reds"),
-                42,
-                fixtures.teamInstanceId(gameId, "Blues"),
-                40);
+        return savePoints(tester, gameId, fixtures.sideId(gameId, "Reds"), 42, fixtures.sideId(gameId, "Blues"), 40);
     }
 
     private List<String> searchedGameIds(HttpGraphQlTester tester) {

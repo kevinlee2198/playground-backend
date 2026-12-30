@@ -22,11 +22,11 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     private LeagueTestFixtures fixtures;
 
     private String unlistedLeagueGameId;
-    private String unlistedLeagueTi;
+    private String unlistedLeagueSideId;
     private String publicGameId;
-    private String publicGameTi;
+    private String publicGameSideId;
     private String privateGameInPublicLeagueId;
-    private String privateGameTi;
+    private String privateGameSideId;
     private String casualGameId;
 
     @BeforeEach
@@ -40,14 +40,14 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
         String unlistedLeagueId = fixtures.createLeague(orgId, "Hidden", "UNLISTED");
         unlistedLeagueGameId = seedGame(unlistedLeagueId, "PUBLIC");
-        unlistedLeagueTi = fixtures.teamInstanceId(unlistedLeagueGameId, "Reds");
+        unlistedLeagueSideId = fixtures.sideId(unlistedLeagueGameId, "Reds");
 
         String publicLeagueId = fixtures.createLeague(orgId, "Open", "PUBLIC");
         fixtures.addMember(publicLeagueId, member, memberId);
         publicGameId = seedGame(publicLeagueId, "PUBLIC");
-        publicGameTi = fixtures.teamInstanceId(publicGameId, "Reds");
+        publicGameSideId = fixtures.sideId(publicGameId, "Reds");
         privateGameInPublicLeagueId = seedGame(publicLeagueId, "PRIVATE");
-        privateGameTi = fixtures.teamInstanceId(privateGameInPublicLeagueId, "Reds");
+        privateGameSideId = fixtures.sideId(privateGameInPublicLeagueId, "Reds");
 
         casualGameId = admin.document("""
                         mutation { createGame(input: {
@@ -70,22 +70,22 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void forfeit_strangerOnUnlistedLeague_getsGameNotFound() {
-        assertThat(forfeit(stranger, unlistedLeagueGameId, unlistedLeagueTi))
+        assertThat(forfeit(stranger, unlistedLeagueGameId, unlistedLeagueSideId))
                 .containsEntry("__typename", "GameNotFoundError")
                 .containsEntry("gameId", unlistedLeagueGameId);
     }
 
     @Test
     void forfeit_privateGameInPublicLeague_stranger_getsGameNotFound() {
-        assertThat(forfeit(stranger, privateGameInPublicLeagueId, privateGameTi))
+        assertThat(forfeit(stranger, privateGameInPublicLeagueId, privateGameSideId))
                 .containsEntry("__typename", "GameNotFoundError")
                 .containsEntry("gameId", privateGameInPublicLeagueId);
     }
 
     @Test
     void forfeit_casualGameId_getsGameNotFound_identicalToNonexistentId() {
-        Map<String, Object> casual = forfeit(admin, casualGameId, publicGameTi);
-        Map<String, Object> missing = forfeit(admin, MISSING_GAME_ID, publicGameTi);
+        Map<String, Object> casual = forfeit(admin, casualGameId, publicGameSideId);
+        Map<String, Object> missing = forfeit(admin, MISSING_GAME_ID, publicGameSideId);
 
         assertThat(casual).containsEntry("__typename", "GameNotFoundError").containsEntry("gameId", casualGameId);
         assertThat(missing).containsEntry("__typename", "GameNotFoundError");
@@ -94,7 +94,7 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void forfeit_memberWithoutUpdate_getsInsufficientLeagueRole() {
-        assertThat(forfeit(member, publicGameId, publicGameTi))
+        assertThat(forfeit(member, publicGameId, publicGameSideId))
                 .containsEntry("__typename", "InsufficientLeagueRoleError");
     }
 
@@ -114,7 +114,7 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
         String gameId =
                 fixtures.scheduleGame(leagueId, seasonId, redsId, fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
 
-        assertThat(forfeit(member, gameId, fixtures.teamInstanceId(gameId, "Reds")))
+        assertThat(forfeit(member, gameId, fixtures.sideId(gameId, "Reds")))
                 .containsEntry("__typename", "InsufficientLeagueRoleError");
         assertThat(move(member, gameId)).containsEntry("__typename", "RefusedError");
     }
@@ -129,8 +129,8 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     @Test
     void admin_forfeitsAndMovesLeagueGame() {
         assertThat(move(admin, publicGameId)).containsEntry("__typename", "UpdateGameResponse");
-        assertThat(forfeit(admin, publicGameId, publicGameTi)).containsEntry("__typename", "ForfeitGameResponse");
-        assertThat(forfeit(admin, unlistedLeagueGameId, unlistedLeagueTi))
+        assertThat(forfeit(admin, publicGameId, publicGameSideId)).containsEntry("__typename", "ForfeitGameResponse");
+        assertThat(forfeit(admin, unlistedLeagueGameId, unlistedLeagueSideId))
                 .containsEntry("__typename", "ForfeitGameResponse");
     }
 

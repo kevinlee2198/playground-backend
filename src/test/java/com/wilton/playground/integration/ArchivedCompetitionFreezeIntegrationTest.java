@@ -224,10 +224,10 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertLeagueArchived(
                 answer(
                         admin,
-                        "refreshSideFromTeam(input: { sideId: \"%d\" })".formatted(competition.homeTeamInstanceId()),
+                        "refreshSideFromTeam(input: { sideId: \"%d\" })".formatted(competition.homeSideId()),
                         "refreshSideFromTeam"),
                 competition);
-        assertThat(rosters.nameOfTeam(competition.homeTeamInstanceId())).isEqualTo("Home");
+        assertThat(rosters.nameOfTeam(competition.homeSideId())).isEqualTo("Home");
     }
 
     @Test
@@ -570,8 +570,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
             Long homeTeamId,
             Long awayTeamId,
             Long gameId,
-            Long homeTeamInstanceId,
-            Long awayTeamInstanceId) {}
+            Long homeSideId,
+            Long awaySideId) {}
 
     private Competition competition(String visibility) {
         String name = "Freeze " + ++competitions;
@@ -597,8 +597,8 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(homeTeamId),
                 Long.parseLong(awayTeamId),
                 Long.parseLong(gameId),
-                Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
-                Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
+                Long.parseLong(leagues.sideId(gameId, "Home")),
+                Long.parseLong(leagues.sideId(gameId, "Away")));
     }
 
     private void archive(Long leagueId) {
@@ -632,7 +632,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private static String report(Competition competition) {
         return LeagueTestFixtures.report(
-                competition.gameId(), competition.homeTeamInstanceId(), 90, competition.awayTeamInstanceId(), 80);
+                competition.gameId(), competition.homeSideId(), 90, competition.awaySideId(), 80);
     }
 
     private static String confirm(Long gameId) {
@@ -651,9 +651,9 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         leagues.reportWithScore(
                 homeCaptain,
                 competition.gameId().toString(),
-                competition.homeTeamInstanceId().toString(),
+                competition.homeSideId().toString(),
                 90,
-                competition.awayTeamInstanceId().toString(),
+                competition.awaySideId().toString(),
                 80);
     }
 
@@ -676,7 +676,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private static String forfeit(Competition competition) {
         return "forfeitGame(input: { gameId: \"%d\", winnerSideId: \"%d\" })"
-                .formatted(competition.gameId(), competition.homeTeamInstanceId());
+                .formatted(competition.gameId(), competition.homeSideId());
     }
 
     private static String createSeason(Long leagueId) {
@@ -718,7 +718,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     private int scoreRows(Competition competition) {
-        return rosters.pointsOfTeams(competition.homeTeamInstanceId(), competition.awayTeamInstanceId())
+        return rosters.pointsOfTeams(competition.homeSideId(), competition.awaySideId())
                 .size();
     }
 

@@ -259,7 +259,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
             leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, player.id()));
         }
         String gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC");
-        String homeId = leagues.teamInstanceId(gameId, "Home");
+        String homeId = leagues.sideId(gameId, "Home");
         block(member, owner);
 
         List<Map<String, Object>> team =
@@ -372,7 +372,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     private String hoopersOf(String gameId) {
-        return new LeagueTestFixtures(owner.tester()).teamInstanceId(gameId, "Hoopers");
+        return new LeagueTestFixtures(owner.tester()).sideId(gameId, "Hoopers");
     }
 
     private String teamGame() {

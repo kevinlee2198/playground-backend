@@ -152,7 +152,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         Account stranger = account("sjb-stranger");
         String loggedTeamGameId =
                 loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
-        String rivalsId = new LeagueTestFixtures(owner.tester()).teamInstanceId(loggedTeamGameId, "Rivals");
+        String rivalsId = new LeagueTestFixtures(owner.tester()).sideId(loggedTeamGameId, "Rivals");
         String loggedSinglesId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
 
         assertRefused(selfJoin(stranger, rivalsId), ADD_ATHLETE);
@@ -396,7 +396,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 awayTeamId,
                 "PUBLIC",
                 Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
-        return new LeagueGame(leagueId, leagues.teamInstanceId(gameId, "Home"));
+        return new LeagueGame(leagueId, leagues.sideId(gameId, "Home"));
     }
 
     private String publicGameFromSeries(String seriesId) {

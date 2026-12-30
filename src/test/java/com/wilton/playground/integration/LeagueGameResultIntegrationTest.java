@@ -43,7 +43,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
         Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
 
-        Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
+        Long redsSideId = findSideIdByName(admin, gameId, "Reds");
 
         admin.document("""
                         mutation { forfeitGame(input: { gameId: "%d", winnerSideId: "%d" }) {
@@ -53,7 +53,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                             result { id winnerSide { id } }
                           } }
                         } }
-                        """.formatted(gameId, redsTeamInstanceId))
+                        """.formatted(gameId, redsSideId))
                 .execute()
                 .path("forfeitGame.__typename")
                 .entity(String.class)
@@ -66,7 +66,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("FORFEITED")
                 .path("forfeitGame.game.result.winnerSide.id")
                 .entity(String.class)
-                .isEqualTo(String.valueOf(redsTeamInstanceId));
+                .isEqualTo(String.valueOf(redsSideId));
 
         assertThat(pointsScoreRows(gameId)).as("a forfeit writes no scores").isZero();
 
@@ -108,8 +108,8 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
 
         Long gameId = Long.parseLong(
                 createScheduledGame(admin, leagueId, seasonId, rickCaptain.teamId(), mortyCaptain.teamId()));
-        Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
-        Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
+        Long redsSideId = findSideIdByName(admin, gameId, "Reds");
+        Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
         rick.document("""
                         mutation { reportGameResult(input: {
@@ -119,7 +119,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                           __typename
                           ... on ReportGameResultResponse { result { id reportedBy { id } confirmedAt } }
                         } }
-                        """.formatted(gameId, redsTeamInstanceId, bluesTeamInstanceId))
+                        """.formatted(gameId, redsSideId, bluesSideId))
                 .execute()
                 .path("reportGameResult.__typename")
                 .entity(String.class)
@@ -134,8 +134,8 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .path("game.outcome")
                 .entity(String.class)
                 .isEqualTo("REPORTED_AWAITING_CONFIRM");
-        assert queryBasketballScore(redsTeamInstanceId) == 90 : "Reds score should be 90";
-        assert queryBasketballScore(bluesTeamInstanceId) == 80 : "Blues score should be 80";
+        assert queryBasketballScore(redsSideId) == 90 : "Reds score should be 90";
+        assert queryBasketballScore(bluesSideId) == 80 : "Blues score should be 80";
 
         morty.document("""
                         mutation { confirmGameResult(input: { gameId: "%d" }) {
@@ -195,10 +195,10 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, awayId), awayId);
         String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
-        String redsTi = fixtures.teamInstanceId(gameId, "Reds");
-        String bluesTi = fixtures.teamInstanceId(gameId, "Blues");
+        String redsSideId = fixtures.sideId(gameId, "Reds");
+        String bluesSideId = fixtures.sideId(gameId, "Blues");
 
-        fixtures.reportWithScore(homeCaptain, gameId, redsTi, 3, bluesTi, 1);
+        fixtures.reportWithScore(homeCaptain, gameId, redsSideId, 3, bluesSideId, 1);
         awayCaptain
                 .document("""
                         mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
@@ -211,22 +211,22 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         assertThat(standings(owner, leagueId))
                 .containsExactly("Reds:1:1:0:0:1:1.0", "Blues:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
 
-        assertThat(savePoints(owner, gameId, redsTi, 0, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
+        assertThat(savePoints(owner, gameId, redsSideId, 0, bluesSideId, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
                 .containsExactly("Blues:1:1:0:0:1:1.0", "Reds:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
 
-        assertThat(savePoints(owner, gameId, redsTi, 1, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
+        assertThat(savePoints(owner, gameId, redsSideId, 1, bluesSideId, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
                 .containsExactly("Blues:1:0:0:1:1:0.5", "Reds:1:0:0:1:1:0.5", "Greens:3:0:0:0:0:null");
         winnerSide(owner, gameId).path("game.result.winnerSide").valueIsNull();
 
-        assertThat(savePoints(owner, gameId, redsTi, 2, bluesTi, 1)).isEqualTo("SaveGameScoreResponse");
+        assertThat(savePoints(owner, gameId, redsSideId, 2, bluesSideId, 1)).isEqualTo("SaveGameScoreResponse");
         assertThat(standings(owner, leagueId))
                 .containsExactly("Reds:1:1:0:0:1:1.0", "Blues:2:0:1:0:1:0.0", "Greens:3:0:0:0:0:null");
         winnerSide(owner, gameId)
                 .path("game.result.winnerSide.id")
                 .entity(String.class)
-                .isEqualTo(redsTi);
+                .isEqualTo(redsSideId);
     }
 
     private List<String> standings(HttpGraphQlTester tester, String leagueId) {
@@ -287,8 +287,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 fixtures.createTeam(seasonId, "Reds"),
                 fixtures.createTeam(seasonId, "Blues"),
                 "PUBLIC");
-        return new LeagueGame(
-                owner, gameId, fixtures.teamInstanceId(gameId, "Reds"), fixtures.teamInstanceId(gameId, "Blues"));
+        return new LeagueGame(owner, gameId, fixtures.sideId(gameId, "Reds"), fixtures.sideId(gameId, "Blues"));
     }
 
     private static void run(HttpGraphQlTester tester, String mutation, String gameId) {
@@ -311,10 +310,10 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long redsTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Reds"));
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
         Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
-        Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
-        Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
+        Long redsSideId = findSideIdByName(admin, gameId, "Reds");
+        Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
-        Long firstResultId = reportWithScore(admin, gameId, redsTeamInstanceId, 90, bluesTeamInstanceId, 80);
+        Long firstResultId = reportWithScore(admin, gameId, redsSideId, 90, bluesSideId, 80);
         assert queryGameResultExists(firstResultId) : "GameResult row must exist post-report";
 
         admin.document("""
@@ -342,7 +341,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("SCORE_ENTERED");
 
-        Long secondResultId = reportWithScore(admin, gameId, redsTeamInstanceId, 100, bluesTeamInstanceId, 95);
+        Long secondResultId = reportWithScore(admin, gameId, redsSideId, 100, bluesSideId, 95);
         assert secondResultId.equals(firstResultId) : "GameResult is keyed by gameId, so its id is stable";
         assert queryGameResultExists(secondResultId) : "Re-reported GameResult row must exist";
     }
@@ -359,10 +358,10 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         ProvisionedCaptain captainCtx = provisionLeagueMemberAsCaptain(admin, captain, leagueId, seasonId, "Reds");
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
         Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, captainCtx.teamId(), bluesTeamId));
-        Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
-        Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
+        Long redsSideId = findSideIdByName(admin, gameId, "Reds");
+        Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
-        reportWithScore(captain, gameId, redsTeamInstanceId, 90, bluesTeamInstanceId, 80);
+        reportWithScore(captain, gameId, redsSideId, 90, bluesSideId, 80);
 
         captain.document("""
                         mutation { confirmGameResult(input: { gameId: "%d" }) {
@@ -407,10 +406,10 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
 
         Long gameId = Long.parseLong(
                 createScheduledGame(admin, leagueId, seasonId, reporterCtx.teamId(), confirmerCtx.teamId()));
-        Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
-        Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
+        Long redsSideId = findSideIdByName(admin, gameId, "Reds");
+        Long bluesSideId = findSideIdByName(admin, gameId, "Blues");
 
-        Long resultId = reportWithScore(reporter, gameId, redsTeamInstanceId, 90, bluesTeamInstanceId, 80);
+        Long resultId = reportWithScore(reporter, gameId, redsSideId, 90, bluesSideId, 80);
         confirmer
                 .document("""
                         mutation { confirmGameResult(input: { gameId: "%d" }) { __typename } }
@@ -420,7 +419,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        String secondReport = LeagueTestFixtures.report(gameId, redsTeamInstanceId, 50, bluesTeamInstanceId, 60);
+        String secondReport = LeagueTestFixtures.report(gameId, redsSideId, 50, bluesSideId, 60);
         reporter.document("mutation { " + secondReport + " { __typename } }")
                 .execute()
                 .path("reportGameResult.__typename")
@@ -428,8 +427,8 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("RefusedError");
 
         assert queryGameResultExists(resultId) : "Confirmed GameResult row must survive failed re-report";
-        assert queryBasketballScore(redsTeamInstanceId) == 90 : "Confirmed Reds score must not be overwritten";
-        assert queryBasketballScore(bluesTeamInstanceId) == 80 : "Confirmed Blues score must not be overwritten";
+        assert queryBasketballScore(redsSideId) == 90 : "Confirmed Reds score must not be overwritten";
+        assert queryBasketballScore(bluesSideId) == 80 : "Confirmed Blues score must not be overwritten";
     }
 
     @Test
@@ -445,16 +444,16 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 fixtures.createTeam(seasonId, "Reds"),
                 fixtures.createTeam(seasonId, "Blues"),
                 "PUBLIC");
-        String homeTi = fixtures.teamInstanceId(gameId, "Reds");
-        String awayTi = fixtures.teamInstanceId(gameId, "Blues");
+        String homeSideId = fixtures.sideId(gameId, "Reds");
+        String awaySideId = fixtures.sideId(gameId, "Blues");
 
-        fixtures.reportWithScore(admin, gameId, homeTi, 3, awayTi, 1);
+        fixtures.reportWithScore(admin, gameId, homeSideId, 3, awaySideId, 1);
         confirm(admin, gameId);
 
         winnerSide(admin, gameId)
                 .path("game.result.winnerSide.id")
                 .entity(String.class)
-                .isEqualTo(homeTi);
+                .isEqualTo(homeSideId);
     }
 
     @Test
@@ -473,9 +472,9 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(leagueId, homeCaptain, homeCaptainId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeCaptainId), homeCaptainId);
         String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
-        String homeTi = fixtures.teamInstanceId(gameId, "Reds");
-        String awayTi = fixtures.teamInstanceId(gameId, "Blues");
-        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        String homeSideId = fixtures.sideId(gameId, "Reds");
+        String awaySideId = fixtures.sideId(gameId, "Blues");
+        fixtures.reportWithScore(homeCaptain, gameId, homeSideId, 3, awaySideId, 1);
 
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = authenticatedWsTester(adminSub)
@@ -493,11 +492,11 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            assertThat(savePoints(admin, gameId, homeTi, 0, awayTi, 1)).isEqualTo("SaveGameScoreResponse");
-            assertThat(pushedWinner(pushes)).as("push 1").isEqualTo(awayTi);
+            assertThat(savePoints(admin, gameId, homeSideId, 0, awaySideId, 1)).isEqualTo("SaveGameScoreResponse");
+            assertThat(pushedWinner(pushes)).as("push 1").isEqualTo(awaySideId);
 
-            assertThat(savePoints(admin, gameId, homeTi, 5, awayTi, 1)).isEqualTo("SaveGameScoreResponse");
-            assertThat(pushedWinner(pushes)).as("push 2").isEqualTo(homeTi);
+            assertThat(savePoints(admin, gameId, homeSideId, 5, awaySideId, 1)).isEqualTo("SaveGameScoreResponse");
+            assertThat(pushedWinner(pushes)).as("push 2").isEqualTo(homeSideId);
         } finally {
             subscription.dispose();
         }
@@ -623,18 +622,13 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         return new ProvisionedCaptain(memberUserId, teamId, leaguePlayerId);
     }
 
-    private Long findTeamInstanceIdByName(HttpGraphQlTester admin, Long gameId, String teamName) {
-        return Long.valueOf(new LeagueTestFixtures(admin).teamInstanceId(gameId.toString(), teamName));
+    private Long findSideIdByName(HttpGraphQlTester admin, Long gameId, String teamName) {
+        return Long.valueOf(new LeagueTestFixtures(admin).sideId(gameId.toString(), teamName));
     }
 
     private Long reportWithScore(
-            HttpGraphQlTester tester,
-            Long gameId,
-            Long homeTeamInstanceId,
-            int homeScore,
-            Long awayTeamInstanceId,
-            int awayScore) {
-        String report = LeagueTestFixtures.report(gameId, homeTeamInstanceId, homeScore, awayTeamInstanceId, awayScore);
+            HttpGraphQlTester tester, Long gameId, Long homeSideId, int homeScore, Long awaySideId, int awayScore) {
+        String report = LeagueTestFixtures.report(gameId, homeSideId, homeScore, awaySideId, awayScore);
         return Long.parseLong(tester.document(
                         "mutation { " + report + " { __typename ... on ReportGameResultResponse { result { id } } } }")
                 .execute()
@@ -696,8 +690,8 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
-    private int queryBasketballScore(Long teamInstanceId) {
-        List<Integer> points = rosters.pointsOfTeams(teamInstanceId);
+    private int queryBasketballScore(Long sideId) {
+        List<Integer> points = rosters.pointsOfTeams(sideId);
         assertThat(points).as("points_score row").hasSize(1);
         return points.getFirst();
     }

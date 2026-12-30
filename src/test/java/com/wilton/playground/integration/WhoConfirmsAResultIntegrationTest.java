@@ -24,8 +24,8 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     private String redsId;
     private String bluesId;
     private String gameId;
-    private String redsTi;
-    private String bluesTi;
+    private String redsSideId;
+    private String bluesSideId;
 
     @BeforeEach
     void setUp() {
@@ -50,8 +50,8 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
         fixtures.rosterAndCaptain(bluesId, playerId(bluesCaptain), getCurrentUserId(bluesCaptain));
         fixtures.addPlayerToTeam(bluesId, playerId(bluesPlayer));
         gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
-        redsTi = fixtures.teamInstanceId(gameId, "Reds");
-        bluesTi = fixtures.teamInstanceId(gameId, "Blues");
+        redsSideId = fixtures.sideId(gameId, "Reds");
+        bluesSideId = fixtures.sideId(gameId, "Blues");
     }
 
     @Test
@@ -75,7 +75,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aCaptainWhoTakesOverTheReportingTeam_isRefused_evenOnceTheReporterHasLeftIt() {
         fixtures.removePlayerFromTeam(redsId, playerId(redsCaptain));
-        refreshTeamOfTheGame(redsTi);
+        refreshTeamOfTheGame(redsSideId);
         report(redsCaptain);
         setCaptain(redsId, redsPlayer);
 
@@ -85,7 +85,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void reportedByASubstituteOfTheGame_thatTeamsCaptainIsRefused() {
-        addToTeamOfTheGame(member, gameId, redsTi);
+        addToTeamOfTheGame(member, gameId, redsSideId);
         report(member);
 
         assertThat(confirm(redsCaptain)).isEqualTo(NOT_ALLOWED);
@@ -136,7 +136,7 @@ class WhoConfirmsAResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void report(HttpGraphQlTester reporter) {
-        fixtures.reportWithScore(reporter, gameId, redsTi, 3, bluesTi, 1);
+        fixtures.reportWithScore(reporter, gameId, redsSideId, 3, bluesSideId, 1);
     }
 
     private String confirm(HttpGraphQlTester person) {

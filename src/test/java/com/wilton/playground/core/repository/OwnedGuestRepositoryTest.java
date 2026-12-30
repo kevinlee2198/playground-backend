@@ -264,11 +264,11 @@ class OwnedGuestRepositoryTest extends AbstractDataJpaTest {
                 gameId);
     }
 
-    private void attachToTeam(long teamInstanceId, long guestId) {
+    private void attachToTeam(long sideId, long guestId) {
         jdbc.update(
                 "INSERT INTO game_athlete (game_id, side_id, person_id) SELECT game_id, id, ? FROM game_side WHERE id = ?",
                 guestId,
-                teamInstanceId);
+                sideId);
     }
 
     private void attachToSingles(long gameId, long guestId) {

@@ -20,7 +20,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
 
     private static final AtomicInteger ADDRESS_COUNTER = new AtomicInteger();
 
-    private String createGameWithLocation(HttpGraphQlTester tester, double lat, double lng) {
+    private String createGameWithPlace(HttpGraphQlTester tester, double lat, double lng) {
         int seq = ADDRESS_COUNTER.incrementAndGet();
         return tester.document("""
                         mutation {
@@ -43,7 +43,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String createGameWithLocationNoCoordinates(HttpGraphQlTester tester) {
+    private String createGameWithPlaceNoCoordinates(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
                           createGame(input: {
@@ -64,7 +64,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String createGameWithoutLocation(HttpGraphQlTester tester) {
+    private String createGameWithoutPlace(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
                           createGame(input: {
@@ -81,7 +81,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String createTennisGameWithLocation(HttpGraphQlTester tester, double lat, double lng) {
+    private String createTennisGameWithPlace(HttpGraphQlTester tester, double lat, double lng) {
         int seq = ADDRESS_COUNTER.incrementAndGet();
         return tester.document("""
                         mutation {
@@ -104,7 +104,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private String createPrivateGameWithLocation(HttpGraphQlTester tester, double lat, double lng) {
+    private String createPrivateGameWithPlace(HttpGraphQlTester tester, double lat, double lng) {
         int seq = ADDRESS_COUNTER.incrementAndGet();
         return tester.document("""
                         mutation {
@@ -137,9 +137,9 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void nearLocation_returnsGamesWithinRadius() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String near1 = createGameWithLocation(tester, LAT_1KM, CENTER_LNG);
-            String near5 = createGameWithLocation(tester, LAT_5KM, CENTER_LNG);
-            createGameWithLocation(tester, LAT_50KM, CENTER_LNG);
+            String near1 = createGameWithPlace(tester, LAT_1KM, CENTER_LNG);
+            String near5 = createGameWithPlace(tester, LAT_5KM, CENTER_LNG);
+            createGameWithPlace(tester, LAT_50KM, CENTER_LNG);
 
             tester.document("""
                             query {
@@ -165,9 +165,9 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void nearLocation_excludesGamesWithoutCoordinates() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-coords");
 
-            createGameWithLocationNoCoordinates(tester);
-            createGameWithoutLocation(tester);
-            String withCoords = createGameWithLocation(tester, LAT_1KM, CENTER_LNG);
+            createGameWithPlaceNoCoordinates(tester);
+            createGameWithoutPlace(tester);
+            String withCoords = createGameWithPlace(tester, LAT_1KM, CENTER_LNG);
 
             tester.document("""
                             query {
@@ -199,9 +199,9 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void distanceAsc_ordersNearestFirst() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String at1km = createGameWithLocation(tester, LAT_1KM, CENTER_LNG);
-            String at5km = createGameWithLocation(tester, LAT_5KM, CENTER_LNG);
-            String at3km = createGameWithLocation(tester, LAT_3KM, CENTER_LNG);
+            String at1km = createGameWithPlace(tester, LAT_1KM, CENTER_LNG);
+            String at5km = createGameWithPlace(tester, LAT_5KM, CENTER_LNG);
+            String at3km = createGameWithPlace(tester, LAT_3KM, CENTER_LNG);
 
             tester.document("""
                             query {
@@ -232,8 +232,8 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void edgeDistance_populatedWithNearLocation() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            createGameWithLocation(tester, LAT_1KM, CENTER_LNG);
-            createGameWithLocation(tester, LAT_3KM, CENTER_LNG);
+            createGameWithPlace(tester, LAT_1KM, CENTER_LNG);
+            createGameWithPlace(tester, LAT_3KM, CENTER_LNG);
 
             tester.document("""
                             query {
@@ -263,7 +263,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void edgeDistance_nullWithoutNearLocation() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-near");
 
-            createGameWithLocation(tester, LAT_1KM, CENTER_LNG);
+            createGameWithPlace(tester, LAT_1KM, CENTER_LNG);
 
             tester.document("""
                             query {
@@ -289,7 +289,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void distanceSortWithoutNearLocation_returnsError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            createGameWithLocation(tester, LAT_1KM, CENTER_LNG);
+            createGameWithPlace(tester, LAT_1KM, CENTER_LNG);
 
             tester.document("""
                             query {
@@ -316,8 +316,8 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void nearLocation_composesWithSportTypeFilter() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String basketball = createGameWithLocation(tester, LAT_1KM, CENTER_LNG);
-            createTennisGameWithLocation(tester, LAT_1KM, CENTER_LNG);
+            String basketball = createGameWithPlace(tester, LAT_1KM, CENTER_LNG);
+            createTennisGameWithPlace(tester, LAT_1KM, CENTER_LNG);
 
             tester.document("""
                             query {
@@ -350,8 +350,8 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void privateGame_notVisibleToAnonymous() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            createPrivateGameWithLocation(tester, LAT_1KM, CENTER_LNG);
-            String publicGame = createGameWithLocation(tester, LAT_3KM, CENTER_LNG);
+            createPrivateGameWithPlace(tester, LAT_1KM, CENTER_LNG);
+            String publicGame = createGameWithPlace(tester, LAT_3KM, CENTER_LNG);
 
             graphQlTester
                     .document("""
@@ -384,11 +384,11 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void paginationWithDistanceSort() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            String g1 = createGameWithLocation(tester, 40.7138, CENTER_LNG);
-            String g2 = createGameWithLocation(tester, 40.7168, CENTER_LNG);
-            String g3 = createGameWithLocation(tester, 40.7218, CENTER_LNG);
-            String g4 = createGameWithLocation(tester, 40.7398, CENTER_LNG);
-            String g5 = createGameWithLocation(tester, 40.7578, CENTER_LNG);
+            String g1 = createGameWithPlace(tester, 40.7138, CENTER_LNG);
+            String g2 = createGameWithPlace(tester, 40.7168, CENTER_LNG);
+            String g3 = createGameWithPlace(tester, 40.7218, CENTER_LNG);
+            String g4 = createGameWithPlace(tester, 40.7398, CENTER_LNG);
+            String g5 = createGameWithPlace(tester, 40.7578, CENTER_LNG);
 
             String nearLocationQuery = """
                     query($after: String) {

@@ -36,32 +36,32 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     record Refusal(Object message, Object classification) {}
 
-    record LogPlayer(boolean me, String guestName, Long userId, Long guestId) {}
+    record LogAthlete(boolean me, String guestName, Long userId, Long guestId) {}
 
-    record LogSide(String name, List<LogPlayer> players) {}
+    record LogSide(String name, List<LogAthlete> athletes) {}
 
     record Sides(String gameId, Long first, Long second) {}
 
     static LogSide me() {
-        return new LogSide(null, List.of(new LogPlayer(true, null, null, null)));
+        return new LogSide(null, List.of(new LogAthlete(true, null, null, null)));
     }
 
     static LogSide guest(String name) {
-        return new LogSide(null, List.of(new LogPlayer(false, name, null, null)));
+        return new LogSide(null, List.of(new LogAthlete(false, name, null, null)));
     }
 
     static LogSide guestId(Long id) {
-        return new LogSide(null, List.of(new LogPlayer(false, null, null, id)));
+        return new LogSide(null, List.of(new LogAthlete(false, null, null, id)));
     }
 
     static LogSide player(Account account) {
-        return new LogSide(null, List.of(new LogPlayer(false, null, account.id(), null)));
+        return new LogSide(null, List.of(new LogAthlete(false, null, account.id(), null)));
     }
 
-    static LogSide named(String teamName, LogSide... players) {
-        List<LogPlayer> all = new ArrayList<>();
-        for (LogSide side : players) {
-            all.addAll(side.players());
+    static LogSide named(String teamName, LogSide... athletes) {
+        List<LogAthlete> all = new ArrayList<>();
+        for (LogSide side : athletes) {
+            all.addAll(side.athletes());
         }
         return new LogSide(teamName, all);
     }
@@ -333,15 +333,15 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     static String side(Account logger, LogSide side, String score) {
-        String athletes = side.players().stream()
-                .map(player -> {
-                    Long userId = player.me() ? logger.id() : player.userId();
+        String athletes = side.athletes().stream()
+                .map(athlete -> {
+                    Long userId = athlete.me() ? logger.id() : athlete.userId();
                     if (userId != null) {
                         return "{ userId: \"%s\" }".formatted(userId);
                     }
-                    return player.guestId() != null
-                            ? "{ guestId: \"%s\" }".formatted(player.guestId())
-                            : "{ newGuestName: \"%s\" }".formatted(player.guestName());
+                    return athlete.guestId() != null
+                            ? "{ guestId: \"%s\" }".formatted(athlete.guestId())
+                            : "{ newGuestName: \"%s\" }".formatted(athlete.guestName());
                 })
                 .collect(Collectors.joining(", "));
         StringBuilder literal =

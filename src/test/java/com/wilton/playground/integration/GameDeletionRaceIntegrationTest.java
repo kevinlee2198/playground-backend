@@ -205,7 +205,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                 leagues.createTeam(seasonId, "Home"),
                 leagues.createTeam(seasonId, "Away"),
                 "PUBLIC");
-        return new TeamGame(Long.valueOf(gameId), Long.valueOf(leagues.teamInstanceId(gameId, "Home")));
+        return new TeamGame(Long.valueOf(gameId), Long.valueOf(leagues.sideId(gameId, "Home")));
     }
 
     private TeamGame groupGame() {

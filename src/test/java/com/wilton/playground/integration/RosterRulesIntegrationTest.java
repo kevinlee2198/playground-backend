@@ -297,7 +297,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             side(owner, named("Away", me(), guest("Bo")), null),
                             "")));
             LeagueTestFixtures fixtures = new LeagueTestFixtures(owner.tester());
-            teams = new Teams(gameId, fixtures.teamInstanceId(gameId, "Home"), fixtures.teamInstanceId(gameId, "Away"));
+            teams = new Teams(gameId, fixtures.sideId(gameId, "Home"), fixtures.sideId(gameId, "Away"));
         }
 
         @Test
@@ -385,7 +385,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private List<Map<String, Object>> saved() {
         awaitEventPublicationsDrained();
-        List<Map<String, Object>> saved = new ArrayList<>(rosters.savedSidesPlayersAndScores());
+        List<Map<String, Object>> saved = new ArrayList<>(rosters.savedSidesAthletesAndScores());
         saved.addAll(jdbcTemplate.queryForList("""
                 SELECT 'revision' AS kind, game_id, revision FROM game_revision
                 UNION ALL

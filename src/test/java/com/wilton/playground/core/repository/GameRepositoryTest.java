@@ -408,20 +408,20 @@ class GameRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void findMemberGameIds_ownerEditorAndPlayer_onlyThoseIds() {
+        void findMemberGameIds_ownerEditorAndAthlete_onlyThoseIds() {
             Long owned = plainGame();
             addMember(owned, USER_ID, "OWNER");
             Long edited = plainGame();
             addMember(edited, OTHER_USER_ID, "OWNER");
             addMember(edited, USER_ID, "EDITOR");
             Long playing = plainGame();
-            addPlayer(playing, USER_ID);
+            addAthlete(playing, USER_ID);
             Long everyRole = plainGame();
             addMember(everyRole, USER_ID, "OWNER");
-            addPlayer(everyRole, USER_ID);
+            addAthlete(everyRole, USER_ID);
             Long someoneElses = plainGame();
             addMember(someoneElses, OTHER_USER_ID, "OWNER");
-            addPlayer(someoneElses, OTHER_USER_ID);
+            addAthlete(someoneElses, OTHER_USER_ID);
             Long notAsked = plainGame();
             addMember(notAsked, USER_ID, "OWNER");
 
@@ -448,7 +448,7 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                     .executeUpdate();
         }
 
-        private void addPlayer(Long gameId, Long userId) {
+        private void addAthlete(Long gameId, Long userId) {
             Long sideId = id(entityManager
                     .createNativeQuery("INSERT INTO game_side (game_id, side_number)"
                             + " VALUES (:gameId, 1 + (SELECT count(*) FROM game_side"

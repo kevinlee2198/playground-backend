@@ -157,9 +157,9 @@ class StartedGamesInListsIntegrationTest extends AbstractGameRecordingIntegratio
         start(played, tenDaysAgo);
 
         for (String gameId : List.of(played, neverStarted)) {
-            String homeSide = leagues.teamInstanceId(gameId, "Home");
+            String homeSide = leagues.sideId(gameId, "Home");
             if (how == ClosedByTheLeague.CONFIRMED) {
-                leagues.reportWithScore(owner.tester(), gameId, homeSide, 3, leagues.teamInstanceId(gameId, "Away"), 1);
+                leagues.reportWithScore(owner.tester(), gameId, homeSide, 3, leagues.sideId(gameId, "Away"), 1);
                 change("confirmGameResult(input: { gameId: %s })".formatted(gameId));
             } else {
                 change("forfeitGame(input: { gameId: %s, winnerSideId: %s })".formatted(gameId, homeSide));

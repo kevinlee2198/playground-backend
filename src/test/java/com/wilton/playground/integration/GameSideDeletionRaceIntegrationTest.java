@@ -55,7 +55,7 @@ class GameSideDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, player.id()));
         String gameId =
                 leagues.scheduleGame(leagueId, seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
-        homeId = Long.valueOf(leagues.teamInstanceId(gameId, "Home"));
+        homeId = Long.valueOf(leagues.sideId(gameId, "Home"));
     }
 
     @RepeatedTest(ROUNDS)

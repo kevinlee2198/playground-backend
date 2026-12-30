@@ -517,17 +517,17 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
                 .longValue();
     }
 
-    private void insertGameResult(Long aGameId, boolean confirmed, Long forfeitWinnerTiId) {
-        if (forfeitWinnerTiId != null) {
+    private void insertGameResult(Long aGameId, boolean confirmed, Long forfeitWinnerSideId) {
+        if (forfeitWinnerSideId != null) {
             entityManager
                     .createNativeQuery("INSERT INTO game_result "
                             + "(id, reported_by_id, reported_at, confirmed_at, forfeit_winner_side_id) "
                             + "VALUES (:id, :reporterId, NOW(), "
                             + (confirmed ? "NOW()" : "NULL")
-                            + ", :tiId)")
+                            + ", :sideId)")
                     .setParameter("id", aGameId)
                     .setParameter("reporterId", REPORTER_ID)
-                    .setParameter("tiId", forfeitWinnerTiId)
+                    .setParameter("sideId", forfeitWinnerSideId)
                     .executeUpdate();
         } else {
             entityManager

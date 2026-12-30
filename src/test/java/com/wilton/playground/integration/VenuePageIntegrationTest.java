@@ -68,7 +68,7 @@ class VenuePageIntegrationTest extends AbstractVenueIntegrationTest {
     void aPrivateGame_andItsSport_areOnThePageOnlyForThePeopleInIt() {
         String privateGame = created(at(beachHall), GameVisibility.PRIVATE);
         Account player = account("venue-player");
-        addPlayer(privateGame, player);
+        addAthlete(privateGame, player);
 
         for (HttpGraphQlTester outside : List.of(stranger.tester(), graphQlTester)) {
             assertThat(gamesAt(outside, beachHall)).isEmpty();

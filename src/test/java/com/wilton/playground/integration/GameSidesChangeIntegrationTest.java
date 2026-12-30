@@ -417,7 +417,7 @@ class GameSidesChangeIntegrationTest extends AbstractGameRecordingIntegrationTes
     }
 
     private List<Map<String, Object>> saved() {
-        List<Map<String, Object>> saved = new ArrayList<>(rosters.savedSidesPlayersAndScores());
+        List<Map<String, Object>> saved = new ArrayList<>(rosters.savedSidesAthletesAndScores());
         saved.addAll(jdbcTemplate.queryForList("SELECT * FROM person ORDER BY id"));
         saved.addAll(jdbcTemplate.queryForList("SELECT * FROM game_revision ORDER BY game_id"));
         return saved;

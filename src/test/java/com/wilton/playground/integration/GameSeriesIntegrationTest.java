@@ -280,11 +280,11 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private static String addPlayer(HttpGraphQlTester tester, String gameId, Long userId) {
+    private static String addAthlete(HttpGraphQlTester tester, String gameId, Long userId) {
         return RosterMutations.sideFrom(tester, RosterMutations.addToSingles(gameId, userId));
     }
 
-    private List<String> playerIds(String gameId) {
+    private List<String> athleteUserIds(String gameId) {
         return admin.document(RosterQueries.ofGame(gameId, RosterQueries.ATHLETES))
                 .execute()
                 .path("game.sides[*].athletes[*].person.user.id")
@@ -293,21 +293,21 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void singlesGameMadeFromADate_startsWithoutPlayers_andItsMakerAddsOne() {
+    void singlesGameMadeFromADate_startsWithoutAthletes_andItsMakerAddsOne() {
         String gameId = materialize(member, createTennisSeries(), today, true);
-        assertThat(playerIds(gameId)).isEmpty();
+        assertThat(athleteUserIds(gameId)).isEmpty();
 
-        addPlayer(member, gameId, otherMemberId);
+        addAthlete(member, gameId, otherMemberId);
 
-        assertThat(playerIds(gameId)).containsExactly(otherMemberId.toString());
+        assertThat(athleteUserIds(gameId)).containsExactly(otherMemberId.toString());
     }
 
     @Test
-    void groupAdminWhoDidNotMaterialize_addsAndRemovesPlayersOnASinglesGame() {
+    void groupAdminWhoDidNotMaterialize_addsAndRemovesAthletesOnASinglesGame() {
         String seriesId = createTennisSeries();
         String gameId = materialize(member, seriesId, today, true);
 
-        String sideId = addPlayer(admin, gameId, otherMemberId);
+        String sideId = addAthlete(admin, gameId, otherMemberId);
 
         admin.document("mutation { %s { __typename } }".formatted(rosters.takeOff(sideId, otherMemberId)))
                 .execute()

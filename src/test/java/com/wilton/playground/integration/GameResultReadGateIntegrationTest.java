@@ -54,12 +54,7 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
         gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
 
         fixtures.reportWithScore(
-                homeCaptain,
-                gameId,
-                fixtures.teamInstanceId(gameId, "Reds"),
-                90,
-                fixtures.teamInstanceId(gameId, "Blues"),
-                80);
+                homeCaptain, gameId, fixtures.sideId(gameId, "Reds"), 90, fixtures.sideId(gameId, "Blues"), 80);
     }
 
     @Test

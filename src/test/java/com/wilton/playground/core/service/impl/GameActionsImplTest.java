@@ -361,10 +361,10 @@ class GameActionsImplTest {
         game(OTHER_GAME_ID, GameStatus.COMPLETE, row(13L, VIEWER_ID));
         gamesById.get(OTHER_GAME_ID).setResultRecordedAt(Instant.EPOCH);
         GameQuestion finalizeLogged = GameQuestion.ofGame(OTHER_GAME_ID, Action.FINALIZE_RESULTS);
-        GameQuestion leaveAsSinglesPlayer = GameQuestion.ofGame(OTHER_GAME_ID, Action.LEAVE);
+        GameQuestion leaveAsSinglesAthlete = GameQuestion.ofGame(OTHER_GAME_ID, Action.LEAVE);
 
         assertThat(gameActions.can(
-                        Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID), finalizeLogged, leaveAsSinglesPlayer),
+                        Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID), finalizeLogged, leaveAsSinglesAthlete),
                         viewer))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         joinTeam(TEAM_ID),
@@ -373,7 +373,7 @@ class GameActionsImplTest {
                         true,
                         finalizeLogged,
                         false,
-                        leaveAsSinglesPlayer,
+                        leaveAsSinglesAthlete,
                         true));
     }
 
