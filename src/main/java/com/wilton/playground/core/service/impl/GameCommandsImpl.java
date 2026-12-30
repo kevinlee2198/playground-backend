@@ -2,7 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.domain.geo.Place;
 import com.wilton.playground.common.shared.GameLifecycleEvent;
-import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameSide;
 import com.wilton.playground.core.repository.GameAthleteRepository;
@@ -108,7 +108,7 @@ class GameCommandsImpl implements GameCommands {
         }
         List<Long> ids = new ArrayList<>();
         for (Game game : gameRepository.findWithLockByIdInOrderByIdAsc(gameIds)) {
-            if (!isScheduledAfter(archivedAt, game)) {
+            if (!ComingGames.isComing(game, archivedAt)) {
                 continue;
             }
             game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
@@ -128,14 +128,13 @@ class GameCommandsImpl implements GameCommands {
         }
         boolean onlyTheCourtChanges = areEqualExceptForTheCourt(before, after);
         Instant now = clock.instant();
-        List<Long> ids = gameRepository.findIdsBySourceSeriesIdAndGameStatusAndStartDateAfter(
-                seriesId, GameStatus.SCHEDULED, now);
+        List<Long> ids = gameRepository.findComingIdsBySourceSeriesId(seriesId, now);
         for (LockedGame locked : gameWriteGate.lockForWrite(ids)) {
             Game game = locked.game();
             boolean isWhereTheSeriesWas = onlyTheCourtChanges
                     ? Objects.equals(game.getPlace(), before)
                     : areEqualExceptForTheCourt(game.getPlace(), before);
-            if (isScheduledAfter(now, game) && isWhereTheSeriesWas) {
+            if (ComingGames.isComing(game, now) && isWhereTheSeriesWas) {
                 gameMover.moveTo(locked, actorId, after, timeZone == null ? game.getTimeZone() : timeZone);
                 gameRepository.save(game);
                 gameEventPublisher.pushGameChanged(game.getId());
@@ -186,11 +185,6 @@ class GameCommandsImpl implements GameCommands {
         gameMediaRepository.findWithLockByGame_IdInOrderByIdAsc(ids);
         gameRepository.deleteAllByIdInBatch(ids);
         fileRemoval.removeAllOf(UploadPurpose.GAME_MEDIA, ids);
-    }
-
-    private static boolean isScheduledAfter(Instant moment, Game game) {
-        return game.getGameStatus() == GameStatus.SCHEDULED
-                && game.getStartDate().isAfter(moment);
     }
 
     private static boolean areEqualExceptForTheCourt(Place one, Place other) {

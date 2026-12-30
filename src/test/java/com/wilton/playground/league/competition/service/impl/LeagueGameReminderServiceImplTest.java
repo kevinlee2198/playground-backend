@@ -67,9 +67,8 @@ class LeagueGameReminderServiceImplTest {
 
         @Test
         void queriesScheduledLeagueGamesStartingWithinTwoHours() {
-            when(gameRepository.findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
-                            GameStatus.SCHEDULED, NOW, NOW.plus(Duration.ofHours(2))))
-                    .thenReturn(List.of(game(GameStatus.SCHEDULED, START)));
+            when(gameRepository.findComingLeagueGameIds(NOW, NOW.plus(Duration.ofHours(2))))
+                    .thenReturn(List.of(GAME_ID));
 
             assertThat(service.findDueGameIds(NOW)).containsExactly(GAME_ID);
         }

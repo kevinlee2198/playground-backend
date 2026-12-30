@@ -382,9 +382,7 @@ class GameCommandsImplTest {
 
         private void stubLocked(Game... games) {
             List<Long> ids = Stream.of(games).map(Game::getId).toList();
-            when(gameRepository.findIdsBySourceSeriesIdAndGameStatusAndStartDateAfter(
-                            SERIES_ID, GameStatus.SCHEDULED, NOW))
-                    .thenReturn(ids);
+            when(gameRepository.findComingIdsBySourceSeriesId(SERIES_ID, NOW)).thenReturn(ids);
             List<LockedGame> locked =
                     Stream.of(games).map(GameParentLocks::locked).toList();
             when(gameWriteGate.lockForWrite(ids)).thenReturn(locked);

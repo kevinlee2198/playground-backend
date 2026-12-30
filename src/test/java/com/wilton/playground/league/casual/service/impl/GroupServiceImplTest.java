@@ -423,9 +423,7 @@ class GroupServiceImplTest {
             Group group = group(GROUP_ID, GroupStatus.ACTIVE);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
             List<Long> upcoming = List.of(31L, 32L);
-            when(gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(
-                            eq(GROUP_ID), eq(GameStatus.SCHEDULED), any()))
-                    .thenReturn(upcoming);
+            when(gameRepository.findComingIdsByGroupId(eq(GROUP_ID), any())).thenReturn(upcoming);
 
             service.archiveGroup(GROUP_ID, principal());
 
@@ -441,9 +439,7 @@ class GroupServiceImplTest {
             order.verify(gameSeriesRepository).findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE);
             order.verify(invitationRepository).revokeOpen(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
             order.verify(inviteLinkRepository).revokeAll(eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
-            order.verify(gameRepository)
-                    .findIdsByGroupIdAndGameStatusAndStartDateAfter(
-                            eq(GROUP_ID), eq(GameStatus.SCHEDULED), now.capture());
+            order.verify(gameRepository).findComingIdsByGroupId(eq(GROUP_ID), now.capture());
             order.verify(gameCommands).cancelForOwnerArchive(eq(upcoming), now.capture());
             assertThat(now.getAllValues()).hasSize(4).containsOnly(now.getValue());
             verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());

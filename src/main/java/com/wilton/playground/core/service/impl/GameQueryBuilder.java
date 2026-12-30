@@ -24,20 +24,24 @@ final class GameQueryBuilder {
 
     static final String OWNER_NOT_IN_A_BLOCK = ownerNotInABlock("");
 
-    private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS =
-            ownerNotInABlock(" AND NOT " + playedBy("viewerUserId"));
+    private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_HAS_A_PLACE =
+            ownerNotInABlock(" AND NOT " + hasAPlace("viewerUserId", ""));
 
     private GameQueryBuilder() {}
 
     static String playedBy(String userIdParameter) {
-        return "EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
-                + " WHERE gp.game_id = g.id AND p.user_id = :" + userIdParameter + ")";
+        return hasAPlace(userIdParameter, " AND gp.plays");
     }
 
-    private static String ownerNotInABlock(String unlessTheViewerPlays) {
+    private static String hasAPlace(String userIdParameter, String condition) {
+        return "EXISTS (SELECT 1 FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
+                + " WHERE gp.game_id = g.id AND p.user_id = :" + userIdParameter + condition + ")";
+    }
+
+    private static String ownerNotInABlock(String unlessTheViewerHasAPlace) {
         return "NOT EXISTS (SELECT 1 FROM game_member gm"
                 + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
-                + unlessTheViewerPlays + ")";
+                + unlessTheViewerHasAPlace + ")";
     }
 
     static SqlFragment outsideBlocks(Long viewerUserId, Set<Long> blockedUserIds) {
@@ -47,7 +51,7 @@ final class GameQueryBuilder {
         return viewerUserId == null
                 ? new SqlFragment(OWNER_NOT_IN_A_BLOCK, Map.of("blockedUserIds", blockedUserIds))
                 : new SqlFragment(
-                        OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS,
+                        OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_HAS_A_PLACE,
                         Map.of("blockedUserIds", blockedUserIds, "viewerUserId", viewerUserId));
     }
 
@@ -115,7 +119,7 @@ final class GameQueryBuilder {
 
         if (Boolean.TRUE.equals(request.getMyGames()) && request.getViewerUserId() != null) {
             whereClauses.add("("
-                    + playedBy("viewerUserId")
+                    + hasAPlace("viewerUserId", " AND gp.answer IS DISTINCT FROM 'OUT'")
                     + " OR EXISTS (SELECT 1 FROM game_member gm"
                     + " WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)"
                     + " OR EXISTS (SELECT 1 FROM game_invitation gi"

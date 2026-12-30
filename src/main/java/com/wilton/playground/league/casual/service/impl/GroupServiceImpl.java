@@ -185,8 +185,7 @@ class GroupServiceImpl implements GroupService {
 
         invitationRepository.revokeOpen(groupId, now, principal.id());
         inviteLinkRepository.revokeAll(groupId, now, principal.id());
-        gameCommands.cancelForOwnerArchive(
-                gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(groupId, GameStatus.SCHEDULED, now), now);
+        gameCommands.cancelForOwnerArchive(gameRepository.findComingIdsByGroupId(groupId, now), now);
 
         eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId()));
         return saved;

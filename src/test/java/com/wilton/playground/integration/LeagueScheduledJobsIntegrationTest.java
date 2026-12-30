@@ -200,6 +200,18 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void aPlayerWhoCannotCome_isNotReminded() {
+            LocalDateTime planned = IN_THREE_DAYS.atTime(18, 0);
+            LeagueGame game = leagueGame("j-lgo", planned);
+            rosters.sayOut(getCurrentUserId(game.player()), game.id());
+
+            assertThat(remindAnHourBefore(game, planned)).isTrue();
+
+            awaitNoIncompletePublications();
+            assertThat(remindersOf(game.player())).isEmpty();
+        }
+
+        @Test
         void theReminderCannotBeWritten_theGameIsNotMarked_andTheNextRunSendsIt() {
             HttpGraphQlTester admin = provisionedTester("j-lgf-admin");
             Long leagueId = createLeague(admin, "Failed Reminder League");

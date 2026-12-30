@@ -1,6 +1,7 @@
 package com.wilton.playground.core.repository;
 
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.ComingGames;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
 import jakarta.persistence.LockModeType;
@@ -142,7 +143,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Query(
             value = "SELECT gm.game_id FROM game_member gm WHERE gm.game_id IN (:ids) AND gm.user_id = :userId"
                     + " UNION SELECT gp.game_id FROM game_athlete gp JOIN person p ON p.id = gp.person_id"
-                    + " WHERE gp.game_id IN (:ids) AND p.user_id = :userId",
+                    + " WHERE gp.game_id IN (:ids) AND p.user_id = :userId AND gp.plays",
             nativeQuery = true)
     List<Long> findMemberGameIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
 
@@ -162,15 +163,15 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
             + " and g.origin = com.wilton.playground.core.domain.GameOrigin.LOGGED")
     List<Long> findLinkedGameIds(@Param("tokens") Collection<String> tokens);
 
-    @Query("select g.id from Game g where g.groupId = :groupId and g.gameStatus = :status and g.startDate > :after"
-            + " order by g.id")
-    List<Long> findIdsByGroupIdAndGameStatusAndStartDateAfter(
-            @Param("groupId") Long groupId, @Param("status") GameStatus status, @Param("after") Instant after);
+    @Query("select g.id from Game g where g.groupId = :groupId and " + ComingGames.JPQL + " order by g.id")
+    List<Long> findComingIdsByGroupId(@Param("groupId") Long groupId, @Param("now") Instant now);
 
-    @Query("select g.id from Game g where g.sourceSeriesId = :seriesId and g.gameStatus = :status"
-            + " and g.startDate > :after order by g.id")
-    List<Long> findIdsBySourceSeriesIdAndGameStatusAndStartDateAfter(
-            @Param("seriesId") Long seriesId, @Param("status") GameStatus status, @Param("after") Instant after);
+    @Query("select g.id from Game g where g.sourceSeriesId = :seriesId and " + ComingGames.JPQL + " order by g.id")
+    List<Long> findComingIdsBySourceSeriesId(@Param("seriesId") Long seriesId, @Param("now") Instant now);
+
+    @Query("select g.id from Game g where g.leagueId is not null and " + ComingGames.JPQL
+            + " and g.startDate <= :atOrBefore")
+    List<Long> findComingLeagueGameIds(@Param("now") Instant now, @Param("atOrBefore") Instant atOrBefore);
 
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
@@ -183,9 +184,6 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     List<Game> findBySourceSeriesIdAndSourceOccurrenceDateIn(
             Long sourceSeriesId, Collection<LocalDate> sourceOccurrenceDates);
-
-    List<Game> findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
-            GameStatus gameStatus, Instant after, Instant atOrBefore);
 
     List<Game> findByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(Long groupId, Instant from, Instant to);
 
