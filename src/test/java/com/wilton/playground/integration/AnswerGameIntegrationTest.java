@@ -318,7 +318,9 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
             answers(ann, sayCannot(gameId));
 
             assertThat(reads(ann, gameId)).isTrue();
+            assertThat(gamesListedTo(ann)).containsExactly(gameId);
             assertThat(reads(ben, gameId)).isFalse();
+            assertThat(gamesListedTo(ben)).isEmpty();
             assertRefused(ben, sayIn(gameId));
             answers(ann, sayIn(gameId));
         }
@@ -580,8 +582,16 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         assertRefused(ann, sayIn(gameId));
         assertRefused(ann, sayCannot(gameId));
-        assertRefused(ann, "answerGame(input: { gameId: %s, answer: WAITING })".formatted(gameId));
         assertRefused(ann, sayIn(999_999_999L));
+        assertThat(viewerAthlete(ann, gameId)).isNull();
+    }
+
+    @Test
+    void waitingInLine_isNoAnswerSomebodyCanGive() {
+        String gameId = comingGame(owner, THREES, "PUBLIC", IN_A_WEEK, null);
+
+        assertRefused(ann, "answerGame(input: { gameId: %s, answer: WAITING })".formatted(gameId));
+
         assertThat(viewerAthlete(ann, gameId)).isNull();
     }
 
@@ -642,6 +652,15 @@ class AnswerGameIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private void moveStart(String gameId, Instant start) {
         jdbcTemplate.update("UPDATE game SET start_date = ? WHERE id = ?", Timestamp.from(start), Long.valueOf(gameId));
+    }
+
+    private static List<String> gamesListedTo(Account viewer) {
+        return viewer.tester()
+                .document("query { games(input: { sportType: BASKETBALL }, first: 10) { edges { node { id } } } }")
+                .execute()
+                .path("games.edges[*].node.id")
+                .entityList(String.class)
+                .get();
     }
 
     private static boolean reads(Account viewer, String gameId) {
