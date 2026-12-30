@@ -75,6 +75,14 @@ type MemberConnection implements Connection {
   pageInfo: PageInfo!
 }
 
+extend type GameAnswers {
+  """
+  The members of the game's Group with an account who have no place in the game, in the order in which they joined.
+  Empty for a game without a Group. Null when it is not for the viewer, and when the game is no longer ahead.
+  """
+  notAnswered(first: Int, after: String): MemberConnection
+}
+
 """A Member is listed when they match every field that is given."""
 input MemberFilterInput {
   """Part of the name, in capital or small letters. Does not find somebody whose name is not shown to the viewer."""

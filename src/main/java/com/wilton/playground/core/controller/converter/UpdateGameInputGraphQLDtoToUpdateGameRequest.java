@@ -21,6 +21,7 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         destination.setCourt(convertIfPresent(source.court(), PlaceInputs::toCourt));
         destination.setVisibility(source.visibility());
         destination.setStatEntryMode(source.statEntryMode());
+        destination.setPlaces(source.places());
         destination.setMetadata(convertIfPresent(source.metadata(), GameMetadataInputGraphQLDto::metadata));
         return destination;
     }

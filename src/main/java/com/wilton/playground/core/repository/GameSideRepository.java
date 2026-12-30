@@ -16,12 +16,6 @@ import org.springframework.data.repository.query.Param;
 public interface GameSideRepository extends JpaRepository<GameSide, Long> {
     Optional<GameSide> findByGame_IdAndRequestId(Long gameId, UUID requestId);
 
-    @Query("select p.side from GameAthlete p where p.game.id = :gameId and p.plays and p.person.userId = :userId")
-    Optional<GameSide> findSideOfUser(@Param("gameId") Long gameId, @Param("userId") Long userId);
-
-    @Query("select p.side from GameAthlete p where p.game.id = :gameId and p.requestId = :requestId")
-    Optional<GameSide> findSideOfAthleteAddedWith(@Param("gameId") Long gameId, @Param("requestId") UUID requestId);
-
     @Query("select s.game.id from GameSide s where s.id = :id")
     Optional<Long> findGameIdById(@Param("id") Long id);
 
@@ -37,15 +31,9 @@ public interface GameSideRepository extends JpaRepository<GameSide, Long> {
             + " and p.side.leagueTeamId is not null")
     Set<Long> findLeagueTeamIdsByGameIdAndUserId(@Param("gameId") Long gameId, @Param("userId") Long userId);
 
-    @Query("select s.id as sideId, p.id as athleteId, person.userId as userId"
-            + " from GameSide s left join GameAthlete p on p.side = s left join p.person person"
-            + " where s.game.id = :gameId")
-    List<SideRosterRow> findRosterRowsByGameId(@Param("gameId") Long gameId);
-
-    @Query("select s.id as sideId, p.id as athleteId, person.userId as userId"
-            + " from GameSide s left join GameAthlete p on p.side = s and p.plays left join p.person person"
-            + " where s.game.id = :gameId")
-    List<SideRosterRow> findPlayingRosterRowsByGameId(@Param("gameId") Long gameId);
+    @Query("select new com.wilton.playground.core.repository.SideIdRow(s.game.id, s.id)"
+            + " from GameSide s where s.game.id in :gameIds")
+    List<SideIdRow> findIdRowsByGameIdIn(@Param("gameIds") Collection<Long> gameIds);
 
     /** Locks the side. Read its athletes afterwards: read before, they can be older than a change the lock waited for. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

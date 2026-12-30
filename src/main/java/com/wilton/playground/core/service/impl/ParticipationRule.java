@@ -24,6 +24,14 @@ record ParticipationRule(ParticipationType type, Integer maxTeamSize) {
         return maxTeamSize == null || athletes <= maxTeamSize;
     }
 
+    boolean givesASideEach(Integer places) {
+        return places != null && addsASideEach(places);
+    }
+
+    boolean addsASideEach(Integer places) {
+        return isSingles() && (places == null || places == SIDES);
+    }
+
     static boolean allowsSidesOf(long sides) {
         return sides <= SIDES;
     }

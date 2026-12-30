@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -107,6 +108,9 @@ class GameSideServiceImplTest {
     private GameMetadataService gameMetadataService;
 
     @Mock
+    private GameAnswers gameAnswers;
+
+    @Mock
     private GameOwnershipResolver gameOwnershipResolver;
 
     @Mock
@@ -140,7 +144,8 @@ class GameSideServiceImplTest {
                         gameInviteeResolver,
                         new GamePermissionPrincipals(_ -> new CommunityAccess(Set.of(), Set.of(), Set.of(), Set.of())),
                         permissionService),
-                gameMetadataService,
+                new GameSides(gameSideRepository, gameAthleteRepository, gameMetadataService),
+                gameAnswers,
                 gameEventPublisher,
                 personService,
                 gameWriteGate,
@@ -149,6 +154,7 @@ class GameSideServiceImplTest {
 
         game.setId(GAME_ID);
         game.setGameStatus(GameStatus.SCHEDULED);
+        game.setStartDate(Instant.now().minusSeconds(60));
         game.setVisibility(GameVisibility.PUBLIC);
         side.setId(SIDE_ID);
         side.setGame(game);
@@ -170,7 +176,8 @@ class GameSideServiceImplTest {
 
     @Test
     void saysForEachUser_whetherTheyAreOnASide() {
-        when(gameAthleteRepository.findUserIdsInGame(GAME_ID, Set.of(10L, 11L))).thenReturn(Set.of(10L));
+        when(gameAthleteRepository.findUserIdsOnASide(GAME_ID, Set.of(10L, 11L)))
+                .thenReturn(Set.of(10L));
 
         assertThat(service.areUsersInGame(Set.of(10L, 11L), GAME_ID, OWNER)).isEqualTo(Map.of(10L, true, 11L, false));
     }
@@ -291,7 +298,8 @@ class GameSideServiceImplTest {
         }
 
         private GameAthlete athleteOnTheOtherSide(Person person) {
-            GameAthlete athlete = new GameAthlete(otherSide, person);
+            GameAthlete athlete = spy(new GameAthlete(otherSide, person));
+            when(athlete.isPlays()).thenReturn(true);
             when(gameAthleteRepository.findByIdAndGame_Id(ATHLETE_ID, GAME_ID)).thenReturn(Optional.of(athlete));
             return athlete;
         }
@@ -350,7 +358,10 @@ class GameSideServiceImplTest {
             order.verify(gameWriteGate).lockForWrite(GAME_ID);
             order.verify(gameActions)
                     .require(
-                            eq(Set.of(GameQuestion.ofGame(GAME_ID, GameAction.LEAVE), ADDING)),
+                            eq(Set.of(
+                                    GameQuestion.ofGame(GAME_ID, GameAction.LEAVE),
+                                    ADDING,
+                                    GameQuestion.declining(GAME_ID))),
                             lockOf(game),
                             eq(ATHLETE));
             order.verify(gameAthleteRepository).deleteAllByIdInBatch(Set.of(ATHLETE_ID));

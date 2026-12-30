@@ -237,6 +237,19 @@ class MembershipServiceImpl implements MembershipService {
         if (filter.withoutTeamInSeasonId() != null) {
             wanted = wanted.and(MemberSpecifications.withoutTeamIn(filter.withoutTeamInSeasonId(), communityId));
         }
+        return findPage(wanted, scrollable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Membership> findMembersWithAccountExcept(Long communityId, Set<Long> userIds, Scrollable scrollable) {
+        return findPage(
+                MemberSpecifications.activeWithPersonIn(communityId)
+                        .and(MemberSpecifications.withAccountExcept(userIds)),
+                scrollable);
+    }
+
+    private Window<Membership> findPage(Specification<Membership> wanted, Scrollable scrollable) {
         return membershipRepository.findBy(
                 wanted,
                 query -> query.sortBy(scrollable.sort())

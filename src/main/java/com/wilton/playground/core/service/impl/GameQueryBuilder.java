@@ -25,12 +25,16 @@ final class GameQueryBuilder {
     static final String OWNER_NOT_IN_A_BLOCK = ownerNotInABlock("");
 
     private static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_HAS_A_PLACE =
-            ownerNotInABlock(" AND NOT " + hasAPlace("viewerUserId", ""));
+            ownerNotInABlock(" AND NOT " + hasAPlace("viewerUserId"));
 
     private GameQueryBuilder() {}
 
     static String playedBy(String userIdParameter) {
         return hasAPlace(userIdParameter, " AND gp.plays");
+    }
+
+    static String hasAPlace(String userIdParameter) {
+        return hasAPlace(userIdParameter, "");
     }
 
     private static String hasAPlace(String userIdParameter, String condition) {

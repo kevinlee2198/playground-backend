@@ -44,7 +44,10 @@ class GameActionController {
             @Argument GameAction action,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
-        return answer(GAME_ACTIONS_LOADER, GameQuestion.ofGame(game.getId(), action), principal, environment);
+        if (principal == null && action != GameAction.ANSWER) {
+            return CompletableFuture.completedFuture(false);
+        }
+        return answer(GAME_ACTIONS_LOADER, GameQuestion.ofGame(game.getId(), action), environment);
     }
 
     @SchemaMapping(typeName = "GameSide", field = "can")
@@ -53,18 +56,14 @@ class GameActionController {
             @Argument GameSideAction action,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
-        return answer(
-                SIDE_ACTIONS_LOADER, GameQuestion.ofSide(side.gameId(), side.id(), action), principal, environment);
-    }
-
-    private static CompletableFuture<Boolean> answer(
-            String loaderName,
-            GameQuestion question,
-            PlaygroundPrincipal principal,
-            DataFetchingEnvironment environment) {
         if (principal == null) {
             return CompletableFuture.completedFuture(false);
         }
+        return answer(SIDE_ACTIONS_LOADER, GameQuestion.ofSide(side.gameId(), side.id(), action), environment);
+    }
+
+    private static CompletableFuture<Boolean> answer(
+            String loaderName, GameQuestion question, DataFetchingEnvironment environment) {
         DataLoader<GameQuestion, Boolean> loader = environment.getDataLoader(loaderName);
         return loader.load(question);
     }

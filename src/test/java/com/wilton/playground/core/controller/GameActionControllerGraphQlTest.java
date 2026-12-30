@@ -36,6 +36,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -44,6 +45,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({GameActionController.class, GameController.class, GameSideController.class})
+@Import(AthletesAsShown.class)
 class GameActionControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long GAME_ID = 1L;
@@ -154,6 +156,20 @@ class GameActionControllerGraphQlTest extends AbstractGraphQlTest {
         assertEverythingIsFalse();
 
         verifyNoInteractions(gameActions);
+    }
+
+    @Test
+    void signedOut_theQuestionAboutAnswering_isAsked() {
+        signOut();
+        GameQuestion answer = GameQuestion.ofGame(GAME_ID, GameAction.ANSWER);
+        when(gameActions.can(Set.of(answer), null)).thenReturn(Map.of(answer, true));
+
+        graphQlTester
+                .document("query { game(id: %s) { can(action: ANSWER) } }".formatted(GAME_ID))
+                .execute()
+                .path("game.can")
+                .entity(Boolean.class)
+                .isEqualTo(true);
     }
 
     private static void signOut() {
