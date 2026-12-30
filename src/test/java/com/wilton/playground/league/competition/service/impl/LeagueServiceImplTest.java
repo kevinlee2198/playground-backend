@@ -450,7 +450,7 @@ class LeagueServiceImplTest {
         @Test
         void aNewVisibility_hasTheOpenPagesOfItsGamesAskAgain_andTheSameOneDoesNot() {
             stubLeague(LeagueStatus.ACTIVE);
-            when(gameResultRepository.findGameIdsOfLeague(LEAGUE_ID)).thenReturn(List.of(3L, 4L));
+            when(seasonGameRepository.findGameIdsOfLeague(LEAGUE_ID)).thenReturn(List.of(3L, 4L));
 
             service.updateLeague(
                     new UpdateLeagueRequest(LEAGUE_ID, null, null, LeagueVisibility.UNLISTED, null), principal());
