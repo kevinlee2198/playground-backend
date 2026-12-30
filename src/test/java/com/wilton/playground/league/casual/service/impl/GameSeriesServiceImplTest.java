@@ -128,6 +128,7 @@ class GameSeriesServiceImplTest {
         Group group = new Group();
         group.setId(GROUP_ID);
         group.setTimezone("America/New_York");
+        when(groupRepository.existsById(GROUP_ID)).thenReturn(true);
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
         when(gameSeriesRepository.save(any(GameSeries.class))).thenAnswer(inv -> inv.getArgument(0));
         when(gameSeriesRepository.saveAndFlush(any(GameSeries.class))).thenAnswer(inv -> {
@@ -275,7 +276,7 @@ class GameSeriesServiceImplTest {
 
         @Test
         void missingGroup_throwsGroupNotFound() {
-            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.empty());
+            when(groupRepository.existsById(GROUP_ID)).thenReturn(false);
 
             assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
                     .isInstanceOf(GroupNotFoundException.class);

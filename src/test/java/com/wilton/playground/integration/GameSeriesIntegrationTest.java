@@ -14,16 +14,26 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String NEW_YORK = "America/New_York";
     private static final String LOS_ANGELES = "America/Los_Angeles";
     private static final String RHYTHM = "everyWeeks days firstDay lastDay startTime durationMinutes places";
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Account admin;
     private Account member;
@@ -97,6 +107,54 @@ class GameSeriesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(series(call).get("id")).isEqualTo(first);
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM game_series", Integer.class))
                 .isOne();
+    }
+
+    @Test
+    void theSameRequestTwiceAtOnce_makesOneSeries_andBothAreAnsweredWithIt() throws Exception {
+        String call = create(everyWeekFrom(today.plusDays(1)), UUID.randomUUID());
+        Callable<String> press = () -> (String) series(call).get("id");
+
+        List<String> answers;
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                transactionManager,
+                jdbcTemplate,
+                "series inserts",
+                () -> jdbcTemplate.execute("lock table game_series in share row exclusive mode"))) {
+            answers = gate.runInQueueOrder(press, press);
+        }
+
+        assertThat(answers.getFirst()).isEqualTo(answers.getLast());
+        assertThat(groups.comingGames(answers.getFirst())).hasSize(2);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM game_series", Integer.class))
+                .isOne();
+    }
+
+    @Test
+    void theGroupsTimeZoneChangedWhileASeriesIsMade_countsForItsGames() throws Exception {
+        String call = create(everyWeekFrom(today.plusDays(1)), UUID.randomUUID());
+
+        String seriesId;
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager, jdbcTemplate, "group", this::moveTheGroupToLosAngeles);
+                ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            gate.hold();
+            Future<String> created = pool.submit(() -> (String) series(call).get("id"));
+            gate.awaitWaiters(1);
+            gate.release();
+            seriesId = created.get(ArchiveRaceSupport.WAITER_SECONDS, TimeUnit.SECONDS);
+        }
+
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT DISTINCT time_zone FROM game WHERE source_series_id = ?",
+                        String.class,
+                        Long.valueOf(seriesId)))
+                .containsExactly(LOS_ANGELES);
+    }
+
+    private void moveTheGroupToLosAngeles() {
+        jdbcTemplate.queryForObject(
+                "SELECT id FROM community WHERE id = ? FOR UPDATE", Long.class, Long.valueOf(groupId));
+        jdbcTemplate.update("UPDATE casual_group SET timezone = ? WHERE id = ?", LOS_ANGELES, Long.valueOf(groupId));
     }
 
     @ParameterizedTest

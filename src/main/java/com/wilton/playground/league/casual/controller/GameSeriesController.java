@@ -14,6 +14,7 @@ import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.reference.RequestReference;
+import com.wilton.playground.common.repository.UniqueIndexes;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
@@ -60,6 +61,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.ArgumentValue;
@@ -77,6 +79,8 @@ import org.springframework.web.bind.annotation.RestController;
 class GameSeriesController {
 
     private static final Logger log = LoggerFactory.getLogger(GameSeriesController.class);
+
+    private static final String REQUEST_KEY = "game_series_request_key";
 
     private final GameSeriesService gameSeriesService;
     private final GroupService groupService;
@@ -111,9 +115,18 @@ class GameSeriesController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             CreateGameSeriesRequest request = conversionService.convert(input, CreateGameSeriesRequest.class);
-            GameSeries series = gameSeriesService.createGameSeries(
-                    request.withPlace(mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id())),
-                    principal);
+            Place placeAtItsVenue = mapPlaces.placeOf(input.mapPlaceId(), request.place(), principal.id());
+            GameSeries series;
+            try {
+                series = gameSeriesService.createGameSeries(request.withPlace(placeAtItsVenue), principal);
+            } catch (DataIntegrityViolationException e) {
+                if (!UniqueIndexes.isViolated(REQUEST_KEY, e)) {
+                    throw e;
+                }
+                series = gameSeriesService
+                        .findCreatedGameSeries(request, principal)
+                        .orElseThrow(() -> e);
+            }
             return new CreateGameSeriesResponseGraphQLDto(toDto(series));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), input.groupId());

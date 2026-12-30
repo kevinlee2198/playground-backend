@@ -15,7 +15,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameSourceDateRow;
 import com.wilton.playground.core.service.GameCommands;
 import com.wilton.playground.league.casual.domain.GameSeries;
-import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GameSeriesService;
@@ -194,21 +193,19 @@ class GameSeriesServiceImpl implements GameSeriesService {
     @Override
     @Transactional
     public GameSeries createGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal) {
-        Group group = requireGroup(request.groupId());
-        requireMayCreateIn(group.getId(), principal);
-        Optional<GameSeries> created =
-                gameSeriesRepository.findByGroupIdAndRequestId(group.getId(), request.requestId());
+        Long groupId = request.groupId();
+        Optional<GameSeries> created = findCreatedGameSeries(request, principal);
         if (created.isPresent()) {
             return created.get();
         }
-        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, groupId);
         if (request.lastDay() != null && request.lastDay().isBefore(request.firstDay())) {
             throw new InputNotAcceptedException();
         }
 
         GameSeries series = new GameSeries();
         series.setRequestId(request.requestId());
-        series.setGroupId(group.getId());
+        series.setGroupId(groupId);
         series.setName(request.name());
         series.setEveryWeeks(request.everyWeeks());
         series.setDays(request.days().stream().distinct().sorted().toArray(DayOfWeek[]::new));
@@ -221,9 +218,20 @@ class GameSeriesServiceImpl implements GameSeriesService {
         series.setSportType(request.gameDefaults().sportType());
         series.setGameDefaults(request.gameDefaults());
         GameSeries saved = gameSeriesRepository.saveAndFlush(series);
-        log.debug("GameSeries {} created in group {}", saved.getId(), group.getId());
+        log.debug("GameSeries {} created in group {}", saved.getId(), groupId);
         seriesGames.makeAhead(saved.getId());
         return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<GameSeries> findCreatedGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal) {
+        Long groupId = request.groupId();
+        if (!groupRepository.existsById(groupId)) {
+            throw new GroupNotFoundException(groupId);
+        }
+        requireMayCreateIn(groupId, principal);
+        return gameSeriesRepository.findByGroupIdAndRequestId(groupId, request.requestId());
     }
 
     @Override
@@ -339,10 +347,6 @@ class GameSeriesServiceImpl implements GameSeriesService {
             throw new GroupNotFoundException(groupId);
         }
         throw new InsufficientGroupRoleException(groupId, "GROUP_ADMIN");
-    }
-
-    private Group requireGroup(Long groupId) {
-        return groupRepository.findById(groupId).orElseThrow(() -> new GroupNotFoundException(groupId));
     }
 
     static PermissionResource resource(Long groupId, Long seriesId) {

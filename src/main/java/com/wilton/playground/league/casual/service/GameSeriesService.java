@@ -19,6 +19,8 @@ public interface GameSeriesService {
 
     GameSeries createGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal);
 
+    Optional<GameSeries> findCreatedGameSeries(CreateGameSeriesRequest request, PlaygroundPrincipal principal);
+
     GameSeries updateGameSeries(UpdateGameSeriesRequest request, PlaygroundPrincipal principal);
 
     GameSeries endGameSeries(Long seriesId, LocalDate lastDay, PlaygroundPrincipal principal);
