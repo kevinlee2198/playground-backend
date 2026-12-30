@@ -57,8 +57,7 @@ class GameStatsController {
                     for (StatCategory category : StatCategory.of(sportType)) {
                         Map<Long, List<AbstractStatistic>> rowsByGameId =
                                 gameStatsService.rowsOf(category, gameIds).stream()
-                                        .collect(Collectors.groupingBy(row ->
-                                                row.getAthlete().getGame().getId()));
+                                        .collect(Collectors.groupingBy(AbstractStatistic::getGameId));
                         for (GameGraphQLDto game : gamesOfSport) {
                             List<AbstractStatisticGraphQLDto> rows = visibleRows(
                                     category, rowsByGameId.getOrDefault(game.getId(), List.of()), blockedUserContext);

@@ -53,6 +53,10 @@ public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> imp
         return athlete.getPerson().getUserId();
     }
 
+    public Long getGameId() {
+        return athlete.getGame().getId();
+    }
+
     public Long getVersion() {
         return version;
     }
