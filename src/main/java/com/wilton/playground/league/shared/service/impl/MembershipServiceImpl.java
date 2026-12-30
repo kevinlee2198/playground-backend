@@ -138,7 +138,7 @@ class MembershipServiceImpl implements MembershipService {
                 principal,
                 LeaguePermissionContext.membershipResource(communityId, null, null),
                 PlaygroundResourceAction.ADD);
-        if (!isRoleOf(kind, MembershipRole.MEMBER)) {
+        if (kind == CommunityKind.ORGANIZATION) {
             throw new InvalidRequestException();
         }
         Optional<Membership> added = membershipRepository.findByCommunityIdAndRequestId(communityId, requestId);

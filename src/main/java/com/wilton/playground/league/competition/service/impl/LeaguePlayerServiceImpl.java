@@ -58,16 +58,14 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService {
     @Override
     @Transactional
     public LeagueTeamRoster addPlayerToTeam(Long teamId, Long memberId, PlaygroundPrincipal principal) {
-        League league = lockedLeagueOf(teamId);
-        requireChangeable(teamId, league, principal);
+        League league = lockedForChange(teamId, principal);
         return putOnTeam(teamId, personOf(memberId, league));
     }
 
     @Override
     @Transactional
     public LeagueTeamRoster removePlayerFromTeam(Long teamId, Long memberId, PlaygroundPrincipal principal) {
-        League league = lockedLeagueOf(teamId);
-        requireChangeable(teamId, league, principal);
+        League league = lockedForChange(teamId, principal);
         return takeOffTeam(teamId, memberId, league);
     }
 
@@ -78,19 +76,19 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService {
         if (Objects.equals(fromMemberId, toMemberId)) {
             throw new IllegalArgumentException("fromMemberId and toMemberId must differ (got " + fromMemberId + ")");
         }
-        League league = lockedLeagueOf(teamId);
-        requireChangeable(teamId, league, principal);
+        League league = lockedForChange(teamId, principal);
         Person coming = personOf(toMemberId, league);
         LeagueTeamRoster removed = takeOffTeam(teamId, fromMemberId, league);
         return new SwapLeagueTeamPlayerResult(removed, putOnTeam(teamId, coming));
     }
 
-    private League lockedLeagueOf(Long teamId) {
+    private League lockedForChange(Long teamId, PlaygroundPrincipal principal) {
         League league = teamRepository
                 .findLeagueIdById(teamId)
                 .flatMap(leagueRepository::findById)
                 .orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
         communities.lock(league);
+        requireChangeable(teamId, league, principal);
         return league;
     }
 
